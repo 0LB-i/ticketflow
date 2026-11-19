@@ -1242,6 +1242,7 @@ def test_anexar_contato_e_localizacao(
     html = client.get(base).text
     # O menu Anexar e, na janela do contato, os contatos do número.
     assert "Localização atual" in html and 'data-abre-dialogo="contato"' in html
+    assert 'data-abre-dialogo="rapidas"' in html and 'id="sugestoes-rapidas"' in html
     assert f'name="contato" value="{joao.public_id}"' in html
 
     # A localização atual: as coordenadas do navegador.

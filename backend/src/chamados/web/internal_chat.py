@@ -22,6 +22,7 @@ from chamados.modules.identity import profile
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat import service
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
+from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.whatsapp import Labels, _filter, _order, _uuid
@@ -157,6 +158,8 @@ async def _render(
         lista=lista,
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
         everyone=await service.everyone(db, me, but=person.id) if person else [],
+        # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
+        quick_replies=await quick_replies.list_for(db, me) if person else [],
         has_whatsapp=has_whatsapp,
         interno_nao_lidas=await service.unread_chats(db, me),
         whatsapp_nao_lidas=whatsapp_nao_lidas,

@@ -123,7 +123,8 @@
 {%- endmacro %}
 
 {#- O menu Anexar do campo de escrever (o clipe): arquivos (o seletor do navegador), um contato (a
-    janela #contato) e a localização atual (o navegador dá as coordenadas, static/js/whatsapp.js).
+    janela #contato), a localização atual (o navegador dá as coordenadas, static/js/whatsapp.js) e
+    as mensagens rápidas da pessoa (a janela #rapidas).
     Vale para o WhatsApp e para o chat interno. #}
 {% macro attach_menu() -%}
 <details data-menu class="relative shrink-0">
@@ -134,6 +135,7 @@
     <label for="arquivos" role="menuitem" class="flex cursor-pointer items-center gap-3 rounded px-3 py-2 text-sm hover:bg-surface-raised">{{ icon("file-text", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.arquivo") }}</label>
     <button type="button" role="menuitem" data-abre-dialogo="contato" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("user", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.contato") }}</button>
     <button type="button" role="menuitem" data-localizacao data-buscando="{{ t('whatsapp.localizacao.buscando') }}" data-erro="{{ t('whatsapp.localizacao.erro') }}" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("map-pin", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.localizacao") }}</button>
+    <button type="button" role="menuitem" data-abre-dialogo="rapidas" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("zap", "size-4 text-primary") }}{{ t("whatsapp.rapidas.titulo") }}</button>
   </div>
 </details>
 {%- endmacro %}
@@ -186,4 +188,22 @@
     </div>
   </form>
 </dialog>
+{%- endmacro %}
+
+{#- As mensagens rápidas da pessoa (o menu Anexar abre): a janela e, no campo de escrever, as
+    opções que aparecem ao digitar // (static/js/whatsapp.js). #}
+{% macro quick_replies_dialog() -%}
+<dialog id="rapidas" aria-labelledby="rapidas-titulo" class="m-auto w-full max-w-lg rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+  <div class="flex max-h-[85dvh] flex-col">
+    <div class="flex items-center border-b border-border px-4 py-3">
+      <h2 id="rapidas-titulo" class="flex-1 font-semibold">{{ t("whatsapp.rapidas.titulo") }}</h2>
+      <button type="button" data-fecha-dialogo class="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.rapidas.fechar') }}">{{ icon("x", "size-4") }}</button>
+    </div>
+    {% include "whatsapp/_rapidas.html" %}
+  </div>
+</dialog>
+{%- endmacro %}
+
+{% macro quick_reply_suggestions() -%}
+<ul id="sugestoes-rapidas" role="listbox" aria-label="{{ t('whatsapp.rapidas.titulo') }}" data-vazio="{{ t('whatsapp.rapidas.semOpcao') }}" class="absolute right-12 bottom-full left-24 z-20 mb-4 max-h-64 overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-lg" hidden></ul>
 {%- endmacro %}

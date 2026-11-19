@@ -22,6 +22,7 @@ from chamados.core.i18n import translate
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.internal_chat import service as internal_chat
+from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
@@ -253,6 +254,12 @@ async def _render(
         # O contato para mandar: os do número (as conversas individuais com o telefone).
         contacts=await service.contacts(db, chat) if chat and not only_list else [],
         phone_of=service.phone_of,
+        # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
+        quick_replies=(
+            await quick_replies.list_for(db, page.auth.actor.user_id)
+            if chat and not only_list
+            else []
+        ),
         version=version(messages),
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.

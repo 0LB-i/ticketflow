@@ -1083,6 +1083,20 @@
       "buscando": "Getting the location…",
       "erro": "Could not get the location. Check that the browser is allowed to use it."
     },
+    "rapidas": {
+      "titulo": "Quick replies",
+      "atalho": "Shortcut",
+      "texto": "Message",
+      "salvar": "Save",
+      "cancelarEdicao": "Cancel editing",
+      "editar": "Edit",
+      "apagar": "Delete",
+      "nenhuma": "You don't have any quick replies yet.",
+      "salva": "Quick reply saved.",
+      "apagada": "Quick reply deleted.",
+      "semOpcao": "No quick reply with this shortcut. Create one in Attach → Quick replies.",
+      "fechar": "Close"
+    },
     "bloquear": "Block",
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
     "bloqueada": "Chat blocked."

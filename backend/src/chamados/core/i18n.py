@@ -252,6 +252,14 @@ EN: dict[str, str] = {
     "Só quem mandou a mensagem pode apagá-la.": "Only the sender can delete this message.",
     "Escolha para quem encaminhar.": "Choose who to forward to.",
     "Esta pessoa não tem telefone no cadastro.": "This person has no phone number on file.",
+    # Mensagens rápidas
+    "Mensagem rápida não encontrada.": "Quick reply not found.",
+    "O atalho pode ter até 30 letras, números, - ou _ (sem espaços).": (
+        "The shortcut can have up to 30 letters, numbers, - or _ (no spaces)."
+    ),
+    "Você já tem uma mensagem rápida com este atalho.": (
+        "You already have a quick reply with this shortcut."
+    ),
     # Chat do WhatsApp
     "A ponte do WhatsApp não está rodando.": "The WhatsApp bridge is not running.",
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",

@@ -1,0 +1,49 @@
+{#- O conteúdo da janela das mensagens rápidas (web/quick_replies.py): o formulário de criar (ou
+    editar: o Editar de cada uma preenche o formulário, static/js/whatsapp.js) e a lista. Cada ação
+    troca este conteúdo inteiro; fechar a janela tira o aviso e limpa o formulário. O whatsapp.js lê daqui (li[data-rapida]) as opções do // no campo
+    de escrever. -#}
+{% from "_ui.html" import alert with context %}
+{% from "_icons.html" import icon %}
+{%- set draft = qr_draft or {} %}
+{%- set swap = 'hx-target="#rapidas-conteudo" hx-swap="outerHTML"' %}
+<div id="rapidas-conteudo" class="flex min-h-0 flex-1 flex-col">
+  <div class="flex flex-col gap-3 border-b border-border px-4 py-3">
+    {%- if qr_error or qr_ok %}<div data-rapida-aviso>{{ alert(qr_error) if qr_error else alert(qr_ok, "success") }}</div>{% endif %}
+    <form method="post" action="/whatsapp/rapidas" hx-post="/whatsapp/rapidas" {{ swap | safe }} data-rapida-form class="flex flex-col gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" value="{{ draft.id or '' }}">
+      <label class="flex flex-col gap-1 text-sm font-medium">{{ t("whatsapp.rapidas.atalho") }}
+        <span class="flex items-center rounded-md border border-border-input bg-surface focus-within:outline-2 focus-within:outline-focus">
+          <span class="pl-3 font-mono text-muted" aria-hidden="true">//</span>
+          <input type="text" name="atalho" value="{{ draft.atalho or '' }}" maxlength="32" required autocomplete="off" placeholder="bomdia" class="h-9 min-w-0 flex-1 bg-transparent px-1 font-mono text-fg outline-none placeholder:text-muted">
+        </span>
+      </label>
+      <label class="flex flex-col gap-1 text-sm font-medium">{{ t("whatsapp.rapidas.texto") }}
+        <textarea name="texto" rows="3" maxlength="4096" required class="rounded-md border border-border-input bg-surface px-3 py-2 font-normal text-fg">{{ draft.texto or '' }}</textarea>
+      </label>
+      <div class="flex justify-end gap-2">
+        <button type="reset" data-cancela-edicao class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised"{% if not draft.id %} hidden{% endif %}>{{ t("whatsapp.rapidas.cancelarEdicao") }}</button>
+        <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("whatsapp.rapidas.salvar") }}</button>
+      </div>
+    </form>
+  </div>
+  {%- if quick_replies %}
+  <ul class="max-h-72 shrink-0 divide-y divide-border overflow-y-auto">
+    {%- for r in quick_replies %}
+    <li data-rapida data-id="{{ r.id }}" data-atalho="{{ r.shortcut }}" data-texto="{{ r.body }}" class="flex items-start gap-2 px-4 py-2">
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="font-mono text-sm font-semibold text-primary">//{{ r.shortcut }}</span>
+        <span class="line-clamp-2 text-sm whitespace-pre-wrap text-muted">{{ r.body }}</span>
+      </span>
+      <button type="button" data-edita-rapida class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" title="{{ t('whatsapp.rapidas.editar') }}" aria-label="{{ t('whatsapp.rapidas.editar') }} //{{ r.shortcut }}">{{ icon("pencil", "size-4") }}</button>
+      <form method="post" action="/whatsapp/rapidas/{{ r.id }}/apagar" hx-post="/whatsapp/rapidas/{{ r.id }}/apagar" {{ swap | safe }}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-danger hover:bg-surface-raised" title="{{ t('whatsapp.rapidas.apagar') }}" aria-label="{{ t('whatsapp.rapidas.apagar') }} //{{ r.shortcut }}">{{ icon("trash", "size-4") }}</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <p class="px-4 py-3 text-sm text-muted">{{ t("whatsapp.rapidas.nenhuma") }}</p>
+  {%- endif %}
+</div>

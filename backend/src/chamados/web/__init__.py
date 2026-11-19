@@ -14,6 +14,7 @@ from chamados.web import (
     company,
     internal_chat,
     profile,
+    quick_replies,
     reports,
     reports_all_clients,
     reports_downloads,
@@ -65,4 +66,5 @@ router.include_router(client_panel.router)
 router.include_router(profile.router)
 router.include_router(whatsapp.router)
 router.include_router(internal_chat.router)
+router.include_router(quick_replies.router)
 router.include_router(admin_whatsapp.router)

@@ -8,7 +8,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import attach_menu, attachment, contact_dialog, emoji_picker, location_form, person_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import attach_menu, attachment, contact_dialog, emoji_picker, location_form, quick_replies_dialog, quick_reply_suggestions, person_avatar, sources, ticks with context %}
 
 {% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
 
@@ -239,17 +239,19 @@
       <template id="icone-arquivo">{{ icon("file-text", "size-8") }}</template>
       <ul id="anexos" class="flex flex-wrap gap-3 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
       <p id="progresso" class="text-sm text-muted" role="status" hidden></p>
-      <div class="flex items-end gap-2">
+      <div class="relative flex items-end gap-2">
+        {{ quick_reply_suggestions() }}
         {{ attach_menu() }}
         <input type="file" id="arquivos" name="arquivos" multiple class="sr-only" data-anexos-entrada data-tirar="{{ t('whatsapp.tirar') }}">
         {{ emoji_picker() }}
         <label for="texto" class="sr-only">{{ t("whatsapp.mensagem") }}</label>
-        <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter class="max-h-40 min-h-10 flex-1 resize-none rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ draft }}</textarea>
+        <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter aria-controls="sugestoes-rapidas" class="max-h-40 min-h-10 flex-1 resize-none rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ draft }}</textarea>
         <button type="submit" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
       </div>
     </form>
 
-    {#- Anexar um contato e a localização atual (o menu do clipe). #}
+    {#- Anexar um contato, a localização atual e as mensagens rápidas (o menu do clipe). #}
+    {{ quick_replies_dialog() }}
     {%- call contact_dialog("/whatsapp/interno/" ~ person.public_id ~ "/contato", filtro, ordem, t("interno.semTelefone")) %}
       {%- for p in everyone if p.phone %}
       <li data-nome="{{ p.display_name }} {{ p.phone }}">

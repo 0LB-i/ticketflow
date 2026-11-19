@@ -6,7 +6,7 @@
 // trocam de lugar arrastando, e o X fecha o painel lateral. Nas duas abas (WhatsApp e Interno), o
 // menu de cada mensagem responde (a mensagem aparece acima do campo), copia o texto e encaminha
 // (abre a janela), o botão da carinha põe emojis no campo e o clipe abre o menu Anexar (arquivo,
-// contato e a localização atual).
+// contato, a localização atual e as mensagens rápidas) e o // no campo mostra as mensagens rápidas.
 
 const PERTO_DO_FIM = 80 // px
 
@@ -376,6 +376,137 @@ document.addEventListener('htmx:afterRequest', (e) => {
   if (e.detail.successful) form.reset()
 })
 
+// Mensagens rápidas: ao digitar // no campo de escrever (no começo ou depois de um espaço), as da
+// pessoa aparecem acima dele, filtradas pelo que vem depois (//bom → //bomdia; primeiro as que
+// começam assim). Setas escolhem, Enter ou Tab trocam o //… pelo texto, Esc fecha. As opções vêm
+// da janela das mensagens rápidas (li[data-rapida]), que se atualiza quando a pessoa as muda.
+let sugestao = null // { campo, inicio, fim, itens, ativo }
+
+function fecharSugestoes () {
+  sugestao = null
+  const lista = document.getElementById('sugestoes-rapidas')
+  if (lista) lista.hidden = true
+}
+
+function mostrarSugestoes (campo) {
+  const lista = document.getElementById('sugestoes-rapidas')
+  const antes = campo.value.slice(0, campo.selectionStart)
+  const achado = campo.selectionStart === campo.selectionEnd && antes.match(/(?:^|\s)\/\/([^\s/]*)$/)
+  if (!lista || !achado) return fecharSugestoes()
+  const termo = achado[1].toLocaleLowerCase()
+  const todas = Array.from(document.querySelectorAll('#rapidas-conteudo [data-rapida]'), (li) => ({ atalho: li.dataset.atalho, texto: li.dataset.texto }))
+  const itens = [
+    ...todas.filter((r) => r.atalho.startsWith(termo)),
+    ...todas.filter((r) => !r.atalho.startsWith(termo) && r.atalho.includes(termo))
+  ]
+  sugestao = { campo, inicio: antes.length - termo.length - 2, fim: campo.selectionStart, itens, ativo: 0 }
+  desenharSugestoes(lista)
+}
+
+function desenharSugestoes (lista) {
+  lista.replaceChildren()
+  if (!sugestao.itens.length) {
+    const vazio = document.createElement('li')
+    vazio.className = 'px-3 py-2 text-sm text-muted'
+    vazio.textContent = lista.dataset.vazio
+    lista.append(vazio)
+  }
+  sugestao.itens.forEach((item, i) => {
+    const opcao = document.createElement('li')
+    opcao.setAttribute('role', 'option')
+    opcao.setAttribute('aria-selected', String(i === sugestao.ativo))
+    opcao.className = `flex cursor-pointer flex-col rounded px-3 py-2 ${i === sugestao.ativo ? 'bg-primary-subtle' : 'hover:bg-surface-raised'}`
+    const atalho = document.createElement('span')
+    atalho.className = 'font-mono text-sm font-semibold text-primary'
+    atalho.textContent = `//${item.atalho}`
+    const texto = document.createElement('span')
+    texto.className = 'truncate text-sm text-muted'
+    texto.textContent = item.texto
+    opcao.append(atalho, texto)
+    // mousedown: o campo não perde o foco (nem o cursor) antes da escolha.
+    opcao.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      usarSugestao(i)
+    })
+    lista.append(opcao)
+  })
+  lista.hidden = false
+  lista.children[sugestao.ativo]?.scrollIntoView({ block: 'nearest' })
+}
+
+function usarSugestao (i) {
+  const { campo, inicio, fim, itens } = sugestao
+  const item = itens[i]
+  fecharSugestoes()
+  if (!item) return
+  campo.setRangeText(item.texto, inicio, fim, 'end')
+  ajustarAltura(campo)
+  campo.focus()
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-envia-com-enter]')) mostrarSugestoes(e.target)
+})
+document.addEventListener('click', (e) => {
+  if (e.target.matches?.('[data-envia-com-enter]')) mostrarSugestoes(e.target)
+  else if (sugestao && !e.target.closest?.('#sugestoes-rapidas')) fecharSugestoes()
+})
+document.addEventListener('focusout', (e) => {
+  if (sugestao && e.target === sugestao.campo) fecharSugestoes()
+})
+// Na fase de captura: antes do Enter que envia e do Esc que desiste da resposta.
+document.addEventListener('keydown', (e) => {
+  if (!sugestao || e.target !== sugestao.campo || e.isComposing) return
+  const n = sugestao.itens.length
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (!n) return
+    sugestao.ativo = (sugestao.ativo + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+    desenharSugestoes(document.getElementById('sugestoes-rapidas'))
+  } else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+    if (!n) return fecharSugestoes()
+    usarSugestao(sugestao.ativo)
+  } else if (e.key === 'Escape') {
+    fecharSugestoes()
+  } else {
+    return
+  }
+  e.preventDefault()
+  e.stopPropagation()
+}, true)
+
+// A janela das mensagens rápidas: o Editar de cada uma preenche o formulário; Cancelar a edição
+// (o reset) volta ao formulário de criar.
+document.addEventListener('click', (e) => {
+  const editar = e.target.closest?.('[data-edita-rapida]')
+  if (!editar) return
+  const item = editar.closest('[data-rapida]')
+  const form = document.querySelector('[data-rapida-form]')
+  form.elements.id.value = item.dataset.id
+  form.elements.atalho.value = item.dataset.atalho
+  form.elements.texto.value = item.dataset.texto
+  form.querySelector('[data-cancela-edicao]').hidden = false
+  form.elements.atalho.focus()
+})
+function limparFormRapida (form) {
+  form.elements.id.value = ''
+  form.elements.atalho.value = ''
+  form.elements.texto.value = ''
+  form.querySelector('[data-cancela-edicao]').hidden = true
+}
+document.addEventListener('reset', (e) => {
+  const form = e.target
+  // O reset volta aos valores do HTML: depois de um erro na edição, eles são os da edição.
+  if (form.matches?.('[data-rapida-form]')) setTimeout(() => limparFormRapida(form))
+})
+// Fechar a janela (o X, o fundo ou Esc) descarta o que não foi salvo: some o aviso ("salva",
+// o erro) e o formulário volta vazio, fora da edição. O "close" do <dialog> não sobe: na captura.
+document.addEventListener('close', (e) => {
+  if (e.target.id !== 'rapidas') return
+  e.target.querySelectorAll('[data-rapida-aviso]').forEach((aviso) => aviso.remove())
+  const form = e.target.querySelector('[data-rapida-form]')
+  if (form) limparFormRapida(form)
+}, true)
+
 // Encaminhar (WhatsApp): o campo da janela filtra as conversas pelo nome ou número; as marcadas
 // continuam marcadas mesmo escondidas.
 function filtrarConversas (campo) {
@@ -447,6 +578,11 @@ const rolagem = {}
 document.addEventListener('htmx:beforeSwap', (e) => {
   const alvo = e.detail.target
   if (!alvo) return
+  // O erro da janela das mensagens rápidas (atalho repetido, por exemplo) aparece nela.
+  if (alvo.id === 'rapidas-conteudo' && e.detail.xhr.status === 422) {
+    e.detail.shouldSwap = true
+    e.detail.isError = false
+  }
   if (alvo.id === 'mensagens') {
     rolagem.noFim = alvo.scrollHeight - alvo.scrollTop - alvo.clientHeight < PERTO_DO_FIM
     rolagem.mensagens = alvo.scrollTop
