@@ -1,7 +1,8 @@
 """Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do WhatsApp
-Web, com as abas Todas, Não lidas e Lidas, o envio de texto e de arquivos e os ticks. A conversa
-aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase
-2 troca isso por SSE. As regras ficam em `modules/whatsapp/service`.
+Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), o envio de texto
+e de arquivos e os ticks. A conversa aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem
+mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As regras ficam em
+`modules/whatsapp/service`.
 """
 
 import uuid
@@ -104,11 +105,16 @@ def _bubbles(page: LoggedPage, chat: WhatsAppChat, messages: list[WhatsAppMessag
     return bubbles
 
 
-FILTERS = ("todas", "nao_lidas", "lidas")
+FILTERS = ("todas", "nao_lidas")
+ORDERS = ("recentes", "antigas")
 
 
 def _filter(value: str | None) -> str:
     return value if value in FILTERS else "todas"
+
+
+def _order(value: str | None) -> str:
+    return value if value in ORDERS else "recentes"
 
 
 def version(messages: list[WhatsAppMessage]) -> str:
@@ -127,6 +133,7 @@ async def _render(
     channel_id: uuid.UUID | None = None,
     chat: WhatsAppChat | None = None,
     filtro: str = "todas",
+    ordem: str = "recentes",
     only_list: bool = False,
     messages: list[WhatsAppMessage] | None = None,
     draft: str = "",
@@ -145,8 +152,13 @@ async def _render(
             messages = await service.list_messages(db, chat)
         await service.mark_read(db, chat)
     messages = messages or []
-    unread = {"nao_lidas": True, "lidas": False}.get(filtro)
-    rows = await service.list_chats(db, channel, unread=unread) if channel else []
+    rows = (
+        await service.list_chats(
+            db, channel, unread=filtro == "nao_lidas", oldest_first=ordem == "antigas"
+        )
+        if channel
+        else []
+    )
     labels = Labels(page)
     return page.render(
         "whatsapp/index.html",
@@ -156,6 +168,7 @@ async def _render(
         rows=rows,
         chat=chat,
         filtro=filtro,
+        ordem=ordem,
         bubbles=_bubbles(page, chat, messages) if chat else [],
         version=version(messages),
         when=labels.when,
@@ -168,9 +181,15 @@ async def _render(
 
 @router.get(URL)
 async def whatsapp_page(
-    page: LoggedPageDep, db: DB, numero: str | None = None, filtro: str | None = None
+    page: LoggedPageDep,
+    db: DB,
+    numero: str | None = None,
+    filtro: str | None = None,
+    ordem: str | None = None,
 ) -> HTMLResponse:
-    return await _render(page, db, channel_id=_uuid(numero), filtro=_filter(filtro))
+    return await _render(
+        page, db, channel_id=_uuid(numero), filtro=_filter(filtro), ordem=_order(ordem)
+    )
 
 
 @router.get(URL + "/conversa/{chat_id}")
@@ -180,21 +199,30 @@ async def chat_page(
     db: DB,
     versao: str | None = None,
     filtro: str | None = None,
+    ordem: str | None = None,
 ) -> Response:
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     messages = await service.list_messages(db, chat)
     if versao is not None and versao == version(messages):
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
-    return await _render(page, db, chat=chat, filtro=_filter(filtro), messages=messages)
+    return await _render(
+        page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), messages=messages
+    )
 
 
 @router.get(URL + "/conversa/{chat_id}/lista")
 async def chat_list(
-    chat_id: str, page: LoggedPageDep, db: DB, filtro: str | None = None
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    filtro: str | None = None,
+    ordem: str | None = None,
 ) -> HTMLResponse:
     """A lista de conversas, com a conversa aberta marcada (a atualização a cada 5 s)."""
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
-    return await _render(page, db, chat=chat, filtro=_filter(filtro), only_list=True)
+    return await _render(
+        page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), only_list=True
+    )
 
 
 @router.get(URL + "/conversa/{chat_id}/arquivo/{message_id}")
@@ -226,6 +254,7 @@ async def send(
     csrf_token: Field = "",
     texto: Field = "",
     filtro: Field = "todas",
+    ordem: Field = "recentes",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
 ) -> HTMLResponse:
     check_csrf(page, csrf_token)
@@ -241,6 +270,13 @@ async def send(
     except HTTPException as exc:
         error = page.api_message(exc)
         return await _render(
-            page, db, chat=chat, filtro=_filter(filtro), draft=texto, error=error, status_code=422
+            page,
+            db,
+            chat=chat,
+            filtro=_filter(filtro),
+            ordem=_order(ordem),
+            draft=texto,
+            error=error,
+            status_code=422,
         )
-    return await _render(page, db, chat=chat, filtro=_filter(filtro))
+    return await _render(page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem))

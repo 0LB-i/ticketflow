@@ -96,10 +96,11 @@ async def list_chats(
     db: AsyncSession,
     channel: WhatsAppChannel,
     *,
-    unread: bool | None = None,
+    unread: bool = False,
+    oldest_first: bool = False,
 ) -> list[ChatRow]:
-    """As conversas do número, da mais recente para trás, com a última mensagem (LATERAL: uma
-    leitura do índice por conversa). `unread`: só as não lidas (True) ou só as lidas (False)."""
+    """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
+    a última mensagem (LATERAL: uma leitura do índice por conversa). `unread`: só as não lidas."""
     last = (
         select(WhatsAppMessage.id)
         .where(WhatsAppMessage.chat_id == WhatsAppChat.id)
@@ -114,11 +115,17 @@ async def list_chats(
         .outerjoin(last, true())
         .outerjoin(message, message.id == last.c.id)
         .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.last_message_at.is_not(None))
-        .order_by(WhatsAppChat.last_message_at.desc().nulls_last(), WhatsAppChat.id.desc())
+        .order_by(
+            *(
+                (WhatsAppChat.last_message_at.asc(), WhatsAppChat.id.asc())
+                if oldest_first
+                else (WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
+            )
+        )
         .limit(CHATS)
     )
-    if unread is not None:
-        query = query.where(WhatsAppChat.unread > 0 if unread else WhatsAppChat.unread == 0)
+    if unread:
+        query = query.where(WhatsAppChat.unread > 0)
     rows = await db.execute(query)
     return [ChatRow(chat, msg) for chat, msg in rows]
 

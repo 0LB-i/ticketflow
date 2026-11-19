@@ -983,8 +983,11 @@
     "filtros": "Filtrar conversas",
     "filtro": {
       "todas": "Todas",
-      "nao_lidas": "Não lidas",
-      "lidas": "Lidas"
+      "nao_lidas": "Não lidas"
+    },
+    "ordem": {
+      "recentes": "Mais recentes primeiro",
+      "antigas": "Mais antigas primeiro"
     },
     "nenhumaNoFiltro": "Nenhuma conversa aqui.",
     "anexar": "Anexar arquivos",

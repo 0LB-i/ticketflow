@@ -983,8 +983,11 @@
     "filtros": "Filter conversations",
     "filtro": {
       "todas": "All",
-      "nao_lidas": "Unread",
-      "lidas": "Read"
+      "nao_lidas": "Unread"
+    },
+    "ordem": {
+      "recentes": "Newest first",
+      "antigas": "Oldest first"
     },
     "nenhumaNoFiltro": "No conversations here.",
     "anexar": "Attach files",

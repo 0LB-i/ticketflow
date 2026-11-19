@@ -1,5 +1,5 @@
 {#- Chat do WhatsApp, no jeito do WhatsApp Web, ocupando a área inteira: as conversas à esquerda (com
-    as abas Todas, Não lidas e Lidas) e a conversa aberta à direita. A lista (#conversas) e as
+    as abas Todas e Não lidas; clicar de novo na aba aberta inverte a ordem) e a conversa aberta à direita. A lista (#conversas) e as
     mensagens (#mensagens) se atualizam sozinhas (web/whatsapp.py); o campo de escrever fica fora
     delas, para não perder o que está sendo digitado. -#}
 {% extends "app.html" %}
@@ -62,7 +62,7 @@
 {% endblock %}
 
 {% block content %}
-{%- set suffix = "?filtro=" ~ filtro -%}
+{%- set suffix = "?filtro=" ~ filtro ~ "&ordem=" ~ ordem -%}
 <div class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
   {#- Conversas #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
@@ -71,6 +71,7 @@
     {%- if channels | length > 1 %}
     <form method="get" action="/whatsapp" class="border-b border-border px-3 pt-3">
       <input type="hidden" name="filtro" value="{{ filtro }}">
+      <input type="hidden" name="ordem" value="{{ ordem }}">
       <label for="numero" class="sr-only">{{ t("whatsapp.numero") }}</label>
       <select id="numero" name="numero" data-envia-ao-mudar class="mb-3 h-9 w-full rounded-md border border-border-input bg-surface px-3 text-fg">
         {%- for c in channels %}
@@ -81,9 +82,17 @@
     {%- endif %}
     {%- if channel %}
     <nav aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
-      {%- for key in ("todas", "nao_lidas", "lidas") %}
-      {%- set url = ("/whatsapp/conversa/" ~ chat.public_id ~ "?filtro=" ~ key) if chat else ("/whatsapp?filtro=" ~ key ~ "&numero=" ~ channel.public_id) %}
-      <a href="{{ url }}" class="rounded-full px-3 py-1 text-sm font-medium {{ 'bg-primary-subtle text-primary' if filtro == key else 'bg-surface-raised text-muted hover:text-fg' }}"{% if filtro == key %} aria-current="page"{% endif %}>{{ t("whatsapp.filtro." ~ key) }}</a>
+      {%- for key in ("todas", "nao_lidas") %}
+      {%- set current = filtro == key %}
+      {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}
+      {%- set next_order = ("antigas" if ordem == "recentes" else "recentes") if current else ordem %}
+      {%- set query = "?filtro=" ~ key ~ "&ordem=" ~ next_order %}
+      {%- set url = ("/whatsapp/conversa/" ~ chat.public_id ~ query) if chat else ("/whatsapp" ~ query ~ "&numero=" ~ channel.public_id) %}
+      <a href="{{ url }}" class="inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if current else 'bg-surface-raised text-muted hover:text-fg' }}"
+        {%- if current %} aria-current="page" title="{{ t('whatsapp.ordem.' ~ ordem) }}"{% endif %}>
+        {{- t("whatsapp.filtro." ~ key) -}}
+        {%- if current %}{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4") }}<span class="sr-only">{{ t("whatsapp.ordem." ~ ordem) }}</span>{% endif -%}
+      </a>
       {%- endfor %}
     </nav>
     {%- endif %}
@@ -146,7 +155,7 @@
       <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
     </div>
     <div id="mensagens" class="flex flex-1 flex-col gap-1 overflow-y-auto bg-bg px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
-      <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}" hx-trigger="every 3s" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
+      <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
       {%- for b in bubbles %}
       {%- set m = b.message %}
       {%- if b.day %}
@@ -172,8 +181,12 @@
     <form id="escrever" method="post" action="/whatsapp/conversa/{{ chat.public_id }}/enviar" enctype="multipart/form-data" hx-post="/whatsapp/conversa/{{ chat.public_id }}/enviar" hx-encoding="multipart/form-data" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="flex shrink-0 flex-col gap-2 border-t border-border bg-surface p-3">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="filtro" value="{{ filtro }}">
-      {#- Os arquivos escolhidos (o whatsapp.js preenche) e o progresso do envio. #}
-      <ul id="anexos" class="flex flex-wrap gap-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
+      <input type="hidden" name="ordem" value="{{ ordem }}">
+      {#- Os arquivos escolhidos, como no WhatsApp: a foto e o vídeo em miniatura, o resto com o
+          ícone e a extensão (o whatsapp.js preenche, com o ícone deste template), e o progresso
+          do envio. #}
+      <template id="icone-arquivo">{{ icon("file-text", "size-8") }}</template>
+      <ul id="anexos" class="flex flex-wrap gap-3 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
       <p id="progresso" class="text-sm text-muted" role="status" hidden></p>
       <div class="flex items-end gap-2">
         <label for="arquivos" class="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" title="{{ t('whatsapp.anexar') }}">

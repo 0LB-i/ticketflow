@@ -1,6 +1,6 @@
 // Chat do WhatsApp (web/templates/whatsapp/index.html): Enter envia (Shift+Enter quebra a linha), o
 // campo cresce com o texto, os arquivos escolhidos (pelo clipe ou arrastados sobre as mensagens)
-// aparecem acima do campo (com o X para tirar), o
+// aparecem acima do campo em miniatura (com o X para tirar), o
 // envio mostra o progresso, a conversa abre no fim e continua no fim quando chega mensagem (se a
 // pessoa estava lá embaixo), e a lista de conversas não volta ao topo ao se atualizar.
 
@@ -27,21 +27,61 @@ function tamanho (bytes) {
   return `${valor.toLocaleString(document.documentElement.lang, { maximumFractionDigits: i ? 1 : 0 })} ${unidades[i]}`
 }
 
-// Os arquivos escolhidos, como etiquetas com o X para tirar um deles.
+// Os arquivos escolhidos, como no WhatsApp: a foto e o vídeo em miniatura, o resto com o ícone e a
+// extensão; embaixo o nome e o tamanho, e o X para tirar. As miniaturas usam o próprio arquivo
+// (URL.createObjectURL), liberado quando a lista se refaz.
+let miniaturas = []
+
+function previa (arquivo) {
+  const caixa = document.createElement('div')
+  caixa.className = 'flex h-24 w-full items-center justify-center overflow-hidden rounded bg-bg text-muted'
+  if (/^(image|video)\//.test(arquivo.type)) {
+    const url = URL.createObjectURL(arquivo)
+    miniaturas.push(url)
+    const midia = document.createElement(arquivo.type.startsWith('image/') ? 'img' : 'video')
+    midia.src = url
+    midia.className = 'size-full object-cover'
+    if (midia.tagName === 'VIDEO') {
+      midia.muted = true
+      midia.preload = 'metadata'
+    } else {
+      midia.alt = ''
+    }
+    caixa.append(midia)
+    return caixa
+  }
+  caixa.classList.add('flex-col', 'gap-1')
+  caixa.append(document.getElementById('icone-arquivo').content.cloneNode(true))
+  const extensao = arquivo.name.includes('.') ? arquivo.name.split('.').pop() : ''
+  if (extensao) {
+    const rotulo = document.createElement('span')
+    rotulo.className = 'max-w-full truncate px-1 text-xs font-semibold uppercase'
+    rotulo.textContent = extensao
+    caixa.append(rotulo)
+  }
+  return caixa
+}
+
 function mostrarAnexos (entrada) {
   const lista = document.getElementById('anexos')
   if (!lista) return
+  miniaturas.forEach((url) => URL.revokeObjectURL(url))
+  miniaturas = []
   lista.replaceChildren()
   const arquivos = Array.from(entrada.files)
   arquivos.forEach((arquivo, indice) => {
     const item = document.createElement('li')
-    item.className = 'inline-flex max-w-xs items-center gap-2 rounded-md bg-surface-raised px-2 py-1 text-sm'
+    item.className = 'relative flex w-28 flex-col gap-1 rounded-md bg-surface-raised p-1 text-xs'
+    item.title = arquivo.name
     const nome = document.createElement('span')
-    nome.className = 'truncate'
-    nome.textContent = `${arquivo.name} · ${tamanho(arquivo.size)}`
+    nome.className = 'truncate px-0.5 font-medium'
+    nome.textContent = arquivo.name
+    const peso = document.createElement('span')
+    peso.className = 'px-0.5 text-muted'
+    peso.textContent = tamanho(arquivo.size)
     const tirar = document.createElement('button')
     tirar.type = 'button'
-    tirar.className = 'shrink-0 rounded px-1 text-muted hover:text-fg'
+    tirar.className = 'absolute -top-2 -right-2 inline-flex size-6 items-center justify-center rounded-full border border-border bg-surface text-sm text-muted shadow-sm hover:text-fg'
     tirar.textContent = '×'
     tirar.setAttribute('aria-label', `${entrada.dataset.tirar || 'Remover'} ${arquivo.name}`)
     tirar.addEventListener('click', () => {
@@ -50,7 +90,7 @@ function mostrarAnexos (entrada) {
       entrada.files = restantes.files
       mostrarAnexos(entrada)
     })
-    item.append(nome, tirar)
+    item.append(previa(arquivo), nome, peso, tirar)
     lista.append(item)
   })
   lista.hidden = arquivos.length === 0

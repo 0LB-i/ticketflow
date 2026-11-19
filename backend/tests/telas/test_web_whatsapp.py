@@ -336,7 +336,9 @@ def test_a_conversa_aberta_so_atualiza_quando_algo_muda(
     assert arquivo.headers["content-disposition"].startswith("inline")
 
 
-def test_abas_todas_nao_lidas_e_lidas(client: TestClient, db: Session, settings: Settings) -> None:
+def test_abas_todas_e_nao_lidas_com_a_ordem(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
     criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
     outro = "5511888880000@s.whatsapp.net"
@@ -354,8 +356,13 @@ def test_abas_todas_nao_lidas_e_lidas(client: TestClient, db: Session, settings:
     assert "Maria Cliente" in html and "João" in html
     nao_lidas = client.get("/whatsapp", params={"filtro": "nao_lidas"}).text
     assert "Maria Cliente" in nao_lidas and "João" not in nao_lidas
-    lidas = client.get("/whatsapp", params={"filtro": "lidas"}).text
-    assert "João" in lidas and "Maria Cliente" not in lidas
+    assert "Lidas<" not in html  # a aba Lidas saiu
+    # A João chegou por último: em cima por padrão; com a ordem invertida, embaixo.
+    assert html.index("João") < html.index("Maria Cliente")
+    assert "Mais recentes primeiro" in html and "filtro=todas&amp;ordem=antigas" in html
+    antigas = client.get("/whatsapp", params={"ordem": "antigas"}).text
+    assert antigas.index("Maria Cliente") < antigas.index("João")
+    assert "Mais antigas primeiro" in antigas
     # Aberta, a conversa fica lida e sai da aba Não lidas na hora.
     maria = _conversa(db)
     html = client.get(f"/whatsapp/conversa/{maria.public_id}", params={"filtro": "nao_lidas"}).text
