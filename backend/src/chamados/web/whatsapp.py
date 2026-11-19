@@ -544,7 +544,8 @@ async def media(
         media_type=show or "application/octet-stream",
         filename=message.file_name or path.name,
         content_disposition_type="inline" if show else "attachment",
-        headers={"Cache-Control": "private, max-age=86400"},
+        # O arquivo de uma mensagem nunca muda: rolar ou reabrir a conversa não baixa de novo.
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
 
 

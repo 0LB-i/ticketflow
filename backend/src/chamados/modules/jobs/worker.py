@@ -59,6 +59,10 @@ GAVE_UP: dict[str, service.Task] = {"whatsapp.send": _whatsapp_send_failed}
 # Tarefas demoradas, numa fila à parte: subir um vídeo grande ao WhatsApp leva até 30 min, e os
 # e-mails e as outras tarefas não esperam por ele.
 SLOW = frozenset({"whatsapp.send"})
+# A fila delas segura a trava da tarefa enquanto ela roda: com os 5 min de transação parada das
+# outras conexões, o PostgreSQL derrubaria o envio de um vídeo (30 min na ponte) no meio, e a
+# tarefa voltaria à fila sem contar a tentativa, mandando o vídeo de novo, sem fim.
+SLOW_IDLE_IN_TRANSACTION = "40min"
 # Rotinas diárias (docs/10 §10.11), no horário da máquina.
 ROUTINES = {"attachments.purge": time(3, 0), "jobs.cleanup": time(3, 30)}
 # Eventos do outbox que viram tarefas: os e-mails dos chamados (docs/10 §10.10).
@@ -97,7 +101,8 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     log.info("worker_iniciado")
     # O que chega do WhatsApp corre ao lado da fila: uma tarefa demorada não atrasa as mensagens.
     whatsapp = asyncio.create_task(whatsapp_consumer.run(sessionmaker, settings, stop))
-    slow = asyncio.create_task(slow_lane(sessionmaker, settings, stop))
+    slow_engine = create_engine(settings.database_url, idle_in_transaction=SLOW_IDLE_IN_TRANSACTION)
+    slow = asyncio.create_task(slow_lane(make_sessionmaker(slow_engine), settings, stop))
     try:
         while not stop.is_set():
             if not await tick(sessionmaker, settings):
@@ -107,6 +112,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         stop.set()
         await whatsapp
         await slow
+        await slow_engine.dispose()
         await engine.dispose()
         log.info("worker_encerrado")
 

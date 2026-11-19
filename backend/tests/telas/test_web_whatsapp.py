@@ -1006,6 +1006,7 @@ def test_envio_de_arquivos_vai_pela_fila_com_a_legenda_assinada(
     html = client.get(f"/whatsapp/conversa/{chat.public_id}/arquivo/{pagina.id}")
     assert html.headers["content-type"] == "application/octet-stream"
     assert html.headers["content-disposition"].startswith("attachment")
+    assert html.headers["cache-control"] == "private, max-age=31536000, immutable"
 
     async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:

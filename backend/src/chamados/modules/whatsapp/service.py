@@ -623,6 +623,9 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
     text = message.body or ""
     if channel.sign_messages and message.author is not None:
         text = signed(text, message.author.display_name).rstrip()
+    # Sem transação aberta durante o envio: subir um arquivo grande leva mais que os 5 min de
+    # transação parada que o PostgreSQL aceita, e a sessão cairia no meio.
+    await db.commit()
     if message.media_path:
         await bridge.send_media(
             channel.public_id,
@@ -643,8 +646,9 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
         update(WhatsAppMessage)
         .where(WhatsAppMessage.id == message.id, WhatsAppMessage.status == "pending")
         .values(status="sent")
-        .execution_options(synchronize_session="fetch")
     )
+    # O que o banco tem agora: "sent", ou o "entregue" que chegou durante o envio (a tela mostra).
+    await db.refresh(message, ["status"])
 
 
 async def send_text(

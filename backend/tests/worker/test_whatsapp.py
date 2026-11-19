@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
+from chamados.db.engine import create_engine
+from chamados.db.session import make_sessionmaker
 from chamados.modules.jobs import service as jobs
 from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
@@ -217,3 +219,28 @@ def test_entregue_que_chega_durante_o_envio_nao_volta_para_enviada(
     rodar(settings, roda)
     db.expire_all()
     assert mensagem.status == "delivered"
+
+
+def test_envio_demorado_nao_segura_transacao_aberta(db: Session, settings: Settings) -> None:
+    """Subir um vídeo passa do prazo de transação parada: a sessão não pode ficar numa transação
+    durante a chamada à ponte, ou o PostgreSQL a derruba e o envio se repete."""
+    mensagem = _pendente(db, _canal(db))
+
+    class PonteLenta(Bridge):
+        def __init__(self) -> None:
+            super().__init__(socket=None)  # type: ignore[arg-type]
+
+        async def send_text(self, *_args: Any) -> None:
+            await asyncio.sleep(1.5)
+
+    async def main() -> None:
+        engine = create_engine(settings.database_url, idle_in_transaction="1s")
+        try:
+            async with make_sessionmaker(engine)() as s:
+                await service.retry_send(s, PonteLenta(), mensagem.id)
+        finally:
+            await engine.dispose()
+
+    asyncio.run(main())
+    db.expire_all()
+    assert mensagem.status == "sent"

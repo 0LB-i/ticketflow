@@ -21,7 +21,7 @@
 // A estrutura segue a ponte do Hermes Agent (NousResearch, licença MIT), com a fila em disco.
 
 import { createServer } from 'node:http';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -63,13 +63,15 @@ function connectionEvent(id, channel) {
 }
 
 // Os LIDs (contatos sem o número à vista) de quem a Baileys já sabe o número: ela guarda o par na
-// sessão, em lid-mapping-<lid>_reverse.json. Ao conectar, a ponte manda todos, para o TicketFlow
-// juntar a conversa guardada pelo LID com a do número.
-function knownLids(dir) {
+// sessão, em lid-mapping-<lid>_reverse.json. Ao conectar, a ponte manda os que ainda não mandou
+// (`sent`, os LIDs já mandados desde que a ponte subiu), para o TicketFlow juntar a conversa
+// guardada pelo LID com a do número. Só lê os arquivos dos novos: a cada reconexão, ler e mandar
+// todos travaria a ponte e o worker à toa.
+function knownLids(dir, sent) {
   const lids = [];
   for (const file of readdirSync(dir)) {
     const match = /^lid-mapping-(\d+)_reverse\.json$/.exec(file);
-    if (!match) continue;
+    if (!match || sent.has(`${match[1]}@lid`)) continue;
     try {
       const pn = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
       if (typeof pn === 'string' && pn) lids.push({ lid: `${match[1]}@lid`, pn: `${pn}@s.whatsapp.net` });
@@ -98,7 +100,8 @@ async function withPhones(sock, msg, event) {
 // Downloads da mídia que chega, um de cada vez e fora do caminho das mensagens: a mensagem aparece
 // na hora, e o arquivo chega depois (evento `media`). Uma ponte reiniciada no meio perde os que
 // estavam na fila (a mensagem fica com "mídia não baixada").
-const downloads = makeSerialQueue((error) => log('erro_ao_baixar', { error: String(error) }));
+// O prazo do idleGuard chega como AbortError, com o motivo na causa.
+const downloads = makeSerialQueue((error) => log('erro_ao_baixar', { error: String(error), cause: error?.cause ? String(error.cause) : undefined }));
 const DOWNLOAD_IDLE_MS = 60_000; // sem chegar nenhum dado por isto, o download desiste
 
 function download(id, channel, msg, event) {
@@ -112,14 +115,18 @@ function download(id, channel, msg, event) {
     const relative = incomingPath(id, event.id);
     const file = path.join(MEDIA, relative);
     mkdirSync(path.dirname(file), { recursive: true });
+    // Baixa ao lado e só troca no fim: o mesmo arquivo pode vir de novo (o histórico de um novo
+    // pareamento), e um download que falha não apaga nem corta o que já estava baixado.
+    const part = `${file}.part`;
     const guard = idleGuard(DOWNLOAD_IDLE_MS);
     try {
       const stream = await guard.until(
         downloadMediaMessage(msg, 'stream', {}, { logger, reuploadRequest: channel.sock?.updateMediaMessage }),
       );
-      await pipeline(stream, guard.watch, createWriteStream(file), { signal: guard.signal });
+      await pipeline(stream, guard.watch, createWriteStream(part), { signal: guard.signal });
+      renameSync(part, file);
     } catch (error) {
-      rmSync(file, { force: true }); // sem o arquivo pela metade na pasta
+      rmSync(part, { force: true });
       throw error;
     } finally {
       guard.done();
@@ -198,12 +205,34 @@ function rememberGroup(channel, meta) {
   if (meta?.id) channel.groupMeta.set(meta.id, { meta, at: Date.now() });
 }
 
+// O grupo mudou (entrou ou saiu alguém, nossas mudanças): pergunta de novo na próxima vez, e a
+// pergunta que já estava em andamento não entra no cache (traria os participantes de antes).
+function forgetGroup(channel, jid) {
+  channel.groupMeta?.delete(jid);
+  channel.groupFetching?.delete(jid);
+}
+
+// Sem a entrada, uma pergunta só por grupo: as confirmações e as mensagens que chegam juntas (e o
+// envio) esperam a mesma resposta. Cada socket tem as suas (open() recomeça o mapa).
 async function groupMeta(channel, jid) {
   const hit = cachedGroup(channel, jid);
   if (hit) return hit;
-  const meta = await channel.sock.groupMetadata(jid);
-  rememberGroup(channel, meta);
-  return meta;
+  channel.groupFetching ??= new Map();
+  const fetching = channel.groupFetching;
+  let pending = fetching.get(jid);
+  if (!pending) {
+    pending = channel.sock.groupMetadata(jid).then((meta) => {
+      if (fetching.get(jid) === pending) rememberGroup(channel, meta); // não esquecida no meio
+      return meta;
+    });
+    pending
+      .finally(() => {
+        if (fetching.get(jid) === pending) fetching.delete(jid);
+      })
+      .catch(() => {}); // o erro vai para quem pediu
+    fetching.set(jid, pending);
+  }
+  return pending;
 }
 
 // O assunto e o tamanho dos grupos: a mensagem não traz.
@@ -307,7 +336,10 @@ async function open(id) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const { state, saveCreds } = await useMultiFileAuthState(dir);
   const channel = existing ?? { state: 'connecting', qr: null, phone: null, name: null, retries: 0 };
-  Object.assign(channel, { state: 'connecting', qr: null, stopping: false });
+  // groupFetching: as perguntas do socket anterior (morto) não servem a este.
+  Object.assign(channel, { state: 'connecting', qr: null, stopping: false, groupFetching: new Map() });
+  // Pareamento novo (sessão sem o número): os LIDs da sessão nova vão todos de novo.
+  if (!state.creds.me) channel.lidsSent = new Set();
   channels.set(id, channel);
 
   const sock = makeWASocket({
@@ -321,7 +353,8 @@ async function open(id) {
     // Sem guardar as mensagens enviadas aqui: o suficiente para o reenvio da criptografia.
     getMessage: async () => ({ conversation: '' }),
     // Os participantes do grupo no envio, do cache (sem ele, a Baileys pergunta a cada mensagem).
-    cachedGroupMetadata: async (jid) => cachedGroup(channel, jid),
+    // Sem a entrada (ou vencida), busca e guarda: sem isso, a Baileys perguntaria a cada envio.
+    cachedGroupMetadata: async (jid) => (isGroup(jid) ? groupMeta(channel, jid) : undefined),
   });
   channel.sock = sock;
 
@@ -364,8 +397,12 @@ async function open(id) {
       sock.groupFetchAllParticipating()
         .then((groups) => Object.values(groups || {}).forEach((meta) => rememberGroup(channel, meta)))
         .catch((error) => log('erro_nos_grupos', { channel: id, error: String(error) }));
-      const lids = knownLids(dir);
-      if (lids.length) queue.push({ type: 'lids', channel: id, lids });
+      channel.lidsSent ??= new Set();
+      const lids = knownLids(dir, channel.lidsSent);
+      if (lids.length) {
+        queue.push({ type: 'lids', channel: id, lids });
+        for (const { lid } of lids) channel.lidsSent.add(lid);
+      }
       log('conectado', { channel: id });
     } else if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -479,7 +516,7 @@ async function open(id) {
 
   // Entrou ou saiu alguém, ou mudou quem é admin: pergunta de novo na próxima vez.
   sock.ev.on('group-participants.update', ({ id: jid }) => {
-    channel.groupMeta?.delete(jid);
+    forgetGroup(channel, jid);
   });
 
   return channel;
@@ -562,14 +599,14 @@ async function handle(req, res) {
       if (action === 'group-subject') {
         if (!body.subject) return send(res, 400, { error: 'nome vazio' });
         await channel.sock.groupUpdateSubject(jid, String(body.subject));
-        channel.groupMeta?.delete(jid);
+        forgetGroup(channel, jid);
         return send(res, 200, { ok: true });
       }
       if (action === 'group-add') {
         const phones = (Array.isArray(body.phones) ? body.phones : []).map((p) => String(p).replace(/\D/g, '')).filter(Boolean);
         if (!phones.length) return send(res, 400, { error: 'nenhum número' });
         const results = await channel.sock.groupParticipantsUpdate(jid, phones.map((p) => `${p}@s.whatsapp.net`), 'add');
-        channel.groupMeta?.delete(jid);
+        forgetGroup(channel, jid);
         return send(res, 200, results.map(({ status, jid: who }) => ({ status: String(status), jid: who || null })));
       }
       const file = resolveInside(MEDIA, body.path);

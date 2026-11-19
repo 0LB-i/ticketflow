@@ -8,6 +8,15 @@
 
 const PERTO_DO_FIM = 80 // px
 
+// As atualizações automáticas marcadas com data-so-visivel (a lista e a conversa aberta) não rodam
+// com a aba escondida: a conversa aberta seria marcada como lida para todos que atendem o número,
+// sem ninguém olhando. Ao voltar à aba, a próxima volta (até 3 s) atualiza. Não pelo filtro [...]
+// do hx-trigger: o htmx o monta com Function(), que o CSP da produção bloqueia (sem 'unsafe-eval'),
+// e o filtro some sem aviso.
+document.addEventListener('htmx:confirm', (evento) => {
+  if (document.hidden && evento.target.hasAttribute('data-so-visivel')) evento.preventDefault()
+})
+
 function rolarAteOFim () {
   const mensagens = document.getElementById('mensagens')
   if (mensagens) mensagens.scrollTop = mensagens.scrollHeight

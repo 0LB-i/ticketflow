@@ -45,7 +45,7 @@
 <div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
   {#- Conversas #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
-    {%- if channel %} hx-get="{{ ('/whatsapp/conversa/' ~ chat.public_id ~ '/lista' ~ suffix) if chat else ('/whatsapp' ~ suffix ~ '&numero=' ~ channel.public_id) }}&lista={{ lista }}" hx-trigger="every 5s [!document.hidden], whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
+    {%- if channel %} hx-get="{{ ('/whatsapp/conversa/' ~ chat.public_id ~ '/lista' ~ suffix) if chat else ('/whatsapp' ~ suffix ~ '&numero=' ~ channel.public_id) }}&lista={{ lista }}" hx-trigger="every 5s, whatsapp-lista from:body" data-so-visivel hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
     <h1 id="conversas-titulo" class="sr-only">{{ t("whatsapp.titulo") }}</h1>
     {{ sources("whatsapp", interno_nao_lidas, whatsapp_nao_lidas) }}
     {%- if channels | length > 1 %}
@@ -198,7 +198,7 @@
       <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
     </div>
     <div id="mensagens" class="flex flex-1 flex-col gap-1 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
-      <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s [!document.hidden]" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
+      <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s" data-so-visivel hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
       {%- for b in bubbles %}
       {%- set m = b.message %}
       {%- if b.day %}

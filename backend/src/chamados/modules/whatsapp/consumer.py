@@ -8,7 +8,7 @@ from contextlib import suppress
 from typing import Any
 
 import structlog
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
@@ -19,8 +19,10 @@ log = structlog.get_logger(__name__)
 
 WAIT_S = 25  # o long-poll: a ponte responde assim que chega um evento
 RETRY_S = 5  # ponte fora do ar: tenta de novo depois disto
-# Erros do próprio evento (o dado), não do banco: tentar de novo não adianta.
-INVALID = (DataError, IntegrityError, KeyError, TypeError, ValueError)
+# Erro do próprio dado (SQLSTATE 22xxx: o NUL no texto, um número fora da faixa), que se repete a
+# cada tentativa. Só ele é descartado: um bug no código (KeyError, TypeError), a migração faltando
+# (a CHECK recusa) ou uma corrida passageira (IntegrityError) seguram o lote, sem perder nada.
+INVALID = (DataError,)
 
 
 async def drain(sessionmaker: async_sessionmaker[AsyncSession], bridge: Bridge, wait: int) -> int:
