@@ -32,6 +32,11 @@ export function incomingPath(channel, id) {
   return path.join('in', channel, String(id).replace(/[^A-Za-z0-9]/g, '_'));
 }
 
+// A foto de um contato ou grupo: uma por conversa, trocada quando muda.
+export function avatarPath(channel, jid) {
+  return path.join('avatars', channel, `${String(jid).replace(/[^A-Za-z0-9]/g, '_')}.jpg`);
+}
+
 // O conteúdo do sendMessage da Baileys para cada tipo. O GIF e o SVG vão como documento (o
 // WhatsApp não mostra GIF como foto), e o áudio não leva legenda.
 export function mediaContent({ file, kind, mime, fileName, caption }) {

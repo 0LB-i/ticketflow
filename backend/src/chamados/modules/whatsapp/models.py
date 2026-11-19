@@ -113,6 +113,10 @@ class WhatsAppChat(Base):
     name: Mapped[str | None] = mapped_column(Text)  # do contato, do grupo ou o pushName
     unread: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A foto do contato ou do grupo (a miniatura do WhatsApp), na pasta media; nula sem foto (ou
+    # escondida pela privacidade). `avatar_checked_at`: quando a ponte olhou pela última vez.
+    avatar_path: Mapped[str | None] = mapped_column(Text)
+    avatar_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -22,7 +22,7 @@ from chamados.modules.notifications import handlers
 from chamados.modules.notifications.tasks import send_email
 from chamados.modules.whatsapp import consumer as whatsapp_consumer
 from chamados.modules.whatsapp.bridge import get_bridge
-from chamados.modules.whatsapp.service import retry_send
+from chamados.modules.whatsapp.service import request_avatars, retry_send
 
 log = structlog.get_logger(__name__)
 
@@ -37,10 +37,15 @@ async def _send_whatsapp(db: AsyncSession, settings: Settings, args: dict[str, A
     await retry_send(db, get_bridge(settings), int(args["message_id"]))
 
 
+async def _whatsapp_avatars(db: AsyncSession, settings: Settings, args: dict[str, Any]) -> None:
+    await request_avatars(db, get_bridge(settings), int(args["channel_id"]))
+
+
 TASKS: dict[str, service.Task] = {
     "attachments.purge": _purge_attachments,
     "jobs.cleanup": service.cleanup,
     "notifications.send_email": send_email,
+    "whatsapp.avatars": _whatsapp_avatars,
     "whatsapp.send": _send_whatsapp,
 }
 # Rotinas diárias (docs/10 §10.11), no horário da máquina.

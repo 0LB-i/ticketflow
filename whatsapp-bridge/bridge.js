@@ -8,6 +8,7 @@
 //   POST /channels/:id/start     conecta (sem sessão salva, gera o QR code)
 //   POST /channels/:id/logout    desconecta o aparelho e apaga a sessão
 //   POST /channels/:id/send      { jid, text, id } envia um texto com o id que o TicketFlow gerou
+//   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/send-media { jid, path, kind, mime, file_name, caption, id } envia um arquivo
 //                                da pasta media (o caminho é relativo a ela)
 //   GET  /events?after=N&wait=S  eventos depois de N (espera até S segundos se não houver)
@@ -16,7 +17,7 @@
 // A estrutura segue a ponte do Hermes Agent (NousResearch, licença MIT), com a fila em disco.
 
 import { createServer } from 'node:http';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -30,7 +31,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 
 import { isGroup, MEDIA_KINDS, messageEvent, receiptOf } from './content.js';
-import { diskOk, HISTORY_MAX, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
+import { avatarPath, diskOk, HISTORY_MAX, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
 const DIR = process.env.WHATSAPP_DIR || '/var/lib/ticketflow/whatsapp';
@@ -120,6 +121,47 @@ function download(id, channel, msg, event) {
       mime: event.mime,
       size: statSync(file).size,
     });
+  });
+}
+
+// As fotos dos contatos e dos grupos (a miniatura do WhatsApp), uma de cada vez e com pausa, para
+// não encher o WhatsApp de perguntas: de quem manda mensagem e das conversas que o TicketFlow pede
+// (rota avatars). Cada uma no máximo uma vez por dia; o evento `avatar` leva o caminho, ou nulo
+// sem foto (ou escondida pela privacidade).
+const AVATAR_EVERY_MS = 24 * 60 * 60 * 1000;
+const AVATAR_PAUSE_MS = 1000;
+const avatarChecked = new Map(); // `${canal}|${jid}` → quando
+const avatars = makeSerialQueue((error) => log('erro_na_foto', { error: String(error) }));
+
+function fetchAvatar(id, channel, jid) {
+  const key = `${id}|${jid}`;
+  if (!jid || Date.now() - (avatarChecked.get(key) || 0) < AVATAR_EVERY_MS) return;
+  avatarChecked.set(key, Date.now());
+  avatars(async () => {
+    if (!channel.sock || channel.state !== 'connected') {
+      avatarChecked.delete(key); // tenta de novo no próximo pedido
+      return;
+    }
+    let url = null;
+    try {
+      url = await channel.sock.profilePictureUrl(jid, 'preview');
+    } catch (error) {
+      if (![401, 403, 404].includes(error?.data)) {
+        avatarChecked.delete(key);
+        throw error;
+      }
+    }
+    let relative = null;
+    if (url && diskOk(DIR)) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`foto: HTTP ${response.status}`);
+      relative = avatarPath(id, jid);
+      const file = path.join(MEDIA, relative);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+    }
+    queue.push({ type: 'avatar', channel: id, jid, path: relative });
+    await new Promise((resolve) => setTimeout(resolve, AVATAR_PAUSE_MS));
   });
 }
 
@@ -282,6 +324,7 @@ async function start(id) {
       events.push(event);
       // O que enviamos daqui o TicketFlow já tem; o resto (inclusive o do celular), baixa.
       if (!sentHere.has(event.id)) media.push([msg, event]);
+      fetchAvatar(id, channel, event.jid);
     }
     if (lids.length) events.unshift({ type: 'lids', channel: id, lids });
     queue.push(...events);
@@ -405,6 +448,15 @@ async function handle(req, res) {
     }
     if (action === 'logout') {
       await logout(id);
+      return send(res, 200, { ok: true });
+    }
+    if (action === 'avatars') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const { jids } = await readJson(req);
+      for (const jid of Array.isArray(jids) ? jids : []) {
+        if (typeof jid === 'string') fetchAvatar(id, channel, jid);
+      }
       return send(res, 200, { ok: true });
     }
     if (action === 'send-media') {

@@ -11,7 +11,7 @@ import shutil
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -24,6 +24,7 @@ from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
 
 from chamados.core.permissions import Actor
+from chamados.core.text import LIKE_ESCAPE, contains_pattern
 from chamados.modules.audit.service import record
 from chamados.modules.identity.deps import Auth
 from chamados.modules.identity.models import User
@@ -101,10 +102,12 @@ async def list_chats(
     user_id: int | None = None,
     unread: bool = False,
     oldest_first: bool = False,
+    search: str | None = None,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
     a última mensagem (LATERAL: uma leitura do índice por conversa). As fixadas por `user_id` vêm
-    antes, na ordem dela. `unread`: só as não lidas (as fixadas também)."""
+    antes, na ordem dela. `unread`: só as não lidas (as fixadas também); `search`: só as que têm
+    o texto no nome ou no número (sem diferença de acentos)."""
     last = (
         select(WhatsAppMessage.id)
         .where(WhatsAppMessage.chat_id == WhatsAppChat.id)
@@ -135,8 +138,37 @@ async def list_chats(
     )
     if unread:
         query = query.where(WhatsAppChat.unread > 0)
+    if search:
+        term = contains_pattern(search)
+        query = query.where(
+            func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
+            | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
+        )
     rows = await db.execute(query)
     return [ChatRow(chat, msg, position is not None) for chat, msg, position in rows]
+
+
+FOUND = 50  # mensagens achadas pela busca
+
+
+async def search_messages(
+    db: AsyncSession, channel: WhatsAppChannel, search: str
+) -> list[tuple[WhatsAppMessage, WhatsAppChat]]:
+    """As mensagens do número com o texto (sem diferença de acentos), das mais novas para trás,
+    cada uma com a conversa. Sem índice: percorre as mensagens do número (cabe enquanto são
+    poucas; com muitas, um índice trigram numa unaccent imutável)."""
+    term = contains_pattern(search)
+    rows = await db.execute(
+        select(WhatsAppMessage, WhatsAppChat)
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+        .where(
+            WhatsAppChat.channel_id == channel.id,
+            func.unaccent(WhatsAppMessage.body).ilike(func.unaccent(term), escape=LIKE_ESCAPE),
+        )
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .limit(FOUND)
+    )
+    return [(message, chat) for message, chat in rows]
 
 
 async def list_messages(
@@ -389,13 +421,48 @@ async def chat_media(
 
 def media_file(media: Path, message: WhatsAppMessage) -> Path:
     """O arquivo de uma mensagem, só dentro da pasta media."""
-    if not message.media_path:
+    return inside_media(media, message.media_path)
+
+
+def inside_media(media: Path, relative: str | None) -> Path:
+    """Um arquivo da pasta media (de uma mensagem ou a foto da conversa), só dentro dela."""
+    if not relative:
         raise HTTPException(404, NO_FILE)
     root = media.resolve()
-    path = (root / message.media_path).resolve()
+    path = (root / relative).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise HTTPException(404, NO_FILE)
     return path
+
+
+# A foto de cada conversa é olhada de novo depois disto (a ponte também olha quem manda mensagem).
+AVATAR_EVERY = timedelta(days=3)
+AVATARS = 500  # por vez
+
+
+async def request_avatars(db: AsyncSession, bridge: Bridge, channel_id: int) -> None:
+    """Tarefa da fila (whatsapp.avatars, quando o número conecta): pede à ponte as fotos das
+    conversas que nunca foram olhadas ou faz tempo, das mais recentes para trás."""
+    channel = await db.get(WhatsAppChannel, channel_id)
+    if channel is None:
+        return
+    since = datetime.now(UTC) - AVATAR_EVERY
+    jids = (
+        await db.scalars(
+            select(WhatsAppChat.jid)
+            .where(
+                WhatsAppChat.channel_id == channel.id,
+                WhatsAppChat.last_message_at.is_not(None),
+                ~WhatsAppChat.jid.endswith("@lid"),
+                (WhatsAppChat.avatar_checked_at.is_(None))
+                | (WhatsAppChat.avatar_checked_at < since),
+            )
+            .order_by(WhatsAppChat.last_message_at.desc())
+            .limit(AVATARS)
+        )
+    ).all()
+    if jids:
+        await bridge.avatars(channel.public_id, list(jids))
 
 
 async def retry_send(db: AsyncSession, bridge: Bridge, message_id: int) -> None:
@@ -509,6 +576,19 @@ async def _ingest_media(db: AsyncSession, channel: WhatsAppChannel, event: dict[
         message.file_size = event.get("size") or message.file_size
 
 
+async def _ingest_avatar(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
+    """A ponte olhou a foto da conversa: o caminho na pasta media, ou nulo sem foto."""
+    if event.get("jid"):
+        await db.execute(
+            update(WhatsAppChat)
+            .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == str(event["jid"]))
+            .values(
+                avatar_path=str(event["path"]) if event.get("path") else None,
+                avatar_checked_at=func.now(),
+            )
+        )
+
+
 async def _ingest_names(db: AsyncSession, channel: WhatsAppChannel, names: Iterable[Any]) -> None:
     for item in names:
         if isinstance(item, dict) and item.get("jid") and item.get("name"):
@@ -593,6 +673,8 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
             await _ingest_message(db, channel, event)
         elif kind == "names":
             await _ingest_names(db, channel, event.get("names") or [])
+        elif kind == "avatar":
+            await _ingest_avatar(db, channel, event)
         elif kind == "lids":
             await _ingest_lids(db, channel, event.get("lids") or [])
         elif kind == "status":
@@ -601,6 +683,8 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
             await _ingest_media(db, channel, event)
         elif kind == "connection" and event.get("state") in STATES:
             channel.state = event["state"]
+            if channel.state == "connected":
+                jobs.enqueue(db, "whatsapp.avatars", channel_id=channel.id)
             if event.get("phone"):
                 channel.phone = str(event["phone"])
     await db.commit()

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { diskOk, incomingPath, mediaContent, resolveInside } from './media.js';
+import { avatarPath, diskOk, incomingPath, mediaContent, resolveInside } from './media.js';
 
 test('caminhos vindos do TicketFlow ficam dentro da pasta de mídia', () => {
   assert.equal(resolveInside('/m', 'out/c1/a.pdf'), '/m/out/c1/a.pdf');
@@ -37,4 +37,9 @@ test('o conteúdo de envio de cada tipo', () => {
   const doc = mediaContent({ ...base, kind: 'document', mime: null, fileName: 'nota.pdf' });
   assert.equal(doc.fileName, 'nota.pdf');
   assert.equal(doc.mimetype, 'application/octet-stream');
+});
+
+test('a foto do contato fica numa pasta por número, com o jid sem caracteres estranhos', () => {
+  assert.equal(avatarPath('c1', '5511999990000@s.whatsapp.net'), 'avatars/c1/5511999990000_s_whatsapp_net.jpg');
+  assert.equal(avatarPath('c1', '../x@g.us'), 'avatars/c1/___x_g_us.jpg');
 });

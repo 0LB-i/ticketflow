@@ -11,10 +11,15 @@
 
 {% block main_class %}flex min-h-0 min-w-0 flex-1{% endblock %}
 
+{#- A foto do contato ou do grupo, quando a ponte achou; senão a inicial (ou o ícone do grupo). #}
 {% macro chat_avatar(item, size="size-10") -%}
+{%- if item.avatar_path and item.avatar_checked_at %}
+<img src="/whatsapp/conversa/{{ item.public_id }}/foto?v={{ item.avatar_checked_at.timestamp() | int }}" alt="" loading="lazy" class="{{ size }} shrink-0 rounded-full bg-primary-subtle object-cover">
+{%- else %}
 <span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">
   {%- if item.is_group %}{{ icon("users-round", "size-5") }}{% else %}{{ (item.name or "#")[:1] | upper }}{% endif -%}
 </span>
+{%- endif %}
 {%- endmacro %}
 
 {#- O arquivo de uma mensagem: foto, vídeo e áudio na própria tela; o resto, para baixar. #}
@@ -62,8 +67,24 @@
 <script src="{{ static('js/whatsapp.js') }}" defer></script>
 {% endblock %}
 
+{#- A busca do topo, nesta tela, é do WhatsApp: conversas pelo nome ou número e mensagens pelo
+    texto. Com a conversa aberta, ela continua aberta. #}
+{% block busca %}
+<form role="search" method="get" action="{{ ('/whatsapp/conversa/' ~ chat.public_id) if chat else '/whatsapp' }}" class="hidden max-w-md flex-1 md:mr-auto md:flex">
+  {%- if channel and not chat %}<input type="hidden" name="numero" value="{{ channel.public_id }}">{% endif %}
+  <input type="hidden" name="filtro" value="{{ filtro }}">
+  <input type="hidden" name="ordem" value="{{ ordem }}">
+  <label class="relative flex-1">
+    <span class="sr-only">{{ t("whatsapp.buscar") }}</span>
+    {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('whatsapp.buscar') }}" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+  </label>
+</form>
+{% endblock %}
+
 {% block content %}
-{%- set suffix = "?filtro=" ~ filtro ~ "&ordem=" ~ ordem -%}
+{%- set busca = ("&q=" ~ (q | urlencode)) if q else "" -%}
+{%- set suffix = "?filtro=" ~ filtro ~ "&ordem=" ~ ordem ~ busca -%}
 <div class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
   {#- Conversas #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
@@ -87,7 +108,7 @@
       {%- set current = filtro == key %}
       {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}
       {%- set next_order = ("antigas" if ordem == "recentes" else "recentes") if current else ordem %}
-      {%- set query = "?filtro=" ~ key ~ "&ordem=" ~ next_order %}
+      {%- set query = "?filtro=" ~ key ~ "&ordem=" ~ next_order ~ busca %}
       {%- set url = ("/whatsapp/conversa/" ~ chat.public_id ~ query) if chat else ("/whatsapp" ~ query ~ "&numero=" ~ channel.public_id) %}
       <a href="{{ url }}" class="inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if current else 'bg-surface-raised text-muted hover:text-fg' }}"
         {%- if current %} aria-current="page" title="{{ t('whatsapp.ordem.' ~ ordem) }}"{% endif %}>
@@ -100,11 +121,17 @@
 
     {%- if not channel %}
     <p class="p-4 text-muted">{{ t("whatsapp.semNumero") }}</p>
-    {%- elif not rows %}
+    {%- elif q and not rows and not found %}
+    <p class="p-4 text-muted">{{ t("whatsapp.nadaEncontrado", q=q) }}</p>
+    {%- elif not rows and not q %}
     <p class="p-4 text-muted">{{ t("whatsapp.semConversas") if filtro == "todas" else t("whatsapp.nenhumaNoFiltro") }}</p>
     {%- else %}
+    <div class="flex-1 overflow-y-auto" data-mantem-rolagem>
+    {%- if q and rows %}
+    <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("whatsapp.resultadoConversas") }}</h2>
+    {%- endif %}
     {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
-    <ul id="lista-conversas" class="flex-1 overflow-y-auto" data-mantem-rolagem data-ordem-fixadas="/whatsapp/fixadas/ordem" data-csrf="{{ csrf_token }}">
+    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/fixadas/ordem" data-csrf="{{ csrf_token }}">
       {%- for row in rows %}
       {%- set item = row.chat %}
       {%- set current = chat and chat.id == item.id %}
@@ -136,7 +163,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="fixar" value="{{ '0' if row.pinned else '1' }}">
           {%- set label = t("whatsapp.desafixar" if row.pinned else "whatsapp.fixar") %}
-          <button type="submit" class="group/alfinete inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-border hover:text-fg focus-visible:opacity-100 {{ '' if row.pinned else 'opacity-0 group-hover:opacity-100' }}" title="{{ label }}" aria-label="{{ label }}">
+          <button type="submit" class="group/alfinete inline-flex size-8 items-center justify-center rounded-md text-primary hover:bg-border focus-visible:opacity-100 {{ '' if row.pinned else 'opacity-0 group-hover:opacity-100' }}" title="{{ label }}" aria-label="{{ label }}">
             {%- if row.pinned %}
             <span class="group-hover/alfinete:hidden">{{ icon("pin", "size-4") }}</span><span class="hidden group-hover/alfinete:inline">{{ icon("pin-off", "size-4") }}</span>
             {%- else %}{{ icon("pin", "size-4") }}{% endif -%}
@@ -145,6 +172,27 @@
       </li>
       {%- endfor %}
     </ul>
+    {#- Na busca, as mensagens com o texto, das mais novas para trás; abrem a conversa. #}
+    {%- if found %}
+    <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("whatsapp.resultadoMensagens") }}</h2>
+    <ul id="mensagens-achadas">
+      {%- for m, item in found %}
+      <li>
+        <a href="/whatsapp/conversa/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border px-4 py-3 hover:bg-surface-raised">
+          {{ chat_avatar(item) }}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="flex items-baseline gap-2">
+              <span class="truncate font-medium">{{ item.name or contact_label(item.jid) }}</span>
+              <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
+            </span>
+            <span class="line-clamp-2 text-sm text-muted">{% if m.from_me %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body }}</span>
+          </span>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+    </div>
     {%- endif %}
   </section>
 

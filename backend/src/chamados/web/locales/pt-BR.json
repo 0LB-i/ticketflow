@@ -985,6 +985,10 @@
       "todas": "Todas",
       "nao_lidas": "Não lidas"
     },
+    "buscar": "Buscar conversas e mensagens",
+    "nadaEncontrado": "Nada encontrado para “{q}”.",
+    "resultadoConversas": "Conversas",
+    "resultadoMensagens": "Mensagens",
     "fixar": "Fixar conversa",
     "desafixar": "Desafixar conversa",
     "arrasteFixada": "Arraste para mudar a ordem das fixadas",

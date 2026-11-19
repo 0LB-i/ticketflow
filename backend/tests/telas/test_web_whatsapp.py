@@ -42,6 +42,7 @@ class PonteFalsa(Bridge):
         self.midias: list[dict[str, Any]] = []
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
+        self.fotos: list[tuple[uuid.UUID, list[str]]] = []
 
     def _confere(self) -> None:
         if self.fora:
@@ -67,6 +68,10 @@ class PonteFalsa(Bridge):
     async def send_media(self, channel: uuid.UUID, jid: str, **dados: Any) -> None:
         self._confere()
         self.midias.append({"channel": channel, "jid": jid, **dados})
+
+    async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
+        self._confere()
+        self.fotos.append((channel, jids))
 
 
 @pytest.fixture
@@ -489,6 +494,79 @@ def test_fixadas_no_topo_na_ordem_de_cada_pessoa(
     # Sem o token CSRF, não fixa.
     r = client.post(f"/whatsapp/conversa/{ciro.public_id}/fixar", data={"fixar": "1"})
     assert r.status_code == 403
+
+
+def test_a_busca_do_topo_procura_conversas_e_mensagens(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    outro = "5511888880000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Preciso da segunda via do boleto"),
+        _msg(canal, "M2", "Bom dia", jid=outro, sender=outro, push_name="João"),
+    )
+    entrar(client, "ana@x.com")
+    html = client.get("/whatsapp").text
+    # Nesta tela, a busca do topo é do WhatsApp.
+    assert 'action="/whatsapp"' in html and "Buscar conversas e mensagens" in html
+    assert 'action="/chamados"' not in html
+    # Pelo nome, sem diferença de acentos; e pelo número.
+    assert _lista(client, q="joao") == ["João"]
+    assert _lista(client, q="88888") == ["João"]
+    # Pelo texto da mensagem: a conversa não tem o texto no nome, a mensagem aparece embaixo.
+    html = client.get("/whatsapp", params={"q": "BOLETO"}).text
+    achadas = html.split('id="mensagens-achadas"')[1]
+    assert "Maria Cliente" in achadas and "segunda via do boleto" in achadas
+    assert 'id="lista-conversas"' in html and "Mensagens" in html
+    # A busca continua na atualização da lista e nos links.
+    assert "q=BOLETO" in html
+    html = client.get("/whatsapp", params={"q": "xyz%"}).text
+    assert "Nada encontrado para “xyz%”." in html
+
+
+def test_a_foto_do_contato_vem_da_ponte(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    # Conectou: a tarefa pede à ponte as fotos que faltam.
+    _chega(settings, {"type": "connection", "channel": str(canal.public_id), "state": "connected"})
+    tarefa = db.scalar(select(Job).where(Job.task == "whatsapp.avatars"))
+    assert tarefa is not None
+
+    async def pedir(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await service.request_avatars(s, ponte, canal.id)
+
+    rodar(settings, pedir)
+    assert ponte.fotos == [(canal.public_id, [CLIENTE])]
+    entrar(client, "ana@x.com")
+    assert f"/whatsapp/conversa/{maria.public_id}/foto" not in client.get("/whatsapp").text
+    # A ponte achou a foto.
+    foto = settings.whatsapp_dir / "media" / "avatars" / "c" / "maria.jpg"
+    foto.parent.mkdir(parents=True)
+    foto.write_bytes(b"\xff\xd8foto")
+    evento = {"type": "avatar", "channel": str(canal.public_id), "jid": CLIENTE}
+    _chega(settings, {**evento, "path": "avatars/c/maria.jpg"})
+    assert f"/whatsapp/conversa/{maria.public_id}/foto?v=" in client.get("/whatsapp").text
+    r = client.get(f"/whatsapp/conversa/{maria.public_id}/foto")
+    assert r.status_code == 200 and r.content == b"\xff\xd8foto"
+    # Olhada agora: não pede de novo.
+    ponte.fotos.clear()
+    rodar(settings, pedir)
+    assert ponte.fotos == []
+    # Sem foto (ou escondida): volta a inicial.
+    _chega(settings, {**evento, "path": None})
+    assert client.get(f"/whatsapp/conversa/{maria.public_id}/foto").status_code == 404
+    # Quem não é do grupo não vê.
+    client.post("/api/v1/auth/logout")
+    criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
+    entrar(client, "rui@x.com")
+    assert client.get(f"/whatsapp/conversa/{maria.public_id}/foto").status_code == 403
 
 
 def test_no_grupo_do_whatsapp_aparece_quem_mandou(

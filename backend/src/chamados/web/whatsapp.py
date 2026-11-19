@@ -1,9 +1,10 @@
 """Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do WhatsApp
 Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as conversas
-fixadas de cada pessoa (no topo, na ordem que ela arrasta), o envio de texto e de arquivos e os
-ticks. A conversa aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem
-mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As regras ficam em
-`modules/whatsapp/service`.
+fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a do topo da tela, aqui só no
+WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos contatos e dos
+grupos, o envio de texto e de arquivos e os ticks. A conversa aberta pergunta a cada 3 s se mudou
+algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As regras
+ficam em `modules/whatsapp/service`.
 """
 
 import uuid
@@ -135,6 +136,7 @@ async def _render(
     chat: WhatsAppChat | None = None,
     filtro: str = "todas",
     ordem: str = "recentes",
+    q: str = "",
     only_list: bool = False,
     messages: list[WhatsAppMessage] | None = None,
     draft: str = "",
@@ -160,10 +162,12 @@ async def _render(
             user_id=page.auth.actor.user_id,
             unread=filtro == "nao_lidas",
             oldest_first=ordem == "antigas",
+            search=q or None,
         )
         if channel
         else []
     )
+    found = await service.search_messages(db, channel, q) if channel and q else []
     labels = Labels(page)
     return page.render(
         "whatsapp/index.html",
@@ -174,6 +178,8 @@ async def _render(
         chat=chat,
         filtro=filtro,
         ordem=ordem,
+        q=q,
+        found=found,
         bubbles=_bubbles(page, chat, messages) if chat else [],
         version=version(messages),
         when=labels.when,
@@ -191,9 +197,15 @@ async def whatsapp_page(
     numero: str | None = None,
     filtro: str | None = None,
     ordem: str | None = None,
+    q: str = "",
 ) -> HTMLResponse:
     return await _render(
-        page, db, channel_id=_uuid(numero), filtro=_filter(filtro), ordem=_order(ordem)
+        page,
+        db,
+        channel_id=_uuid(numero),
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        q=q.strip(),
     )
 
 
@@ -205,13 +217,20 @@ async def chat_page(
     versao: str | None = None,
     filtro: str | None = None,
     ordem: str | None = None,
+    q: str = "",
 ) -> Response:
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     messages = await service.list_messages(db, chat)
     if versao is not None and versao == version(messages):
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
     return await _render(
-        page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), messages=messages
+        page,
+        db,
+        chat=chat,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        q=q.strip(),
+        messages=messages,
     )
 
 
@@ -222,11 +241,18 @@ async def chat_list(
     db: DB,
     filtro: str | None = None,
     ordem: str | None = None,
+    q: str = "",
 ) -> HTMLResponse:
     """A lista de conversas, com a conversa aberta marcada (a atualização a cada 5 s)."""
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     return await _render(
-        page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), only_list=True
+        page,
+        db,
+        chat=chat,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        q=q.strip(),
+        only_list=True,
     )
 
 
@@ -262,6 +288,16 @@ async def reorder_pins(
     ids = [i for i in (_uuid(c) for c in conversas or []) if i is not None]
     await service.reorder_pins(db, page.auth.actor.user_id, ids)
     return Response(status_code=204, headers=PINS_CHANGED)
+
+
+@router.get(URL + "/conversa/{chat_id}/foto")
+async def avatar(chat_id: str, request: Request, page: LoggedPageDep, db: DB) -> FileResponse:
+    """A foto do contato ou do grupo (a URL leva `?v=` de quando foi olhada: muda com a foto)."""
+    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    path = service.inside_media(media_dir(request.app.state.settings), chat.avatar_path)
+    return FileResponse(
+        path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"}
+    )
 
 
 @router.get(URL + "/conversa/{chat_id}/arquivo/{message_id}")

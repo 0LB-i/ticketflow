@@ -985,6 +985,10 @@
       "todas": "All",
       "nao_lidas": "Unread"
     },
+    "buscar": "Search chats and messages",
+    "nadaEncontrado": "Nothing found for “{q}”.",
+    "resultadoConversas": "Chats",
+    "resultadoMensagens": "Messages",
     "fixar": "Pin chat",
     "desafixar": "Unpin chat",
     "arrasteFixada": "Drag to reorder pinned chats",

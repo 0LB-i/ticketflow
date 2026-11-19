@@ -56,6 +56,11 @@ class Bridge:
             "POST", f"/channels/{channel}/send", json={"jid": jid, "text": text, "id": wa_id}
         )
 
+    async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
+        """Pede as fotos desses contatos e grupos: a ponte busca uma de cada vez e manda o evento
+        `avatar` de cada uma."""
+        await self._request("POST", f"/channels/{channel}/avatars", json={"jids": jids})
+
     async def send_media(
         self,
         channel: uuid.UUID,
