@@ -8,7 +8,7 @@
 {% from "whatsapp/_macros.html" import chat_avatar with context %}
 {%- set base = "/whatsapp/conversa/" ~ chat.public_id %}
 {%- set swap = 'hx-target="#painel" hx-swap="outerHTML"' %}
-<aside id="painel" aria-labelledby="painel-titulo" class="flex w-96 shrink-0 flex-col border-l border-border bg-surface">
+<aside id="painel" aria-labelledby="painel-titulo" class="flex w-128 shrink-0 flex-col border-l border-border bg-surface">
   <div class="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
     <button type="button" data-fecha-painel class="inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.painel.fechar') }}">{{ icon("x") }}</button>
     <h2 id="painel-titulo" class="font-semibold">{{ t("whatsapp.painel.grupo" if chat.is_group else "whatsapp.painel.contato") }}</h2>
@@ -61,17 +61,17 @@
     {%- endif %}
 
     {#- Os dados. #}
-    <dl class="flex flex-col gap-3">
+    <dl class="flex flex-col gap-2">
       {%- if not chat.is_group %}
-      <div><dt class="text-sm text-muted">{{ t("whatsapp.painel.telefone") }}</dt><dd>{{ contact_label(chat.jid) }}</dd></div>
-      {%- if chat.name %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.nomeWhatsapp") }}</dt><dd>{{ chat.name }}</dd></div>{% endif %}
-      {%- if info.about %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.recado") }}</dt><dd class="break-words whitespace-pre-wrap">{{ info.about }}</dd></div>{% endif %}
+      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.telefone") }}:</dt><dd class="min-w-0">{{ contact_label(chat.jid) }}</dd></div>
+      {%- if chat.name %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.nomeWhatsapp") }}:</dt><dd class="min-w-0">{{ chat.name }}</dd></div>{% endif %}
+      {%- if info.about %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.recado") }}:</dt><dd class="min-w-0 break-words whitespace-pre-wrap">{{ info.about }}</dd></div>{% endif %}
       {%- else %}
-      {%- if info.description %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.descricao") }}</dt><dd class="break-words whitespace-pre-wrap">{{ info.description }}</dd></div>{% endif %}
-      {%- if info.created %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.criado") }}</dt><dd>{{ day(info.created) }}</dd></div>{% endif %}
+      {%- if info.description %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.descricao") }}:</dt><dd class="min-w-0 break-words whitespace-pre-wrap">{{ info.description }}</dd></div>{% endif %}
+      {%- if info.created %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.criado") }}:</dt><dd class="min-w-0">{{ day(info.created) }}</dd></div>{% endif %}
       {%- endif %}
-      {%- if info.first_at %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.desde") }}</dt><dd>{{ day(info.first_at) }}</dd></div>{% endif %}
-      <div><dt class="text-sm text-muted">{{ t("whatsapp.painel.mensagens") }}</dt><dd>{{ info.messages }}</dd></div>
+      {%- if info.first_at %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.desde") }}:</dt><dd class="min-w-0">{{ day(info.first_at) }}</dd></div>{% endif %}
+      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.mensagens") }}:</dt><dd class="min-w-0">{{ info.messages }}</dd></div>
     </dl>
 
     {%- if chat.is_group %}
@@ -86,7 +86,8 @@
       <select id="contato-do-grupo" data-poe-numero="numeros" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">
         <option value="">{{ t("whatsapp.painel.escolherContato") }}</option>
         {%- for c in info.contacts %}
-        <option value="{{ c.jid.split('@')[0] }}">{{ chat_label(c) }}{% if c.display_name or c.name %} · {{ contact_label(c.jid) }}{% endif %}</option>
+        {%- set nome = c.display_name or c.name or info.contact_names.get(c.jid) %}
+        <option value="{{ c.jid.split('@')[0] }}">{% if nome %}{{ nome }} · {% endif %}{{ contact_label(c.jid) }}</option>
         {%- endfor %}
       </select>
       {%- endif %}

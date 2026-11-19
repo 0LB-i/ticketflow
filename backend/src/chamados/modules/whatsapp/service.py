@@ -11,7 +11,7 @@ import secrets
 import shutil
 import uuid
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -225,6 +225,8 @@ class ChatInfo:
     participants: list[Participant] | None = None
     # No grupo: os contatos do número (com conversa aqui) que ainda não estão nele, para adicionar.
     contacts: list[WhatsAppChat] | None = None
+    # Dos contatos sem nome guardado: o último nome com que mandaram mensagem (num grupo, talvez).
+    contact_names: dict[str, str] = field(default_factory=dict)
     admin: bool = False  # o nosso número é admin do grupo
     live: bool = False
     error: str | None = None
@@ -291,14 +293,36 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
                 WhatsAppChat.jid.not_in(inside) if inside else true(),
             )
         )
+        contacts = candidates.all()
+        info.contact_names = await _sender_names(
+            db, chat.channel_id, [c.jid for c in contacts if not (c.display_name or c.name)]
+        )
+
+        def known(c: WhatsAppChat) -> str | None:
+            return c.display_name or c.name or info.contact_names.get(c.jid)
+
         info.contacts = sorted(
-            candidates.all(),
-            key=lambda c: (
-                (c.display_name or c.name) is None,
-                (c.display_name or c.name or c.jid).lower(),
-            ),
+            contacts, key=lambda c: (known(c) is None, (known(c) or c.jid).lower())
         )
     return info
+
+
+async def _sender_names(db: AsyncSession, channel_id: int, jids: list[str]) -> dict[str, str]:
+    """O último nome (pushName) com que cada um mandou mensagem a este número, em qualquer
+    conversa: o nome de quem só falou num grupo, ou cuja conversa ficou sem nome."""
+    if not jids:
+        return {}
+    rows = await db.execute(
+        select(WhatsAppMessage.sender_jid, WhatsAppMessage.sender_name)
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+        .where(
+            WhatsAppChat.channel_id == channel_id,
+            WhatsAppMessage.sender_jid.in_(jids),
+            WhatsAppMessage.sender_name.is_not(None),
+        )
+        .order_by(WhatsAppMessage.sent_at)
+    )
+    return {jid: name for jid, name in rows if jid and name}
 
 
 async def _known_names(
