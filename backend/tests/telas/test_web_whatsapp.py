@@ -750,6 +750,32 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert client.get(f"{url}/dados").status_code == 403
 
 
+def test_a_lista_so_volta_quando_muda(client: TestClient, db: Session, settings: Settings) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{maria.public_id}").text
+    # A conversa abre sem recarregar a página: os links da lista trocam só o #whatsapp.
+    assert 'id="whatsapp"' in html and 'hx-boost="true" hx-target="#whatsapp"' in html
+    atualizar = re.search(r'hx-get="([^"]+/lista[^"]+)"', html)
+    assert atualizar is not None
+    url = atualizar.group(1).replace("&amp;", "&")
+    assert client.get(url).status_code == 204  # nada mudou
+    _chega(settings, _msg(canal, "M2", "Mais uma"))
+    r = client.get(url)
+    assert r.status_code == 200 and "Mais uma" in r.text
+    # O nome de exibição também muda a lista.
+    novo = re.search(r'hx-get="([^"]+/lista[^"]+)"', r.text)
+    assert novo is not None
+    url = novo.group(1).replace("&amp;", "&")
+    assert client.get(url).status_code == 204
+    dados = {"csrf_token": token_csrf(client), "nome": "Maria F."}
+    client.post(f"/whatsapp/conversa/{maria.public_id}/nome-exibicao", data=dados)
+    assert client.get(url).status_code == 200
+
+
 def test_no_grupo_do_whatsapp_aparece_quem_mandou(
     client: TestClient, db: Session, settings: Settings
 ) -> None:

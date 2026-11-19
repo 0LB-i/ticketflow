@@ -169,19 +169,52 @@ function fetchAvatar(id, channel, jid, { force = false } = {}) {
   });
 }
 
-// O assunto e o tamanho dos grupos: a mensagem não traz; pergunta uma vez e guarda.
+// Cache na memória, por número: os dados dos grupos (groupMetadata: assunto, descrição e
+// participantes) e o recado dos contatos. Perguntar ao WhatsApp leva ~0,2 s; o painel lateral, o
+// nome dos grupos nas mensagens, os ticks do grupo e o envio ao grupo (cachedGroupMetadata, que
+// a Baileys usa para saber a quem mandar) leem daqui. Ao conectar, os grupos vêm todos de uma
+// vez (groupFetchAllParticipating); os eventos de grupo e as nossas mudanças atualizam ou apagam
+// a entrada, e o prazo cobre o que escapar (o recado não tem evento).
+const GROUP_TTL_MS = 30 * 60 * 1000;
+const ABOUT_TTL_MS = 30 * 60 * 1000;
+
+function cachedGroup(channel, jid) {
+  const hit = channel.groupMeta?.get(jid);
+  return hit && Date.now() - hit.at < GROUP_TTL_MS ? hit.meta : undefined;
+}
+
+function rememberGroup(channel, meta) {
+  channel.groupMeta ??= new Map();
+  if (meta?.id) channel.groupMeta.set(meta.id, { meta, at: Date.now() });
+}
+
+async function groupMeta(channel, jid) {
+  const hit = cachedGroup(channel, jid);
+  if (hit) return hit;
+  const meta = await channel.sock.groupMetadata(jid);
+  rememberGroup(channel, meta);
+  return meta;
+}
+
+// O assunto e o tamanho dos grupos: a mensagem não traz.
 async function groupInfo(channel, jid) {
-  channel.groups ??= new Map();
-  if (channel.groups.has(jid)) return channel.groups.get(jid);
   try {
-    const meta = await channel.sock.groupMetadata(jid);
+    const meta = await groupMeta(channel, jid);
     // Os outros participantes (sem o próprio número): quantos precisam ler para o tick ficar azul.
-    const info = { name: meta.subject || null, others: Math.max(1, (meta.participants?.length || 2) - 1) };
-    channel.groups.set(jid, info);
-    return info;
+    return { name: meta.subject || null, others: Math.max(1, (meta.participants?.length || 2) - 1) };
   } catch {
     return { name: null, others: null };
   }
+}
+
+async function contactAbout(channel, jid) {
+  channel.about ??= new Map();
+  const hit = channel.about.get(jid);
+  if (hit && Date.now() - hit.at < ABOUT_TTL_MS) return hit.about;
+  const status = await channel.sock.fetchStatus(jid).catch(() => null);
+  const about = status?.[0]?.status?.status ?? null;
+  if (status) channel.about.set(jid, { about, at: Date.now() });
+  return about;
 }
 
 // O número de um participante (que pode vir só pelo LID), para a tela mostrar e achar o nome.
@@ -196,12 +229,8 @@ async function participantPhone(sock, participant) {
 // quem é admin) e se o nosso número é admin.
 async function chatInfo(channel, jid) {
   const sock = channel.sock;
-  if (!isGroup(jid)) {
-    const status = await sock.fetchStatus(jid).catch(() => null);
-    return { about: status?.[0]?.status?.status ?? null };
-  }
-  const meta = await sock.groupMetadata(jid);
-  channel.groups?.delete(jid); // o tamanho e o assunto podem ter mudado
+  if (!isGroup(jid)) return { about: await contactAbout(channel, jid) };
+  const meta = await groupMeta(channel, jid);
   const me = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
   const participants = [];
   for (const participant of meta.participants || []) {
@@ -271,6 +300,8 @@ async function start(id) {
     markOnlineOnConnect: false,
     // Sem guardar as mensagens enviadas aqui: o suficiente para o reenvio da criptografia.
     getMessage: async () => ({ conversation: '' }),
+    // Os participantes do grupo no envio, do cache (sem ele, a Baileys pergunta a cada mensagem).
+    cachedGroupMetadata: async (jid) => cachedGroup(channel, jid),
   });
   channel.sock = sock;
 
@@ -310,6 +341,9 @@ async function start(id) {
       channel.phone = sock.user?.id ? jidNormalizedUser(sock.user.id).split('@')[0] : null;
       channel.name = sock.user?.name || sock.user?.verifiedName || null;
       connectionEvent(id, channel);
+      sock.groupFetchAllParticipating()
+        .then((groups) => Object.values(groups || {}).forEach((meta) => rememberGroup(channel, meta)))
+        .catch((error) => log('erro_nos_grupos', { channel: id, error: String(error) }));
       const lids = knownLids(dir);
       if (lids.length) queue.push({ type: 'lids', channel: id, lids });
       log('conectado', { channel: id });
@@ -411,12 +445,21 @@ async function start(id) {
   sock.ev.on('groups.update', (updates) => {
     const names = [];
     for (const group of updates || []) {
-      if (group.id && group.subject) {
-        channel.groups?.set(group.id, group.subject);
-        names.push({ jid: group.id, name: group.subject });
-      }
+      // O que mudou (assunto, descrição, regras) entra no que está guardado.
+      const hit = group.id && channel.groupMeta?.get(group.id);
+      if (hit) Object.assign(hit.meta, group);
+      if (group.id && group.subject) names.push({ jid: group.id, name: group.subject });
     }
     if (names.length) queue.push({ type: 'names', channel: id, names });
+  });
+
+  sock.ev.on('groups.upsert', (groups) => {
+    for (const meta of groups || []) rememberGroup(channel, meta);
+  });
+
+  // Entrou ou saiu alguém, ou mudou quem é admin: pergunta de novo na próxima vez.
+  sock.ev.on('group-participants.update', ({ id: jid }) => {
+    channel.groupMeta?.delete(jid);
   });
 
   return channel;
@@ -499,14 +542,14 @@ async function handle(req, res) {
       if (action === 'group-subject') {
         if (!body.subject) return send(res, 400, { error: 'nome vazio' });
         await channel.sock.groupUpdateSubject(jid, String(body.subject));
-        channel.groups?.delete(jid);
+        channel.groupMeta?.delete(jid);
         return send(res, 200, { ok: true });
       }
       if (action === 'group-add') {
         const phones = (Array.isArray(body.phones) ? body.phones : []).map((p) => String(p).replace(/\D/g, '')).filter(Boolean);
         if (!phones.length) return send(res, 400, { error: 'nenhum número' });
         const results = await channel.sock.groupParticipantsUpdate(jid, phones.map((p) => `${p}@s.whatsapp.net`), 'add');
-        channel.groups?.delete(jid);
+        channel.groupMeta?.delete(jid);
         return send(res, 200, results.map(({ status, jid: who }) => ({ status: String(status), jid: who || null })));
       }
       const file = resolveInside(MEDIA, body.path);

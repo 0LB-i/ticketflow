@@ -97,14 +97,27 @@ function mostrarAnexos (entrada) {
   lista.hidden = arquivos.length === 0
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+// A tela da conversa pronta: na abertura e depois de trocar de conversa sem recarregar a página
+// (os links da lista trocam só o #whatsapp, iniciar() roda de novo no #whatsapp novo).
+function iniciar () {
+  const tela = document.getElementById('whatsapp')
+  if (!tela || tela.dataset.iniciada) return
+  tela.dataset.iniciada = '1'
   rolarAteOFim()
+  // As fotos carregam depois e empurram a conversa: fica no fim.
+  tela.querySelectorAll('#mensagens img, #mensagens video').forEach((midia) => {
+    midia.addEventListener('load', rolarAteOFim, { once: true })
+    midia.addEventListener('loadedmetadata', rolarAteOFim, { once: true })
+  })
   const campo = document.querySelector('[data-envia-com-enter]')
   if (campo) {
     ajustarAltura(campo)
     campo.focus()
   }
-})
+  prepararArrastar()
+}
+document.addEventListener('DOMContentLoaded', iniciar)
+document.addEventListener('htmx:afterSettle', iniciar)
 
 document.addEventListener('keydown', (e) => {
   const campo = e.target.closest?.('[data-envia-com-enter]')
@@ -169,7 +182,6 @@ function prepararArrastar () {
     document.querySelector('[data-envia-com-enter]')?.focus()
   })
 }
-document.addEventListener('DOMContentLoaded', prepararArrastar)
 
 // As fixadas trocam de lugar arrastando (li[data-fixada] da #lista-conversas): o item anda com o
 // mouse e, ao soltar, a nova ordem vai para o servidor. Enquanto arrasta, a lista não se atualiza

@@ -7,6 +7,7 @@ algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase 2 troca isso por
 ficam em `modules/whatsapp/service`.
 """
 
+import hashlib
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -134,6 +135,35 @@ def version(messages: list[WhatsAppMessage]) -> str:
     return f"{last}-{ticks}-{files}"
 
 
+def list_version(
+    rows: list[service.ChatRow],
+    found: list[tuple[WhatsAppMessage, WhatsAppChat]],
+    today: date,
+) -> str:
+    """O que a lista mostra: muda com mensagem nova, os ticks, as não lidas, as fixadas, os nomes,
+    as fotos e o dia (a hora vira "Ontem"). A atualização a cada 5 s só troca a lista quando muda
+    (204 sem mudança): menos dados pela rede e a tela não se redesenha à toa."""
+    parts: list[object] = [today]
+    for row in rows:
+        c, last = row.chat, row.last
+        parts.append(
+            (
+                c.id,
+                c.last_message_at,
+                c.unread,
+                row.pinned,
+                c.display_name,
+                c.name,
+                c.avatar_checked_at,
+                c.avatar_path,
+                last.id if last else None,
+                last.status if last else None,
+            )
+        )
+    parts.extend(m.id for m, _ in found)
+    return hashlib.sha1(repr(parts).encode(), usedforsecurity=False).hexdigest()[:16]
+
+
 async def _render(
     page: LoggedPage,
     db: DB,
@@ -144,11 +174,12 @@ async def _render(
     ordem: str = "recentes",
     q: str = "",
     only_list: bool = False,
+    known_list: str | None = None,
     messages: list[WhatsAppMessage] | None = None,
     draft: str = "",
     error: str | None = None,
     status_code: int = 200,
-) -> HTMLResponse:
+) -> Response:
     channels = list(await service.visible_channels(db, page.auth.actor))
     channel: WhatsAppChannel | None = None
     if chat is not None:
@@ -175,6 +206,9 @@ async def _render(
     )
     found = await service.search_messages(db, channel, q) if channel and q else []
     labels = Labels(page)
+    lista = list_version(rows, found, labels.today)
+    if known_list is not None and known_list == lista:
+        return Response(status_code=204)  # a atualização da lista: nada mudou
     return page.render(
         "whatsapp/index.html",
         status_code=status_code,
@@ -188,6 +222,7 @@ async def _render(
         found=found,
         bubbles=_bubbles(page, chat, messages) if chat else [],
         version=version(messages),
+        lista=lista,
         when=labels.when,
         contact_label=contact_label,
         chat_label=chat_label,
@@ -205,7 +240,8 @@ async def whatsapp_page(
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
-) -> HTMLResponse:
+    lista: str | None = None,
+) -> Response:
     return await _render(
         page,
         db,
@@ -213,6 +249,7 @@ async def whatsapp_page(
         filtro=_filter(filtro),
         ordem=_order(ordem),
         q=q.strip(),
+        known_list=lista,
     )
 
 
@@ -249,8 +286,10 @@ async def chat_list(
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
-) -> HTMLResponse:
-    """A lista de conversas, com a conversa aberta marcada (a atualização a cada 5 s)."""
+    lista: str | None = None,
+) -> Response:
+    """A lista de conversas, com a conversa aberta marcada (a atualização a cada 5 s; 204 quando
+    nada mudou desde `lista`)."""
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     return await _render(
         page,
@@ -260,6 +299,7 @@ async def chat_list(
         ordem=_order(ordem),
         q=q.strip(),
         only_list=True,
+        known_list=lista,
     )
 
 
@@ -475,7 +515,7 @@ async def send(
     filtro: Field = "todas",
     ordem: Field = "recentes",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
-) -> HTMLResponse:
+) -> Response:
     check_csrf(page, csrf_token)
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     chosen = [f for f in arquivos or [] if f.filename]
