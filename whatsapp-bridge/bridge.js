@@ -57,6 +57,39 @@ function connectionEvent(id, channel) {
   queue.push({ type: 'connection', channel: id, state: channel.state, phone: channel.phone, name: channel.name });
 }
 
+// Os LIDs (contatos sem o número à vista) de quem a Baileys já sabe o número: ela guarda o par na
+// sessão, em lid-mapping-<lid>_reverse.json. Ao conectar, a ponte manda todos, para o TicketFlow
+// juntar a conversa guardada pelo LID com a do número.
+function knownLids(dir) {
+  const lids = [];
+  for (const file of readdirSync(dir)) {
+    const match = /^lid-mapping-(\d+)_reverse\.json$/.exec(file);
+    if (!match) continue;
+    try {
+      const pn = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
+      if (typeof pn === 'string' && pn) lids.push({ lid: `${match[1]}@lid`, pn: `${pn}@s.whatsapp.net` });
+    } catch {
+      // sendo gravado agora: vem com a próxima mensagem do contato
+    }
+  }
+  return lids;
+}
+
+// A mensagem que veio só com o LID (sem o número junto, como a enviada por outro aparelho do
+// número): o número que a Baileys já guardou na sessão. Sem isso, o mesmo contato abre duas
+// conversas. Devolve o par, para o TicketFlow juntar a conversa que já estava pelo LID.
+async function withPhones(sock, msg, event) {
+  const phone = async (jid) => {
+    if (!jid?.endsWith('@lid')) return jid;
+    const pn = await sock.signalRepository.lidMapping.getPNForLID(jid).catch(() => null);
+    return pn ? jidNormalizedUser(pn) : jid;
+  };
+  event.jid = await phone(event.jid);
+  event.sender = await phone(event.sender);
+  const lid = msg.key?.remoteJid ? jidNormalizedUser(msg.key.remoteJid) : null;
+  return lid?.endsWith('@lid') && !event.jid.endsWith('@lid') ? { lid, pn: event.jid } : null;
+}
+
 // Downloads da mídia que chega, um de cada vez e fora do caminho das mensagens: a mensagem aparece
 // na hora, e o arquivo chega depois (evento `media`). Uma ponte reiniciada no meio perde os que
 // estavam na fila (a mensagem fica com "mídia não baixada").
@@ -196,6 +229,8 @@ async function start(id) {
       channel.phone = sock.user?.id ? jidNormalizedUser(sock.user.id).split('@')[0] : null;
       channel.name = sock.user?.name || sock.user?.verifiedName || null;
       connectionEvent(id, channel);
+      const lids = knownLids(dir);
+      if (lids.length) queue.push({ type: 'lids', channel: id, lids });
       log('conectado', { channel: id });
     } else if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
@@ -237,14 +272,18 @@ async function start(id) {
   sock.ev.on('messages.upsert', async ({ messages }) => {
     const events = [];
     const media = [];
+    const lids = [];
     for (const msg of messages || []) {
       const event = messageEvent(id, msg);
       if (!event) continue;
+      const pair = await withPhones(sock, msg, event);
+      if (pair) lids.push(pair);
       if (isGroup(event.jid)) event.chat_name = await groupName(channel, event.jid);
       events.push(event);
       // O que enviamos daqui o TicketFlow já tem; o resto (inclusive o do celular), baixa.
       if (!sentHere.has(event.id)) media.push([msg, event]);
     }
+    if (lids.length) events.unshift({ type: 'lids', channel: id, lids });
     queue.push(...events);
     for (const [msg, event] of media) download(id, channel, msg, event);
   });
@@ -262,7 +301,7 @@ async function start(id) {
     groupReceipt(id, channel, receipt).catch((error) => log('erro_no_tick', { channel: id, error: String(error) }));
   });
 
-  sock.ev.on('messaging-history.set', ({ chats, contacts, messages }) => {
+  sock.ev.on('messaging-history.set', async ({ chats, contacts, messages }) => {
     const names = [];
     for (const chat of chats || []) {
       if (chat.id && chat.name) names.push({ jid: jidNormalizedUser(chat.id), name: chat.name });
@@ -278,6 +317,7 @@ async function start(id) {
     for (const msg of messages || []) {
       const event = messageEvent(id, msg, { history: true });
       if (!event) continue;
+      await withPhones(sock, msg, event);
       events.push(event);
       media.push([msg, event]);
     }

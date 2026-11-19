@@ -17,7 +17,7 @@ from typing import Any, BinaryIO
 
 import structlog
 from fastapi import HTTPException, Request
-from sqlalchemy import Select, select, true, update
+from sqlalchemy import Select, delete, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -465,6 +465,51 @@ async def _ingest_names(db: AsyncSession, channel: WhatsAppChannel, names: Itera
             )
 
 
+async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterable[Any]) -> None:
+    """O LID (o contato sem o número à vista) de quem a Baileys passou a saber o número: a conversa
+    guardada pelo LID vai para a do número (ou passa a ser ela), para o contato ter uma só."""
+    phones = {
+        str(item["lid"]): str(item["pn"])
+        for item in pairs
+        if isinstance(item, dict) and str(item.get("lid", "")).endswith("@lid") and item.get("pn")
+    }
+    if not phones:
+        return
+    lid_chats = await db.scalars(
+        select(WhatsAppChat).where(
+            WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid.in_(phones)
+        )
+    )
+    for old in lid_chats.all():
+        jid = phones[old.jid]
+        chat = await db.scalar(
+            select(WhatsAppChat).where(
+                WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == jid
+            )
+        )
+        if chat is None:
+            old.jid = jid
+            continue
+        # As mensagens que já estão nas duas (o mesmo id do WhatsApp) ficam só na do número.
+        repeated = select(WhatsAppMessage.wa_id).where(WhatsAppMessage.chat_id == chat.id)
+        await db.execute(
+            delete(WhatsAppMessage).where(
+                WhatsAppMessage.chat_id == old.id, WhatsAppMessage.wa_id.in_(repeated)
+            )
+        )
+        await db.execute(
+            update(WhatsAppMessage).where(WhatsAppMessage.chat_id == old.id).values(chat_id=chat.id)
+        )
+        chat.unread += old.unread
+        chat.name = chat.name or old.name
+        if old.last_message_at and (
+            chat.last_message_at is None or old.last_message_at > chat.last_message_at
+        ):
+            chat.last_message_at = old.last_message_at
+        await db.delete(old)
+    await db.flush()
+
+
 async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
     """Grava um lote de eventos da ponte (numa transação: a ponte só apaga depois do commit)."""
     channels: dict[str, WhatsAppChannel | None] = {}
@@ -487,6 +532,8 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
             await _ingest_message(db, channel, event)
         elif kind == "names":
             await _ingest_names(db, channel, event.get("names") or [])
+        elif kind == "lids":
+            await _ingest_lids(db, channel, event.get("lids") or [])
         elif kind == "status":
             await _ingest_status(db, channel, event)
         elif kind == "media":

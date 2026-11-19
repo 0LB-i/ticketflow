@@ -336,6 +336,44 @@ def test_a_conversa_aberta_so_atualiza_quando_algo_muda(
     assert arquivo.headers["content-disposition"].startswith("inline")
 
 
+def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Settings) -> None:
+    canal = _numero(db)
+    lid, outro_lid = "123@lid", "456@lid"
+    _chega(
+        settings,
+        _msg(canal, "N1", "Pelo número"),
+        _msg(
+            canal,
+            "L1",
+            "Pelo LID",
+            jid=lid,
+            sender=lid,
+            ts=int(datetime(2026, 11, 18, 14, 0, tzinfo=UTC).timestamp()),
+        ),
+        _msg(canal, "N1", "Pelo número", jid=lid, sender=lid),  # a mesma, nas duas
+        _msg(canal, "S1", "Só pelo LID", jid=outro_lid, sender=outro_lid, push_name="Pedro"),
+    )
+    pares = [
+        {"lid": lid, "pn": CLIENTE},
+        {"lid": outro_lid, "pn": "5511777770000@s.whatsapp.net"},
+        {"lid": "789@lid", "pn": "5511666660000@s.whatsapp.net"},  # sem conversa: nada muda
+    ]
+    _chega(settings, {"type": "lids", "channel": str(canal.public_id), "lids": pares})
+    db.expire_all()
+    conversas = {c.jid: c for c in db.scalars(select(WhatsAppChat))}
+    assert set(conversas) == {CLIENTE, "5511777770000@s.whatsapp.net"}
+    maria = conversas[CLIENTE]
+    textos = db.scalars(
+        select(WhatsAppMessage.body)
+        .where(WhatsAppMessage.chat_id == maria.id)
+        .order_by(WhatsAppMessage.sent_at)
+    ).all()
+    assert textos == ["Pelo número", "Pelo LID"]
+    # As não lidas das duas somam (a repetida tinha contado na do LID).
+    assert maria.unread == 3 and maria.last_message_at == datetime(2026, 11, 18, 14, 0, tzinfo=UTC)
+    assert conversas["5511777770000@s.whatsapp.net"].name == "Pedro"
+
+
 def test_abas_todas_e_nao_lidas_com_a_ordem(
     client: TestClient, db: Session, settings: Settings
 ) -> None:
