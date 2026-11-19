@@ -229,6 +229,18 @@ document.addEventListener('click', (e) => {
   if (fechar) fechar.closest('#painel').hidden = true
 })
 
+// Adicionar ao grupo: o contato escolhido na lista entra no campo dos números (junto com os que
+// já estavam), e a lista volta ao "Escolher um contato".
+document.addEventListener('change', (e) => {
+  const lista = e.target.closest?.('[data-poe-numero]')
+  if (!lista?.value) return
+  const campo = document.getElementById(lista.dataset.poeNumero)
+  const numeros = campo.value.split(/[,;\n]+/).map((n) => n.trim()).filter(Boolean)
+  if (!numeros.includes(lista.value)) numeros.push(lista.value)
+  campo.value = numeros.join(', ')
+  lista.value = ''
+})
+
 // Sem texto e sem arquivo, não envia.
 document.addEventListener('submit', (e) => {
   const form = e.target

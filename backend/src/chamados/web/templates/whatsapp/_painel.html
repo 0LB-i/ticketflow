@@ -43,10 +43,9 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="nome-exibicao" class="font-medium">{{ t("whatsapp.painel.nomeExibicao") }}</label>
       <div class="flex gap-2">
-        <input id="nome-exibicao" name="nome" value="{{ chat.display_name or '' }}" maxlength="100" placeholder="{{ chat.name or contact_label(chat.jid) }}" aria-describedby="nome-exibicao-dica" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+        <input id="nome-exibicao" name="nome" value="{{ chat.display_name or '' }}" maxlength="100" placeholder="{{ chat.name or contact_label(chat.jid) }}" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
         <button type="submit" class="{{ button_class('secondary') }}">{{ t("whatsapp.painel.salvar") }}</button>
       </div>
-      <p id="nome-exibicao-dica" class="text-sm text-muted">{{ t("whatsapp.painel.nomeExibicaoDica") }}</p>
     </form>
 
     {%- if chat.is_group %}
@@ -55,10 +54,9 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="nome-grupo" class="font-medium">{{ t("whatsapp.painel.nomeGrupo") }}</label>
       <div class="flex gap-2">
-        <input id="nome-grupo" name="nome" value="{{ chat.name or '' }}" maxlength="100" required aria-describedby="nome-grupo-dica" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
+        <input id="nome-grupo" name="nome" value="{{ chat.name or '' }}" maxlength="100" required class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
         <button type="submit" class="{{ button_class('secondary') }}">{{ t("whatsapp.painel.renomear") }}</button>
       </div>
-      <p id="nome-grupo-dica" class="text-sm text-muted">{{ t("whatsapp.painel.nomeGrupoDica") }}</p>
     </form>
     {%- endif %}
 
@@ -81,8 +79,18 @@
     <form method="post" action="{{ base }}/grupo/participantes" hx-post="{{ base }}/grupo/participantes" {{ swap | safe }} class="flex flex-col gap-1">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <label for="numeros" class="font-medium">{{ t("whatsapp.painel.adicionar") }}</label>
-      <textarea id="numeros" name="numeros" rows="2" required placeholder="5511999990000, 5521988880000" aria-describedby="numeros-dica" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted"></textarea>
-      <p id="numeros-dica" class="text-sm text-muted">{{ t("whatsapp.painel.adicionarDica") }}</p>
+      {#- Os contatos do número que ainda não estão no grupo: escolher põe o número no campo
+          (static/js/whatsapp.js), que também aceita números digitados. #}
+      {%- if info.contacts %}
+      <label for="contato-do-grupo" class="sr-only">{{ t("whatsapp.painel.escolherContato") }}</label>
+      <select id="contato-do-grupo" data-poe-numero="numeros" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">
+        <option value="">{{ t("whatsapp.painel.escolherContato") }}</option>
+        {%- for c in info.contacts %}
+        <option value="{{ c.jid.split('@')[0] }}">{{ chat_label(c) }}{% if c.display_name or c.name %} · {{ contact_label(c.jid) }}{% endif %}</option>
+        {%- endfor %}
+      </select>
+      {%- endif %}
+      <textarea id="numeros" name="numeros" rows="2" required placeholder="5511999990000, 5521988880000" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted"></textarea>
       <button type="submit" class="{{ button_class('secondary') }} self-start">{{ icon("plus", "size-4") }}{{ t("whatsapp.painel.adicionarBotao") }}</button>
       {%- if added %}
       <ul id="adicionados" class="mt-2 flex flex-col gap-1 text-sm" role="status">

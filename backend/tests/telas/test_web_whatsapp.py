@@ -654,6 +654,12 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
             chat_name="Equipe",
         ),
     )
+    # As conversas com a Maria e com o Pedro (que já está no grupo).
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "P1", "Oi", jid=pedro, sender=pedro, push_name="Pedro"),
+    )
     grupo_wa = _conversa(db, GRUPO_WA)
     ponte.dados = {
         "subject": "Equipe",
@@ -683,6 +689,11 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
         < participantes.index("Número escondido")
     )
     assert "+5511777770000" in participantes and "Admin" in participantes
+    # Para adicionar, os contatos do número que ainda não estão no grupo.
+    escolher = html.split('id="contato-do-grupo"')[1].split("</select>")[0]
+    assert '<option value="5511999990000">Maria Cliente · +5511999990000</option>' in escolher
+    assert "Pedro" not in escolher
+    assert "Só o pessoal do TicketFlow vê" not in html
     csrf = token_csrf(client)
     # Renomear: muda no WhatsApp e aqui.
     r = client.post(f"{url}/grupo/nome", data={"csrf_token": csrf, "nome": " Equipe de suporte "})

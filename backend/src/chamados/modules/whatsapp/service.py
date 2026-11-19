@@ -223,6 +223,8 @@ class ChatInfo:
     description: str | None = None
     created: datetime | None = None
     participants: list[Participant] | None = None
+    # No grupo: os contatos do número (com conversa aqui) que ainda não estão nele, para adicionar.
+    contacts: list[WhatsAppChat] | None = None
     admin: bool = False  # o nosso número é admin do grupo
     live: bool = False
     error: str | None = None
@@ -281,6 +283,21 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
             ),
         )
         info.admin = any(p.me and p.admin for p in info.participants)
+        inside = {p.phone for p in info.participants if p.phone}
+        candidates = await db.scalars(
+            select(WhatsAppChat).where(
+                WhatsAppChat.channel_id == chat.channel_id,
+                WhatsAppChat.jid.endswith("@s.whatsapp.net"),
+                WhatsAppChat.jid.not_in(inside) if inside else true(),
+            )
+        )
+        info.contacts = sorted(
+            candidates.all(),
+            key=lambda c: (
+                (c.display_name or c.name) is None,
+                (c.display_name or c.name or c.jid).lower(),
+            ),
+        )
     return info
 
 
