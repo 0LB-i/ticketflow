@@ -109,7 +109,7 @@
   <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.emojis.abrir') }}" aria-label="{{ t('whatsapp.emojis.abrir') }}">
     {{- icon("smile", "size-5") -}}
   </summary>
-  <div class="absolute bottom-full left-0 z-20 mb-2 max-h-80 w-80 overflow-y-auto rounded-md border border-border bg-surface p-2 shadow-lg">
+  <div class="absolute bottom-full left-0 z-20 mb-4 max-h-80 w-80 overflow-y-auto rounded-md border border-border bg-surface p-2 shadow-lg">
     {%- for key, list in EMOJIS.items() %}
     <p class="px-1 pt-1 text-xs font-semibold text-muted">{{ t("whatsapp.emojis." ~ key) }}</p>
     <div class="grid grid-cols-8">
@@ -131,7 +131,7 @@
   <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.anexar') }}" aria-label="{{ t('whatsapp.anexar') }}">
     {{- icon("paperclip", "size-5") -}}
   </summary>
-  <div role="menu" class="absolute bottom-full left-0 z-20 mb-2 flex min-w-52 flex-col rounded-md border border-border bg-surface p-1 shadow-lg">
+  <div role="menu" class="absolute bottom-full left-0 z-20 mb-4 flex min-w-52 flex-col rounded-md border border-border bg-surface p-1 shadow-lg">
     <label for="arquivos" role="menuitem" class="flex cursor-pointer items-center gap-3 rounded px-3 py-2 text-sm hover:bg-surface-raised">{{ icon("file-text", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.arquivo") }}</label>
     <button type="button" role="menuitem" data-abre-dialogo="contato" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("user", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.contato") }}</button>
     <button type="button" role="menuitem" data-localizacao data-buscando="{{ t('whatsapp.localizacao.buscando') }}" data-erro="{{ t('whatsapp.localizacao.erro') }}" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("map-pin", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.localizacao") }}</button>
