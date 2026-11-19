@@ -81,9 +81,6 @@
   --tf-gray-bg: #f5f5f5;
   --tf-red-fg: #b91c1c;
   --tf-red-bg: #fef2f2;
-
-  /* Fundo das mensagens do WhatsApp: um tom quente, como o do celular, sob os desenhos */
-  --tf-conversa: #efe9e1;
 }
 
 /* Na impressão, sempre o tema claro. */
@@ -117,7 +114,6 @@
     --tf-green-bg: #052e16;
     --tf-gray-bg: #262626;
     --tf-red-bg: #450a0a;
-    --tf-conversa: #0f0d0c;
   }
 }
 
@@ -300,8 +296,52 @@
   }
 }
 
-/* Desenhos de traço fino sobre o fundo das mensagens do WhatsApp (bg-conversa), como no celular.
-   O cinza translúcido escurece o fundo claro e clareia o escuro: o mesmo desenho serve aos dois. */
+
+/* Fundo das mensagens do WhatsApp (bg-conversa fundo-whatsapp), como no celular: a cor e os
+   desenhos de traço fino. A pessoa escolhe no menu do usuário; a escolha fica no navegador e o
+   tema.js a põe no <html> (data-fundo-whatsapp) antes da primeira pintura. O mesmo atributo numa
+   amostra do menu mostra a cor dela.
+   Padrão: o cinza translúcido dos desenhos escurece o fundo claro e clareia o escuro, e a cor muda
+   com o tema. Os outros são escuros nos dois temas: um bloco de 960 px que se repete sem emenda
+   (static/img/whatsapp/, gerados por um script de padrão doodle com ícones do Feather, MIT), com as
+   bordas escurecidas. Um valor desconhecido no navegador fica com o padrão. */
+:root,
+[data-fundo-whatsapp='padrao'] {
+  --tf-conversa: #efe9e1;
+  --tf-desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 16h30a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H28l-9 8v-8h-5a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z'/%3E%3Ccircle cx='20' cy='29' r='1'/%3E%3Ccircle cx='29' cy='29' r='1'/%3E%3Ccircle cx='38' cy='29' r='1'/%3E%3Cpath d='M95 46s-13-8-13-17a7 7 0 0 1 13-3 7 7 0 0 1 13 3c0 9-13 17-13 17z'/%3E%3Cpath d='M160 14l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z'/%3E%3Cpath d='M18 88h26v14a10 10 0 0 1-10 10h-6a10 10 0 0 1-10-10zM44 92h4a5 5 0 0 1 0 10h-4M25 80c-2-3 2-5 0-8M35 80c-2-3 2-5 0-8'/%3E%3Cpath d='M101 108V82l18-5v26'/%3E%3Ccircle cx='96' cy='108' r='5'/%3E%3Ccircle cx='114' cy='103' r='5'/%3E%3Cpath d='M150 98l46-18-12 40-12-12zM172 108l24-28M172 108v12l6-6'/%3E%3Ccircle cx='38' cy='165' r='16'/%3E%3Ccircle cx='32' cy='160' r='1'/%3E%3Ccircle cx='44' cy='160' r='1'/%3E%3Cpath d='M30 170a10 10 0 0 0 16 0'/%3E%3Ccircle cx='100' cy='165' r='14'/%3E%3Cpath d='M100 156v9l6 4'/%3E%3Crect x='150' y='152' width='44' height='28' rx='3'/%3E%3Cpath d='M150 155l22 15 22-15M70 66v8M66 70h8M130 128v8M126 132h8M196 200v8M192 204h8'/%3E%3Ccircle cx='70' cy='205' r='3'/%3E%3Ccircle cx='205' cy='60' r='3'/%3E%3Ccircle cx='128' cy='60' r='2'/%3E%3C/svg%3E");
+}
+@media screen {
+  .dark,
+  .dark[data-fundo-whatsapp='padrao'],
+  .dark [data-fundo-whatsapp='padrao'] {
+    --tf-conversa: #0f0d0c;
+  }
+}
+[data-fundo-whatsapp='escura'] {
+  --tf-conversa: #0d1828;
+  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
+    url('/static/img/whatsapp/escura.svg');
+}
+[data-fundo-whatsapp='verde-petroleo'] {
+  --tf-conversa: #0b1f1c;
+  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
+    url('/static/img/whatsapp/verde-petroleo.svg');
+}
+[data-fundo-whatsapp='laranja'] {
+  --tf-conversa: #1f1208;
+  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
+    url('/static/img/whatsapp/laranja.svg');
+}
+[data-fundo-whatsapp='roxo'] {
+  --tf-conversa: #1a1129;
+  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
+    url('/static/img/whatsapp/roxo.svg');
+}
+[data-fundo-whatsapp='grafite'] {
+  --tf-conversa: #151515;
+  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
+    url('/static/img/whatsapp/grafite.svg');
+}
 @utility fundo-whatsapp {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 16h30a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H28l-9 8v-8h-5a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z'/%3E%3Ccircle cx='20' cy='29' r='1'/%3E%3Ccircle cx='29' cy='29' r='1'/%3E%3Ccircle cx='38' cy='29' r='1'/%3E%3Cpath d='M95 46s-13-8-13-17a7 7 0 0 1 13-3 7 7 0 0 1 13 3c0 9-13 17-13 17z'/%3E%3Cpath d='M160 14l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z'/%3E%3Cpath d='M18 88h26v14a10 10 0 0 1-10 10h-6a10 10 0 0 1-10-10zM44 92h4a5 5 0 0 1 0 10h-4M25 80c-2-3 2-5 0-8M35 80c-2-3 2-5 0-8'/%3E%3Cpath d='M101 108V82l18-5v26'/%3E%3Ccircle cx='96' cy='108' r='5'/%3E%3Ccircle cx='114' cy='103' r='5'/%3E%3Cpath d='M150 98l46-18-12 40-12-12zM172 108l24-28M172 108v12l6-6'/%3E%3Ccircle cx='38' cy='165' r='16'/%3E%3Ccircle cx='32' cy='160' r='1'/%3E%3Ccircle cx='44' cy='160' r='1'/%3E%3Cpath d='M30 170a10 10 0 0 0 16 0'/%3E%3Ccircle cx='100' cy='165' r='14'/%3E%3Cpath d='M100 156v9l6 4'/%3E%3Crect x='150' y='152' width='44' height='28' rx='3'/%3E%3Cpath d='M150 155l22 15 22-15M70 66v8M66 70h8M130 128v8M126 132h8M196 200v8M192 204h8'/%3E%3Ccircle cx='70' cy='205' r='3'/%3E%3Ccircle cx='205' cy='60' r='3'/%3E%3Ccircle cx='128' cy='60' r='2'/%3E%3C/svg%3E");
+  background-image: var(--tf-desenho);
 }

@@ -343,7 +343,7 @@ web/
 ├── templates/           base.html, card.html (cartão sem menu), app.html (menu e cabeçalho),
 │                        profile.html (Meu perfil), _ui.html (macros), _fields.html (campos das telas de chamado), error.html, clients/, admin/,
 │                        _icons.html, auth/, tickets/, board/, agenda/ (index.html, _alert.html: o aviso do menu, _ticket_options.html: as opções do campo de chamado), client_panel/, tokens/, reports/ (index.html, history.html, tickets.html, all_clients.html: a aba Clientes geral, _tabs.html: a barra de abas com o Histórico, _blocks.html: os blocos da tela, _period.html: o campo de período, _client_options.html: as opções do filtro de cliente, e _charts.html: gráficos em SVG)
-└── static/              favicon.svg, css/input.css (→ app.css gerado), js/ (tema.js, app.js, chamado.js, clientes.js,
+└── static/              favicon.svg, img/whatsapp/ (fundos do chat), css/input.css (→ app.css gerado), js/ (tema.js, app.js, chamado.js, clientes.js,
                          configuracoes.js, quadro.js, agenda.js, vendor/htmx, vendor/tiptap), fonts/
 ```
 
@@ -481,6 +481,7 @@ Os itens do menu lateral (`side_nav()` em `_ui.html`) aparecem conforme `page.ca
 
 - `static/css/input.css` define os tokens `--tf-*` em `:root` (claro) e `.dark` (escuro); o Tailwind os expõe como cores (`@theme inline`). Os macros de `_ui.html` usam só esses tokens (`bg-surface`, `text-muted`, `bg-primary`…), **nunca cores diretas** ([docs/17](docs/17-identidade-visual.md)).
 - O modo escuro é a classe `dark` no `<html>`, aplicada pelo `static/js/tema.js` antes da primeira pintura (escolha guardada no navegador em `tf-tema`; menu do tema no `app.js`). Os tokens escuros (o `.dark` do `input.css`, o `html.dark` da folha do `palette.py`, a variante `dark:` e o `color-scheme`) valem só em `@media screen`: a impressão sai sempre no tema claro.
+- O fundo das mensagens do WhatsApp (Padrão, Escura, Verde-petróleo, Laranja, Roxo ou Grafite) é escolhido no menu do usuário e guardado no navegador como o tema (`tf-fundo-whatsapp`): o `tema.js` põe `data-fundo-whatsapp` no `<html>` antes da primeira pintura, e o `input.css` dá a cada valor a cor (`bg-conversa`, clara e escura) e os desenhos em SVG (`fundo-whatsapp`): o Padrão embutido no CSS, que muda com o tema; os outros, escuros nos dois temas, são blocos de 960 px que se repetem (`static/img/whatsapp/`).
 - **Cores personalizadas:** `web/palette.py` deriva os tokens que dependem da identidade a partir das 3 cores das Configurações, em OKLCH, mantendo o matiz e ajustando o tom até cumprir os contrastes da WCAG AA ([docs/17 §17.3](docs/17-identidade-visual.md#173-contraste-wcag-21-aa)). Com as cores padrão, usa a paleta original escolhida à mão (`DEFAULT_PALETTE`). A folha vai embutida no `<head>` (`<style id="tf-cores">`).
 - **Séries dos gráficos:** `chart-1` é a `primary` (no `input.css`, `var(--tf-primary)`); `chart-before` (o período anterior) é a `primary` mais clara e menos saturada, derivada no `palette.py` com 3:1 sobre `surface` e `bg`. O PDF da aba usa as do modo claro (`model_pdf.Series`).
 - Cores de status e do botão destrutivo **não** dependem das 3 cores.

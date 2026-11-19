@@ -52,6 +52,15 @@
     "reativar": "Reactivate",
     "nunca": "Never"
   },
+  "fundoWhatsapp": {
+    "titulo": "WhatsApp background",
+    "padrao": "Default",
+    "escura": "Dark",
+    "verde-petroleo": "Petrol green",
+    "laranja": "Orange",
+    "roxo": "Purple",
+    "grafite": "Graphite"
+  },
   "usuario": {
     "menu": "User menu",
     "sair": "Sign out"

@@ -52,6 +52,15 @@
     "reativar": "Reativar",
     "nunca": "Nunca"
   },
+  "fundoWhatsapp": {
+    "titulo": "Fundo do WhatsApp",
+    "padrao": "Padrão",
+    "escura": "Escura",
+    "verde-petroleo": "Verde-petróleo",
+    "laranja": "Laranja",
+    "roxo": "Roxo",
+    "grafite": "Grafite"
+  },
   "usuario": {
     "menu": "Menu do usuário",
     "sair": "Sair"
