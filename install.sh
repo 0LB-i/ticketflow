@@ -205,10 +205,24 @@ server {
     gzip_comp_level 5;
     gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
 
-    # O envio de arquivos do chat do WhatsApp e do chat interno: até 2 GB (o limite do WhatsApp),
-    # direto para o uvicorn, sem guardar o arquivo inteiro antes no nginx, e com tempo para subir.
-    location ~ ^/whatsapp/(conversa|interno)/[^/]+/enviar$ {
+    # O envio de arquivos do chat do WhatsApp: até 2 GB (o limite do WhatsApp), direto para o
+    # uvicorn, sem guardar o arquivo inteiro antes no nginx, e com tempo para subir.
+    location ~ ^/whatsapp/conversa/[^/]+/enviar$ {
         client_max_body_size 2g;
+        proxy_request_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        proxy_pass http://ticketflow;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "same-origin" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+        add_header Retry-After \$ticketflow_retry_after always;
+    }
+
+    # O envio de arquivos do chat interno: até 10 GB, também direto para o uvicorn.
+    location ~ ^/whatsapp/interno/[^/]+/enviar$ {
+        client_max_body_size 10g;
         proxy_request_buffering off;
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
