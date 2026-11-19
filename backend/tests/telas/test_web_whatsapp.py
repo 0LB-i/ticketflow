@@ -23,6 +23,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChannelManager,
     WhatsAppChat,
     WhatsAppMessage,
+    WhatsAppPin,
 )
 from chamados.web.whatsapp import bridge_dep
 from tests.apoio import rodar
@@ -358,6 +359,9 @@ def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Se
         {"lid": outro_lid, "pn": "5511777770000@s.whatsapp.net"},
         {"lid": "789@lid", "pn": "5511666660000@s.whatsapp.net"},  # sem conversa: nada muda
     ]
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    db.add(WhatsAppPin(user_id=ana.id, chat_id=_conversa(db, lid).id, position=0))
+    db.commit()
     _chega(settings, {"type": "lids", "channel": str(canal.public_id), "lids": pares})
     db.expire_all()
     conversas = {c.jid: c for c in db.scalars(select(WhatsAppChat))}
@@ -372,6 +376,8 @@ def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Se
     # As não lidas das duas somam (a repetida tinha contado na do LID).
     assert maria.unread == 3 and maria.last_message_at == datetime(2026, 11, 18, 14, 0, tzinfo=UTC)
     assert conversas["5511777770000@s.whatsapp.net"].name == "Pedro"
+    # A fixada pela conversa do LID continua fixada, agora na do número.
+    assert db.scalars(select(WhatsAppPin.chat_id)).all() == [maria.id]
 
 
 def test_abas_todas_e_nao_lidas_com_a_ordem(
@@ -405,6 +411,84 @@ def test_abas_todas_e_nao_lidas_com_a_ordem(
     maria = _conversa(db)
     html = client.get(f"/whatsapp/conversa/{maria.public_id}", params={"filtro": "nao_lidas"}).text
     assert "Nenhuma conversa aqui." in html
+
+
+def _lista(client: TestClient, **params: str) -> list[str]:
+    """Os nomes da lista de conversas, na ordem da tela, com * nas fixadas."""
+    html = client.get("/whatsapp", params=params).text.split('id="lista-conversas"')[1]
+    itens = html.split("<li ")[1:]
+    nomes = [re.search(r'<span class="truncate font-medium">([^<]+)<', i) for i in itens]
+    return [
+        ("*" if "data-fixada" in i else "") + n.group(1)
+        for i, n in zip(itens, nomes, strict=True)
+        if n
+    ]
+
+
+def test_fixadas_no_topo_na_ordem_de_cada_pessoa(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+
+    def hora(h: int) -> int:
+        return int(datetime(2026, 11, 18, h, 0, tzinfo=UTC).timestamp())
+
+    contatos = {"Ciro": 10, "Duda": 11, "Edu": 12}  # Edu é a mais recente
+    _chega(
+        settings,
+        *(
+            _msg(
+                canal,
+                n,
+                "Oi",
+                jid=f"55119{h}@s.whatsapp.net",
+                sender=f"55119{h}@s.whatsapp.net",
+                push_name=n,
+                ts=hora(h),
+            )
+            for n, h in contatos.items()
+        ),
+    )
+    ciro, duda = _conversa(db, "5511910@s.whatsapp.net"), _conversa(db, "5511911@s.whatsapp.net")
+    duda.unread = 0
+    db.commit()
+    entrar(client, "ana@x.com")
+    assert _lista(client) == ["Edu", "Duda", "Ciro"]
+
+    def fixar(chat: WhatsAppChat, valor: str = "1") -> None:
+        r = client.post(
+            f"/whatsapp/conversa/{chat.public_id}/fixar",
+            data={"csrf_token": token_csrf(client), "fixar": valor},
+            headers={"HX-Request": "true"},
+        )
+        assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-fixadas"
+
+    fixar(ciro)
+    fixar(duda)  # a última fixada fica em cima
+    assert _lista(client) == ["*Duda", "*Ciro", "Edu"]
+    # As fixadas ficam no topo também na ordem invertida, e passam pelo filtro de não lidas.
+    assert _lista(client, ordem="antigas") == ["*Duda", "*Ciro", "Edu"]
+    assert _lista(client, filtro="nao_lidas") == ["*Ciro", "Edu"]
+    # Arrastando: a nova ordem.
+    ordem = {
+        "csrf_token": token_csrf(client),
+        "conversas": [str(ciro.public_id), str(duda.public_id)],
+    }
+    assert client.post("/whatsapp/fixadas/ordem", data=ordem).status_code == 204
+    assert _lista(client) == ["*Ciro", "*Duda", "Edu"]
+    # São só da Ana.
+    client.post("/api/v1/auth/logout")
+    entrar(client, "bia@x.com")
+    assert _lista(client) == ["Edu", "Duda", "Ciro"]
+    client.post("/api/v1/auth/logout")
+    entrar(client, "ana@x.com")
+    fixar(ciro, "0")
+    assert _lista(client) == ["*Duda", "Edu", "Ciro"]
+    # Sem o token CSRF, não fixa.
+    r = client.post(f"/whatsapp/conversa/{ciro.public_id}/fixar", data={"fixar": "1"})
+    assert r.status_code == 403
 
 
 def test_no_grupo_do_whatsapp_aparece_quem_mandou(

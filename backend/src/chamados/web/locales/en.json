@@ -985,6 +985,9 @@
       "todas": "All",
       "nao_lidas": "Unread"
     },
+    "fixar": "Pin chat",
+    "desafixar": "Unpin chat",
+    "arrasteFixada": "Drag to reorder pinned chats",
     "ordem": {
       "recentes": "Newest first",
       "antigas": "Oldest first"

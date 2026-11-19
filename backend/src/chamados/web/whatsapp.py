@@ -1,6 +1,7 @@
 """Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do WhatsApp
-Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), o envio de texto
-e de arquivos e os ticks. A conversa aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem
+Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as conversas
+fixadas de cada pessoa (no topo, na ordem que ela arrasta), o envio de texto e de arquivos e os
+ticks. A conversa aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem
 mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As regras ficam em
 `modules/whatsapp/service`.
 """
@@ -11,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
@@ -154,7 +155,11 @@ async def _render(
     messages = messages or []
     rows = (
         await service.list_chats(
-            db, channel, unread=filtro == "nao_lidas", oldest_first=ordem == "antigas"
+            db,
+            channel,
+            user_id=page.auth.actor.user_id,
+            unread=filtro == "nao_lidas",
+            oldest_first=ordem == "antigas",
         )
         if channel
         else []
@@ -223,6 +228,40 @@ async def chat_list(
     return await _render(
         page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), only_list=True
     )
+
+
+# A lista se atualiza na hora (o #conversas escuta este evento, além dos 5 s).
+PINS_CHANGED = {"HX-Trigger": "whatsapp-fixadas"}
+
+
+@router.post(URL + "/conversa/{chat_id}/fixar")
+async def toggle_pin(
+    chat_id: str, page: LoggedPageDep, db: DB, csrf_token: Field = "", fixar: Field = "1"
+) -> Response:
+    """Fixa (ou, com `fixar=0`, desafixa) a conversa no topo da lista de quem clicou."""
+    check_csrf(page, csrf_token)
+    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    if fixar == "0":
+        await service.unpin(db, page.auth.actor.user_id, chat)
+    else:
+        await service.pin(db, page.auth.actor.user_id, chat)
+    if page.request.headers.get("HX-Request"):
+        return Response(status_code=204, headers=PINS_CHANGED)
+    return RedirectResponse(f"{URL}/conversa/{chat.public_id}", status_code=303)
+
+
+@router.post(URL + "/fixadas/ordem")
+async def reorder_pins(
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    conversas: Annotated[list[str] | None, Form()] = None,
+) -> Response:
+    """A nova ordem das fixadas, depois de arrastar (static/js/whatsapp.js)."""
+    check_csrf(page, csrf_token)
+    ids = [i for i in (_uuid(c) for c in conversas or []) if i is not None]
+    await service.reorder_pins(db, page.auth.actor.user_id, ids)
+    return Response(status_code=204, headers=PINS_CHANGED)
 
 
 @router.get(URL + "/conversa/{chat_id}/arquivo/{message_id}")

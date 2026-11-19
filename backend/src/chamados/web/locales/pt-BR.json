@@ -985,6 +985,9 @@
       "todas": "Todas",
       "nao_lidas": "Não lidas"
     },
+    "fixar": "Fixar conversa",
+    "desafixar": "Desafixar conversa",
+    "arrasteFixada": "Arraste para mudar a ordem das fixadas",
     "ordem": {
       "recentes": "Mais recentes primeiro",
       "antigas": "Mais antigas primeiro"

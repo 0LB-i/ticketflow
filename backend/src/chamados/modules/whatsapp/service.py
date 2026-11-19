@@ -17,7 +17,7 @@ from typing import Any, BinaryIO
 
 import structlog
 from fastapi import HTTPException, Request
-from sqlalchemy import Select, delete, select, true, update
+from sqlalchemy import Select, delete, func, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -36,6 +36,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChannelManager,
     WhatsAppChat,
     WhatsAppMessage,
+    WhatsAppPin,
 )
 
 log = structlog.get_logger(__name__)
@@ -90,17 +91,20 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
 class ChatRow:
     chat: WhatsAppChat
     last: WhatsAppMessage | None
+    pinned: bool = False
 
 
 async def list_chats(
     db: AsyncSession,
     channel: WhatsAppChannel,
     *,
+    user_id: int | None = None,
     unread: bool = False,
     oldest_first: bool = False,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
-    a última mensagem (LATERAL: uma leitura do índice por conversa). `unread`: só as não lidas."""
+    a última mensagem (LATERAL: uma leitura do índice por conversa). As fixadas por `user_id` vêm
+    antes, na ordem dela. `unread`: só as não lidas (as fixadas também)."""
     last = (
         select(WhatsAppMessage.id)
         .where(WhatsAppMessage.chat_id == WhatsAppChat.id)
@@ -110,24 +114,29 @@ async def list_chats(
     )
     message = aliased(WhatsAppMessage)
     query = (
-        select(WhatsAppChat, message)
+        select(WhatsAppChat, message, WhatsAppPin.position)
         .select_from(WhatsAppChat)
         .outerjoin(last, true())
         .outerjoin(message, message.id == last.c.id)
+        .outerjoin(
+            WhatsAppPin,
+            (WhatsAppPin.chat_id == WhatsAppChat.id) & (WhatsAppPin.user_id == user_id),
+        )
         .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.last_message_at.is_not(None))
         .order_by(
+            WhatsAppPin.position.asc().nulls_last(),
             *(
                 (WhatsAppChat.last_message_at.asc(), WhatsAppChat.id.asc())
                 if oldest_first
                 else (WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
-            )
+            ),
         )
         .limit(CHATS)
     )
     if unread:
         query = query.where(WhatsAppChat.unread > 0)
     rows = await db.execute(query)
-    return [ChatRow(chat, msg) for chat, msg in rows]
+    return [ChatRow(chat, msg, position is not None) for chat, msg, position in rows]
 
 
 async def list_messages(
@@ -144,6 +153,51 @@ async def list_messages(
         )
     ).all()
     return list(reversed(rows))
+
+
+# Fixadas ----------------------------------------------------------------------------------------
+
+
+async def pin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
+    """Fixa a conversa no topo da lista da pessoa, acima das que ela já tinha fixado."""
+    top = await db.scalar(
+        select(func.min(WhatsAppPin.position))
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppPin.chat_id)
+        .where(WhatsAppPin.user_id == user_id, WhatsAppChat.channel_id == chat.channel_id)
+    )
+    await db.execute(
+        insert(WhatsAppPin)
+        .values(user_id=user_id, chat_id=chat.id, position=(top or 0) - 1)
+        .on_conflict_do_nothing()
+    )
+    await db.commit()
+
+
+async def unpin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
+    await db.execute(
+        delete(WhatsAppPin).where(WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chat.id)
+    )
+    await db.commit()
+
+
+async def reorder_pins(db: AsyncSession, user_id: int, chat_ids: Sequence[uuid.UUID]) -> None:
+    """A nova ordem das fixadas da pessoa (arrastando): a primeira da lista fica em cima. Só muda
+    as que ela fixou; as outras da lista são ignoradas."""
+    ids = list(dict.fromkeys(chat_ids))
+    if not ids:
+        return
+    rows = await db.execute(
+        select(WhatsAppChat.public_id, WhatsAppChat.id).where(WhatsAppChat.public_id.in_(ids))
+    )
+    chats = {public_id: chat_id for public_id, chat_id in rows}
+    for position, public_id in enumerate(ids):
+        if public_id in chats:
+            await db.execute(
+                update(WhatsAppPin)
+                .where(WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chats[public_id])
+                .values(position=position)
+            )
+    await db.commit()
 
 
 async def mark_read(db: AsyncSession, chat: WhatsAppChat) -> None:
@@ -499,6 +553,13 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
         )
         await db.execute(
             update(WhatsAppMessage).where(WhatsAppMessage.chat_id == old.id).values(chat_id=chat.id)
+        )
+        # As fixadas pela conversa do LID passam para a do número (se a pessoa não tinha as duas).
+        both = select(WhatsAppPin.user_id).where(WhatsAppPin.chat_id == chat.id)
+        await db.execute(
+            update(WhatsAppPin)
+            .where(WhatsAppPin.chat_id == old.id, WhatsAppPin.user_id.not_in(both))
+            .values(chat_id=chat.id)
         )
         chat.unread += old.unread
         chat.name = chat.name or old.name

@@ -116,6 +116,21 @@ class WhatsAppChat(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class WhatsAppPin(Base):
+    """Conversa fixada no topo da lista, de cada pessoa (só no TicketFlow, não no celular).
+    `position`: a ordem entre as fixadas, que a pessoa muda arrastando (a menor fica em cima)."""
+
+    __tablename__ = "whatsapp_pins"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    chat_id: Mapped[int] = mapped_column(
+        ForeignKey("whatsapp_chats.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    position: Mapped[int] = mapped_column(Integer)
+
+
 class WhatsAppMessage(Base):
     """Mensagem de uma conversa. `wa_id` é o id do WhatsApp (o das enviadas daqui é gerado pelo
     TicketFlow antes do envio, e a cópia que a ponte devolve é ignorada pelo índice único).

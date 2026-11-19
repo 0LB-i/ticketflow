@@ -2,7 +2,8 @@
 // campo cresce com o texto, os arquivos escolhidos (pelo clipe ou arrastados sobre as mensagens)
 // aparecem acima do campo em miniatura (com o X para tirar), o
 // envio mostra o progresso, a conversa abre no fim e continua no fim quando chega mensagem (se a
-// pessoa estava lá embaixo), e a lista de conversas não volta ao topo ao se atualizar.
+// pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
+// trocam de lugar arrastando.
 
 const PERTO_DO_FIM = 80 // px
 
@@ -169,6 +170,58 @@ function prepararArrastar () {
   })
 }
 document.addEventListener('DOMContentLoaded', prepararArrastar)
+
+// As fixadas trocam de lugar arrastando (li[data-fixada] da #lista-conversas): o item anda com o
+// mouse e, ao soltar, a nova ordem vai para o servidor. Enquanto arrasta, a lista não se atualiza
+// (a atualização a cada 5 s desfaria a troca).
+let fixadaArrastada = null
+let ordemAntes = ''
+
+function ordemDasFixadas (lista) {
+  return Array.from(lista.querySelectorAll('[data-fixada]'), (item) => item.dataset.fixada)
+}
+
+document.addEventListener('dragstart', (e) => {
+  const item = e.target.closest?.('[data-fixada]')
+  if (!item) return
+  fixadaArrastada = item
+  ordemAntes = ordemDasFixadas(item.parentElement).join()
+  e.dataTransfer.effectAllowed = 'move'
+  item.classList.add('opacity-50')
+})
+
+document.addEventListener('dragover', (e) => {
+  if (!fixadaArrastada) return
+  const alvo = e.target.closest?.('[data-fixada]')
+  if (!alvo || alvo.parentElement !== fixadaArrastada.parentElement) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'move'
+  if (alvo === fixadaArrastada) return
+  const meio = alvo.getBoundingClientRect().top + alvo.offsetHeight / 2
+  alvo.parentElement.insertBefore(fixadaArrastada, e.clientY < meio ? alvo : alvo.nextSibling)
+})
+
+document.addEventListener('drop', (e) => {
+  if (fixadaArrastada) e.preventDefault()
+})
+
+document.addEventListener('dragend', () => {
+  if (!fixadaArrastada) return
+  const lista = fixadaArrastada.parentElement
+  fixadaArrastada.classList.remove('opacity-50')
+  fixadaArrastada = null
+  const ordem = ordemDasFixadas(lista)
+  if (ordem.join() === ordemAntes) return
+  const dados = new FormData()
+  dados.append('csrf_token', lista.dataset.csrf)
+  ordem.forEach((id) => dados.append('conversas', id))
+  fetch(lista.dataset.ordemFixadas, { method: 'POST', body: dados })
+    .finally(() => document.body.dispatchEvent(new Event('whatsapp-fixadas')))
+})
+
+document.addEventListener('htmx:beforeRequest', (e) => {
+  if (fixadaArrastada && e.detail.elt?.id === 'conversas') e.preventDefault()
+})
 
 // Sem texto e sem arquivo, não envia.
 document.addEventListener('submit', (e) => {
