@@ -133,7 +133,8 @@
       {%- for row in rows %}
       {%- set item = row.chat %}
       {%- set current = chat and chat.id == item.id %}
-      <li class="group relative"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
+      {#- Com o menu aberto, o item sobe acima dos de baixo: senão o seguinte cobre o menu e o clique abre a outra conversa. #}
+      <li class="group relative has-open:z-30"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
         <a href="/whatsapp/conversa/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border py-3 pl-4 {{ 'pr-20' if manager else 'pr-11' }} {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }}"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
           {{ chat_avatar(item) }}
           <span class="flex min-w-0 flex-1 flex-col">
