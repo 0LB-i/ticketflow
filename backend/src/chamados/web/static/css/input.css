@@ -317,6 +317,12 @@
     url('/static/img/whatsapp/escura.svg');
   --tf-desenho-tamanho: 100% 100%, 480px;
 }
+[data-fundo-whatsapp='verde'] {
+  --tf-conversa: #6f8f87;
+  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.2)),
+    url('/static/img/whatsapp/verde.svg');
+  --tf-desenho-tamanho: 100% 100%, 480px;
+}
 [data-fundo-whatsapp='verde-petroleo'] {
   --tf-conversa: #0b1f1c;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
@@ -327,12 +333,6 @@
   --tf-conversa: #1f1208;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/laranja.svg');
-  --tf-desenho-tamanho: 100% 100%, 480px;
-}
-[data-fundo-whatsapp='roxo'] {
-  --tf-conversa: #1a1129;
-  --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
-    url('/static/img/whatsapp/roxo.svg');
   --tf-desenho-tamanho: 100% 100%, 480px;
 }
 [data-fundo-whatsapp='grafite'] {
