@@ -178,7 +178,7 @@
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
         {%- else %}
         {#- O menu da mensagem (a seta, ao passar o mouse): responder, copiar o texto, encaminhar e,
-            nas da pessoa, apagar para todos. #}
+            nas da pessoa, editar (o texto, até 15 minutos) e apagar para todos. #}
         <details data-menu class="group/menu absolute top-1 right-1 z-10">
           <summary class="inline-flex size-6 cursor-pointer list-none items-center justify-center rounded-md bg-inherit text-muted opacity-0 group-hover/msg:opacity-100 group-open/menu:opacity-100 hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
             {{- icon("chevron-down", "size-4") -}}
@@ -189,6 +189,9 @@
             <button type="button" role="menuitem" data-copiar="{{ ('+' ~ m.contact_phone) if m.contact_phone else m.body }}" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
             {%- endif %}
             <button type="button" role="menuitem" data-encaminhar="/whatsapp/interno/mensagem/{{ m.id }}/encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
+            {%- if can_edit(m) %}
+            <button type="button" role="menuitem" data-editar="{{ m.id }}" data-editar-texto="{{ m.body }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
+            {%- endif %}
             {%- if b.mine %}
             <form method="post" action="/whatsapp/interno/mensagem/{{ m.id }}/apagar" hx-post="/whatsapp/interno/mensagem/{{ m.id }}/apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML" hx-confirm="{{ t('interno.confirmarApagar') }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -214,6 +217,7 @@
         {%- endif %}
         {%- endif %}
         <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">
+          {%- if m.edited_at and not m.deleted_at %}<span class="italic">{{ t("whatsapp.editada") }}</span>{% endif %}
           {{ b.time }}{% if b.status %}{{ ticks(b.status) }}{% endif %}
         </p>
       </div>
@@ -228,6 +232,14 @@
       <input type="hidden" name="ordem" value="{{ ordem }}">
       {#- Respondendo: a mensagem escolhida no menu, com o X para desistir (static/js/whatsapp.js). #}
       <input type="hidden" name="responde" value="" data-responde>
+      {#- Editando: a mensagem escolhida no menu; o texto dela vai para o campo e o envio edita
+          (o X ou o Esc desistem e limpam o campo, static/js/whatsapp.js). #}
+      <input type="hidden" name="edita" value="" data-edita>
+      <div id="editando" class="flex items-center gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
+        {{ icon("pencil", "size-4 shrink-0 text-primary") }}
+        <span class="flex-1 font-semibold text-primary">{{ t("whatsapp.editando") }}</span>
+        <button type="button" data-cancela-edicao-msg class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg" aria-label="{{ t('whatsapp.cancelarEdicao') }}" title="{{ t('whatsapp.cancelarEdicao') }}">{{ icon("x", "size-4") }}</button>
+      </div>
       <div id="respondendo" class="flex items-start gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="font-semibold text-primary" data-responde-nome></span>

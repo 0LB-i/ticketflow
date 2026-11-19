@@ -11,7 +11,7 @@ import mimetypes
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -46,6 +46,11 @@ DISK_FULL = "Espaço em disco insuficiente para guardar o arquivo. Avise quem ad
 NO_FILE = "Arquivo não encontrado."
 MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 ONLY_AUTHOR = "Só quem mandou a mensagem pode apagá-la."
+NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
+EDIT_TOO_OLD = "Só dá para editar até 15 minutos depois do envio."
+
+# Editar: como no WhatsApp, o texto e até 15 minutos depois do envio.
+EDIT_WINDOW = timedelta(minutes=15)
 NO_TARGET = "Escolha para quem encaminhar."
 NO_PHONE = "Esta pessoa não tem telefone no cadastro."
 
@@ -426,6 +431,36 @@ async def message_for(
 
 def other_of(chat: InternalChat, me: int) -> int:
     return chat.user_b_id if chat.user_a_id == me else chat.user_a_id
+
+
+def can_edit(message: InternalMessage, me: int, now: datetime | None = None) -> bool:
+    return (
+        message.author_id == me
+        and message.kind == "text"
+        and message.deleted_at is None
+        and (now or datetime.now(UTC)) - message.sent_at <= EDIT_WINDOW
+    )
+
+
+async def edit_message(db: AsyncSession, me: int, message_id: int, text: str) -> InternalMessage:
+    """Edita o texto de uma mensagem que a pessoa mandou (até 15 minutos depois do envio)."""
+    message, _ = await message_for(db, me, message_id)
+    if message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if message.author_id != me or message.kind != "text":
+        raise HTTPException(403, NOT_EDITABLE)
+    text = text.strip()
+    if not text:
+        raise HTTPException(422, EMPTY)
+    if len(text) > MAX_TEXT:
+        raise HTTPException(422, TOO_LONG)
+    if datetime.now(UTC) - message.sent_at > EDIT_WINDOW:
+        raise HTTPException(422, EDIT_TOO_OLD)
+    if text != message.body:
+        message.body = text
+        message.edited_at = datetime.now(UTC)
+        await db.commit()
+    return message
 
 
 async def delete_message(db: AsyncSession, root: Path, me: int, message_id: int) -> InternalChat:

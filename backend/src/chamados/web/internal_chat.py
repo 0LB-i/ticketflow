@@ -72,12 +72,14 @@ def _bubbles(
 
 
 def version(messages: list[InternalMessage], other: InternalChatMember | None) -> str:
-    """O que a conversa aberta mostra: muda com mensagem nova, com a apagada e com os ticks."""
+    """O que a conversa aberta mostra: muda com mensagem nova, com a apagada, com a editada e com
+    os ticks."""
     last = messages[-1].id if messages else 0
     deleted = sum(1 for m in messages if m.deleted_at is not None)
+    edited = max((m.edited_at.timestamp() for m in messages if m.edited_at), default=0)
     read = other.last_read_id if other else 0
     delivered = other.last_delivered_id if other else 0
-    return f"{last}-{deleted}-{read}-{delivered}"
+    return f"{last}-{deleted}-{edited:.0f}-{read}-{delivered}"
 
 
 def list_version(
@@ -102,6 +104,7 @@ def list_version(
                 row.status,
                 last.id if last else None,
                 last.deleted_at if last else None,
+                last.edited_at if last else None,
             )
         )
     parts.extend(m.id for m, _ in found)
@@ -160,6 +163,8 @@ async def _render(
         everyone=await service.everyone(db, me, but=person.id) if person else [],
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
         quick_replies=await quick_replies.list_for(db, me) if person else [],
+        # Editar: só o texto que a pessoa mandou, até 15 minutos depois do envio.
+        can_edit=lambda m: service.can_edit(m, me),
         has_whatsapp=has_whatsapp,
         interno_nao_lidas=await service.unread_chats(db, me),
         whatsapp_nao_lidas=whatsapp_nao_lidas,
@@ -424,10 +429,13 @@ async def send(
     csrf_token: Field = "",
     texto: Field = "",
     responde: Field = "",
+    edita: Field = "",
     filtro: Field = "todas",
     ordem: Field = "recentes",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
 ) -> Response:
+    """Envia o texto ou os arquivos; com `edita` (a mensagem escolhida no menu), edita o texto
+    dela em vez de enviar outra."""
     check_csrf(page, csrf_token)
     person = await _person(page, db, person_id)
     uploads = [
@@ -436,15 +444,18 @@ async def send(
         if f.filename
     ]
     try:
-        await service.send(
-            db,
-            _files(request),
-            page.auth.actor.user_id,
-            person,
-            texto,
-            uploads,
-            reply_to=int(responde) if responde.isdigit() else None,
-        )
+        if edita.isdigit():
+            await service.edit_message(db, page.auth.actor.user_id, int(edita), texto)
+        else:
+            await service.send(
+                db,
+                _files(request),
+                page.auth.actor.user_id,
+                person,
+                texto,
+                uploads,
+                reply_to=int(responde) if responde.isdigit() else None,
+            )
     except HTTPException as exc:
         return await _render(
             page,

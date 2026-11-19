@@ -1,11 +1,11 @@
-"""Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do WhatsApp
-Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as conversas
-fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a do topo da tela, aqui só no
-WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos contatos e dos
-grupos, o envio de texto, de arquivos (respondendo a uma mensagem), de contatos e da localização,
-encaminhar para outras conversas do número e os ticks. A conversa aberta pergunta a cada 3 s se
-mudou algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As
-regras ficam em `modules/whatsapp/service`.
+"""Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do
+WhatsApp Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as
+conversas fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a do topo da
+tela, aqui só no WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos
+contatos e dos grupos, o envio de texto, de arquivos (respondendo a uma mensagem), de contatos e
+da localização, encaminhar para outras conversas do número, apagar para todos, editar e os ticks. A
+conversa aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem mudança) e a lista, a cada
+5 s; a fase 2 troca isso por SSE. As regras ficam em `modules/whatsapp/service`.
 """
 
 import hashlib
@@ -149,7 +149,9 @@ def version(messages: list[WhatsAppMessage]) -> str:
     last = messages[-1].id if messages else 0
     ticks = sum(RANK.get(m.status, 0) for m in messages if m.from_me)
     files = sum(1 for m in messages if m.media_path)
-    return f"{last}-{ticks}-{files}"
+    deleted = sum(1 for m in messages if m.deleted_at)
+    edited = max((m.edited_at.timestamp() for m in messages if m.edited_at), default=0)
+    return f"{last}-{ticks}-{files}-{deleted}-{edited:.0f}"
 
 
 def list_version(
@@ -179,6 +181,8 @@ def list_version(
                 c.avatar_path,
                 last.id if last else None,
                 last.status if last else None,
+                last.deleted_at if last else None,
+                last.edited_at if last else None,
             )
         )
     parts.extend(m.id for m, _ in found)
@@ -251,6 +255,10 @@ async def _render(
         # Para onde encaminhar: as outras conversas do número.
         targets=await service.forward_targets(db, chat) if chat and not only_list else [],
         forwardable=service.forwardable,
+        # Apagar para todos: só as que a pessoa mandou, no prazo do WhatsApp.
+        can_delete=lambda m: service.can_delete(m, page.auth.actor.user_id),
+        # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
+        can_edit=lambda m: service.can_edit(m, page.auth.actor.user_id),
         # O contato para mandar: os do número (as conversas individuais com o telefone).
         contacts=await service.contacts(db, chat) if chat and not only_list else [],
         phone_of=service.phone_of,
@@ -632,6 +640,37 @@ async def send_contact(
     )
 
 
+@router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/apagar")
+async def delete(
+    chat_id: str,
+    message_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Apaga para todos (some também do WhatsApp do cliente) uma mensagem que a pessoa mandou;
+    devolve a conversa, com o aviso no lugar dela (ou o erro)."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    error = None
+    try:
+        await service.delete_message(db, bridge, page.auth, chat, message_id)
+    except (HTTPException, BridgeError) as exc:
+        error = _error(page, exc)
+    return await _render(
+        page,
+        db,
+        chat=chat,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        error=error,
+        status_code=422 if error else 200,
+    )
+
+
 @router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/encaminhar")
 async def forward(
     chat_id: str,
@@ -701,21 +740,26 @@ async def send(
     filtro: Field = "todas",
     ordem: Field = "recentes",
     responde: Field = "",
+    edita: Field = "",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
 ) -> Response:
+    """Envia o texto ou os arquivos; com `edita` (a mensagem escolhida no menu), edita o texto
+    dela em vez de enviar outra."""
     check_csrf(page, csrf_token)
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     chosen = [f for f in arquivos or [] if f.filename]
     reply_to = int(responde) if responde.isdigit() else None
     try:
-        if chosen:
+        if edita.isdigit():
+            await service.edit_message(db, bridge, page.auth, chat, int(edita), texto)
+        elif chosen:
             uploads = [service.Upload(f.filename or "", f.content_type, f.file) for f in chosen]
             media = media_dir(request.app.state.settings)
             await service.send_files(db, media, page.auth, chat, uploads, texto, reply_to)
         else:
             await service.send_text(db, bridge, page.auth, chat, texto, reply_to)
-    except HTTPException as exc:
-        error = page.api_message(exc)
+    except (HTTPException, BridgeError) as exc:
+        error = _error(page, exc)
         return await _render(
             page,
             db,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { messageEvent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
+import { messageEvent, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -189,4 +189,30 @@ test('envio: localização, contato (com o vCard) ou texto, e a marca de encamin
   assert.equal(contato.contextInfo.isForwarded, true);
   assert.deepEqual(sendContent({ text: 'Oi' }), { text: 'Oi' });
   assert.equal(sendContent({}), null);
+});
+
+test('apagada para todos: o aviso vira o evento com o id da mensagem', () => {
+  const event = messageEvent('c1', {
+    key: key({ id: 'AVISO' }),
+    message: { protocolMessage: { type: 0, key: { remoteJid: '5511999990000@s.whatsapp.net', id: 'M1' } } },
+  });
+  assert.deepEqual(event, { type: 'revoke', channel: 'c1', id: 'M1', jid: '5511999990000@s.whatsapp.net' });
+  // Outros avisos do protocolo continuam ignorados (a edição sem texto também).
+  assert.equal(messageEvent('c1', { key: key(), message: { protocolMessage: { type: 3, key: { id: 'M1' } } } }), null);
+  assert.equal(messageEvent('c1', { key: key(), message: { protocolMessage: { type: 14, key: { id: 'M1' } } } }), null);
+  assert.deepEqual(ownKey('5511999990000@s.whatsapp.net', 'M1'), { remoteJid: '5511999990000@s.whatsapp.net', fromMe: true, id: 'M1' });
+});
+
+test('editada: o aviso vira o evento com o id e o texto novo', () => {
+  const event = messageEvent('c1', {
+    key: key({ id: 'AVISO' }),
+    message: {
+      protocolMessage: {
+        type: 14,
+        key: { remoteJid: '5511999990000@s.whatsapp.net', id: 'M1' },
+        editedMessage: { conversation: 'Texto novo' },
+      },
+    },
+  });
+  assert.deepEqual(event, { type: 'edit', channel: 'c1', id: 'M1', jid: '5511999990000@s.whatsapp.net', text: 'Texto novo' });
 });

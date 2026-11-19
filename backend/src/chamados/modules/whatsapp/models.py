@@ -192,6 +192,11 @@ class WhatsAppMessage(Base):
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
     contact_phone: Mapped[str | None] = mapped_column(Text)
+    # Apagada para todos (a nossa, por quem mandou; a de fora, pelo cliente): o texto e o arquivo
+    # saem da mensagem, fica o aviso.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Editada (a nossa, por quem mandou; a de fora, pelo cliente): o `body` é o texto novo.
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

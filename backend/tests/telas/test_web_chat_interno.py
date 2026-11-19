@@ -1,7 +1,7 @@
 """Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente), o envio
 de texto e de arquivos, os ticks, responder, apagar para todos, encaminhar, fixar e a busca."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -385,3 +385,39 @@ def test_anexar_contato_e_localizacao(client: TestClient, db: Session) -> None:
     assert _mensagens(db)[-1].latitude == -23.5
     client.post(f"{URL}/mensagem/{lugar.id}/apagar", data={"csrf_token": token, "volta": base})
     assert _mensagens(db)[2].latitude is None
+
+
+def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -> None:
+    ana, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Reuniao as 3")
+    (minha,) = _mensagens(db)
+    base = f"{URL}/{bia.public_id}"
+    html = client.get(base).text
+    assert f'data-editar="{minha.id}" data-editar-texto="Reuniao as 3"' in html
+
+    # Editar: o texto novo, com "Editada", sem mandar outra; a Bia vê o novo.
+    r = _enviar(client, bia, " Reunião às 3 ", edita=str(minha.id))
+    assert r.status_code == 200 and "Reunião às 3" in r.text and "Editada" in r.text
+    (minha,) = _mensagens(db)
+    assert minha.body == "Reunião às 3" and minha.edited_at is not None
+    bia_nav = _navegador(client, "bia@x.com")
+    html = bia_nav.get(f"{URL}/{ana.public_id}").text
+    assert "Reunião às 3" in html and "data-editar=" not in html
+
+    # A Bia não edita a da Ana; vazio não vai.
+    r = _enviar(bia_nav, ana, "x", edita=str(minha.id))
+    assert r.status_code == 422 and "Só dá para editar o texto" in r.text
+    assert _enviar(client, bia, "  ", edita=str(minha.id)).status_code == 422
+
+    # Depois de 15 minutos, não.
+    db.execute(
+        update(InternalMessage)
+        .where(InternalMessage.id == minha.id)
+        .values(sent_at=datetime.now(UTC) - timedelta(minutes=16))
+    )
+    db.commit()
+    assert "data-editar=" not in client.get(base).text
+    r = _enviar(client, bia, "Tarde", edita=str(minha.id))
+    assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
+    assert [m.body for m in _mensagens(db)] == ["Reunião às 3"]

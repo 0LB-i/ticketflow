@@ -11,6 +11,8 @@
 //                                texto, a localização ({ latitude, longitude, name }) ou um contato
 //                                ({ name, phone }) com o id que o TicketFlow gerou (respondendo a
 //                                `quoted`, ou marcado como encaminhado)
+//   POST /channels/:id/revoke    { jid, id } apaga para todos uma mensagem nossa
+//   POST /channels/:id/edit      { jid, id, text } edita o texto de uma mensagem nossa
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/info      { jid } o recado do contato, ou o grupo com os participantes
 //   POST /channels/:id/group-subject { jid, subject } renomeia o grupo (para todos)
@@ -37,7 +39,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { FORWARDED, isGroup, MEDIA_KINDS, messageEvent, receiptOf, sendContent, sendOptions } from './content.js';
+import { FORWARDED, isGroup, MEDIA_KINDS, messageEvent, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -451,6 +453,10 @@ async function open(id) {
     for (const msg of messages || []) {
       const event = messageEvent(id, msg);
       if (!event) continue;
+      if (event.type === 'revoke' || event.type === 'edit') {
+        events.push(event);
+        continue;
+      }
       const pair = await withPhones(sock, msg, event);
       if (pair) lids.push(pair);
       if (isGroup(event.jid)) event.chat_name = await groupName(channel, event.jid);
@@ -493,6 +499,10 @@ async function open(id) {
     for (const msg of messages || []) {
       const event = messageEvent(id, msg, { history: true });
       if (!event) continue;
+      if (event.type === 'revoke' || event.type === 'edit') {
+        events.push(event);
+        continue;
+      }
       await withPhones(sock, msg, event);
       events.push(event);
       media.push([msg, event]);
@@ -641,6 +651,22 @@ async function handle(req, res) {
       if (forwarded) content.contextInfo = FORWARDED;
       const sent = await channel.sock.sendMessage(jid, content, sendOptions(jid, { id: messageId, quoted }));
       return send(res, 200, { id: sent?.key?.id ?? messageId });
+    }
+    if (action === 'revoke') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const { jid, id: messageId } = await readJson(req);
+      if (!jid || !messageId) return send(res, 400, { error: 'jid e id são obrigatórios' });
+      await channel.sock.sendMessage(jid, { delete: ownKey(jid, messageId) });
+      return send(res, 200, { ok: true });
+    }
+    if (action === 'edit') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const { jid, id: messageId, text } = await readJson(req);
+      if (!jid || !messageId || !text) return send(res, 400, { error: 'jid, id e text são obrigatórios' });
+      await channel.sock.sendMessage(jid, { text, edit: ownKey(jid, messageId) });
+      return send(res, 200, { ok: true });
     }
     if (action === 'send') {
       const channel = channels.get(id);

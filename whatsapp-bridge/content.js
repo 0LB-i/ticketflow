@@ -45,6 +45,12 @@ export function vcard(name, phone) {
   return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${fn}`, `TEL;type=CELL;type=VOICE;waid=${digits}:+${digits}`, 'END:VCARD'].join('\n');
 }
 
+// A chave de uma mensagem nossa, para apagar para todos (sendMessage com { delete }) ou editar
+// (com { text, edit }).
+export function ownKey(jid, id) {
+  return { remoteJid: jid, fromMe: true, id: String(id) };
+}
+
 // O conteúdo do sendMessage do que não é arquivo: a localização, um contato ou o texto; null sem
 // nenhum deles. Encaminhado, com a marca do WhatsApp.
 export function sendContent({ text, location, contact, forwarded } = {}) {
@@ -106,7 +112,7 @@ function describe(content) {
     case 'pollCreationMessageV2':
     case 'pollCreationMessageV3':
       return { kind: 'poll', text: inner.name || null };
-    // Avisos internos do protocolo (apagar, editar, chaves, reações): fases seguintes.
+    // Avisos internos do protocolo (chaves, reações; o apagar e o editar saem antes).
     case 'protocolMessage':
     case 'reactionMessage':
     case 'senderKeyDistributionMessage':
@@ -131,6 +137,17 @@ export function messageEvent(channel, msg, { history = false } = {}) {
   if (!key?.remoteJid || !key.id || ignoredJid(key.remoteJid)) return null;
   const content = normalizeMessageContent(msg.message);
   if (!content) return null;
+  // Apagada para todos ou editada (por quem mandou): o aviso aponta a mensagem pelo id.
+  const protocol = content.protocolMessage;
+  if (protocol?.key?.id) {
+    const target = { channel, id: protocol.key.id, jid: preferPhone(key.remoteJid, key.remoteJidAlt) };
+    if (Number(protocol.type) === 0) return { type: 'revoke', ...target };
+    if (Number(protocol.type) === 14) {
+      const edited = normalizeMessageContent(protocol.editedMessage);
+      const text = edited ? describe(edited)?.text : null;
+      return text ? { type: 'edit', ...target, text } : null;
+    }
+  }
   const described = describe(content);
   if (!described) return null;
   const jid = preferPhone(key.remoteJid, key.remoteJidAlt);

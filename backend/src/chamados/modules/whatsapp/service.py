@@ -71,6 +71,11 @@ NOT_FORWARDABLE = "O arquivo desta mensagem ainda não foi baixado; ela não pod
 LOCATION_INVALID = "Não foi possível obter a localização."
 CONTACT_REQUIRED = "Escolha um contato ou informe o nome e o telefone."
 CONTACT_PHONE_INVALID = "Informe o telefone do contato com o código do país e o DDD."
+NOT_AUTHOR = "Só quem mandou a mensagem pode apagá-la."
+NOT_SENT = "A mensagem ainda não foi enviada ao WhatsApp."
+TOO_OLD = "O WhatsApp só deixa apagar para todos até 2 dias depois do envio."
+NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
+EDIT_TOO_OLD = "O WhatsApp só deixa editar até 15 minutos depois do envio."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -1071,6 +1076,108 @@ async def forward(
     return len(chats)
 
 
+# Apagar para todos -------------------------------------------------------------------------------
+
+# O WhatsApp aceita apagar para todos por uns 2 dias e meio depois do envio; com folga.
+REVOKE_WINDOW = timedelta(days=2)
+SENT = ("sent", "delivered", "read")
+
+
+def can_delete(message: WhatsAppMessage, user_id: int, now: datetime | None = None) -> bool:
+    """Só quem mandou pelo TicketFlow (a do celular e a de outra pessoa, não), já enviada e no
+    prazo do WhatsApp."""
+    return (
+        message.from_me
+        and message.author_id == user_id
+        and message.deleted_at is None
+        and message.status in SENT
+        and (now or datetime.now(UTC)) - message.sent_at <= REVOKE_WINDOW
+    )
+
+
+def _erase(message: WhatsAppMessage) -> None:
+    """O texto e o arquivo saem da mensagem; fica o aviso. O arquivo continua na pasta media (os
+    de lá nunca saem: uma encaminhada pode apontar para ele), só sem a mensagem que o mostra."""
+    message.deleted_at = datetime.now(UTC)
+    message.kind = "text"
+    message.body = message.file_name = message.media_path = message.mime_type = None
+    message.file_size = message.latitude = message.longitude = message.contact_phone = None
+
+
+async def delete_message(
+    db: AsyncSession, bridge: Bridge, auth: Auth, chat: WhatsAppChat, message_id: int
+) -> None:
+    """Apaga para todos (some também do WhatsApp do cliente) uma mensagem que a pessoa mandou."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if message.deleted_at is not None:
+        return
+    if not message.from_me or message.author_id != auth.user.id:
+        raise HTTPException(403, NOT_AUTHOR)
+    if message.status not in SENT:
+        raise HTTPException(422, NOT_SENT)
+    if datetime.now(UTC) - message.sent_at > REVOKE_WINDOW:
+        raise HTTPException(422, TOO_OLD)
+    channel = await _channel_of(db, chat)
+    await bridge.revoke(channel.public_id, chat.jid, message.wa_id)
+    _erase(message)
+    await db.commit()
+
+
+# Editar ----------------------------------------------------------------------------------------
+
+# O WhatsApp aceita editar até 15 minutos depois do envio, e só o texto.
+EDIT_WINDOW = timedelta(minutes=15)
+
+
+def can_edit(message: WhatsAppMessage, user_id: int, now: datetime | None = None) -> bool:
+    """Só o texto que a pessoa mandou pelo TicketFlow, já enviado e no prazo do WhatsApp."""
+    return (
+        message.from_me
+        and message.author_id == user_id
+        and message.kind == "text"
+        and message.deleted_at is None
+        and message.status in SENT
+        and (now or datetime.now(UTC)) - message.sent_at <= EDIT_WINDOW
+    )
+
+
+async def edit_message(
+    db: AsyncSession,
+    bridge: Bridge,
+    auth: Auth,
+    chat: WhatsAppChat,
+    message_id: int,
+    text: str,
+) -> WhatsAppMessage:
+    """Edita o texto de uma mensagem que a pessoa mandou (muda também no WhatsApp do cliente, com
+    a assinatura de novo)."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id or message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if not message.from_me or message.author_id != auth.user.id or message.kind != "text":
+        raise HTTPException(403, NOT_EDITABLE)
+    text = text.strip()
+    if not text:
+        raise HTTPException(422, EMPTY)
+    if len(text) > MAX_TEXT:
+        raise HTTPException(422, TOO_LONG)
+    if message.status not in SENT:
+        raise HTTPException(422, NOT_SENT)
+    if datetime.now(UTC) - message.sent_at > EDIT_WINDOW:
+        raise HTTPException(422, EDIT_TOO_OLD)
+    if text == message.body:
+        return message
+    channel = await _channel_of(db, chat)
+    sent = signed(text, auth.user.display_name).rstrip() if channel.sign_messages else text
+    await bridge.edit(channel.public_id, chat.jid, message.wa_id, sent)
+    message.body = text
+    message.edited_at = datetime.now(UTC)
+    await db.commit()
+    return message
+
+
 # Os tipos que o navegador mostra na própria tela; o resto só baixa (um HTML ou SVG mandado pelo
 # cliente nunca abre dentro do TicketFlow).
 INLINE = {
@@ -1291,6 +1398,27 @@ async def _ingest_media(db: AsyncSession, channel: WhatsAppChannel, event: dict[
         message.file_size = event.get("size") or message.file_size
 
 
+async def _ingest_revoke(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
+    """Apagada para todos no WhatsApp (pelo cliente, ou a nossa pelo celular ou por aqui)."""
+    message = await _message_of(db, channel, event)
+    if message is not None and message.deleted_at is None:
+        _erase(message)
+
+
+async def _ingest_edit(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
+    """Editada no WhatsApp (pelo cliente, ou a nossa pelo celular ou por aqui). A nossa, editada
+    daqui, volta com a assinatura: o `body` fica sem ela, como no envio."""
+    message = await _message_of(db, channel, event)
+    text = str(event.get("text") or "")
+    if message is None or message.deleted_at is not None or not text:
+        return
+    if message.author is not None:
+        text = text.removeprefix(signed("", message.author.display_name))
+    if text != message.body:
+        message.body = text
+        message.edited_at = datetime.now(UTC)
+
+
 async def _ingest_avatar(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
     """A ponte olhou a foto da conversa: o caminho na pasta media, ou nulo sem foto."""
     if event.get("jid"):
@@ -1423,6 +1551,10 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
             await _ingest_status(db, channel, event)
         elif kind == "media":
             await _ingest_media(db, channel, event)
+        elif kind == "revoke" and event.get("id"):
+            await _ingest_revoke(db, channel, event)
+        elif kind == "edit" and event.get("id"):
+            await _ingest_edit(db, channel, event)
         elif kind == "connection" and event.get("state") in STATES:
             channel.state = event["state"]
             if channel.state == "connected":

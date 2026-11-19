@@ -121,6 +121,16 @@ class Bridge:
             },
         )
 
+    async def revoke(self, channel: uuid.UUID, jid: str, wa_id: str) -> None:
+        """Apaga para todos uma mensagem nossa."""
+        await self._request("POST", f"/channels/{channel}/revoke", json={"jid": jid, "id": wa_id})
+
+    async def edit(self, channel: uuid.UUID, jid: str, wa_id: str, text: str) -> None:
+        """Edita o texto de uma mensagem nossa."""
+        await self._request(
+            "POST", f"/channels/{channel}/edit", json={"jid": jid, "id": wa_id, "text": text}
+        )
+
     async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
         """Pede as fotos desses contatos e grupos: a ponte busca uma de cada vez e manda o evento
         `avatar` de cada uma."""

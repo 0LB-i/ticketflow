@@ -4,7 +4,7 @@ envio com o nome de quem respondeu e o que chega da ponte. A ponte é falsa (Pon
 import re
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ from chamados.modules.whatsapp.models import (
 )
 from chamados.web.whatsapp import bridge_dep
 from tests.apoio import rodar
-from tests.conftest import criar_usuario, entrar, grupo, token_csrf
+from tests.conftest import criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
 CLIENTE = "5511999990000@s.whatsapp.net"
 GRUPO_WA = "120363000000000000@g.us"
@@ -42,6 +42,8 @@ class PonteFalsa(Bridge):
         self.enviadas: list[tuple[uuid.UUID, str, str, str]] = []
         self.extras: list[dict[str, Any]] = []  # a respondida e se vai encaminhada
         self.outros: list[dict[str, Any]] = []  # localizações e contatos
+        self.apagadas: list[tuple[str, str]] = []  # apagadas para todos (jid, id)
+        self.editadas: list[tuple[str, str]] = []  # editadas (id, texto novo)
         self.midias: list[dict[str, Any]] = []
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
@@ -83,6 +85,14 @@ class PonteFalsa(Bridge):
     async def send_contact(self, channel: uuid.UUID, jid: str, wa_id: str, **dados: Any) -> None:
         self._confere()
         self.outros.append({"tipo": "contact", "jid": jid, **dados})
+
+    async def edit(self, channel: uuid.UUID, jid: str, wa_id: str, text: str) -> None:
+        self._confere()
+        self.editadas.append((wa_id, text))
+
+    async def revoke(self, channel: uuid.UUID, jid: str, wa_id: str) -> None:
+        self._confere()
+        self.apagadas.append((jid, wa_id))
 
     async def send_media(self, channel: uuid.UUID, jid: str, **dados: Any) -> None:
         self._confere()
@@ -1301,3 +1311,121 @@ def test_anexar_contato_e_localizacao(
         "Loja",
         True,
     )
+
+
+def test_apagar_para_todos_so_a_propria_e_no_prazo(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    base = f"/whatsapp/conversa/{chat.public_id}"
+    entrar(client, "ana@x.com")
+    client.post(f"{base}/enviar", data={"csrf_token": token_csrf(client), "texto": "Errei"})
+    errada = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.body == "Errei"))
+    do_cliente = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1"))
+    assert errada is not None and do_cliente is not None and errada.status == "sent"
+    apagar = f"{base}/mensagem/{errada.id}/apagar"
+    html = client.get(base).text
+    assert f'action="{apagar}"' in html and f"/mensagem/{do_cliente.id}/apagar" not in html
+
+    # Outra pessoa do grupo não apaga a da Ana (nem vê a opção).
+    bia = outra_sessao(client)
+    entrar(bia, "bia@x.com")
+    assert f'action="{apagar}"' not in bia.get(base).text
+    r = bia.post(apagar, data={"csrf_token": token_csrf(bia)})
+    assert r.status_code == 422 and "Só quem mandou a mensagem pode apagá-la." in r.text
+
+    # Sem a ponte, não apaga (o cliente continuaria vendo).
+    ponte.fora = True
+    r = client.post(apagar, data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 422 and errada.deleted_at is None
+    ponte.fora = False
+    r = client.post(apagar, data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 200 and "Você apagou esta mensagem" in r.text and "Errei" not in r.text
+    assert ponte.apagadas == [(CLIENTE, errada.wa_id)]
+    db.expire_all()
+    assert errada.deleted_at is not None and errada.body is None
+    assert "Mensagem apagada" in bia.get(base).text
+
+    # Fora do prazo do WhatsApp (2 dias), não.
+    client.post(f"{base}/enviar", data={"csrf_token": token_csrf(client), "texto": "Antiga"})
+    antiga = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.body == "Antiga"))
+    assert antiga is not None
+    antiga.sent_at = datetime.now(UTC) - timedelta(days=3)
+    db.commit()
+    assert f"/mensagem/{antiga.id}/apagar" not in client.get(base).text
+    r = client.post(f"{base}/mensagem/{antiga.id}/apagar", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 422 and "até 2 dias depois do envio" in r.text
+
+    # O cliente apaga a dele no WhatsApp: aparece como apagada.
+    _chega(
+        settings, {"type": "revoke", "channel": str(canal.public_id), "id": "M1", "jid": CLIENTE}
+    )
+    db.expire_all()
+    assert do_cliente.deleted_at is not None and do_cliente.body is None
+    html = client.get(base).text
+    # No balão (com o ícone) e, por ser a última da conversa, na prévia da lista.
+    assert html.count("</svg>Mensagem apagada</p>") == 1 and ">Oi<" not in html
+
+
+def test_editar_so_o_proprio_texto_e_no_prazo(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    base = f"/whatsapp/conversa/{chat.public_id}"
+    entrar(client, "ana@x.com")
+    client.post(f"{base}/enviar", data={"csrf_token": token_csrf(client), "texto": "Amanah"})
+    minha = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.body == "Amanah"))
+    assert minha is not None
+    html = client.get(base).text
+    assert (
+        f'data-editar="{minha.id}" data-editar-texto="Amanah"' in html and 'id="editando"' in html
+    )
+    assert html.count("data-editar=") == 1  # a do cliente não edita
+
+    # Editar: muda aqui e no WhatsApp (com a assinatura de novo), sem mandar outra.
+    dados = {"csrf_token": token_csrf(client), "texto": " Amanhã ", "edita": str(minha.id)}
+    r = client.post(f"{base}/enviar", data=dados)
+    assert r.status_code == 200 and "Amanhã" in r.text and "Editada" in r.text
+    assert ponte.editadas == [(minha.wa_id, "*Ana:*\nAmanhã")]
+    assert len(ponte.enviadas) == 1
+    db.expire_all()
+    assert minha.body == "Amanhã" and minha.edited_at is not None
+    # A cópia da edição que o WhatsApp devolve (com a assinatura) não muda nada.
+    evento = {"type": "edit", "channel": str(canal.public_id), "id": minha.wa_id}
+    _chega(settings, {**evento, "jid": CLIENTE, "text": "*Ana:*\nAmanhã"})
+    db.expire_all()
+    assert minha.body == "Amanhã"
+
+    # Outra pessoa não edita a da Ana; vazio não vai; sem a ponte, não muda.
+    bia = outra_sessao(client)
+    entrar(bia, "bia@x.com")
+    r = bia.post(f"{base}/enviar", data={**dados, "csrf_token": token_csrf(bia), "texto": "x"})
+    assert r.status_code == 422 and "Só dá para editar o texto" in r.text
+    r = client.post(f"{base}/enviar", data={**dados, "texto": "  "})
+    assert r.status_code == 422 and "Escreva a mensagem." in r.text
+    ponte.fora = True
+    r = client.post(f"{base}/enviar", data={**dados, "texto": "Depois"})
+    assert r.status_code == 422 and "A ponte do WhatsApp não está rodando." in r.text
+    ponte.fora = False
+    db.expire_all()
+    assert minha.body == "Amanhã"
+
+    # Depois dos 15 minutos do WhatsApp, não.
+    minha.sent_at = datetime.now(UTC) - timedelta(minutes=16)
+    db.commit()
+    assert "data-editar=" not in client.get(base).text
+    r = client.post(f"{base}/enviar", data={**dados, "texto": "Tarde"})
+    assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
+
+    # O cliente edita a dele no WhatsApp: o texto novo, com "Editada".
+    _chega(settings, {**evento, "id": "M1", "jid": CLIENTE, "text": "Oi, tudo bem?"})
+    html = client.get(base).text
+    assert "Oi, tudo bem?" in html and html.count(">Editada<") == 2

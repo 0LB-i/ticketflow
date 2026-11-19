@@ -263,9 +263,41 @@ function limparResposta () {
   if (caixa) caixa.hidden = true
 }
 
+// Editar (nas duas abas): o texto da mensagem escolhida vai para o campo, com a faixa "Editando"; o
+// envio edita em vez de mandar outra. Desistir (o X ou o Esc) limpa o campo.
+function editando () {
+  return Boolean(document.querySelector('[data-edita]')?.value)
+}
+
+function limparEdicao ({ limparCampo = false } = {}) {
+  const campo = document.querySelector('[data-edita]')
+  if (!campo) return
+  const estava = Boolean(campo.value)
+  campo.value = ''
+  document.getElementById('editando').hidden = true
+  const texto = document.querySelector('[data-envia-com-enter]')
+  if (texto && estava && limparCampo) {
+    texto.value = ''
+    ajustarAltura(texto)
+  }
+}
+
 document.addEventListener('click', (e) => {
+  const editar = e.target.closest?.('[data-editar]')
+  if (editar) {
+    limparResposta()
+    document.querySelector('[data-edita]').value = editar.dataset.editar
+    document.getElementById('editando').hidden = false
+    const texto = document.querySelector('[data-envia-com-enter]')
+    texto.value = editar.dataset.editarTexto
+    ajustarAltura(texto)
+    texto.focus()
+    texto.setSelectionRange(texto.value.length, texto.value.length)
+  }
+  if (e.target.closest?.('[data-cancela-edicao-msg]')) limparEdicao({ limparCampo: true })
   const responder = e.target.closest?.('[data-responder]')
   if (responder) {
+    limparEdicao({ limparCampo: true })
     const caixa = document.getElementById('respondendo')
     document.querySelector('[data-responde]').value = responder.dataset.responder
     caixa.querySelector('[data-responde-nome]').textContent = responder.dataset.responderNome
@@ -525,9 +557,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches?.('[data-filtra-conversas]')) e.preventDefault()
 })
 
-// Esc no campo de escrever desiste da resposta.
+// Esc no campo de escrever desiste da resposta (ou da edição).
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && e.target.matches?.('[data-envia-com-enter]')) limparResposta()
+  if (e.key !== 'Escape' || !e.target.matches?.('[data-envia-com-enter]')) return
+  if (editando()) limparEdicao({ limparCampo: true })
+  else limparResposta()
 })
 
 // Encaminhar sem ninguém marcado não envia.
@@ -622,6 +656,7 @@ document.addEventListener('htmx:afterRequest', (e) => {
   if (!e.detail.successful) return
   form.reset()
   limparResposta()
+  limparEdicao()
   const entrada = form.querySelector('[data-anexos-entrada]')
   if (entrada) mostrarAnexos(entrada)
   const campo = form.querySelector('[data-envia-com-enter]')

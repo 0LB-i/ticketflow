@@ -252,6 +252,9 @@ EN: dict[str, str] = {
     "Só quem mandou a mensagem pode apagá-la.": "Only the sender can delete this message.",
     "Escolha para quem encaminhar.": "Choose who to forward to.",
     "Esta pessoa não tem telefone no cadastro.": "This person has no phone number on file.",
+    "Só dá para editar até 15 minutos depois do envio.": (
+        "You can only edit up to 15 minutes after sending."
+    ),
     # Mensagens rápidas
     "Mensagem rápida não encontrada.": "Quick reply not found.",
     "O atalho pode ter até 30 letras, números, - ou _ (sem espaços).": (
@@ -273,6 +276,18 @@ EN: dict[str, str] = {
         "This message's file hasn't been downloaded yet, so it can't be forwarded."
     ),
     "Não foi possível obter a localização.": "Could not get the location.",
+    "A mensagem ainda não foi enviada ao WhatsApp.": (
+        "The message hasn't been sent to WhatsApp yet."
+    ),
+    "Só dá para editar o texto de uma mensagem que você mandou.": (
+        "You can only edit the text of a message you sent."
+    ),
+    "O WhatsApp só deixa editar até 15 minutos depois do envio.": (
+        "WhatsApp only allows editing up to 15 minutes after sending."
+    ),
+    "O WhatsApp só deixa apagar para todos até 2 dias depois do envio.": (
+        "WhatsApp only allows deleting for everyone up to 2 days after sending."
+    ),
     "Escolha um contato ou informe o nome e o telefone.": (
         "Choose a contact or enter the name and phone number."
     ),
