@@ -81,9 +81,6 @@
   --tf-gray-bg: #f5f5f5;
   --tf-red-fg: #b91c1c;
   --tf-red-bg: #fef2f2;
-
-  /* Fundo das mensagens do WhatsApp: um tom quente, como o do celular, sob os desenhos */
-  --tf-conversa: #efe9e1;
 }
 
 /* Na impressão, sempre o tema claro. */
@@ -117,7 +114,6 @@
     --tf-green-bg: #052e16;
     --tf-gray-bg: #262626;
     --tf-red-bg: #450a0a;
-    --tf-conversa: #0f0d0c;
   }
 }
 
@@ -300,8 +296,56 @@
   }
 }
 
-/* Desenhos de traço fino sobre o fundo das mensagens do WhatsApp (bg-conversa), como no celular.
-   O cinza translúcido escurece o fundo claro e clareia o escuro: o mesmo desenho serve aos dois. */
+
+/* Fundo das mensagens do WhatsApp (bg-conversa fundo-whatsapp), como no celular: a cor e os
+   desenhos de traço fino. A pessoa escolhe no menu do usuário; a escolha fica no navegador e o
+   tema.js a põe no <html> (data-fundo-whatsapp) antes da primeira pintura. O mesmo atributo numa
+   amostra do menu mostra a cor dela. O cinza translúcido dos desenhos escurece o fundo claro e
+   clareia o escuro: o mesmo desenho serve aos dois temas. */
+:root,
+[data-fundo-whatsapp='padrao'] {
+  --tf-conversa: #efe9e1;
+  --tf-desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 16h30a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H28l-9 8v-8h-5a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z'/%3E%3Ccircle cx='20' cy='29' r='1'/%3E%3Ccircle cx='29' cy='29' r='1'/%3E%3Ccircle cx='38' cy='29' r='1'/%3E%3Cpath d='M95 46s-13-8-13-17a7 7 0 0 1 13-3 7 7 0 0 1 13 3c0 9-13 17-13 17z'/%3E%3Cpath d='M160 14l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z'/%3E%3Cpath d='M18 88h26v14a10 10 0 0 1-10 10h-6a10 10 0 0 1-10-10zM44 92h4a5 5 0 0 1 0 10h-4M25 80c-2-3 2-5 0-8M35 80c-2-3 2-5 0-8'/%3E%3Cpath d='M101 108V82l18-5v26'/%3E%3Ccircle cx='96' cy='108' r='5'/%3E%3Ccircle cx='114' cy='103' r='5'/%3E%3Cpath d='M150 98l46-18-12 40-12-12zM172 108l24-28M172 108v12l6-6'/%3E%3Ccircle cx='38' cy='165' r='16'/%3E%3Ccircle cx='32' cy='160' r='1'/%3E%3Ccircle cx='44' cy='160' r='1'/%3E%3Cpath d='M30 170a10 10 0 0 0 16 0'/%3E%3Ccircle cx='100' cy='165' r='14'/%3E%3Cpath d='M100 156v9l6 4'/%3E%3Crect x='150' y='152' width='44' height='28' rx='3'/%3E%3Cpath d='M150 155l22 15 22-15M70 66v8M66 70h8M130 128v8M126 132h8M196 200v8M192 204h8'/%3E%3Ccircle cx='70' cy='205' r='3'/%3E%3Ccircle cx='205' cy='60' r='3'/%3E%3Ccircle cx='128' cy='60' r='2'/%3E%3C/svg%3E");
+}
+[data-fundo-whatsapp='escritorio'] {
+  --tf-conversa: #e5eaf0;
+  --tf-desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 36v-6a18 18 0 0 1 36 0v6M48 46c0 6-6 8-12 8'/%3E%3Crect x='8' y='34' width='8' height='12' rx='3'/%3E%3Crect x='44' y='34' width='8' height='12' rx='3'/%3E%3Crect x='96' y='18' width='36' height='24' rx='2'/%3E%3Cpath d='M90 46h48l-3 4H93z'/%3E%3Ccircle cx='175' cy='35' r='5'/%3E%3Ccircle cx='175' cy='35' r='11'/%3E%3Cpath d='M175 18v6M175 46v6M158 35h6M186 35h6M163 23l4 4M183 43l4 4M187 23l-4 4M167 43l-4 4'/%3E%3Cpath d='M18 88h40v8a5 5 0 0 0 0 10v8H18v-8a5 5 0 0 0 0-10zM30 101l5 5 10-10'/%3E%3Cpath d='M112 86a10 10 0 0 0-13 12l-15 15a3 3 0 0 0 4 4l15-15a10 10 0 0 0 12-13l-6 6-5-1-1-5z'/%3E%3Cpath d='M170 84a12 12 0 0 0-7 22v6h14v-6a12 12 0 0 0-7-22zM164 116h12M166 120h8'/%3E%3Crect x='20' y='152' width='30' height='36' rx='3'/%3E%3Crect x='28' y='148' width='14' height='7' rx='2'/%3E%3Cpath d='M26 166h18M26 174h18M26 182h10'/%3E%3Crect x='95' y='154' width='34' height='30' rx='3'/%3E%3Cpath d='M95 164h34M103 150v8M121 150v8M103 172h4M115 172h4M103 178h4'/%3E%3Cpath d='M162 152h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-22l-8 7v-7h-2a4 4 0 0 1-4-4v-18a4 4 0 0 1 4-4z'/%3E%3Cpath d='M70 66v8M66 70h8M140 131v8M136 135h8M75 201v8M71 205h8'/%3E%3Ccircle cx='205' cy='205' r='3'/%3E%3Ccircle cx='140' cy='66' r='2'/%3E%3C/svg%3E");
+}
+[data-fundo-whatsapp='natureza'] {
+  --tf-conversa: #e4ede1;
+  --tf-desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 46C14 24 30 12 50 12c0 22-14 34-36 34zM14 46l22-22'/%3E%3Ccircle cx='100' cy='30' r='8'/%3E%3Cpath d='M100 14v4M100 42v4M84 30h4M112 30h4M89 19l3 3M108 38l3 3M111 19l-3 3M92 38l-3 3'/%3E%3Cpath d='M156 46h28a8 8 0 0 0 0-16 11 11 0 0 0-21-3 9 9 0 0 0-7 19z'/%3E%3Ccircle cx='35' cy='100' r='4'/%3E%3Ccircle cx='35' cy='90' r='6'/%3E%3Ccircle cx='45' cy='97' r='6'/%3E%3Ccircle cx='41' cy='109' r='6'/%3E%3Ccircle cx='29' cy='109' r='6'/%3E%3Ccircle cx='25' cy='97' r='6'/%3E%3Cpath d='M105 84c-8 10-12 16-12 21a12 12 0 0 0 24 0c0-5-4-11-12-21z'/%3E%3Cpath d='M170 80l-12 16h6l-10 14h32l-10-14h6zM170 110v8'/%3E%3Cpath d='M44 152a16 16 0 1 0 6 24 13 13 0 0 1-6-24z'/%3E%3Cpath d='M88 166c6-6 12-6 17 0 5-6 11-6 17 0'/%3E%3Cpath d='M160 188c10-10 20-22 30-36M172 174c-6-2-8-8-6-12 6 2 8 8 6 12zM182 162c-6-2-8-8-6-12 6 2 8 8 6 12z'/%3E%3Cpath d='M140 66v8M136 70h8'/%3E%3Ccircle cx='70' cy='68' r='2'/%3E%3Ccircle cx='140' cy='135' r='2.5'/%3E%3Ccircle cx='70' cy='205' r='3'/%3E%3Ccircle cx='205' cy='205' r='2'/%3E%3C/svg%3E");
+}
+[data-fundo-whatsapp='geometrico'] {
+  --tf-conversa: #ebe7f2;
+  --tf-desenho: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='30' cy='30' r='12'/%3E%3Cpath d='M100 16l14 24H86z'/%3E%3Cpath d='M170 16l14 14-14 14-14-14z'/%3E%3Cpath d='M14 100l8-8 8 8 8-8 8 8 8-8'/%3E%3Cpath d='M105 88l10 6v12l-10 6-10-6V94z'/%3E%3Ccircle cx='175' cy='100' r='12'/%3E%3Ccircle cx='175' cy='100' r='3'/%3E%3Crect x='20' y='152' width='24' height='24' rx='3'/%3E%3Cpath d='M84 170c5-8 10-8 15 0s10 8 15 0 10-8 15 0'/%3E%3Cpath d='M175 152l12 20h-24z'/%3E%3Cpath d='M70 66v8M66 70h8M140 130v8M136 134h8'/%3E%3Ccircle cx='70' cy='205' r='2'/%3E%3Ccircle cx='205' cy='205' r='2'/%3E%3Ccircle cx='140' cy='66' r='2'/%3E%3Ccircle cx='205' cy='135' r='2'/%3E%3C/svg%3E");
+}
+[data-fundo-whatsapp='lisa'] {
+  --tf-conversa: #efe9e1;
+  --tf-desenho: none;
+}
+@media screen {
+  .dark,
+  .dark[data-fundo-whatsapp='padrao'],
+  .dark [data-fundo-whatsapp='padrao'] {
+    --tf-conversa: #0f0d0c;
+  }
+  .dark[data-fundo-whatsapp='escritorio'],
+  .dark [data-fundo-whatsapp='escritorio'] {
+    --tf-conversa: #0c0f13;
+  }
+  .dark[data-fundo-whatsapp='natureza'],
+  .dark [data-fundo-whatsapp='natureza'] {
+    --tf-conversa: #0b100c;
+  }
+  .dark[data-fundo-whatsapp='geometrico'],
+  .dark [data-fundo-whatsapp='geometrico'] {
+    --tf-conversa: #0f0d13;
+  }
+  .dark[data-fundo-whatsapp='lisa'],
+  .dark [data-fundo-whatsapp='lisa'] {
+    --tf-conversa: #0f0d0c;
+  }
+}
 @utility fundo-whatsapp {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' fill='none' stroke='%23808080' stroke-opacity='.2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 16h30a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H28l-9 8v-8h-5a6 6 0 0 1-6-6V22a6 6 0 0 1 6-6z'/%3E%3Ccircle cx='20' cy='29' r='1'/%3E%3Ccircle cx='29' cy='29' r='1'/%3E%3Ccircle cx='38' cy='29' r='1'/%3E%3Cpath d='M95 46s-13-8-13-17a7 7 0 0 1 13-3 7 7 0 0 1 13 3c0 9-13 17-13 17z'/%3E%3Cpath d='M160 14l5 11 12 1-9 8 3 12-11-6-11 6 3-12-9-8 12-1z'/%3E%3Cpath d='M18 88h26v14a10 10 0 0 1-10 10h-6a10 10 0 0 1-10-10zM44 92h4a5 5 0 0 1 0 10h-4M25 80c-2-3 2-5 0-8M35 80c-2-3 2-5 0-8'/%3E%3Cpath d='M101 108V82l18-5v26'/%3E%3Ccircle cx='96' cy='108' r='5'/%3E%3Ccircle cx='114' cy='103' r='5'/%3E%3Cpath d='M150 98l46-18-12 40-12-12zM172 108l24-28M172 108v12l6-6'/%3E%3Ccircle cx='38' cy='165' r='16'/%3E%3Ccircle cx='32' cy='160' r='1'/%3E%3Ccircle cx='44' cy='160' r='1'/%3E%3Cpath d='M30 170a10 10 0 0 0 16 0'/%3E%3Ccircle cx='100' cy='165' r='14'/%3E%3Cpath d='M100 156v9l6 4'/%3E%3Crect x='150' y='152' width='44' height='28' rx='3'/%3E%3Cpath d='M150 155l22 15 22-15M70 66v8M66 70h8M130 128v8M126 132h8M196 200v8M192 204h8'/%3E%3Ccircle cx='70' cy='205' r='3'/%3E%3Ccircle cx='205' cy='60' r='3'/%3E%3Ccircle cx='128' cy='60' r='2'/%3E%3C/svg%3E");
+  background-image: var(--tf-desenho);
 }
