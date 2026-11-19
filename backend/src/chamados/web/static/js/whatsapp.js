@@ -231,8 +231,11 @@ document.addEventListener('dragend', () => {
     .finally(() => document.body.dispatchEvent(new Event('whatsapp-lista')))
 })
 
+// Enquanto arrasta uma fixada ou com o menu de uma conversa aberto, a lista não se atualiza
+// (a troca desfaria o arraste ou fecharia o menu).
 document.addEventListener('htmx:beforeRequest', (e) => {
-  if (fixadaArrastada && e.detail.elt?.id === 'conversas') e.preventDefault()
+  if (e.detail.elt?.id !== 'conversas') return
+  if (fixadaArrastada || document.querySelector('#conversas details[data-menu][open]')) e.preventDefault()
 })
 
 // O X do painel lateral (os dados da conversa) fecha; o nome da conversa no topo abre de novo.

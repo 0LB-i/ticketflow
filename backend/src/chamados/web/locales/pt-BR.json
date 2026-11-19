@@ -1021,16 +1021,6 @@
         "408": "Saiu do grupo há pouco",
         "409": "Já está no grupo",
         "outro": "Não foi possível adicionar"
-      },
-      "bloquear": "Bloquear",
-      "marcarSpam": "Marcar como spam",
-      "confirmar": {
-        "block": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
-        "spam": "Marcar esta conversa como spam? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia."
-      },
-      "bloqueado": {
-        "block": "Conversa bloqueada.",
-        "spam": "Conversa marcada como spam."
       }
     },
     "fixar": "Fixar conversa",
@@ -1051,7 +1041,11 @@
       "read": "Lida",
       "failed": "Não enviada"
     },
-    "soltar": "Solte os arquivos para enviar"
+    "soltar": "Solte os arquivos para enviar",
+    "opcoes": "Mais opções",
+    "bloquear": "Bloquear",
+    "confirmarBloqueio": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
+    "bloqueada": "Conversa bloqueada."
   },
   "whatsappAdmin": {
     "titulo": "Números do WhatsApp",
@@ -1099,10 +1093,6 @@
     "bloqueados": "Conversas bloqueadas",
     "semBloqueados": "Nenhuma conversa bloqueada.",
     "bloqueadoPor": "por {quem} em {dia}",
-    "motivo": {
-      "block": "Bloqueada",
-      "spam": "Spam"
-    },
     "desbloquear": "Desbloquear",
     "desbloqueado": "Conversa desbloqueada."
   }

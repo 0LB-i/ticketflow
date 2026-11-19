@@ -45,8 +45,6 @@ KINDS = (
 )
 # As nossas: pending → sent → delivered → read (os ticks); as de fora: received.
 STATUSES = ("pending", "sent", "delivered", "read", "failed", "received")
-# Por que a conversa foi bloqueada (os dois só escondem no TicketFlow; o WhatsApp não muda).
-BLOCK_REASONS = ("block", "spam")
 
 
 class WhatsAppChannel(Base):
@@ -101,7 +99,6 @@ class WhatsAppChat(Base):
     __tablename__ = "whatsapp_chats"
     __table_args__ = (
         UniqueConstraint("channel_id", "jid"),
-        CheckConstraint(f"blocked IN {BLOCK_REASONS}", name="blocked"),
         # A lista de conversas: as mais recentes primeiro.
         Index("whatsapp_chats_recent_idx", "channel_id", text("last_message_at DESC NULLS LAST")),
     )
@@ -122,9 +119,8 @@ class WhatsAppChat(Base):
     # escondida pela privacidade). `avatar_checked_at`: quando a ponte olhou pela última vez.
     avatar_path: Mapped[str | None] = mapped_column(Text)
     avatar_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Bloqueada (ou spam) por um responsável do número: some da lista e da busca de todos, e as
-    # mensagens continuam chegando e sendo guardadas, sem contar como não lidas.
-    blocked: Mapped[str | None] = mapped_column(Text)
+    # Bloqueada por um responsável do número (só no TicketFlow): some da lista e da busca de todos,
+    # e as mensagens continuam chegando e sendo guardadas, sem contar como não lidas.
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     blocked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

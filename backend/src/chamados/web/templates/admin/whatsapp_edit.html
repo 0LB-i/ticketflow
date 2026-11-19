@@ -2,7 +2,7 @@
     responsáveis e a assinatura com o nome de quem respondeu; e as conversas bloqueadas
     (web/admin_whatsapp.py). -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, badge, button_class, checkbox, field, select_field with context %}
+{% from "_ui.html" import alert, button_class, checkbox, field, select_field with context %}
 {% from "_fields.html" import dialog with context %}
 {% from "admin/_whatsapp.html" import state_badge with context %}
 
@@ -76,7 +76,7 @@
     </form>
   </section>
 
-  {#- As conversas que os responsáveis bloquearam (ou marcaram como spam) na tela do WhatsApp:
+  {#- As conversas que os responsáveis bloquearam na tela do WhatsApp (o menu da conversa na lista):
       somem da lista de todos; desbloquear traz de volta, com o que chegou nesse tempo. #}
   <section id="bloqueados" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="bloqueados-titulo">
     <h2 id="bloqueados-titulo" class="font-semibold">{{ t("whatsappAdmin.bloqueados") }}</h2>
@@ -91,7 +91,6 @@
             {{ t("whatsappAdmin.bloqueadoPor", quem=(c.blocked_by.display_name if c.blocked_by else "—"), dia=day(c.blocked_at)) }}
           </span>
         </span>
-        {{ badge(t("whatsappAdmin.motivo." ~ c.blocked), "red" if c.blocked == "spam" else "gray") }}
         <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/desbloquear/{{ c.public_id }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("whatsappAdmin.desbloquear") }}</button>

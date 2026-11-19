@@ -1021,16 +1021,6 @@
         "408": "Left the group recently",
         "409": "Already in the group",
         "outro": "Could not add"
-      },
-      "bloquear": "Block",
-      "marcarSpam": "Mark as spam",
-      "confirmar": {
-        "block": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
-        "spam": "Mark this chat as spam? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it."
-      },
-      "bloqueado": {
-        "block": "Chat blocked.",
-        "spam": "Chat marked as spam."
       }
     },
     "fixar": "Pin chat",
@@ -1051,7 +1041,11 @@
       "read": "Read",
       "failed": "Not sent"
     },
-    "soltar": "Drop the files to send"
+    "soltar": "Drop the files to send",
+    "opcoes": "More options",
+    "bloquear": "Block",
+    "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
+    "bloqueada": "Chat blocked."
   },
   "whatsappAdmin": {
     "titulo": "WhatsApp numbers",
@@ -1099,10 +1093,6 @@
     "bloqueados": "Blocked chats",
     "semBloqueados": "No blocked chats.",
     "bloqueadoPor": "by {quem} on {dia}",
-    "motivo": {
-      "block": "Blocked",
-      "spam": "Spam"
-    },
     "desbloquear": "Unblock",
     "desbloqueado": "Chat unblocked."
   }

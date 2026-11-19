@@ -1,5 +1,5 @@
-"""Chat do WhatsApp: a conversa bloqueada ou marcada como spam por um responsável do número
-(`blocked`, `blocked_at`, `blocked_by_id`): some da lista e da busca no TicketFlow.
+"""Chat do WhatsApp: a conversa bloqueada por um responsável do número (`blocked_at`,
+`blocked_by_id`): some da lista e da busca no TicketFlow.
 
 Revision ID: 0058
 Revises: 0057
@@ -18,7 +18,6 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column("whatsapp_chats", sa.Column("blocked", sa.Text(), nullable=True))
     op.add_column(
         "whatsapp_chats", sa.Column("blocked_at", sa.DateTime(timezone=True), nullable=True)
     )
@@ -31,16 +30,11 @@ def upgrade() -> None:
         ["id"],
         ondelete="SET NULL",
     )
-    op.create_check_constraint(
-        op.f("whatsapp_chats_blocked_check"), "whatsapp_chats", "blocked IN ('block', 'spam')"
-    )
 
 
 def downgrade() -> None:
-    op.drop_constraint(op.f("whatsapp_chats_blocked_check"), "whatsapp_chats", type_="check")
     op.drop_constraint(
         op.f("whatsapp_chats_blocked_by_id_fkey"), "whatsapp_chats", type_="foreignkey"
     )
     op.drop_column("whatsapp_chats", "blocked_by_id")
     op.drop_column("whatsapp_chats", "blocked_at")
-    op.drop_column("whatsapp_chats", "blocked")

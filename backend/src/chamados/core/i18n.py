@@ -281,5 +281,4 @@ EN: dict[str, str] = {
     "Só os responsáveis pelo número bloqueiam conversas.": (
         "Only the number's managers can block chats."
     ),
-    "Motivo do bloqueio inválido.": "Invalid block reason.",
 }

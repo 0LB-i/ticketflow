@@ -139,11 +139,12 @@ def list_version(
     rows: list[service.ChatRow],
     found: list[tuple[WhatsAppMessage, WhatsAppChat]],
     today: date,
+    manager: bool,
 ) -> str:
     """O que a lista mostra: muda com mensagem nova, os ticks, as não lidas, as fixadas, os nomes,
     as fotos e o dia (a hora vira "Ontem"). A atualização a cada 5 s só troca a lista quando muda
     (204 sem mudança): menos dados pela rede e a tela não se redesenha à toa."""
-    parts: list[object] = [today]
+    parts: list[object] = [today, manager]
     for row in rows:
         c, last = row.chat, row.last
         parts.append(
@@ -206,7 +207,10 @@ async def _render(
     )
     found = await service.search_messages(db, channel, q) if channel and q else []
     labels = Labels(page)
-    lista = list_version(rows, found, labels.today)
+    manager = channel is not None and await service.is_manager(
+        db, page.auth.actor.user_id, channel.id
+    )
+    lista = list_version(rows, found, labels.today, manager)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
     return page.render(
@@ -223,6 +227,8 @@ async def _render(
         bubbles=_bubbles(page, chat, messages) if chat else [],
         version=version(messages),
         lista=lista,
+        # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
+        manager=manager,
         when=labels.when,
         contact_label=contact_label,
         chat_label=chat_label,
@@ -363,7 +369,6 @@ async def _panel(
         status_code=status_code,
         chat=chat,
         info=info,
-        manager=await service.is_manager(db, page.auth.actor.user_id, chat.channel_id),
         ok=ok,
         error=error,
         added=added or [],
@@ -481,21 +486,25 @@ async def block(
     page: LoggedPageDep,
     db: DB,
     csrf_token: Field = "",
-    motivo: Field = "block",
+    volta: Field = "",
 ) -> Response:
-    """Bloqueia ou marca como spam (só os responsáveis pelo número): a conversa some da lista e a
-    tela volta à lista do número, com o aviso."""
+    """Bloqueia a conversa (só os responsáveis pelo número; o menu da conversa na lista): ela some
+    da lista e a tela volta para onde estava (`volta`), ou para a lista do número, se era a
+    conversa aberta. O aviso aparece na volta."""
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
-    await service.block_chat(db, page.auth, page.request, chat, motivo)
+    await service.block_chat(db, page.auth, page.request, chat)
     channel = await db.get(WhatsAppChannel, chat.channel_id)
     url = f"{URL}?numero={channel.public_id}" if channel else URL
+    # Só endereços da própria tela (nada de redirecionar para outro site).
+    if volta.startswith(URL) and "//" not in volta and str(chat.public_id) not in volta:
+        url = volta
     response: Response
     if page.request.headers.get("HX-Request"):
         response = Response(status_code=204, headers={"HX-Redirect": url})
     else:
         response = RedirectResponse(url, status_code=303)
-    page.flash(response, ("success", page.t("whatsapp.painel.bloqueado." + motivo)))
+    page.flash(response, ("success", page.t("whatsapp.bloqueada")))
     return response
 
 
