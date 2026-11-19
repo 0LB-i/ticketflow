@@ -9,8 +9,9 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 HEADERS = {
-    # Nenhuma tela usa câmera, microfone, localização, pagamento ou USB.
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    # Nenhuma tela usa câmera, microfone, pagamento ou USB. A localização, só o próprio site (o chat
+    # manda a localização atual; o navegador ainda pergunta à pessoa).
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=(), usb=()",
     # Uma janela aberta por outro site não fica com acesso a esta (window.opener).
     "Cross-Origin-Opener-Policy": "same-origin",
 }

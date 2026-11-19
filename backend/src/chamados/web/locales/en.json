@@ -1040,7 +1040,7 @@
       "antigas": "Oldest first"
     },
     "nenhumaNoFiltro": "No conversations here.",
-    "anexar": "Attach files",
+    "anexar": "Attach",
     "arquivosEscolhidos": "Chosen files",
     "tirar": "Remove",
     "situacao": {
@@ -1064,6 +1064,25 @@
       "objetos": "Objects",
       "simbolos": "Symbols"
     },
+    "anexarMenu": {
+      "arquivo": "File",
+      "contato": "Contact",
+      "localizacao": "Current location"
+    },
+    "contato": {
+      "titulo": "Send contact",
+      "buscar": "Search contact",
+      "nenhum": "No contacts with a phone number on this number yet.",
+      "digitar": "Or enter the name and phone number",
+      "nome": "Name",
+      "telefone": "Phone, with the country and area codes",
+      "enviar": "Send"
+    },
+    "localizacao": {
+      "abrirMapa": "Open in map",
+      "buscando": "Getting the location…",
+      "erro": "Could not get the location. Check that the browser is allowed to use it."
+    },
     "bloquear": "Block",
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
     "bloqueada": "Chat blocked."
@@ -1077,6 +1096,7 @@
     },
     "conversasNaoLidas": "Unread conversations: {n}",
     "semPessoas": "No other people registered in TicketFlow.",
+    "semTelefone": "Nobody has a phone number in their profile.",
     "resultadoPessoas": "People",
     "escolhaPessoa": "Choose someone to chat with.",
     "semMensagens": "No messages with {nome} yet.",

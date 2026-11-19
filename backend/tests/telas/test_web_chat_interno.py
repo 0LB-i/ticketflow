@@ -345,3 +345,43 @@ def test_as_abas_mostram_as_conversas_nao_lidas_do_whatsapp_e_do_interno(
     # Lida a conversa do chat interno, o número some da aba.
     client.get(f"{URL}/{bia.public_id}")
     assert "Conversas não lidas" not in _abas(client.get(URL).text)["interno"]
+
+
+def test_anexar_contato_e_localizacao(client: TestClient, db: Session) -> None:
+    ana, bia, caio = _pessoas(db)
+    caio.phone = "(11) 97777-6666"
+    db.commit()
+    entrar(client, "ana@x.com")
+    base = f"{URL}/{bia.public_id}"
+    html = client.get(base).text
+    # Na janela do contato, as pessoas com telefone no cadastro.
+    assert f'name="contato" value="{caio.public_id}"' in html and "Localização atual" in html
+
+    token = token_csrf(client)
+    r = client.post(f"{base}/contato", data={"csrf_token": token, "contato": str(caio.public_id)})
+    assert r.status_code == 200 and "+11977776666" in r.text
+    dados = {"csrf_token": token, "nome": "Carlos", "telefone": "+55 11 95555-4444"}
+    assert client.post(f"{base}/contato", data=dados).status_code == 200
+    r = client.post(
+        f"{base}/localizacao", data={"csrf_token": token, "latitude": "-23.5", "longitude": "-46.6"}
+    )
+    assert r.status_code == 200 and "https://www.google.com/maps?q=-23.5,-46.6" in r.text
+    assert client.post(f"{base}/localizacao", data={"csrf_token": token}).status_code == 422
+    contato, digitado, lugar = _mensagens(db)
+    assert (contato.kind, contato.body, contato.contact_phone) == (
+        "contact",
+        "Caio Reis",
+        "11977776666",
+    )
+    assert (digitado.body, digitado.contact_phone) == ("Carlos", "5511955554444")
+    assert (lugar.kind, lugar.latitude, lugar.longitude) == ("location", -23.5, -46.6)
+
+    # Bia vê os dois; encaminhada, a localização vai com as coordenadas; apagada, elas saem.
+    assert "+5511955554444" in _navegador(client, "bia@x.com").get(f"{URL}/{ana.public_id}").text
+    client.post(
+        f"{URL}/mensagem/{lugar.id}/encaminhar",
+        data={"csrf_token": token, "volta": base, "para": [str(caio.public_id)]},
+    )
+    assert _mensagens(db)[-1].latitude == -23.5
+    client.post(f"{URL}/mensagem/{lugar.id}/apagar", data={"csrf_token": token, "volta": base})
+    assert _mensagens(db)[2].latitude is None

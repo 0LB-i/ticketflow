@@ -68,6 +68,9 @@ NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
 MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 NO_TARGET = "Escolha para quem encaminhar."
 NOT_FORWARDABLE = "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada."
+LOCATION_INVALID = "Não foi possível obter a localização."
+CONTACT_REQUIRED = "Escolha um contato ou informe o nome e o telefone."
+CONTACT_PHONE_INVALID = "Informe o telefone do contato com o código do país e o DDD."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -251,9 +254,61 @@ async def replied(
 
 
 def forwardable(message: WhatsAppMessage) -> bool:
-    """Dá para encaminhar o texto e o que tem o arquivo baixado (a localização, o contato e a
-    enquete chegam só com o nome: não há o que reenviar)."""
-    return bool(message.media_path) or (message.kind == "text" and bool(message.body))
+    """Dá para encaminhar o texto, o que tem o arquivo baixado, a localização com as coordenadas e
+    o contato com o telefone (a enquete e o resto chegam só com o nome: não há o que reenviar)."""
+    if message.media_path:
+        return True
+    if message.kind == "location":
+        return message.latitude is not None and message.longitude is not None
+    if message.kind == "contact":
+        return bool(message.contact_phone and message.body)
+    return message.kind == "text" and bool(message.body)
+
+
+def phone_of(chat: WhatsAppChat) -> str | None:
+    """O telefone da conversa individual (só os dígitos); a do LID (sem o número) não tem."""
+    user, _, server = chat.jid.partition("@")
+    return user if server == "s.whatsapp.net" and user.isdigit() else None
+
+
+async def contacts(db: AsyncSession, chat: WhatsAppChat) -> Sequence[WhatsAppChat]:
+    """Os contatos do número para mandar como contato: as conversas individuais com o telefone à
+    vista (sem as bloqueadas), da mais recente para trás."""
+    return (
+        await db.scalars(
+            select(WhatsAppChat)
+            .where(
+                WhatsAppChat.channel_id == chat.channel_id,
+                WhatsAppChat.jid.like("%@s.whatsapp.net"),
+                WhatsAppChat.blocked_at.is_(None),
+            )
+            .order_by(WhatsAppChat.last_message_at.desc().nulls_last(), WhatsAppChat.id.desc())
+            .limit(CHATS)
+        )
+    ).all()
+
+
+def coordinates(latitude: str, longitude: str) -> tuple[float, float]:
+    """As coordenadas que o navegador mandou (a localização atual), conferidas."""
+    try:
+        lat, lng = float(latitude), float(longitude)
+    except ValueError:
+        raise HTTPException(422, LOCATION_INVALID) from None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise HTTPException(422, LOCATION_INVALID)
+    return lat, lng
+
+
+def typed_contact(name: str, phone: str) -> tuple[str, str]:
+    """O contato digitado: o nome e o telefone (só os dígitos, com o código do país e o DDD)."""
+    name, digits = " ".join(name.split()), re.sub(r"\D", "", phone)
+    if not name or not digits:
+        raise HTTPException(422, CONTACT_REQUIRED)
+    if len(name) > NAME_MAX:
+        raise HTTPException(422, NAME_TOO_LONG)
+    if not 10 <= len(digits) <= 15:
+        raise HTTPException(422, CONTACT_PHONE_INVALID)
+    return name, digits
 
 
 async def forward_targets(db: AsyncSession, chat: WhatsAppChat) -> Sequence[WhatsAppChat]:
@@ -712,7 +767,28 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
     # Sem transação aberta durante o envio: subir um arquivo grande leva mais que os 5 min de
     # transação parada que o PostgreSQL aceita, e a sessão cairia no meio.
     await db.commit()
-    if message.media_path:
+    if message.kind == "location" and message.latitude is not None:
+        await bridge.send_location(
+            channel.public_id,
+            chat.jid,
+            message.wa_id,
+            latitude=message.latitude,
+            longitude=message.longitude or 0.0,
+            name=message.body,
+            quoted=quoted,
+            forwarded=message.forwarded,
+        )
+    elif message.kind == "contact" and message.contact_phone:
+        await bridge.send_contact(
+            channel.public_id,
+            chat.jid,
+            message.wa_id,
+            name=message.body or message.contact_phone,
+            phone=message.contact_phone,
+            quoted=quoted,
+            forwarded=message.forwarded,
+        )
+    elif message.media_path:
         await bridge.send_media(
             channel.public_id,
             chat.jid,
@@ -772,8 +848,15 @@ async def send_text(
         status="pending",
         sent_at=now,
     )
+    return await _send_now(db, bridge, chat, message)
+
+
+async def _send_now(
+    db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, message: WhatsAppMessage
+) -> WhatsAppMessage:
+    """Grava e manda já; sem a ponte, a fila tenta de novo."""
     db.add(message)
-    chat.last_message_at = now
+    chat.last_message_at = message.sent_at
     await db.commit()
     await db.refresh(message, ["author"])
     try:
@@ -783,6 +866,70 @@ async def send_text(
         jobs.enqueue(db, "whatsapp.send", message_id=message.id)
     await db.commit()
     return message
+
+
+async def send_location(
+    db: AsyncSession,
+    bridge: Bridge,
+    auth: Auth,
+    chat: WhatsAppChat,
+    latitude: str,
+    longitude: str,
+) -> WhatsAppMessage:
+    """A localização atual de quem envia (o navegador dá as coordenadas)."""
+    lat, lng = coordinates(latitude, longitude)
+    message = WhatsAppMessage(
+        chat_id=chat.id,
+        wa_id=new_wa_id(),
+        from_me=True,
+        author_id=auth.user.id,
+        kind="location",
+        latitude=lat,
+        longitude=lng,
+        status="pending",
+        sent_at=datetime.now(UTC),
+    )
+    return await _send_now(db, bridge, chat, message)
+
+
+async def send_contact(
+    db: AsyncSession,
+    bridge: Bridge,
+    auth: Auth,
+    chat: WhatsAppChat,
+    *,
+    contact_id: uuid.UUID | None = None,
+    name: str = "",
+    phone: str = "",
+) -> WhatsAppMessage:
+    """Um contato: um dos do número (`contact_id`, a conversa individual) ou o digitado (o nome e o
+    telefone)."""
+    if contact_id is not None:
+        known = await db.scalar(
+            select(WhatsAppChat).where(
+                WhatsAppChat.public_id == contact_id,
+                WhatsAppChat.channel_id == chat.channel_id,
+                WhatsAppChat.blocked_at.is_(None),
+            )
+        )
+        digits = phone_of(known) if known else None
+        if known is None or digits is None:
+            raise HTTPException(422, CONTACT_REQUIRED)
+        name, phone = known.display_name or known.name or f"+{digits}", digits
+    else:
+        name, phone = typed_contact(name, phone)
+    message = WhatsAppMessage(
+        chat_id=chat.id,
+        wa_id=new_wa_id(),
+        from_me=True,
+        author_id=auth.user.id,
+        kind="contact",
+        body=name,
+        contact_phone=phone,
+        status="pending",
+        sent_at=datetime.now(UTC),
+    )
+    return await _send_now(db, bridge, chat, message)
 
 
 def kind_for(mime: str | None) -> str:
@@ -901,12 +1048,15 @@ async def forward(
             from_me=True,
             author_id=auth.user.id,
             # Pelo tipo do arquivo: a figurinha vai como foto e a mensagem de voz, como áudio.
-            kind=kind_for(message.mime_type) if message.media_path else "text",
+            kind=kind_for(message.mime_type) if message.media_path else message.kind,
             body=message.body,
             file_name=message.file_name,
             media_path=message.media_path,
             mime_type=message.mime_type,
             file_size=message.file_size,
+            latitude=message.latitude,
+            longitude=message.longitude,
+            contact_phone=message.contact_phone,
             forwarded=True,
             status="pending",
             sent_at=now,
@@ -1087,6 +1237,9 @@ async def _ingest_message(
             mime_type=event.get("mime"),
             file_size=event.get("size"),
             reply_to_wa_id=event.get("reply_to"),
+            latitude=event.get("latitude"),
+            longitude=event.get("longitude"),
+            contact_phone=event.get("phone"),
             forwarded=bool(event.get("forwarded")),
             status=(event.get("status") or "sent") if event.get("from_me") else "received",
             sent_at=sent_at,

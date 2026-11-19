@@ -1,12 +1,13 @@
 """Chat interno (/whatsapp/interno): as conversas entre as pessoas do TicketFlow, na tela do
-WhatsApp (a aba Interno, ao lado da WhatsApp), com a mesma aparência: todas as pessoas (sem o papel
-Cliente) na lista, as abas Todas e Não lidas com a ordem, as fixadas, a busca, os arquivos, os
-ticks, responder, encaminhar e apagar para todos. A conversa aberta pergunta a cada 3 s se mudou
-algo e a lista, a cada 5 s (204 sem mudança), como no WhatsApp. As regras ficam em
-`modules/internal_chat/service`.
+WhatsApp (a aba Interno, ao lado da WhatsApp), com a mesma aparência: todas as pessoas (sem o
+papel Cliente) na lista, as abas Todas e Não lidas com a ordem, as fixadas, a busca, os
+arquivos, os contatos, a localização, os ticks, responder, encaminhar e apagar para todos. A
+conversa aberta pergunta a cada 3 s se mudou algo e a lista, a cada 5 s (204 sem mudança), como
+no WhatsApp. As regras ficam em `modules/internal_chat/service`.
 """
 
 import hashlib
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -331,6 +332,84 @@ async def toggle_pin(
     if page.request.headers.get("HX-Request"):
         return Response(status_code=204, headers=LIST_CHANGED)
     return RedirectResponse(f"{URL}/{person.public_id}", status_code=303)
+
+
+async def _send_other(
+    page: LoggedPage,
+    db: DB,
+    person_id: str,
+    csrf_token: str,
+    filtro: str,
+    ordem: str,
+    send: Callable[[User], Awaitable[object]],
+) -> Response:
+    """O envio da localização ou de um contato: a conversa de novo, ou o erro nela (422)."""
+    check_csrf(page, csrf_token)
+    person = await _person(page, db, person_id)
+    try:
+        await send(person)
+    except HTTPException as exc:
+        return await _render(
+            page,
+            db,
+            person=person,
+            filtro=_filter(filtro),
+            ordem=_order(ordem),
+            error=page.api_message(exc),
+            status_code=422,
+        )
+    return await _render(page, db, person=person, filtro=_filter(filtro), ordem=_order(ordem))
+
+
+@router.post(URL + "/{person_id}/localizacao")
+async def send_location(
+    person_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    latitude: Field = "",
+    longitude: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """A localização atual (as coordenadas que o navegador deu, static/js/whatsapp.js)."""
+    me = page.auth.actor.user_id
+    return await _send_other(
+        page,
+        db,
+        person_id,
+        csrf_token,
+        filtro,
+        ordem,
+        lambda person: service.send_location(db, me, person, latitude, longitude),
+    )
+
+
+@router.post(URL + "/{person_id}/contato")
+async def send_contact(
+    person_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    contato: Field = "",
+    nome: Field = "",
+    telefone: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Um contato: uma pessoa do TicketFlow (`contato`) ou o digitado (`nome`, `telefone`)."""
+    me = page.auth.actor.user_id
+    return await _send_other(
+        page,
+        db,
+        person_id,
+        csrf_token,
+        filtro,
+        ordem,
+        lambda person: service.send_contact(
+            db, me, person, person_id=_uuid(contato), name=nome, phone=telefone
+        ),
+    )
 
 
 @router.post(URL + "/{person_id}/enviar")

@@ -5,7 +5,8 @@
 // pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
 // trocam de lugar arrastando, e o X fecha o painel lateral. Nas duas abas (WhatsApp e Interno), o
 // menu de cada mensagem responde (a mensagem aparece acima do campo), copia o texto e encaminha
-// (abre a janela), e o botão da carinha põe emojis no campo.
+// (abre a janela), o botão da carinha põe emojis no campo e o clipe abre o menu Anexar (arquivo,
+// contato e a localização atual).
 
 const PERTO_DO_FIM = 80 // px
 
@@ -304,17 +305,20 @@ document.addEventListener('click', (e) => {
   campo.focus()
 })
 
+// Um aviso curto no pé da tela ("Copiado", "Buscando a localização…"), que some sozinho.
+function aviso (texto, ms = 1500) {
+  const caixa = document.createElement('p')
+  caixa.setAttribute('role', 'status')
+  caixa.className = 'fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-fg px-3 py-2 text-sm text-bg shadow-lg'
+  caixa.textContent = texto
+  document.body.append(caixa)
+  setTimeout(() => caixa.remove(), ms)
+}
+
 // Copiar: o texto da mensagem vai para a área de transferência, e o aviso "Copiado" aparece por
 // um instante. Sem HTTPS (o navegador não oferece a API nova fora dele), pelo jeito antigo.
-function copiarTexto (texto, aviso) {
-  const avisar = () => {
-    const caixa = document.createElement('p')
-    caixa.setAttribute('role', 'status')
-    caixa.className = 'fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-fg px-3 py-2 text-sm text-bg shadow-lg'
-    caixa.textContent = aviso
-    document.body.append(caixa)
-    setTimeout(() => caixa.remove(), 1500)
-  }
+function copiarTexto (texto, copiado) {
+  const avisar = () => aviso(copiado)
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(texto).then(avisar)
     return
@@ -328,6 +332,49 @@ function copiarTexto (texto, aviso) {
   if (document.execCommand('copy')) avisar()
   campo.remove()
 }
+
+// Localização atual (o menu Anexar): o navegador pergunta à pessoa e dá as coordenadas, que vão
+// pelo formulário escondido (#form-localizacao). Só com HTTPS; no computador, a precisão é a do
+// Wi-Fi ou da rede.
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest?.('[data-localizacao]')
+  const form = document.getElementById('form-localizacao')
+  if (!botao || !form) return
+  if (!navigator.geolocation) {
+    aviso(botao.dataset.erro, 5000)
+    return
+  }
+  aviso(botao.dataset.buscando)
+  navigator.geolocation.getCurrentPosition((posicao) => {
+    form.elements.latitude.value = posicao.coords.latitude
+    form.elements.longitude.value = posicao.coords.longitude
+    form.requestSubmit()
+  }, () => aviso(botao.dataset.erro, 5000), { enableHighAccuracy: true, timeout: 20000 })
+})
+
+// Enviar contato: escolher um da lista limpa o digitado, e digitar desmarca o escolhido. Sem
+// nenhum dos dois, não envia; enviado (ou com o erro, que aparece na conversa), a janela fecha.
+document.addEventListener('input', (e) => {
+  const form = e.target.closest?.('#form-contato')
+  if (!form) return
+  if (e.target.matches('[data-contato-digitado]')) {
+    form.querySelectorAll('input[name=contato]').forEach((radio) => { radio.checked = false })
+  } else if (e.target.name === 'contato') {
+    form.querySelectorAll('[data-contato-digitado]').forEach((campo) => { campo.value = '' })
+  }
+})
+document.addEventListener('submit', (e) => {
+  const form = e.target
+  if (form.id !== 'form-contato') return
+  const digitado = Array.from(form.querySelectorAll('[data-contato-digitado]')).every((campo) => campo.value.trim())
+  if (!form.querySelector('input[name=contato]:checked') && !digitado) e.preventDefault()
+}, true)
+document.addEventListener('htmx:afterRequest', (e) => {
+  const form = e.detail.elt
+  if (form?.id !== 'form-contato') return
+  form.closest('dialog')?.close()
+  if (e.detail.successful) form.reset()
+})
 
 // Encaminhar (WhatsApp): o campo da janela filtra as conversas pelo nome ou número; as marcadas
 // continuam marcadas mesmo escondidas.
@@ -418,7 +465,7 @@ document.addEventListener('htmx:afterSwap', (e) => {
   if (e.detail.target?.id !== 'mensagens') return
   const mensagens = document.getElementById('mensagens')
   // Quem mandou a mensagem vai ao fim; quem lia mais acima continua onde estava.
-  const enviou = e.detail.requestConfig?.elt?.id === 'escrever'
+  const enviou = ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
   if (enviou || rolagem.noFim) rolarAteOFim()
   else if (mensagens) mensagens.scrollTop = rolagem.mensagens
   // As fotos carregam depois: quem está no fim continua no fim.

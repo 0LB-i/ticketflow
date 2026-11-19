@@ -41,6 +41,7 @@ class PonteFalsa(Bridge):
         self.estado: dict[uuid.UUID, dict[str, Any]] = {}
         self.enviadas: list[tuple[uuid.UUID, str, str, str]] = []
         self.extras: list[dict[str, Any]] = []  # a respondida e se vai encaminhada
+        self.outros: list[dict[str, Any]] = []  # localizações e contatos
         self.midias: list[dict[str, Any]] = []
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
@@ -74,6 +75,14 @@ class PonteFalsa(Bridge):
         self._confere()
         self.enviadas.append((channel, jid, text, wa_id))
         self.extras.append(extra)
+
+    async def send_location(self, channel: uuid.UUID, jid: str, wa_id: str, **dados: Any) -> None:
+        self._confere()
+        self.outros.append({"tipo": "location", "jid": jid, **dados})
+
+    async def send_contact(self, channel: uuid.UUID, jid: str, wa_id: str, **dados: Any) -> None:
+        self._confere()
+        self.outros.append({"tipo": "contact", "jid": jid, **dados})
 
     async def send_media(self, channel: uuid.UUID, jid: str, **dados: Any) -> None:
         self._confere()
@@ -1162,7 +1171,8 @@ def test_encaminhar_para_outras_conversas_do_numero(
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
     # A janela lista as outras conversas; a foto ainda não baixada não encaminha.
-    assert f'value="{destino.public_id}"' in html and f'value="{chat.public_id}"' not in html
+    para = 'name="para" value="{}"'
+    assert para.format(destino.public_id) in html and para.format(chat.public_id) not in html
     assert f"/mensagem/{texto.id}/encaminhar" in html
     assert f"/mensagem/{foto.id}/encaminhar" not in html
 
@@ -1213,3 +1223,80 @@ def test_encaminhar_para_outras_conversas_do_numero(
         data={"csrf_token": token_csrf(client), "para": [str(chat.public_id)]},
     )
     assert "Mensagem não encontrada." in r.text
+
+
+def test_anexar_contato_e_localizacao(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    outro = "5511988887777@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "O1", "Olá", jid=outro, sender=outro, push_name="João"),
+    )
+    chat, joao = _conversa(db), _conversa(db, outro)
+    entrar(client, "ana@x.com")
+    base = f"/whatsapp/conversa/{chat.public_id}"
+    html = client.get(base).text
+    # O menu Anexar e, na janela do contato, os contatos do número.
+    assert "Localização atual" in html and 'data-abre-dialogo="contato"' in html
+    assert f'name="contato" value="{joao.public_id}"' in html
+
+    # A localização atual: as coordenadas do navegador.
+    dados = {"csrf_token": token_csrf(client), "latitude": "-23.55", "longitude": "-46.63"}
+    r = client.post(f"{base}/localizacao", data=dados)
+    assert r.status_code == 200 and "https://www.google.com/maps?q=-23.55,-46.63" in r.text
+    assert ponte.outros[-1] == {
+        "tipo": "location",
+        "jid": CLIENTE,
+        "latitude": -23.55,
+        "longitude": -46.63,
+        "name": None,
+        "quoted": None,
+        "forwarded": False,
+    }
+    r = client.post(f"{base}/localizacao", data={**dados, "latitude": "91"})
+    assert r.status_code == 422 and "Não foi possível obter a localização." in r.text
+
+    # O contato escolhido na lista e o digitado (o telefone só com os dígitos).
+    token = token_csrf(client)
+    r = client.post(f"{base}/contato", data={"csrf_token": token, "contato": str(joao.public_id)})
+    assert r.status_code == 200 and "+5511988887777" in r.text
+    assert (ponte.outros[-1]["name"], ponte.outros[-1]["phone"]) == ("João", "5511988887777")
+    dados = {"csrf_token": token, "nome": " Carlos  Lima ", "telefone": "+55 (11) 97777-6666"}
+    client.post(f"{base}/contato", data=dados)
+    assert (ponte.outros[-1]["name"], ponte.outros[-1]["phone"]) == ("Carlos Lima", "5511977776666")
+    r = client.post(f"{base}/contato", data={**dados, "telefone": "9999"})
+    assert r.status_code == 422 and "com o código do país e o DDD" in r.text
+    r = client.post(f"{base}/contato", data={"csrf_token": token})
+    assert r.status_code == 422 and "Escolha um contato ou informe" in r.text
+
+    # O contato e a localização que chegam do cliente aparecem do mesmo jeito.
+    _chega(
+        settings,
+        _msg(canal, "C1", "Pedro", kind="contact", phone="5521966665555"),
+        _msg(canal, "L1", "Loja", kind="location", latitude=-22.9, longitude=-43.2),
+    )
+    html = client.get(base).text
+    assert "+5521966665555" in html and "https://www.google.com/maps?q=-22.9,-43.2" in html
+    assert 'data-copiar="+5521966665555"' in html
+
+    # A localização encaminha com as coordenadas.
+    loja = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "L1"))
+    assert loja is not None
+    client.post(
+        f"{base}/mensagem/{loja.id}/encaminhar",
+        data={"csrf_token": token, "para": [str(joao.public_id)]},
+    )
+    copia = db.scalar(
+        select(WhatsAppMessage).where(WhatsAppMessage.chat_id == joao.id, WhatsAppMessage.from_me)
+    )
+    assert copia is not None
+    assert (copia.kind, copia.latitude, copia.body, copia.forwarded) == (
+        "location",
+        -22.9,
+        "Loja",
+        True,
+    )

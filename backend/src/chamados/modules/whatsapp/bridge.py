@@ -72,6 +72,55 @@ class Bridge:
             json={"jid": jid, "text": text, "id": wa_id, "quoted": quoted, "forwarded": forwarded},
         )
 
+    async def send_location(
+        self,
+        channel: uuid.UUID,
+        jid: str,
+        wa_id: str,
+        *,
+        latitude: float,
+        longitude: float,
+        name: str | None = None,
+        quoted: dict[str, Any] | None = None,
+        forwarded: bool = False,
+    ) -> None:
+        location = {"latitude": latitude, "longitude": longitude, "name": name}
+        await self._request(
+            "POST",
+            f"/channels/{channel}/send",
+            json={
+                "jid": jid,
+                "location": location,
+                "id": wa_id,
+                "quoted": quoted,
+                "forwarded": forwarded,
+            },
+        )
+
+    async def send_contact(
+        self,
+        channel: uuid.UUID,
+        jid: str,
+        wa_id: str,
+        *,
+        name: str,
+        phone: str,
+        quoted: dict[str, Any] | None = None,
+        forwarded: bool = False,
+    ) -> None:
+        """Um contato (a ponte monta o vCard com o nome e o telefone)."""
+        await self._request(
+            "POST",
+            f"/channels/{channel}/send",
+            json={
+                "jid": jid,
+                "contact": {"name": name, "phone": phone},
+                "id": wa_id,
+                "quoted": quoted,
+                "forwarded": forwarded,
+            },
+        )
+
     async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
         """Pede as fotos desses contatos e grupos: a ponte busca uma de cada vez e manda o evento
         `avatar` de cada uma."""

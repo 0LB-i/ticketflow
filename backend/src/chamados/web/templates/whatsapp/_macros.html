@@ -25,7 +25,24 @@
     para baixar. Vale para o WhatsApp e para o chat interno. #}
 {% macro attachment(m, url) -%}
 {%- set show = inline(m.mime_type) -%}
-{%- if not m.media_path %}
+{%- if m.kind == "location" and m.latitude is not none and m.longitude is not none %}
+{#- A localização: o link abre o mapa numa aba nova (o nome do lugar, quando há, vem junto). #}
+<a href="https://www.google.com/maps?q={{ m.latitude }},{{ m.longitude }}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 pr-6 hover:bg-border">
+  {{ icon("map-pin", "size-8 shrink-0 text-danger") }}
+  <span class="flex min-w-0 flex-col">
+    <span class="truncate font-medium">{{ m.body or t("whatsapp.tipos.location") }}</span>
+    <span class="text-xs text-primary">{{ t("whatsapp.localizacao.abrirMapa") }}</span>
+  </span>
+</a>
+{%- elif m.kind == "contact" and m.contact_phone %}
+<div class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 pr-6">
+  {{ icon("user", "size-8 shrink-0 text-muted") }}
+  <span class="flex min-w-0 flex-col">
+    <span class="truncate font-medium">{{ m.body or t("whatsapp.tipos.contact") }}</span>
+    <span class="text-sm text-muted">+{{ m.contact_phone }}</span>
+  </span>
+</div>
+{%- elif not m.media_path %}
 <p class="text-sm text-muted italic">{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.file_name %} · {{ m.file_name }}{% endif %}</p>
 {%- elif m.kind == "sticker" and show %}
 <img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
@@ -103,4 +120,70 @@
     {%- endfor %}
   </div>
 </details>
+{%- endmacro %}
+
+{#- O menu Anexar do campo de escrever (o clipe): arquivos (o seletor do navegador), um contato (a
+    janela #contato) e a localização atual (o navegador dá as coordenadas, static/js/whatsapp.js).
+    Vale para o WhatsApp e para o chat interno. #}
+{% macro attach_menu() -%}
+<details data-menu class="relative shrink-0">
+  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.anexar') }}" aria-label="{{ t('whatsapp.anexar') }}">
+    {{- icon("paperclip", "size-5") -}}
+  </summary>
+  <div role="menu" class="absolute bottom-full left-0 z-20 mb-2 flex min-w-52 flex-col rounded-md border border-border bg-surface p-1 shadow-lg">
+    <label for="arquivos" role="menuitem" class="flex cursor-pointer items-center gap-3 rounded px-3 py-2 text-sm hover:bg-surface-raised">{{ icon("file-text", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.arquivo") }}</label>
+    <button type="button" role="menuitem" data-abre-dialogo="contato" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("user", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.contato") }}</button>
+    <button type="button" role="menuitem" data-localizacao data-buscando="{{ t('whatsapp.localizacao.buscando') }}" data-erro="{{ t('whatsapp.localizacao.erro') }}" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("map-pin", "size-4 text-primary") }}{{ t("whatsapp.anexarMenu.localizacao") }}</button>
+  </div>
+</details>
+{%- endmacro %}
+
+{#- A localização atual vai por este formulário escondido: o whatsapp.js põe as coordenadas e envia;
+    a conversa volta como no envio de uma mensagem. #}
+{% macro location_form(action, filtro, ordem) -%}
+<form id="form-localizacao" method="post" action="{{ action }}" hx-post="{{ action }}" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="filtro" value="{{ filtro }}">
+  <input type="hidden" name="ordem" value="{{ ordem }}">
+  <input type="hidden" name="latitude">
+  <input type="hidden" name="longitude">
+</form>
+{%- endmacro %}
+
+{#- Enviar um contato: escolher um da lista (o conteúdo do `call`: os <li data-nome> com o rádio
+    `contato`), com o campo que filtra, ou digitar o nome e o telefone. Escolher um limpa o digitado
+    e vice-versa (static/js/whatsapp.js). #}
+{% macro contact_dialog(action, filtro, ordem, empty) -%}
+<dialog id="contato" aria-labelledby="contato-titulo" class="m-auto w-full max-w-md rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+  <form id="form-contato" method="post" action="{{ action }}" hx-post="{{ action }}" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="flex max-h-[85dvh] flex-col">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="filtro" value="{{ filtro }}">
+    <input type="hidden" name="ordem" value="{{ ordem }}">
+    <h2 id="contato-titulo" class="border-b border-border px-4 py-3 font-semibold">{{ t("whatsapp.contato.titulo") }}</h2>
+    {%- set lista = caller() %}
+    {%- if lista | trim %}
+    <label class="relative border-b border-border px-4 py-2">
+      <span class="sr-only">{{ t("whatsapp.contato.buscar") }}</span>
+      {{ icon("search", "pointer-events-none absolute top-1/2 left-7 size-4 -translate-y-1/2 text-muted") }}
+      <input type="search" data-filtra-conversas placeholder="{{ t('whatsapp.contato.buscar') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+    </label>
+    <ul class="min-h-24 flex-1 overflow-y-auto py-1">{{ lista }}</ul>
+    {%- else %}
+    <p class="px-4 py-3 text-sm text-muted">{{ empty }}</p>
+    {%- endif %}
+    <fieldset class="flex flex-col gap-2 border-t border-border px-4 py-3">
+      <legend class="float-left mb-1 text-sm font-medium">{{ t("whatsapp.contato.digitar") }}</legend>
+      <label class="flex flex-col gap-1 text-sm">{{ t("whatsapp.contato.nome") }}
+        <input type="text" name="nome" maxlength="100" data-contato-digitado class="h-9 rounded-md border border-border-input bg-surface px-3 text-fg">
+      </label>
+      <label class="flex flex-col gap-1 text-sm">{{ t("whatsapp.contato.telefone") }}
+        <input type="tel" name="telefone" maxlength="30" placeholder="+55 11 99999-0000" data-contato-digitado class="h-9 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+      </label>
+    </fieldset>
+    <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
+      <button type="button" data-fecha-dialogo class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised">{{ t("interno.cancelar") }}</button>
+      <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("whatsapp.contato.enviar") }}</button>
+    </div>
+  </form>
+</dialog>
 {%- endmacro %}

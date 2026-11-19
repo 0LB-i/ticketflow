@@ -1040,7 +1040,7 @@
       "antigas": "Mais antigas primeiro"
     },
     "nenhumaNoFiltro": "Nenhuma conversa aqui.",
-    "anexar": "Anexar arquivos",
+    "anexar": "Anexar",
     "arquivosEscolhidos": "Arquivos escolhidos",
     "tirar": "Tirar",
     "situacao": {
@@ -1064,6 +1064,25 @@
       "objetos": "Objetos",
       "simbolos": "Símbolos"
     },
+    "anexarMenu": {
+      "arquivo": "Arquivo",
+      "contato": "Contato",
+      "localizacao": "Localização atual"
+    },
+    "contato": {
+      "titulo": "Enviar contato",
+      "buscar": "Buscar contato",
+      "nenhum": "Nenhum contato com telefone neste número ainda.",
+      "digitar": "Ou informe o nome e o telefone",
+      "nome": "Nome",
+      "telefone": "Telefone, com o código do país e o DDD",
+      "enviar": "Enviar"
+    },
+    "localizacao": {
+      "abrirMapa": "Abrir no mapa",
+      "buscando": "Buscando a localização…",
+      "erro": "Não foi possível obter a localização. Confira se o navegador tem permissão para usá-la."
+    },
     "bloquear": "Bloquear",
     "confirmarBloqueio": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
     "bloqueada": "Conversa bloqueada."
@@ -1077,6 +1096,7 @@
     },
     "conversasNaoLidas": "Conversas não lidas: {n}",
     "semPessoas": "Nenhuma outra pessoa cadastrada no TicketFlow.",
+    "semTelefone": "Nenhuma pessoa com telefone no cadastro.",
     "resultadoPessoas": "Pessoas",
     "escolhaPessoa": "Escolha uma pessoa para conversar.",
     "semMensagens": "Nenhuma mensagem com {nome} ainda.",

@@ -2,14 +2,15 @@
 Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as conversas
 fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a do topo da tela, aqui só no
 WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos contatos e dos
-grupos, o envio de texto e de arquivos (respondendo a uma mensagem), encaminhar para outras
-conversas do número e os ticks. A conversa aberta pergunta a cada 3 s se mudou
-algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As regras
-ficam em `modules/whatsapp/service`.
+grupos, o envio de texto, de arquivos (respondendo a uma mensagem), de contatos e da localização,
+encaminhar para outras conversas do número e os ticks. A conversa aberta pergunta a cada 3 s se
+mudou algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As
+regras ficam em `modules/whatsapp/service`.
 """
 
 import hashlib
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
@@ -249,6 +250,9 @@ async def _render(
         # Para onde encaminhar: as outras conversas do número.
         targets=await service.forward_targets(db, chat) if chat and not only_list else [],
         forwardable=service.forwardable,
+        # O contato para mandar: os do número (as conversas individuais com o telefone).
+        contacts=await service.contacts(db, chat) if chat and not only_list else [],
+        phone_of=service.phone_of,
         version=version(messages),
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
@@ -535,6 +539,90 @@ async def block(
         response = RedirectResponse(url, status_code=303)
     page.flash(response, ("success", page.t("whatsapp.bloqueada")))
     return response
+
+
+async def _send_other(
+    page: LoggedPage,
+    db: DB,
+    chat_id: str,
+    csrf_token: str,
+    filtro: str,
+    ordem: str,
+    send: Callable[[WhatsAppChat], Awaitable[object]],
+) -> Response:
+    """O envio da localização ou de um contato: a conversa de novo, ou o erro nela (422)."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await send(chat)
+    except HTTPException as exc:
+        return await _render(
+            page,
+            db,
+            chat=chat,
+            filtro=_filter(filtro),
+            ordem=_order(ordem),
+            error=page.api_message(exc),
+            status_code=422,
+        )
+    return await _render(page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem))
+
+
+@router.post(URL + "/conversa/{chat_id}/localizacao")
+async def send_location(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    latitude: Field = "",
+    longitude: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """A localização atual (as coordenadas que o navegador deu, static/js/whatsapp.js)."""
+    return await _send_other(
+        page,
+        db,
+        chat_id,
+        csrf_token,
+        filtro,
+        ordem,
+        lambda chat: service.send_location(db, bridge, page.auth, chat, latitude, longitude),
+    )
+
+
+@router.post(URL + "/conversa/{chat_id}/contato")
+async def send_contact(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    contato: Field = "",
+    nome: Field = "",
+    telefone: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Um contato: um dos do número (`contato`, a conversa) ou o digitado (`nome`, `telefone`)."""
+    return await _send_other(
+        page,
+        db,
+        chat_id,
+        csrf_token,
+        filtro,
+        ordem,
+        lambda chat: service.send_contact(
+            db,
+            bridge,
+            page.auth,
+            chat,
+            contact_id=_uuid(contato),
+            name=nome,
+            phone=telefone,
+        ),
+    )
 
 
 @router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/encaminhar")

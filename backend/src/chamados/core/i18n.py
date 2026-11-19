@@ -251,6 +251,7 @@ EN: dict[str, str] = {
     "Mensagem não encontrada.": "Message not found.",
     "Só quem mandou a mensagem pode apagá-la.": "Only the sender can delete this message.",
     "Escolha para quem encaminhar.": "Choose who to forward to.",
+    "Esta pessoa não tem telefone no cadastro.": "This person has no phone number on file.",
     # Chat do WhatsApp
     "A ponte do WhatsApp não está rodando.": "The WhatsApp bridge is not running.",
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",
@@ -262,6 +263,13 @@ EN: dict[str, str] = {
     "Escreva a mensagem.": "Write the message.",
     "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada.": (
         "This message's file hasn't been downloaded yet, so it can't be forwarded."
+    ),
+    "Não foi possível obter a localização.": "Could not get the location.",
+    "Escolha um contato ou informe o nome e o telefone.": (
+        "Choose a contact or enter the name and phone number."
+    ),
+    "Informe o telefone do contato com o código do país e o DDD.": (
+        "Enter the contact's phone number with the country and area codes."
     ),
     "A mensagem passou do limite de 4096 caracteres.": (
         "The message is over the 4096-character limit."

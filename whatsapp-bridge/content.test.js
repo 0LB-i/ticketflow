@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { messageEvent, receiptOf, sendOptions } from './content.js';
+import { messageEvent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -25,6 +25,9 @@ test('texto de uma conversa individual', () => {
     file_name: null,
     mime: null,
     size: null,
+    latitude: null,
+    longitude: null,
+    phone: null,
     status: null,
     reply_to: null,
     forwarded: false,
@@ -156,4 +159,34 @@ test('envio: o id gerado e a mensagem respondida', () => {
     messageId: 'X1',
     quoted: { key: { remoteJid: jid, id: 'M0', fromMe: false, participant: undefined }, message: { conversation: 'Oi' } },
   });
+});
+
+test('contato e localização que chegam: o telefone do vCard e as coordenadas', () => {
+  const contato = messageEvent('c1', {
+    key: key(),
+    message: { contactMessage: { displayName: 'João', vcard: 'BEGIN:VCARD\nFN:João\nTEL;type=CELL;waid=5511988887777:+55 11 98888-7777\nEND:VCARD' } },
+  });
+  assert.deepEqual([contato.kind, contato.text, contato.phone], ['contact', 'João', '5511988887777']);
+  assert.equal(vcardPhone('BEGIN:VCARD\nTEL;TYPE=WORK:+55 (11) 3333-4444\nEND:VCARD'), '551133334444');
+  assert.equal(vcardPhone('BEGIN:VCARD\nEND:VCARD'), null);
+  const lugar = messageEvent('c1', {
+    key: key(),
+    message: { locationMessage: { degreesLatitude: -23.5, degreesLongitude: -46.6, name: 'Escritório' } },
+  });
+  assert.deepEqual([lugar.kind, lugar.text, lugar.latitude, lugar.longitude], ['location', 'Escritório', -23.5, -46.6]);
+});
+
+test('envio: localização, contato (com o vCard) ou texto, e a marca de encaminhada', () => {
+  assert.deepEqual(sendContent({ location: { latitude: -23.5, longitude: -46.6 } }), {
+    location: { degreesLatitude: -23.5, degreesLongitude: -46.6, name: undefined },
+  });
+  const contato = sendContent({ contact: { name: 'Ana; Lima', phone: '5511988887777' }, forwarded: true });
+  assert.equal(contato.contacts.displayName, 'Ana; Lima');
+  assert.equal(
+    contato.contacts.contacts[0].vcard,
+    'BEGIN:VCARD\nVERSION:3.0\nFN:Ana\\; Lima\nTEL;type=CELL;type=VOICE;waid=5511988887777:+5511988887777\nEND:VCARD',
+  );
+  assert.equal(contato.contextInfo.isForwarded, true);
+  assert.deepEqual(sendContent({ text: 'Oi' }), { text: 'Oi' });
+  assert.equal(sendContent({}), null);
 });

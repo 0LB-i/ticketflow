@@ -12,6 +12,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -186,6 +187,11 @@ class WhatsAppMessage(Base):
     # dela (o histórico) ou ser de antes do pareamento (aí o balão vai sem a citação).
     reply_to_wa_id: Mapped[str | None] = mapped_column(Text)
     forwarded: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # A localização (o nome dela, quando há, no `body`) e o telefone do contato (só os dígitos; o
+    # nome no `body`).
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    contact_phone: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

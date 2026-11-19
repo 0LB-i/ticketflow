@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -23,7 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from chamados.db.base import Base
 from chamados.modules.identity.models import User
 
-KINDS = ("text", "image", "video", "audio", "document")
+KINDS = ("text", "image", "video", "audio", "document", "location", "contact")
 
 
 class InternalChat(Base):
@@ -62,9 +63,9 @@ class InternalChatMember(Base):
 
 
 class InternalMessage(Base):
-    """Mensagem do chat interno: texto, ou um arquivo com a legenda. `reply_to_id`: a mensagem
-    respondida; `forwarded`: encaminhada de outra conversa; `deleted_at`: apagada para todos (o
-    texto e o arquivo saem, fica o aviso)."""
+    """Mensagem do chat interno: texto, um arquivo com a legenda, um contato ou a localização.
+    `reply_to_id`: a mensagem respondida; `forwarded`: encaminhada de outra conversa;
+    `deleted_at`: apagada para todos (o texto e o arquivo saem, fica o aviso)."""
 
     __tablename__ = "internal_messages"
     __table_args__ = (
@@ -87,6 +88,11 @@ class InternalMessage(Base):
         ForeignKey("internal_messages.id", ondelete="SET NULL")
     )
     forwarded: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # A localização (o nome dela, quando há, no `body`) e o telefone do contato (só os dígitos; o
+    # nome no `body`).
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    contact_phone: Mapped[str | None] = mapped_column(Text)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

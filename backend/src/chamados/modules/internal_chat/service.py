@@ -1,6 +1,7 @@
 """Regras do chat interno: quem aparece (as pessoas ativas, sem o papel Cliente), as conversas de
-duas pessoas, o envio de texto e de arquivos, a resposta, o encaminhamento, o apagar para todos,
-os ticks (✓ enviada, ✓✓ chegou à tela da outra pessoa, ✓✓ azul lida) e as fixadas.
+duas pessoas, o envio de texto, de arquivos, de contatos e da localização, a resposta, o
+encaminhamento, o apagar para todos, os ticks (✓ enviada, ✓✓ chegou à tela da outra pessoa, ✓✓ azul
+lida) e as fixadas.
 
 Só as duas pessoas da conversa veem as mensagens e os arquivos: cada leitura passa por
 `get_person` (a outra pessoa) ou `message_for` (a mensagem de uma conversa da pessoa).
@@ -25,7 +26,15 @@ from chamados.core.text import LIKE_ESCAPE, contains_pattern
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.organization.models import Role
-from chamados.modules.whatsapp.service import MAX_TEXT, Upload, _copy, disk_ok, kind_for
+from chamados.modules.whatsapp.service import (
+    MAX_TEXT,
+    Upload,
+    _copy,
+    coordinates,
+    disk_ok,
+    kind_for,
+    typed_contact,
+)
 
 PAGE = 60  # mensagens por vez na conversa aberta
 FOUND = 50  # mensagens achadas pela busca
@@ -38,6 +47,7 @@ NO_FILE = "Arquivo não encontrado."
 MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 ONLY_AUTHOR = "Só quem mandou a mensagem pode apagá-la."
 NO_TARGET = "Escolha para quem encaminhar."
+NO_PHONE = "Esta pessoa não tem telefone no cadastro."
 
 
 def files_root(files_dir: Path) -> Path:
@@ -366,6 +376,43 @@ async def send(
     return messages
 
 
+async def _send_one(db: AsyncSession, me: int, other: User, **fields: object) -> InternalMessage:
+    chat = await open_chat(db, me, other.id)
+    message = InternalMessage(chat_id=chat.id, author_id=me, **fields)
+    db.add(message)
+    chat.last_message_at = datetime.now(UTC)
+    await db.commit()
+    return message
+
+
+async def send_location(
+    db: AsyncSession, me: int, other: User, latitude: str, longitude: str
+) -> InternalMessage:
+    """A localização atual de quem envia (o navegador dá as coordenadas)."""
+    lat, lng = coordinates(latitude, longitude)
+    return await _send_one(db, me, other, kind="location", latitude=lat, longitude=lng)
+
+
+async def send_contact(
+    db: AsyncSession,
+    me: int,
+    other: User,
+    *,
+    person_id: uuid.UUID | None = None,
+    name: str = "",
+    phone: str = "",
+) -> InternalMessage:
+    """Um contato: uma pessoa do TicketFlow com telefone no cadastro (`person_id`) ou o digitado
+    (o nome e o telefone)."""
+    if person_id is not None:
+        person = await db.scalar(_staff().where(User.public_id == person_id))
+        if person is None or not person.phone:
+            raise HTTPException(422, NO_PHONE)
+        name, phone = person.display_name, person.phone
+    name, digits = typed_contact(name, phone)
+    return await _send_one(db, me, other, kind="contact", body=name, contact_phone=digits)
+
+
 async def message_for(
     db: AsyncSession, me: int, message_id: int
 ) -> tuple[InternalMessage, InternalChat]:
@@ -393,7 +440,7 @@ async def delete_message(db: AsyncSession, root: Path, me: int, message_id: int)
     message.deleted_at = datetime.now(UTC)
     message.kind = "text"
     message.body = message.file_name = message.media_path = message.mime_type = None
-    message.file_size = None
+    message.file_size = message.latitude = message.longitude = message.contact_phone = None
     await db.flush()
     if path:
         others = await db.scalar(
@@ -430,6 +477,9 @@ async def forward(db: AsyncSession, me: int, message_id: int, targets: Sequence[
                 media_path=message.media_path,
                 mime_type=message.mime_type,
                 file_size=message.file_size,
+                latitude=message.latitude,
+                longitude=message.longitude,
+                contact_phone=message.contact_phone,
                 forwarded=True,
                 sent_at=now,
             )

@@ -28,6 +28,44 @@ function media(inner) {
   return { mime: inner?.mimetype || null, size: Number.isFinite(size) && size > 0 ? size : null };
 }
 
+// O telefone do contato (só os dígitos): o `waid` do WhatsApp ou, sem ele, o primeiro TEL do vCard.
+export function vcardPhone(vcard) {
+  if (typeof vcard !== 'string') return null;
+  const waid = vcard.match(/waid=(\d+)/i);
+  const tel = waid ? waid[1] : vcard.match(/^TEL[^:\n]*:([^\n]+)$/im)?.[1];
+  const digits = String(tel || '').replace(/\D/g, '');
+  return digits.length >= 8 ? digits : null;
+}
+
+// O vCard de um contato mandado daqui: o nome e o telefone (com o `waid`, o WhatsApp mostra o botão
+// de conversar com ele).
+export function vcard(name, phone) {
+  const fn = String(name).replace(/[\r\n]+/g, ' ').replace(/([\\,;])/g, '\\$1');
+  const digits = String(phone).replace(/\D/g, '');
+  return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${fn}`, `TEL;type=CELL;type=VOICE;waid=${digits}:+${digits}`, 'END:VCARD'].join('\n');
+}
+
+// O conteúdo do sendMessage do que não é arquivo: a localização, um contato ou o texto; null sem
+// nenhum deles. Encaminhado, com a marca do WhatsApp.
+export function sendContent({ text, location, contact, forwarded } = {}) {
+  let content = null;
+  if (location && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude))) {
+    content = {
+      location: {
+        degreesLatitude: Number(location.latitude),
+        degreesLongitude: Number(location.longitude),
+        name: location.name || undefined,
+      },
+    };
+  } else if (contact?.name && contact?.phone) {
+    content = { contacts: { displayName: contact.name, contacts: [{ displayName: contact.name, vcard: vcard(contact.name, contact.phone) }] } };
+  } else if (text) {
+    content = { text };
+  }
+  if (content && forwarded) content.contextInfo = FORWARDED;
+  return content;
+}
+
 // Tipo e texto de cada conteúdo; nas mídias, a legenda e o tipo e o tamanho do arquivo.
 function describe(content) {
   const type = getContentType(content);
@@ -51,11 +89,19 @@ function describe(content) {
       return { kind: 'sticker', text: null, ...media(inner) };
     case 'locationMessage':
     case 'liveLocationMessage':
-      return { kind: 'location', text: inner.name || inner.address || null };
+      return {
+        kind: 'location',
+        text: inner.name || inner.address || null,
+        latitude: Number.isFinite(inner.degreesLatitude) ? inner.degreesLatitude : null,
+        longitude: Number.isFinite(inner.degreesLongitude) ? inner.degreesLongitude : null,
+      };
     case 'contactMessage':
-      return { kind: 'contact', text: inner.displayName || null };
-    case 'contactsArrayMessage':
-      return { kind: 'contact', text: inner.displayName || null };
+      return { kind: 'contact', text: inner.displayName || null, phone: vcardPhone(inner.vcard) };
+    case 'contactsArrayMessage': {
+      // Vários contatos: o primeiro (o nome dele, ou o resumo que o WhatsApp manda).
+      const first = inner.contacts?.[0];
+      return { kind: 'contact', text: first?.displayName || inner.displayName || null, phone: vcardPhone(first?.vcard) };
+    }
     case 'pollCreationMessage':
     case 'pollCreationMessageV2':
     case 'pollCreationMessageV3':
@@ -105,6 +151,9 @@ export function messageEvent(channel, msg, { history = false } = {}) {
     file_name: null,
     mime: null,
     size: null,
+    latitude: null,
+    longitude: null,
+    phone: null,
     // A nossa mandada pelo celular (ou do histórico) já chega com o estado (os ticks); no
     // histórico, às vezes só nas confirmações de quem recebeu (userReceipt).
     status: fromMe ? statusName(msg.status) ?? receiptsStatus(msg.userReceipt) : null,

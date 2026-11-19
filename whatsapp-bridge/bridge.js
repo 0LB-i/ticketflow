@@ -7,8 +7,10 @@
 //   GET  /channels               estado de cada canal (e o QR code em SVG, durante o pareamento)
 //   POST /channels/:id/start     conecta (sem sessão salva, gera o QR code)
 //   POST /channels/:id/logout    desconecta o aparelho e apaga a sessão
-//   POST /channels/:id/send      { jid, text, id, quoted, forwarded } envia um texto com o id que o
-//                                TicketFlow gerou (respondendo a `quoted`, ou marcado como encaminhado)
+//   POST /channels/:id/send      { jid, text | location | contact, id, quoted, forwarded } envia um
+//                                texto, a localização ({ latitude, longitude, name }) ou um contato
+//                                ({ name, phone }) com o id que o TicketFlow gerou (respondendo a
+//                                `quoted`, ou marcado como encaminhado)
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/info      { jid } o recado do contato, ou o grupo com os participantes
 //   POST /channels/:id/group-subject { jid, subject } renomeia o grupo (para todos)
@@ -35,7 +37,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { FORWARDED, isGroup, MEDIA_KINDS, messageEvent, receiptOf, sendOptions } from './content.js';
+import { FORWARDED, isGroup, MEDIA_KINDS, messageEvent, receiptOf, sendContent, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -643,9 +645,9 @@ async function handle(req, res) {
     if (action === 'send') {
       const channel = channels.get(id);
       if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
-      const { jid, text, id: messageId, quoted, forwarded } = await readJson(req);
-      if (!jid || !text) return send(res, 400, { error: 'jid e text são obrigatórios' });
-      const content = forwarded ? { text, contextInfo: FORWARDED } : { text };
+      const { jid, text, location, contact, id: messageId, quoted, forwarded } = await readJson(req);
+      const content = sendContent({ text, location, contact, forwarded });
+      if (!jid || !content) return send(res, 400, { error: 'jid e o texto, o contato ou a localização são obrigatórios' });
       const sent = await channel.sock.sendMessage(jid, content, sendOptions(jid, { id: messageId, quoted }));
       return send(res, 200, { id: sent?.key?.id ?? messageId });
     }
