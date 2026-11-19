@@ -142,12 +142,13 @@ def list_version(
     today: date,
     manager: bool,
     internal_unread: int = 0,
+    whatsapp_unread: int = 0,
 ) -> str:
     """O que a lista mostra: muda com mensagem nova, os ticks, as não lidas, as fixadas, os nomes,
-    as fotos, o dia (a hora vira "Ontem") e as não lidas do chat interno (o número na aba
-    Interno). A atualização a cada 5 s só troca a lista quando muda (204 sem mudança): menos dados
-    pela rede e a tela não se redesenha à toa."""
-    parts: list[object] = [today, manager, internal_unread]
+    as fotos, o dia (a hora vira "Ontem") e as conversas não lidas do WhatsApp e do chat
+    interno (os números nas abas). A atualização a cada 5 s só troca a lista quando muda (204 sem
+    mudança): menos dados pela rede e a tela não se redesenha à toa."""
+    parts: list[object] = [today, manager, internal_unread, whatsapp_unread]
     for row in rows:
         c, last = row.chat, row.last
         parts.append(
@@ -214,7 +215,8 @@ async def _render(
         db, page.auth.actor.user_id, channel.id
     )
     interno_nao_lidas = await internal_chat.unread_chats(db, page.auth.actor.user_id)
-    lista = list_version(rows, found, labels.today, manager, interno_nao_lidas)
+    whatsapp_nao_lidas = await service.unread_chats(db, page.auth.actor)
+    lista = list_version(rows, found, labels.today, manager, interno_nao_lidas, whatsapp_nao_lidas)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
     return page.render(
@@ -234,6 +236,7 @@ async def _render(
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
         manager=manager,
         interno_nao_lidas=interno_nao_lidas,
+        whatsapp_nao_lidas=whatsapp_nao_lidas,
         when=labels.when,
         contact_label=contact_label,
         chat_label=chat_label,

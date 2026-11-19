@@ -60,15 +60,16 @@
 {%- endif %}
 {%- endmacro %}
 
-{#- No topo da lista: as conversas do WhatsApp ou as do chat interno (com quantas conversas têm
-    mensagem não lida). #}
-{% macro sources(current, unread=0) -%}
+{#- No topo da lista: as conversas do WhatsApp ou as do chat interno, cada aba com quantas
+    conversas têm mensagem não lida (as duas, mesmo a aberta). #}
+{% macro sources(current, interno=0, whatsapp=0) -%}
 <nav aria-label="{{ t('interno.origem') }}" class="flex shrink-0 border-b border-border">
   {%- for key, url in (("whatsapp", "/whatsapp"), ("interno", "/whatsapp/interno")) %}
   {%- set active = current == key %}
   <a href="{{ url }}" class="inline-flex flex-1 items-center justify-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold {{ 'border-primary text-primary' if active else 'border-transparent text-muted hover:text-fg' }}"{% if active %} aria-current="page"{% endif %}>
     {{- t("interno.aba." ~ key) -}}
-    {%- if key == "interno" and unread %}
+    {%- set unread = interno if key == "interno" else whatsapp %}
+    {%- if unread %}
     <span class="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary"><span class="sr-only">{{ t("interno.conversasNaoLidas", n=unread) }}</span><span aria-hidden="true">{{ unread }}</span></span>
     {%- endif %}
   </a>

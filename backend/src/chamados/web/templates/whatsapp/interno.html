@@ -54,7 +54,7 @@
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
     hx-get="{{ ('/whatsapp/interno/' ~ person.public_id ~ '/lista') if person else '/whatsapp/interno' }}{{ suffix }}&lista={{ lista }}" hx-trigger="every 5s, whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML">
     <h1 id="conversas-titulo" class="sr-only">{{ t("interno.titulo") }}</h1>
-    {%- if has_whatsapp %}{{ sources("interno", interno_nao_lidas) }}{% endif %}
+    {%- if has_whatsapp %}{{ sources("interno", interno_nao_lidas, whatsapp_nao_lidas) }}{% endif %}
     <nav aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
       {%- for key in ("todas", "nao_lidas") %}
       {%- set current = filtro == key %}

@@ -96,6 +96,22 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
 # Leitura ----------------------------------------------------------------------------------------
 
 
+async def unread_chats(db: AsyncSession, actor: Actor) -> int:
+    """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
+    as bloqueadas não contam."""
+    count = await db.scalar(
+        select(func.count())
+        .select_from(WhatsAppChat)
+        .join(WhatsAppChannel, WhatsAppChannel.id == WhatsAppChat.channel_id)
+        .where(
+            WhatsAppChannel.team_id.in_(actor.teams),
+            WhatsAppChat.unread > 0,
+            WhatsAppChat.blocked_at.is_(None),
+        )
+    )
+    return count or 0
+
+
 @dataclass
 class ChatRow:
     chat: WhatsAppChat

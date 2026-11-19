@@ -47,7 +47,7 @@
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
     {%- if channel %} hx-get="{{ ('/whatsapp/conversa/' ~ chat.public_id ~ '/lista' ~ suffix) if chat else ('/whatsapp' ~ suffix ~ '&numero=' ~ channel.public_id) }}&lista={{ lista }}" hx-trigger="every 5s, whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
     <h1 id="conversas-titulo" class="sr-only">{{ t("whatsapp.titulo") }}</h1>
-    {{ sources("whatsapp", interno_nao_lidas) }}
+    {{ sources("whatsapp", interno_nao_lidas, whatsapp_nao_lidas) }}
     {%- if channels | length > 1 %}
     <form method="get" action="/whatsapp" class="border-b border-border px-3 pt-3">
       <input type="hidden" name="filtro" value="{{ filtro }}">

@@ -79,11 +79,15 @@ def version(messages: list[InternalMessage], other: InternalChatMember | None) -
 
 
 def list_version(
-    rows: list[service.PersonRow], found: list[tuple[InternalMessage, User]], today: date
+    rows: list[service.PersonRow],
+    found: list[tuple[InternalMessage, User]],
+    today: date,
+    whatsapp_unread: int = 0,
 ) -> str:
     """O que a lista mostra: as pessoas (nome e foto), a última mensagem, o tick, as não lidas, as
-    fixadas e o dia (a hora vira "Ontem"). Sem mudança, a atualização a cada 5 s volta 204."""
-    parts: list[object] = [today]
+    fixadas, o dia (a hora vira "Ontem") e as conversas não lidas do WhatsApp (o número na aba).
+    Sem mudança, a atualização a cada 5 s volta 204."""
+    parts: list[object] = [today, whatsapp_unread]
     for row in rows:
         last = row.last
         parts.append(
@@ -130,11 +134,13 @@ async def _render(
         db, me, unread=filtro == "nao_lidas", oldest_first=ordem == "antigas", search=q or None
     )
     found = await service.search_messages(db, me, q) if q else []
+    has_whatsapp = bool(await whatsapp.visible_channels(db, page.auth.actor))
+    # O número na aba WhatsApp: muda também enquanto a pessoa está no chat interno.
+    whatsapp_nao_lidas = await whatsapp.unread_chats(db, page.auth.actor) if has_whatsapp else 0
     labels = Labels(page)
-    lista = list_version(rows, found, labels.today)
+    lista = list_version(rows, found, labels.today, whatsapp_nao_lidas)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
-    has_whatsapp = bool(await whatsapp.visible_channels(db, page.auth.actor))
     return page.render(
         "whatsapp/interno.html",
         status_code=status_code,
@@ -152,6 +158,7 @@ async def _render(
         everyone=await service.everyone(db, me, but=person.id) if person else [],
         has_whatsapp=has_whatsapp,
         interno_nao_lidas=await service.unread_chats(db, me),
+        whatsapp_nao_lidas=whatsapp_nao_lidas,
         when=labels.when,
         inline=whatsapp.inline_mime,
         draft=draft,

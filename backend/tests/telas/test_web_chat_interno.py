@@ -1,17 +1,19 @@
 """Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente), o envio
 de texto e de arquivos, os ticks, responder, apagar para todos, encaminhar, fixar e a busca."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
-from tests.conftest import criar_usuario, entrar, outra_sessao, token_csrf
+from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat
+from tests.conftest import criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
 URL = "/whatsapp/interno"
 
@@ -286,3 +288,58 @@ def test_fixadas_no_topo_e_a_busca(client: TestClient, db: Session) -> None:
     assert "Reunião às três" in html and "Mensagens" in html
     html = client.get(f"{URL}?q=dani").text
     assert "Dani Rocha" in html and "Bia Lima" not in html
+
+
+def _abas(html: str) -> dict[str, str]:
+    """O texto de cada aba do topo da lista (WhatsApp e Interno), com o número de não lidas."""
+    nav = html.split('aria-label="Origem das conversas"', 1)[1].split("</nav>", 1)[0]
+    abas = nav.split("<a ")[1:]
+    return {"whatsapp": abas[0], "interno": abas[1]}
+
+
+def test_as_abas_mostram_as_conversas_nao_lidas_do_whatsapp_e_do_interno(
+    client: TestClient, db: Session
+) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana Souza", grupos={"Suporte": "member"})
+    bia = criar_usuario(db, "bia@x.com", nome="Bia Lima")
+    canal = WhatsAppChannel(name="Suporte", team_id=grupo(db, "Suporte").id)
+    db.add(canal)
+    db.flush()
+    agora = datetime.now(UTC)
+    for jid, unread, bloqueada in (
+        ("5511900000001@s.whatsapp.net", 3, None),
+        ("5511900000002@s.whatsapp.net", 1, None),
+        ("5511900000003@s.whatsapp.net", 0, None),
+        ("5511900000004@s.whatsapp.net", 5, agora),  # bloqueada: não conta
+    ):
+        db.add(
+            WhatsAppChat(
+                channel_id=canal.id,
+                jid=jid,
+                unread=unread,
+                last_message_at=agora,
+                blocked_at=bloqueada,
+            )
+        )
+    db.commit()
+    bia_nav = _navegador(client, "bia@x.com")
+    _enviar(bia_nav, ana, "Oi, Ana")
+
+    entrar(client, "ana@x.com")
+    for tela in ("/whatsapp", URL):
+        abas = _abas(client.get(tela).text)
+        assert "Conversas não lidas: 2" in abas["whatsapp"]
+        assert "Conversas não lidas: 1" in abas["interno"]
+
+    # A lista do chat interno se atualiza quando muda o número do WhatsApp.
+    html = client.get(URL).text
+    lista = html.split("&lista=", 1)[1].split('"', 1)[0]
+    assert client.get(f"{URL}?lista={lista}").status_code == 204
+    db.execute(update(WhatsAppChat).values(unread=0))
+    db.commit()
+    r = client.get(f"{URL}?lista={lista}")
+    assert r.status_code == 200 and "Conversas não lidas" not in _abas(r.text)["whatsapp"]
+
+    # Lida a conversa do chat interno, o número some da aba.
+    client.get(f"{URL}/{bia.public_id}")
+    assert "Conversas não lidas" not in _abas(client.get(URL).text)["interno"]
