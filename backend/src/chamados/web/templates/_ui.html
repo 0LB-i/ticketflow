@@ -195,7 +195,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     {%- if not page.is_client %}
     <div class="my-1 h-px bg-border" role="separator"></div>
     <p class="flex items-center gap-2 px-2 py-1 text-xs text-muted">{{ icon("image", "size-4") }} {{ t("fundoWhatsapp.titulo") }}</p>
-    {%- for value in ["padrao", "escura", "verde-petroleo", "laranja", "roxo", "grafite"] %}
+    {%- for value in ["clara", "escura", "verde-petroleo", "laranja", "roxo", "grafite"] %}
     <button type="button" role="menuitemradio" aria-checked="false" data-fundo="{{ value }}" class="flex h-8 w-full items-center gap-2 rounded px-2 text-left hover:bg-surface-raised aria-checked:font-semibold">
       <span data-fundo-whatsapp="{{ value }}" class="size-4 shrink-0 rounded-sm border border-border bg-conversa" aria-hidden="true"></span> {{ t("fundoWhatsapp." ~ value) }}
     </button>

@@ -69,7 +69,7 @@ document.addEventListener('click', (e) => {
   }
   aplicarFundo(opcao.dataset.fundo)
 })
-aplicarFundo(document.documentElement.dataset.fundoWhatsapp || 'padrao')
+aplicarFundo(document.documentElement.dataset.fundoWhatsapp || 'clara')
 
 // Diálogos nativos (<dialog>): o botão com data-abre-dialogo="id" abre; data-fecha-dialogo e o
 // clique fora (no fundo escurecido) fecham. Esc o navegador já trata.
