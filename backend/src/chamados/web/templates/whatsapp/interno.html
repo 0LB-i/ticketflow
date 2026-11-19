@@ -1,0 +1,282 @@
+{#- Chat interno, na tela do WhatsApp (a aba Interno no topo da lista): as pessoas do TicketFlow à
+    esquerda (com as abas Todas e Não lidas; clicar de novo na aba aberta inverte a ordem; as
+    fixadas no topo, na ordem que a pessoa arrasta) e a conversa aberta à direita, com responder,
+    encaminhar e apagar para todos no menu de cada mensagem. A lista (#conversas) e as mensagens
+    (#mensagens) se atualizam sozinhas (web/internal_chat.py); o campo de escrever fica fora delas,
+    para não perder o que está sendo digitado. Os ids são os da tela do WhatsApp: o mesmo
+    static/js/whatsapp.js serve às duas. -#}
+{% extends "app.html" %}
+{% from "_ui.html" import alert with context %}
+{% from "_icons.html" import icon %}
+{% from "whatsapp/_macros.html" import attachment, person_avatar, sources, ticks with context %}
+
+{% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
+
+{% block main_class %}flex min-h-0 min-w-0 flex-1{% endblock %}
+
+{#- O texto curto de uma mensagem: na lista, na resposta e na busca. #}
+{% macro snippet(m) -%}
+{%- if m.deleted_at %}{{ t("interno.apagada") }}
+{%- elif m.kind == "text" %}{{ m.body }}
+{%- else %}{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.body %} · {{ m.body }}{% endif %}
+{%- endif %}
+{%- endmacro %}
+
+{% block head %}
+{#- Enter envia, os arquivos escolhidos, o progresso do envio, a rolagem, responder e encaminhar
+    (static/js/whatsapp.js). #}
+<script src="{{ static('js/whatsapp.js') }}" defer></script>
+{% endblock %}
+
+{#- A busca do topo, nesta tela, é do chat interno: pessoas pelo nome e mensagens pelo texto. #}
+{% block busca %}
+{%- set busca_url = ('/whatsapp/interno/' ~ person.public_id) if person else '/whatsapp/interno' %}
+<form id="busca-whatsapp" role="search" method="get" action="{{ busca_url }}" class="hidden max-w-md flex-1 md:mr-auto md:flex">
+  <input type="hidden" name="filtro" value="{{ filtro }}">
+  <input type="hidden" name="ordem" value="{{ ordem }}">
+  <label class="relative flex-1">
+    <span class="sr-only">{{ t("interno.buscar") }}</span>
+    {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('interno.buscar') }}" autocomplete="off"
+      hx-get="{{ busca_url }}" hx-trigger="input changed delay:500ms, search" hx-sync="this:replace" hx-include="closest form" hx-target="#conversas" hx-select="#conversas" hx-swap="outerHTML" hx-push-url="true"
+      class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+  </label>
+</form>
+{% endblock %}
+
+{% block content %}
+{%- set busca = ("&q=" ~ (q | urlencode)) if q else "" -%}
+{%- set suffix = "?filtro=" ~ filtro ~ "&ordem=" ~ ordem ~ busca -%}
+{#- Onde a tela está: encaminhar e apagar voltam para cá. #}
+{%- set here = ("/whatsapp/interno/" ~ person.public_id ~ suffix) if person else ("/whatsapp/interno" ~ suffix) -%}
+<div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
+  {#- Pessoas #}
+  <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
+    hx-get="{{ ('/whatsapp/interno/' ~ person.public_id ~ '/lista') if person else '/whatsapp/interno' }}{{ suffix }}&lista={{ lista }}" hx-trigger="every 5s, whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML">
+    <h1 id="conversas-titulo" class="sr-only">{{ t("interno.titulo") }}</h1>
+    {%- if has_whatsapp %}{{ sources("interno", interno_nao_lidas) }}{% endif %}
+    <nav aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
+      {%- for key in ("todas", "nao_lidas") %}
+      {%- set current = filtro == key %}
+      {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}
+      {%- set next_order = ("antigas" if ordem == "recentes" else "recentes") if current else ordem %}
+      {%- set query = "?filtro=" ~ key ~ "&ordem=" ~ next_order ~ busca %}
+      <a href="{{ ('/whatsapp/interno/' ~ person.public_id) if person else '/whatsapp/interno' }}{{ query }}" class="inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if current else 'bg-surface-raised text-muted hover:text-fg' }}"
+        {%- if current %} aria-current="page" title="{{ t('whatsapp.ordem.' ~ ordem) }}"{% endif %}>
+        {{- t("whatsapp.filtro." ~ key) -}}
+        {%- if current %}{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4") }}<span class="sr-only">{{ t("whatsapp.ordem." ~ ordem) }}</span>{% endif -%}
+      </a>
+      {%- endfor %}
+    </nav>
+
+    {%- if q and not rows and not found %}
+    <p class="p-4 text-muted">{{ t("whatsapp.nadaEncontrado", q=q) }}</p>
+    {%- elif not rows and not found %}
+    <p class="p-4 text-muted">{{ t("interno.semPessoas") if filtro == "todas" else t("whatsapp.nenhumaNoFiltro") }}</p>
+    {%- else %}
+    {#- Abrir uma conversa troca só a tela (#whatsapp), sem recarregar a página. #}
+    <div class="flex-1 overflow-y-auto" data-mantem-rolagem hx-boost="true" hx-target="#whatsapp" hx-select="#whatsapp" hx-swap="outerHTML" hx-select-oob="#busca-whatsapp">
+    {%- if q and rows %}
+    <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("interno.resultadoPessoas") }}</h2>
+    {%- endif %}
+    {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
+    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/interno/fixadas/ordem" data-csrf="{{ csrf_token }}">
+      {%- for row in rows %}
+      {%- set item = row.person %}
+      {%- set current = person and person.id == item.id %}
+      <li class="group relative"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
+        <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border py-3 pr-11 pl-4 {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }}"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
+          {{ person_avatar(item) }}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="flex items-baseline gap-2">
+              <span class="truncate font-medium">{{ item.display_name }}</span>
+              {%- if row.chat %}
+              <span class="ml-auto shrink-0 text-xs {{ 'font-semibold text-primary' if row.unread else 'text-muted' }}">{{ when(row.chat.last_message_at) }}</span>
+              {%- endif %}
+            </span>
+            <span class="flex items-center gap-1">
+              {%- if row.status %}<span class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
+              <span class="truncate text-sm text-muted {{ 'italic' if row.last and row.last.deleted_at }}">
+                {%- if row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
+              </span>
+              {%- if row.unread %}
+              <span class="ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary">
+                <span class="sr-only">{{ t("whatsapp.naoLidas", n=row.unread) }}</span><span aria-hidden="true">{{ row.unread }}</span>
+              </span>
+              {%- endif %}
+            </span>
+          </span>
+        </a>
+        {#- Fixar e desafixar: o alfinete fica à vista nas fixadas; nas outras, ao passar o mouse. #}
+        <form method="post" action="/whatsapp/interno/{{ item.public_id }}/fixar" hx-post="/whatsapp/interno/{{ item.public_id }}/fixar" hx-swap="none" class="absolute top-1/2 right-2 -translate-y-1/2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="fixar" value="{{ '0' if row.pinned else '1' }}">
+          {%- set label = t("whatsapp.desafixar" if row.pinned else "whatsapp.fixar") %}
+          <button type="submit" class="group/alfinete inline-flex size-8 items-center justify-center rounded-md text-primary hover:bg-border focus-visible:opacity-100 {{ '' if row.pinned else 'opacity-0 group-hover:opacity-100' }}" title="{{ label }}" aria-label="{{ label }}">
+            {%- if row.pinned %}
+            <span class="group-hover/alfinete:hidden">{{ icon("pin", "size-4") }}</span><span class="hidden group-hover/alfinete:inline">{{ icon("pin-off", "size-4") }}</span>
+            {%- else %}{{ icon("pin", "size-4") }}{% endif -%}
+          </button>
+        </form>
+      </li>
+      {%- endfor %}
+    </ul>
+    {#- Na busca, as mensagens com o texto, das mais novas para trás; abrem a conversa. #}
+    {%- if found %}
+    <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("whatsapp.resultadoMensagens") }}</h2>
+    <ul id="mensagens-achadas">
+      {%- for m, item in found %}
+      <li>
+        <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border px-4 py-3 hover:bg-surface-raised">
+          {{ person_avatar(item) }}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="flex items-baseline gap-2">
+              <span class="truncate font-medium">{{ item.display_name }}</span>
+              <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
+            </span>
+            <span class="line-clamp-2 text-sm text-muted">{% if m.author_id != item.id %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body }}</span>
+          </span>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+    </div>
+    {%- endif %}
+  </section>
+
+  {#- Conversa aberta #}
+  <section id="conversa" aria-labelledby="conversa-titulo" class="flex min-w-0 flex-1 flex-col">
+    {%- if person %}
+    <div class="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
+      {{ person_avatar(person) }}
+      <span class="flex min-w-0 flex-col">
+        <span id="conversa-titulo" class="truncate font-semibold">{{ person.display_name }}</span>
+        {%- if person.job_title %}<span class="truncate text-sm text-muted">{{ person.job_title }}</span>{% endif %}
+      </span>
+    </div>
+
+    {#- Arrastar arquivos sobre as mensagens: o aviso cobre a área e, ao soltar, os arquivos entram
+        como os escolhidos pelo clipe (static/js/whatsapp.js). #}
+    <div id="area-mensagens" class="relative flex min-h-0 flex-1 flex-col">
+    <div id="soltar" class="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 border-4 border-dashed border-primary bg-primary-subtle/90 text-primary" hidden>
+      {{ icon("paperclip", "size-10") }}
+      <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
+    </div>
+    <div id="mensagens" class="flex flex-1 flex-col gap-1 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
+      <div hx-get="/whatsapp/interno/{{ person.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
+      {%- if not bubbles %}
+      <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-sm text-muted shadow-sm">{{ t("interno.semMensagens", nome=person.display_name) }}</p>
+      {%- endif %}
+      {%- for b in bubbles %}
+      {%- set m = b.message %}
+      {%- if b.day %}
+      <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ b.day }}</p>
+      {%- endif %}
+      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-primary-subtle' if b.mine else 'self-start bg-surface' }}">
+        {%- if m.deleted_at %}
+        <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
+        {%- else %}
+        {#- O menu da mensagem (a seta, ao passar o mouse): responder, encaminhar e, nas da
+            pessoa, apagar para todos. #}
+        <details data-menu class="group/menu absolute top-1 right-1 z-10">
+          <summary class="inline-flex size-6 cursor-pointer list-none items-center justify-center rounded-md bg-inherit text-muted opacity-0 group-hover/msg:opacity-100 group-open/menu:opacity-100 hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
+            {{- icon("chevron-down", "size-4") -}}
+          </summary>
+          <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
+            <button type="button" role="menuitem" data-responder="{{ m.id }}" data-responder-nome="{{ t('whatsapp.voce') if b.mine else person.display_name }}" data-responder-texto="{{ snippet(m) }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
+            <button type="button" role="menuitem" data-encaminhar="/whatsapp/interno/mensagem/{{ m.id }}/encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
+            {%- if b.mine %}
+            <form method="post" action="/whatsapp/interno/mensagem/{{ m.id }}/apagar" hx-post="/whatsapp/interno/mensagem/{{ m.id }}/apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML" hx-confirm="{{ t('interno.confirmarApagar') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="volta" value="{{ here }}">
+              <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-danger hover:bg-surface-raised">{{ icon("trash", "size-4") }}{{ t("interno.apagar") }}</button>
+            </form>
+            {%- endif %}
+          </div>
+        </details>
+        {%- if m.forwarded %}
+        <p class="flex items-center gap-1 pr-6 text-xs text-muted italic">{{ icon("forward", "size-3.5") }}{{ t("interno.encaminhadaRotulo") }}</p>
+        {%- endif %}
+        {%- if m.reply_to %}
+        {%- set r = m.reply_to %}
+        <a href="#m-{{ r.id }}" class="block rounded-md border-l-4 border-primary bg-bg/60 px-2 py-1 pr-6 text-sm hover:bg-bg">
+          <span class="block font-semibold text-primary">{{ t("whatsapp.voce") if r.author_id != person.id else person.display_name }}</span>
+          <span class="line-clamp-2 text-muted {{ 'italic' if r.deleted_at }}">{{ snippet(r) }}</span>
+        </a>
+        {%- endif %}
+        {%- if m.kind != "text" %}{{ attachment(m, "/whatsapp/interno/mensagem/" ~ m.id ~ "/arquivo") }}{% endif %}
+        {%- if m.body %}
+        <p class="pr-6 break-words whitespace-pre-wrap">{{ m.body }}</p>
+        {%- endif %}
+        {%- endif %}
+        <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">
+          {{ b.time }}{% if b.status %}{{ ticks(b.status) }}{% endif %}
+        </p>
+      </div>
+      {%- endfor %}
+      {%- if error %}<div class="mt-2">{{ alert(error) }}</div>{% endif %}
+    </div>
+    </div>
+
+    <form id="escrever" method="post" action="/whatsapp/interno/{{ person.public_id }}/enviar" enctype="multipart/form-data" hx-post="/whatsapp/interno/{{ person.public_id }}/enviar" hx-encoding="multipart/form-data" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="flex shrink-0 flex-col gap-2 border-t border-border bg-surface p-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="filtro" value="{{ filtro }}">
+      <input type="hidden" name="ordem" value="{{ ordem }}">
+      {#- Respondendo: a mensagem escolhida no menu, com o X para desistir (static/js/whatsapp.js). #}
+      <input type="hidden" name="responde" value="" data-responde>
+      <div id="respondendo" class="flex items-start gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="font-semibold text-primary" data-responde-nome></span>
+          <span class="line-clamp-2 text-muted" data-responde-texto></span>
+        </span>
+        <button type="button" data-cancela-resposta class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg" aria-label="{{ t('interno.cancelarResposta') }}" title="{{ t('interno.cancelarResposta') }}">{{ icon("x", "size-4") }}</button>
+      </div>
+      {#- Os arquivos escolhidos, em miniatura, e o progresso do envio. #}
+      <template id="icone-arquivo">{{ icon("file-text", "size-8") }}</template>
+      <ul id="anexos" class="flex flex-wrap gap-3 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
+      <p id="progresso" class="text-sm text-muted" role="status" hidden></p>
+      <div class="flex items-end gap-2">
+        <label for="arquivos" class="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" title="{{ t('whatsapp.anexar') }}">
+          {{ icon("paperclip", "size-5") }}<span class="sr-only">{{ t("whatsapp.anexar") }}</span>
+        </label>
+        <input type="file" id="arquivos" name="arquivos" multiple class="sr-only" data-anexos-entrada data-tirar="{{ t('whatsapp.tirar') }}">
+        <label for="texto" class="sr-only">{{ t("whatsapp.mensagem") }}</label>
+        <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter class="max-h-40 min-h-10 flex-1 resize-none rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ draft }}</textarea>
+        <button type="submit" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
+      </div>
+    </form>
+
+    {#- Encaminhar: a janela com as pessoas (o menu da mensagem abre e aponta o formulário para
+        ela, static/js/whatsapp.js). #}
+    <dialog id="encaminhar" aria-labelledby="encaminhar-titulo" class="m-auto w-full max-w-md rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+      <form method="post" action="" data-encaminhar-form class="flex max-h-[80dvh] flex-col">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="volta" value="{{ here }}">
+        <h2 id="encaminhar-titulo" class="border-b border-border px-4 py-3 font-semibold">{{ t("interno.encaminharPara") }}</h2>
+        <ul class="flex-1 overflow-y-auto py-1">
+          {%- for p in everyone %}
+          <li>
+            <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
+              <input type="checkbox" name="para" value="{{ p.public_id }}" class="size-4 accent-primary">
+              {{ person_avatar(p, "size-8") }}
+              <span class="truncate">{{ p.display_name }}</span>
+            </label>
+          </li>
+          {%- endfor %}
+        </ul>
+        <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
+          <button type="button" data-fecha-dialogo class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised">{{ t("interno.cancelar") }}</button>
+          <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("interno.encaminhar") }}</button>
+        </div>
+      </form>
+    </dialog>
+    {%- else %}
+    <div class="flex flex-1 flex-col items-center justify-center gap-2 bg-bg p-6 text-center text-muted">
+      {{ icon("message-circle", "size-10") }}
+      <p>{{ t("interno.escolhaPessoa") }}</p>
+    </div>
+    {%- endif %}
+  </section>
+</div>
+{% endblock %}

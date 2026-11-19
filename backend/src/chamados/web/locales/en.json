@@ -1056,6 +1056,31 @@
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
     "bloqueada": "Chat blocked."
   },
+  "interno": {
+    "titulo": "Internal chat",
+    "origem": "Conversation source",
+    "aba": {
+      "whatsapp": "WhatsApp",
+      "interno": "Internal"
+    },
+    "conversasNaoLidas": "Unread conversations: {n}",
+    "buscar": "Search people and messages",
+    "semPessoas": "No other people registered in TicketFlow.",
+    "resultadoPessoas": "People",
+    "escolhaPessoa": "Choose someone to chat with.",
+    "semMensagens": "No messages with {nome} yet.",
+    "apagada": "This message was deleted",
+    "voceApagou": "You deleted this message",
+    "responder": "Reply",
+    "cancelarResposta": "Cancel reply",
+    "encaminhar": "Forward",
+    "encaminharPara": "Forward to",
+    "encaminhadaRotulo": "Forwarded",
+    "encaminhada": "Message forwarded (people: {n}).",
+    "apagar": "Delete for everyone",
+    "confirmarApagar": "Delete this message for everyone? Only a note that it was deleted will remain.",
+    "cancelar": "Cancel"
+  },
   "whatsappAdmin": {
     "titulo": "WhatsApp numbers",
     "nome": "Name",

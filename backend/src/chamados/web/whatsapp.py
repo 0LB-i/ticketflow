@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from chamados.core.i18n import translate
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
+from chamados.modules.internal_chat import service as internal_chat
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
@@ -140,11 +141,13 @@ def list_version(
     found: list[tuple[WhatsAppMessage, WhatsAppChat]],
     today: date,
     manager: bool,
+    internal_unread: int = 0,
 ) -> str:
     """O que a lista mostra: muda com mensagem nova, os ticks, as não lidas, as fixadas, os nomes,
-    as fotos e o dia (a hora vira "Ontem"). A atualização a cada 5 s só troca a lista quando muda
-    (204 sem mudança): menos dados pela rede e a tela não se redesenha à toa."""
-    parts: list[object] = [today, manager]
+    as fotos, o dia (a hora vira "Ontem") e as não lidas do chat interno (o número na aba
+    Interno). A atualização a cada 5 s só troca a lista quando muda (204 sem mudança): menos dados
+    pela rede e a tela não se redesenha à toa."""
+    parts: list[object] = [today, manager, internal_unread]
     for row in rows:
         c, last = row.chat, row.last
         parts.append(
@@ -210,7 +213,8 @@ async def _render(
     manager = channel is not None and await service.is_manager(
         db, page.auth.actor.user_id, channel.id
     )
-    lista = list_version(rows, found, labels.today, manager)
+    interno_nao_lidas = await internal_chat.unread_chats(db, page.auth.actor.user_id)
+    lista = list_version(rows, found, labels.today, manager, interno_nao_lidas)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
     return page.render(
@@ -229,6 +233,7 @@ async def _render(
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
         manager=manager,
+        interno_nao_lidas=interno_nao_lidas,
         when=labels.when,
         contact_label=contact_label,
         chat_label=chat_label,
@@ -248,6 +253,9 @@ async def whatsapp_page(
     q: str = "",
     lista: str | None = None,
 ) -> Response:
+    # Sem número do WhatsApp nos grupos da pessoa, a tela abre no chat interno.
+    if not await service.visible_channels(db, page.auth.actor):
+        return RedirectResponse(URL + "/interno", status_code=303)
     return await _render(
         page,
         db,

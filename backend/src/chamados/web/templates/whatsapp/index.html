@@ -6,50 +6,11 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import chat_avatar with context %}
+{% from "whatsapp/_macros.html" import attachment, chat_avatar, sources, ticks with context %}
 
 {% block title %}{{ chat and chat_label(chat) or t("whatsapp.titulo") }}{% endblock %}
 
 {% block main_class %}flex min-h-0 min-w-0 flex-1{% endblock %}
-
-{#- O arquivo de uma mensagem: foto, vídeo e áudio na própria tela; o resto, para baixar. #}
-{% macro attachment(m) -%}
-{%- set url = "/whatsapp/conversa/" ~ chat.public_id ~ "/arquivo/" ~ m.id -%}
-{%- set show = inline(m.mime_type) -%}
-{%- if not m.media_path %}
-<p class="text-sm text-muted italic">{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.file_name %} · {{ m.file_name }}{% endif %}</p>
-{%- elif m.kind == "sticker" and show %}
-<img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
-{%- elif m.kind == "image" and show %}
-<a href="{{ url }}" target="_blank" rel="noopener" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
-{%- elif m.kind == "gif" and show %}
-<video src="{{ url }}" autoplay loop muted playsinline class="max-h-80 max-w-full rounded-md"></video>
-{%- elif m.kind == "video" and show %}
-<video src="{{ url }}" controls preload="metadata" class="max-h-80 max-w-full rounded-md"></video>
-{%- elif m.kind in ("audio", "voice") and show %}
-<audio src="{{ url }}" controls preload="none" class="w-72 max-w-full"></audio>
-{%- else %}
-<a href="{{ url }}" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 hover:bg-border" download>
-  {{ icon("file-text", "size-8 shrink-0 text-muted") }}
-  <span class="flex min-w-0 flex-col">
-    <span class="truncate font-medium">{{ m.file_name or t("whatsapp.tipos." ~ m.kind) }}</span>
-    {%- if m.file_size %}<span class="text-xs text-muted">{{ size(m.file_size) }}</span>{% endif %}
-  </span>
-  {{ icon("download", "size-4 shrink-0 text-muted") }}
-</a>
-{%- endif %}
-{%- endmacro %}
-
-{#- Os ticks das nossas mensagens, como no WhatsApp. #}
-{% macro ticks(status) -%}
-{%- set label = t("whatsapp.situacao." ~ status) -%}
-{%- if status == "pending" %}<span title="{{ label }}">{{ icon("clock", "size-3.5") }}<span class="sr-only">{{ label }}</span></span>
-{%- elif status == "sent" %}<span title="{{ label }}">{{ icon("check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
-{%- elif status == "delivered" %}<span title="{{ label }}">{{ icon("check-check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
-{%- elif status == "read" %}<span title="{{ label }}" class="text-blue-fg">{{ icon("check-check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
-{%- elif status == "failed" %}<span class="text-danger">{{ label }}</span>
-{%- endif %}
-{%- endmacro %}
 
 {% block head %}
 {#- Enter envia, os arquivos escolhidos, o progresso do envio, a rolagem e o erro do envio
@@ -86,6 +47,7 @@
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
     {%- if channel %} hx-get="{{ ('/whatsapp/conversa/' ~ chat.public_id ~ '/lista' ~ suffix) if chat else ('/whatsapp' ~ suffix ~ '&numero=' ~ channel.public_id) }}&lista={{ lista }}" hx-trigger="every 5s, whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
     <h1 id="conversas-titulo" class="sr-only">{{ t("whatsapp.titulo") }}</h1>
+    {{ sources("whatsapp", interno_nao_lidas) }}
     {%- if channels | length > 1 %}
     <form method="get" action="/whatsapp" class="border-b border-border px-3 pt-3">
       <input type="hidden" name="filtro" value="{{ filtro }}">
@@ -246,7 +208,7 @@
         {%- if b.who %}
         <p class="text-sm font-semibold {{ 'text-primary' if m.from_me else 'text-teal-fg' }}">{{ b.who }}</p>
         {%- endif %}
-        {%- if m.kind != "text" %}{{ attachment(m) }}{% endif %}
+        {%- if m.kind != "text" %}{{ attachment(m, "/whatsapp/conversa/" ~ chat.public_id ~ "/arquivo/" ~ m.id) }}{% endif %}
         {%- if m.body %}
         <p class="break-words whitespace-pre-wrap">{{ m.body }}</p>
         {%- endif %}

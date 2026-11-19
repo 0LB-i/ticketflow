@@ -3,7 +3,8 @@
 // aparecem acima do campo em miniatura (com o X para tirar), o
 // envio mostra o progresso, a conversa abre no fim e continua no fim quando chega mensagem (se a
 // pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
-// trocam de lugar arrastando, e o X fecha o painel lateral.
+// trocam de lugar arrastando, e o X fecha o painel lateral. No chat interno (a mesma tela), o menu
+// de cada mensagem responde (a mensagem aparece acima do campo) e encaminha (abre a janela).
 
 const PERTO_DO_FIM = 80 // px
 
@@ -232,10 +233,56 @@ document.addEventListener('dragend', () => {
 })
 
 // Enquanto arrasta uma fixada ou com o menu de uma conversa aberto, a lista não se atualiza
-// (a troca desfaria o arraste ou fecharia o menu).
+// (a troca desfaria o arraste ou fecharia o menu). Com o menu de uma mensagem aberto, as
+// mensagens também esperam.
 document.addEventListener('htmx:beforeRequest', (e) => {
-  if (e.detail.elt?.id !== 'conversas') return
-  if (fixadaArrastada || document.querySelector('#conversas details[data-menu][open]')) e.preventDefault()
+  if (e.detail.elt?.id === 'conversas') {
+    if (fixadaArrastada || document.querySelector('#conversas details[data-menu][open]')) e.preventDefault()
+  } else if (e.detail.elt?.closest?.('#mensagens') && e.detail.requestConfig?.verb === 'get') {
+    if (document.querySelector('#mensagens details[data-menu][open]')) e.preventDefault()
+  }
+})
+
+// Responder (chat interno): a mensagem escolhida aparece acima do campo e vai junto no envio
+// (responde); o X desiste.
+function limparResposta () {
+  const campo = document.querySelector('[data-responde]')
+  if (campo) campo.value = ''
+  const caixa = document.getElementById('respondendo')
+  if (caixa) caixa.hidden = true
+}
+
+document.addEventListener('click', (e) => {
+  const responder = e.target.closest?.('[data-responder]')
+  if (responder) {
+    const caixa = document.getElementById('respondendo')
+    document.querySelector('[data-responde]').value = responder.dataset.responder
+    caixa.querySelector('[data-responde-nome]').textContent = responder.dataset.responderNome
+    caixa.querySelector('[data-responde-texto]').textContent = responder.dataset.responderTexto
+    caixa.hidden = false
+    document.querySelector('[data-envia-com-enter]')?.focus()
+  }
+  if (e.target.closest?.('[data-cancela-resposta]')) limparResposta()
+  // Encaminhar: a janela abre com ninguém marcado, apontando para a mensagem escolhida.
+  const encaminhar = e.target.closest?.('[data-encaminhar]')
+  if (encaminhar) {
+    const janela = document.getElementById('encaminhar')
+    const form = janela.querySelector('[data-encaminhar-form]')
+    form.action = encaminhar.dataset.encaminhar
+    form.querySelectorAll('input[type=checkbox]').forEach((caixa) => { caixa.checked = false })
+    janela.showModal()
+  }
+})
+
+// Esc no campo de escrever desiste da resposta.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && e.target.matches?.('[data-envia-com-enter]')) limparResposta()
+})
+
+// Encaminhar sem ninguém marcado não envia.
+document.addEventListener('submit', (e) => {
+  const form = e.target
+  if (form.matches?.('[data-encaminhar-form]') && !form.querySelector('input[type=checkbox]:checked')) e.preventDefault()
 })
 
 // O X do painel lateral (os dados da conversa) fecha; o nome da conversa no topo abre de novo.
@@ -318,6 +365,7 @@ document.addEventListener('htmx:afterRequest', (e) => {
   if (progresso) progresso.hidden = true
   if (!e.detail.successful) return
   form.reset()
+  limparResposta()
   const entrada = form.querySelector('[data-anexos-entrada]')
   if (entrada) mostrarAnexos(entrada)
   const campo = form.querySelector('[data-envia-com-enter]')

@@ -1056,6 +1056,31 @@
     "confirmarBloqueio": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
     "bloqueada": "Conversa bloqueada."
   },
+  "interno": {
+    "titulo": "Chat interno",
+    "origem": "Origem das conversas",
+    "aba": {
+      "whatsapp": "WhatsApp",
+      "interno": "Interno"
+    },
+    "conversasNaoLidas": "Conversas não lidas: {n}",
+    "buscar": "Buscar pessoas e mensagens",
+    "semPessoas": "Nenhuma outra pessoa cadastrada no TicketFlow.",
+    "resultadoPessoas": "Pessoas",
+    "escolhaPessoa": "Escolha uma pessoa para conversar.",
+    "semMensagens": "Nenhuma mensagem com {nome} ainda.",
+    "apagada": "Mensagem apagada",
+    "voceApagou": "Você apagou esta mensagem",
+    "responder": "Responder",
+    "cancelarResposta": "Cancelar a resposta",
+    "encaminhar": "Encaminhar",
+    "encaminharPara": "Encaminhar para",
+    "encaminhadaRotulo": "Encaminhada",
+    "encaminhada": "Mensagem encaminhada (pessoas: {n}).",
+    "apagar": "Apagar para todos",
+    "confirmarApagar": "Apagar esta mensagem para todos? Fica só o aviso de que ela foi apagada.",
+    "cancelar": "Cancelar"
+  },
   "whatsappAdmin": {
     "titulo": "Números do WhatsApp",
     "nome": "Nome",

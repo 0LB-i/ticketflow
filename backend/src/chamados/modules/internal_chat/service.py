@@ -1,0 +1,508 @@
+"""Regras do chat interno: quem aparece (as pessoas ativas, sem o papel Cliente), as conversas de
+duas pessoas, o envio de texto e de arquivos, a resposta, o encaminhamento, o apagar para todos,
+os ticks (✓ enviada, ✓✓ chegou à tela da outra pessoa, ✓✓ azul lida) e as fixadas.
+
+Só as duas pessoas da conversa veem as mensagens e os arquivos: cada leitura passa por
+`get_person` (a outra pessoa) ou `message_for` (a mensagem de uma conversa da pessoa).
+"""
+
+import mimetypes
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from fastapi import HTTPException
+from sqlalchemy import Select, case, func, select, true, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+from starlette.concurrency import run_in_threadpool
+
+from chamados.core.permissions import CLIENT_ROLE
+from chamados.core.text import LIKE_ESCAPE, contains_pattern
+from chamados.modules.identity.models import User
+from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
+from chamados.modules.organization.models import Role
+from chamados.modules.whatsapp.service import MAX_TEXT, Upload, _copy, disk_ok, kind_for
+
+PAGE = 60  # mensagens por vez na conversa aberta
+FOUND = 50  # mensagens achadas pela busca
+
+PERSON_NOT_FOUND = "Pessoa não encontrada."
+EMPTY = "Escreva a mensagem."
+TOO_LONG = "A mensagem passou do limite de 4096 caracteres."
+DISK_FULL = "Espaço em disco insuficiente para guardar o arquivo. Avise quem administra o servidor."
+NO_FILE = "Arquivo não encontrado."
+MESSAGE_NOT_FOUND = "Mensagem não encontrada."
+ONLY_AUTHOR = "Só quem mandou a mensagem pode apagá-la."
+NO_TARGET = "Escolha para quem encaminhar."
+
+
+def files_root(files_dir: Path) -> Path:
+    """Os arquivos do chat interno: `FILES_DIR/chat/<conversa>/…`."""
+    return files_dir / "chat"
+
+
+# Pessoas e conversas ----------------------------------------------------------------------------
+
+
+def _staff() -> Select[User]:
+    """As pessoas que usam o chat: ativas, não excluídas e sem o papel Cliente."""
+    return (
+        select(User)
+        .join(Role, Role.id == User.role_id)
+        .where(User.is_active.is_(True), User.deleted_at.is_(None), Role.code != CLIENT_ROLE)
+    )
+
+
+async def get_person(db: AsyncSession, me: int, public_id: uuid.UUID | None) -> User:
+    """A outra pessoa da conversa (nunca a própria)."""
+    if public_id is None:
+        raise HTTPException(404, PERSON_NOT_FOUND)
+    user = await db.scalar(_staff().where(User.public_id == public_id, User.id != me))
+    if user is None:
+        raise HTTPException(404, PERSON_NOT_FOUND)
+    return user
+
+
+def _pair(me: int, other: int) -> tuple[int, int]:
+    return (me, other) if me < other else (other, me)
+
+
+async def find_chat(db: AsyncSession, me: int, other: int) -> InternalChat | None:
+    a, b = _pair(me, other)
+    return await db.scalar(
+        select(InternalChat).where(InternalChat.user_a_id == a, InternalChat.user_b_id == b)
+    )
+
+
+async def open_chat(db: AsyncSession, me: int, other: int) -> InternalChat:
+    """A conversa das duas pessoas, criada na primeira vez (sem commit)."""
+    a, b = _pair(me, other)
+    await db.execute(insert(InternalChat).values(user_a_id=a, user_b_id=b).on_conflict_do_nothing())
+    chat = await find_chat(db, me, other)
+    if chat is None:  # impossível: acabou de ser inserida (ou já existia)
+        raise HTTPException(500)
+    await db.execute(
+        insert(InternalChatMember)
+        .values([{"chat_id": chat.id, "user_id": a}, {"chat_id": chat.id, "user_id": b}])
+        .on_conflict_do_nothing()
+    )
+    return chat
+
+
+async def member(db: AsyncSession, chat: InternalChat, user_id: int) -> InternalChatMember | None:
+    return await db.scalar(
+        select(InternalChatMember)
+        .where(InternalChatMember.chat_id == chat.id, InternalChatMember.user_id == user_id)
+        .execution_options(populate_existing=True)
+    )
+
+
+@dataclass
+class PersonRow:
+    person: User
+    chat: InternalChat | None
+    last: InternalMessage | None
+    unread: int
+    pinned: bool
+    status: str | None  # os ticks da última mensagem, quando é da própria pessoa
+
+
+async def list_people(
+    db: AsyncSession,
+    me: int,
+    *,
+    unread: bool = False,
+    oldest_first: bool = False,
+    search: str | None = None,
+) -> list[PersonRow]:
+    """Todas as pessoas do chat, menos a própria: as fixadas no topo (na ordem dela), depois as
+    conversas da mais recente para trás (ou da mais antiga, `oldest_first`) e, por último, quem
+    ainda não conversou, pelo nome. Cada uma com a última mensagem e as não lidas. `unread`: só
+    as com mensagem não lida; `search`: pelo nome (sem diferença de acentos)."""
+    mine = aliased(InternalChatMember)
+    theirs = aliased(InternalChatMember)
+    last = (
+        select(InternalMessage.id)
+        .where(InternalMessage.chat_id == InternalChat.id)
+        .order_by(InternalMessage.id.desc())
+        .limit(1)
+        .lateral()
+    )
+    message = aliased(InternalMessage)
+    not_read = (
+        select(func.count())
+        .select_from(InternalMessage)
+        .where(
+            InternalMessage.chat_id == InternalChat.id,
+            InternalMessage.id > mine.last_read_id,
+            InternalMessage.author_id != me,
+            InternalMessage.deleted_at.is_(None),
+        )
+        .scalar_subquery()
+    )
+    recent = (
+        InternalChat.last_message_at.asc() if oldest_first else InternalChat.last_message_at.desc()
+    )
+    query = (
+        _staff()
+        .add_columns(InternalChat, message, mine.pin_position, not_read, theirs)
+        .outerjoin(
+            InternalChat,
+            (InternalChat.user_a_id == func.least(me, User.id))
+            & (InternalChat.user_b_id == func.greatest(me, User.id)),
+        )
+        .outerjoin(mine, (mine.chat_id == InternalChat.id) & (mine.user_id == me))
+        .outerjoin(theirs, (theirs.chat_id == InternalChat.id) & (theirs.user_id == User.id))
+        .outerjoin(last, true())
+        .outerjoin(message, message.id == last.c.id)
+        .where(User.id != me)
+        .order_by(mine.pin_position.asc().nulls_last(), recent.nulls_last(), User.display_name)
+    )
+    if unread:
+        query = query.where(not_read > 0)
+    if search:
+        term = func.unaccent(contains_pattern(search))
+        query = query.where(
+            func.unaccent(User.display_name).ilike(term, escape=LIKE_ESCAPE)
+            | func.unaccent(User.full_name).ilike(term, escape=LIKE_ESCAPE)
+        )
+    rows = await db.execute(query)
+    return [
+        PersonRow(
+            user,
+            chat,
+            last_message,
+            count or 0,
+            position is not None,
+            status_of(last_message, other)
+            if last_message is not None
+            and last_message.author_id == me
+            and last_message.deleted_at is None
+            else None,
+        )
+        for user, chat, last_message, position, count, other in rows
+    ]
+
+
+async def everyone(db: AsyncSession, me: int, *, but: int | None = None) -> Sequence[User]:
+    """As pessoas para quem encaminhar: todas, menos a própria e `but` (a da conversa aberta)."""
+    query = _staff().where(User.id != me).order_by(User.display_name)
+    if but is not None:
+        query = query.where(User.id != but)
+    return (await db.scalars(query)).all()
+
+
+async def search_messages(
+    db: AsyncSession, me: int, search: str
+) -> list[tuple[InternalMessage, User]]:
+    """As mensagens das conversas da pessoa com o texto (sem diferença de acentos), das mais novas
+    para trás, cada uma com a outra pessoa da conversa."""
+    other = case(
+        (InternalChat.user_a_id == me, InternalChat.user_b_id), else_=InternalChat.user_a_id
+    )
+    term = func.unaccent(contains_pattern(search))
+    rows = await db.execute(
+        select(InternalMessage, User)
+        .join(InternalChat, InternalChat.id == InternalMessage.chat_id)
+        .join(User, User.id == other)
+        .where(
+            (InternalChat.user_a_id == me) | (InternalChat.user_b_id == me),
+            InternalMessage.deleted_at.is_(None),
+            func.unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
+        )
+        .order_by(InternalMessage.id.desc())
+        .limit(FOUND)
+    )
+    return [(message, user) for message, user in rows]
+
+
+async def list_messages(db: AsyncSession, chat: InternalChat) -> list[InternalMessage]:
+    """As últimas mensagens, da mais antiga para a mais nova."""
+    rows = (
+        await db.scalars(
+            select(InternalMessage)
+            .where(InternalMessage.chat_id == chat.id)
+            .order_by(InternalMessage.id.desc())
+            .limit(PAGE)
+        )
+    ).all()
+    return list(reversed(rows))
+
+
+async def unread_chats(db: AsyncSession, me: int) -> int:
+    """Quantas conversas têm mensagem não lida (o número na aba Interno)."""
+    count = await db.scalar(
+        select(func.count(func.distinct(InternalMessage.chat_id)))
+        .join(
+            InternalChatMember,
+            (InternalChatMember.chat_id == InternalMessage.chat_id)
+            & (InternalChatMember.user_id == me),
+        )
+        .where(
+            InternalMessage.id > InternalChatMember.last_read_id,
+            InternalMessage.author_id != me,
+            InternalMessage.deleted_at.is_(None),
+        )
+    )
+    return count or 0
+
+
+def _newest(chat_id: object) -> object:
+    return (
+        select(func.max(InternalMessage.id))
+        .where(InternalMessage.chat_id == chat_id)
+        .scalar_subquery()
+    )
+
+
+async def mark_delivered(db: AsyncSession, me: int) -> None:
+    """O chat interno aberto na tela da pessoa: tudo o que chegou para ela vira ✓✓."""
+    newest = _newest(InternalChatMember.chat_id)
+    result = await db.execute(
+        update(InternalChatMember)
+        .where(InternalChatMember.user_id == me, InternalChatMember.last_delivered_id < newest)
+        .values(last_delivered_id=newest)
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount:  # type: ignore[attr-defined]
+        await db.commit()
+
+
+async def mark_read(db: AsyncSession, chat: InternalChat, me: int) -> None:
+    """A conversa aberta: tudo lido (os ticks azuis do outro lado)."""
+    newest = _newest(chat.id)
+    result = await db.execute(
+        update(InternalChatMember)
+        .where(
+            InternalChatMember.chat_id == chat.id,
+            InternalChatMember.user_id == me,
+            InternalChatMember.last_read_id < newest,
+        )
+        .values(
+            last_read_id=newest,
+            last_delivered_id=func.greatest(InternalChatMember.last_delivered_id, newest),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount:  # type: ignore[attr-defined]
+        await db.commit()
+
+
+def status_of(message: InternalMessage, other: InternalChatMember | None) -> str:
+    """Os ticks de uma mensagem da pessoa, pelo que a outra já leu ou recebeu."""
+    if other is not None and other.last_read_id >= message.id:
+        return "read"
+    if other is not None and other.last_delivered_id >= message.id:
+        return "delivered"
+    return "sent"
+
+
+# Envio, resposta, encaminhamento e apagar ------------------------------------------------------
+
+
+async def send(
+    db: AsyncSession,
+    root: Path,
+    me: int,
+    other: User,
+    text: str,
+    uploads: Sequence[Upload] = (),
+    reply_to: int | None = None,
+) -> list[InternalMessage]:
+    """O texto, ou os arquivos (um por mensagem, a legenda no primeiro). `reply_to`: a mensagem
+    respondida, se for desta conversa e não estiver apagada (senão, vai sem a resposta)."""
+    text = text.strip()
+    if len(text) > MAX_TEXT:
+        raise HTTPException(422, TOO_LONG)
+    if not text and not uploads:
+        raise HTTPException(422, EMPTY)
+    if uploads and not disk_ok(root):
+        raise HTTPException(507, DISK_FULL)
+    chat = await open_chat(db, me, other.id)
+    replied = await db.get(InternalMessage, reply_to) if reply_to else None
+    if replied is None or replied.chat_id != chat.id or replied.deleted_at is not None:
+        replied = None
+    now = datetime.now(UTC)
+    messages = []
+    if uploads:
+        for i, upload in enumerate(uploads):
+            name = Path(upload.name or "arquivo").name[:200] or "arquivo"
+            mime = (
+                upload.content_type or mimetypes.guess_type(name)[0] or "application/octet-stream"
+            )
+            relative = Path(str(chat.public_id)) / f"{uuid.uuid4().hex}-{name}"
+            size = await run_in_threadpool(_copy, upload.file, root / relative)
+            messages.append(
+                InternalMessage(
+                    chat_id=chat.id,
+                    author_id=me,
+                    kind=kind_for(mime),
+                    body=text if i == 0 and text else None,
+                    file_name=name,
+                    media_path=str(relative),
+                    mime_type=mime,
+                    file_size=size,
+                    reply_to_id=replied.id if i == 0 and replied else None,
+                    sent_at=now,
+                )
+            )
+    else:
+        messages.append(
+            InternalMessage(
+                chat_id=chat.id,
+                author_id=me,
+                body=text,
+                reply_to_id=replied.id if replied else None,
+                sent_at=now,
+            )
+        )
+    db.add_all(messages)
+    chat.last_message_at = now
+    await db.commit()
+    return messages
+
+
+async def message_for(
+    db: AsyncSession, me: int, message_id: int
+) -> tuple[InternalMessage, InternalChat]:
+    """Uma mensagem de uma conversa da pessoa (a de outra conversa é como se não existisse)."""
+    message = await db.get(InternalMessage, message_id)
+    chat = await db.get(InternalChat, message.chat_id) if message else None
+    if message is None or chat is None or me not in (chat.user_a_id, chat.user_b_id):
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    return message, chat
+
+
+def other_of(chat: InternalChat, me: int) -> int:
+    return chat.user_b_id if chat.user_a_id == me else chat.user_a_id
+
+
+async def delete_message(db: AsyncSession, root: Path, me: int, message_id: int) -> InternalChat:
+    """Apaga para todos (só quem mandou): o texto e o arquivo saem, fica o aviso. O arquivo só sai
+    do disco quando nenhuma outra mensagem (encaminhada) aponta para ele."""
+    message, chat = await message_for(db, me, message_id)
+    if message.author_id != me:
+        raise HTTPException(403, ONLY_AUTHOR)
+    if message.deleted_at is not None:
+        return chat
+    path = message.media_path
+    message.deleted_at = datetime.now(UTC)
+    message.kind = "text"
+    message.body = message.file_name = message.media_path = message.mime_type = None
+    message.file_size = None
+    await db.flush()
+    if path:
+        others = await db.scalar(
+            select(func.count())
+            .select_from(InternalMessage)
+            .where(InternalMessage.media_path == path)
+        )
+        if not others:
+            (root / path).unlink(missing_ok=True)
+    await db.commit()
+    return chat
+
+
+async def forward(db: AsyncSession, me: int, message_id: int, targets: Sequence[uuid.UUID]) -> int:
+    """Encaminha a mensagem (o texto ou o arquivo, com a legenda) para cada pessoa escolhida;
+    o arquivo não é copiado: a nova mensagem aponta para o mesmo. Devolve quantas foram."""
+    message, _ = await message_for(db, me, message_id)
+    if message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    ids = list(dict.fromkeys(targets))
+    users = (await db.scalars(_staff().where(User.public_id.in_(ids), User.id != me))).all()
+    if not users:
+        raise HTTPException(422, NO_TARGET)
+    now = datetime.now(UTC)
+    for user in users:
+        chat = await open_chat(db, me, user.id)
+        db.add(
+            InternalMessage(
+                chat_id=chat.id,
+                author_id=me,
+                kind=message.kind,
+                body=message.body,
+                file_name=message.file_name,
+                media_path=message.media_path,
+                mime_type=message.mime_type,
+                file_size=message.file_size,
+                forwarded=True,
+                sent_at=now,
+            )
+        )
+        chat.last_message_at = now
+    await db.commit()
+    return len(users)
+
+
+def message_file(root: Path, message: InternalMessage) -> Path:
+    """O arquivo de uma mensagem, só dentro da pasta do chat interno."""
+    if not message.media_path:
+        raise HTTPException(404, NO_FILE)
+    base = root.resolve()
+    path = (base / message.media_path).resolve()
+    if not path.is_relative_to(base) or not path.is_file():
+        raise HTTPException(404, NO_FILE)
+    return path
+
+
+# Fixadas ----------------------------------------------------------------------------------------
+
+
+async def pin(db: AsyncSession, me: int, other: User) -> None:
+    """Fixa a conversa com a pessoa no topo da lista, acima das já fixadas."""
+    chat = await open_chat(db, me, other.id)
+    top = await db.scalar(
+        select(func.min(InternalChatMember.pin_position)).where(InternalChatMember.user_id == me)
+    )
+    await db.execute(
+        update(InternalChatMember)
+        .where(InternalChatMember.chat_id == chat.id, InternalChatMember.user_id == me)
+        .values(pin_position=(top or 0) - 1)
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+
+
+async def unpin(db: AsyncSession, me: int, other: User) -> None:
+    chat = await find_chat(db, me, other.id)
+    if chat is None:
+        return
+    await db.execute(
+        update(InternalChatMember)
+        .where(InternalChatMember.chat_id == chat.id, InternalChatMember.user_id == me)
+        .values(pin_position=None)
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+
+
+async def reorder_pins(db: AsyncSession, me: int, people_ids: Sequence[uuid.UUID]) -> None:
+    """A nova ordem das fixadas (arrastando), pelas pessoas: a primeira fica em cima. Só muda as
+    conversas que a pessoa fixou."""
+    ids = list(dict.fromkeys(people_ids))
+    if not ids:
+        return
+    rows = await db.execute(select(User.public_id, User.id).where(User.public_id.in_(ids)))
+    users = {public_id: user_id for public_id, user_id in rows}
+    for position, public_id in enumerate(ids):
+        if public_id not in users:
+            continue
+        chat = await find_chat(db, me, users[public_id])
+        if chat is None:
+            continue
+        await db.execute(
+            update(InternalChatMember)
+            .where(
+                InternalChatMember.chat_id == chat.id,
+                InternalChatMember.user_id == me,
+                InternalChatMember.pin_position.is_not(None),
+            )
+            .values(pin_position=position)
+            .execution_options(synchronize_session=False)
+        )
+    await db.commit()

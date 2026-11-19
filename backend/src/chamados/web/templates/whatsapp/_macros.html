@@ -11,3 +11,67 @@
 </span>
 {%- endif %}
 {%- endmacro %}
+
+{#- A foto do perfil de uma pessoa do chat interno; sem ela, a inicial. #}
+{% macro person_avatar(user, size="size-10") -%}
+{%- if user.avatar_hash %}
+<img src="/whatsapp/interno/foto/{{ user.public_id }}?v={{ user.avatar_hash }}" alt="" loading="lazy" class="{{ size }} shrink-0 rounded-full bg-primary-subtle object-cover">
+{%- else %}
+<span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">{{ user.display_name[:1] | upper }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{#- O arquivo de uma mensagem (`url`, o endereço dele): foto, vídeo e áudio na própria tela; o resto,
+    para baixar. Vale para o WhatsApp e para o chat interno. #}
+{% macro attachment(m, url) -%}
+{%- set show = inline(m.mime_type) -%}
+{%- if not m.media_path %}
+<p class="text-sm text-muted italic">{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.file_name %} · {{ m.file_name }}{% endif %}</p>
+{%- elif m.kind == "sticker" and show %}
+<img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
+{%- elif m.kind == "image" and show %}
+<a href="{{ url }}" target="_blank" rel="noopener" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
+{%- elif m.kind == "gif" and show %}
+<video src="{{ url }}" autoplay loop muted playsinline class="max-h-80 max-w-full rounded-md"></video>
+{%- elif m.kind == "video" and show %}
+<video src="{{ url }}" controls preload="metadata" class="max-h-80 max-w-full rounded-md"></video>
+{%- elif m.kind in ("audio", "voice") and show %}
+<audio src="{{ url }}" controls preload="none" class="w-72 max-w-full"></audio>
+{%- else %}
+<a href="{{ url }}" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 hover:bg-border" download>
+  {{ icon("file-text", "size-8 shrink-0 text-muted") }}
+  <span class="flex min-w-0 flex-col">
+    <span class="truncate font-medium">{{ m.file_name or t("whatsapp.tipos." ~ m.kind) }}</span>
+    {%- if m.file_size %}<span class="text-xs text-muted">{{ size(m.file_size) }}</span>{% endif %}
+  </span>
+  {{ icon("download", "size-4 shrink-0 text-muted") }}
+</a>
+{%- endif %}
+{%- endmacro %}
+
+{#- Os ticks das nossas mensagens, como no WhatsApp. #}
+{% macro ticks(status) -%}
+{%- set label = t("whatsapp.situacao." ~ status) -%}
+{%- if status == "pending" %}<span title="{{ label }}">{{ icon("clock", "size-3.5") }}<span class="sr-only">{{ label }}</span></span>
+{%- elif status == "sent" %}<span title="{{ label }}">{{ icon("check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
+{%- elif status == "delivered" %}<span title="{{ label }}">{{ icon("check-check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
+{%- elif status == "read" %}<span title="{{ label }}" class="text-blue-fg">{{ icon("check-check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
+{%- elif status == "failed" %}<span class="text-danger">{{ label }}</span>
+{%- endif %}
+{%- endmacro %}
+
+{#- No topo da lista: as conversas do WhatsApp ou as do chat interno (com quantas conversas têm
+    mensagem não lida). #}
+{% macro sources(current, unread=0) -%}
+<nav aria-label="{{ t('interno.origem') }}" class="flex shrink-0 border-b border-border">
+  {%- for key, url in (("whatsapp", "/whatsapp"), ("interno", "/whatsapp/interno")) %}
+  {%- set active = current == key %}
+  <a href="{{ url }}" class="inline-flex flex-1 items-center justify-center gap-2 border-b-2 px-3 py-3 text-sm font-semibold {{ 'border-primary text-primary' if active else 'border-transparent text-muted hover:text-fg' }}"{% if active %} aria-current="page"{% endif %}>
+    {{- t("interno.aba." ~ key) -}}
+    {%- if key == "interno" and unread %}
+    <span class="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary"><span class="sr-only">{{ t("interno.conversasNaoLidas", n=unread) }}</span><span aria-hidden="true">{{ unread }}</span></span>
+    {%- endif %}
+  </a>
+  {%- endfor %}
+</nav>
+{%- endmacro %}

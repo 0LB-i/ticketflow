@@ -1,0 +1,288 @@
+"""Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente), o envio
+de texto e de arquivos, os ticks, responder, apagar para todos, encaminhar, fixar e a busca."""
+
+from pathlib import Path
+from typing import Any
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from chamados.config import Settings
+from chamados.modules.identity.models import User
+from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
+from tests.conftest import criar_usuario, entrar, outra_sessao, token_csrf
+
+URL = "/whatsapp/interno"
+
+
+def _pessoas(db: Session) -> tuple[User, User, User]:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana Souza")
+    bia = criar_usuario(db, "bia@x.com", nome="Bia Lima")
+    caio = criar_usuario(db, "caio@x.com", nome="Caio Reis")
+    return ana, bia, caio
+
+
+def _enviar(c: TestClient, para: User, texto: str = "", **extra: object) -> Any:
+    data = {"csrf_token": token_csrf(c), "texto": texto, **extra}
+    return c.post(f"{URL}/{para.public_id}/enviar", data=data)
+
+
+def _mensagens(db: Session) -> list[InternalMessage]:
+    db.expire_all()
+    return list(db.scalars(select(InternalMessage).order_by(InternalMessage.id)))
+
+
+def _navegador(client: TestClient, email: str) -> TestClient:
+    outro = outra_sessao(client)
+    entrar(outro, email)
+    return outro
+
+
+def test_a_lista_tem_todas_as_pessoas_menos_clientes_inativos_e_a_propria(
+    client: TestClient, db: Session
+) -> None:
+    ana, _bia, _caio = _pessoas(db)
+    criar_usuario(db, "zeca@x.com", nome="Zeca Inativo", ativo=False)
+    criar_usuario(db, "cli@x.com", "client", nome="Cliente Externo")
+    entrar(client, "ana@x.com")
+    html = client.get(URL).text
+    assert "Bia Lima" in html and "Caio Reis" in html
+    assert "Zeca Inativo" not in html and "Cliente Externo" not in html
+    assert f"{URL}/{ana.public_id}" not in html  # a própria pessoa não aparece
+    # Sem número do WhatsApp, a aba WhatsApp nem aparece.
+    assert 'href="/whatsapp"' not in html.split('id="conversas"', 1)[1].split("</nav>", 1)[0]
+    # Conversar com quem não está na lista: 404.
+    cliente = db.scalar(select(User).where(User.email == "cli@x.com"))
+    assert cliente is not None
+    assert client.get(f"{URL}/{cliente.public_id}").status_code == 404
+    assert client.get(f"{URL}/{ana.public_id}").status_code == 404
+
+
+def test_o_papel_cliente_nao_entra_no_chat(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "cli@x.com", "client", nome="Cliente Externo")
+    entrar(client, "cli@x.com")
+    r = client.get(URL, follow_redirects=False)
+    assert r.status_code in (302, 303) and r.headers["location"].startswith("/painel")
+
+
+def test_envio_nao_lidas_e_os_ticks(client: TestClient, db: Session) -> None:
+    ana, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    assert "Nenhuma mensagem com Bia Lima ainda." in client.get(f"{URL}/{bia.public_id}").text
+    r = _enviar(client, bia, "  Oi, Bia!  ")
+    assert r.status_code == 200 and "Oi, Bia!" in r.text
+    (m,) = _mensagens(db)
+    assert m.body == "Oi, Bia!" and m.author_id == ana.id
+    assert 'title="Enviada"' in client.get(f"{URL}/{bia.public_id}").text
+
+    # Bia abre o chat interno: chegou (✓✓) e aparece como não lida, com o número na lista.
+    bia_nav = _navegador(client, "bia@x.com")
+    lista = bia_nav.get(URL).text
+    assert "Oi, Bia!" in lista and "1 mensagens não lidas" in lista
+    assert 'title="Entregue"' in client.get(f"{URL}/{bia.public_id}").text
+
+    # Bia abre a conversa: lida (✓✓ azul) e sai das não lidas.
+    assert "Oi, Bia!" in bia_nav.get(f"{URL}/{ana.public_id}").text
+    assert "mensagens não lidas" not in bia_nav.get(f"{URL}?filtro=nao_lidas").text
+    assert 'title="Lida"' in client.get(f"{URL}/{bia.public_id}").text
+
+    # Vazia não vai.
+    assert _enviar(client, bia, "   ").status_code == 422
+    assert len(_mensagens(db)) == 1
+
+
+def test_a_conversa_e_a_lista_so_voltam_quando_mudam(client: TestClient, db: Session) -> None:
+    _, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Primeira")
+    html = client.get(f"{URL}/{bia.public_id}").text
+    versao = html.split("?versao=", 1)[1].split("&", 1)[0]
+    assert client.get(f"{URL}/{bia.public_id}?versao={versao}").status_code == 204
+    lista = html.split("&lista=", 1)[1].split('"', 1)[0]
+    assert client.get(f"{URL}?lista={lista}").status_code == 204
+
+    _enviar(client, bia, "Segunda")
+    assert client.get(f"{URL}/{bia.public_id}?versao={versao}").status_code == 200
+    assert client.get(f"{URL}?lista={lista}").status_code == 200
+
+
+def test_arquivos_so_para_as_duas_pessoas(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    _ana, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    r = client.post(
+        f"{URL}/{bia.public_id}/enviar",
+        data={"csrf_token": token_csrf(client), "texto": "Veja"},
+        files=[
+            ("arquivos", ("foto.png", b"\x89PNG-de-mentira", "image/png")),
+            ("arquivos", ("relatorio.pdf", b"%PDF-1.7", "application/pdf")),
+        ],
+    )
+    assert r.status_code == 200
+    foto, pdf = _mensagens(db)
+    assert (foto.kind, foto.body, pdf.kind, pdf.body) == ("image", "Veja", "document", None)
+    assert (Path(settings.files_dir) / "chat" / str(foto.media_path)).is_file()
+
+    r = client.get(f"{URL}/mensagem/{foto.id}/arquivo")
+    assert r.content == b"\x89PNG-de-mentira" and r.headers["content-type"] == "image/png"
+    r = _navegador(client, "bia@x.com").get(f"{URL}/mensagem/{pdf.id}/arquivo")
+    assert r.content == b"%PDF-1.7"
+    assert r.headers["content-type"] == "application/octet-stream"  # PDF só baixa
+    # Quem não está na conversa: como se não existisse.
+    assert (
+        _navegador(client, "caio@x.com").get(f"{URL}/mensagem/{foto.id}/arquivo").status_code == 404
+    )
+
+
+def test_responder_mostra_a_mensagem_respondida(client: TestClient, db: Session) -> None:
+    ana, bia, caio = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Pode revisar o chamado 1234?")
+    _enviar(client, caio, "De outra conversa")
+    pergunta, outra = _mensagens(db)
+
+    bia_nav = _navegador(client, "bia@x.com")
+    html = _enviar(bia_nav, ana, "Posso sim", responde=str(pergunta.id)).text
+    assert f'href="#m-{pergunta.id}"' in html
+    resposta = _mensagens(db)[-1]
+    assert resposta.reply_to_id == pergunta.id
+
+    # Responder a uma mensagem de outra conversa: vai sem a resposta.
+    _enviar(bia_nav, ana, "Sem citação", responde=str(outra.id))
+    assert _mensagens(db)[-1].reply_to_id is None
+
+
+def test_apagar_para_todos_so_quem_mandou(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    ana, bia, _caio = _pessoas(db)
+    entrar(client, "ana@x.com")
+    client.post(
+        f"{URL}/{bia.public_id}/enviar",
+        data={"csrf_token": token_csrf(client), "texto": "segredo"},
+        files=[("arquivos", ("a.txt", b"conteudo", "text/plain"))],
+    )
+    (m,) = _mensagens(db)
+    arquivo = Path(settings.files_dir) / "chat" / str(m.media_path)
+
+    # Bia não apaga a mensagem da Ana.
+    bia_nav = _navegador(client, "bia@x.com")
+    r = bia_nav.post(f"{URL}/mensagem/{m.id}/apagar", data={"csrf_token": token_csrf(bia_nav)})
+    assert r.status_code == 403
+    # Caio, de fora da conversa, nem a vê.
+    caio_nav = _navegador(client, "caio@x.com")
+    r = caio_nav.post(f"{URL}/mensagem/{m.id}/apagar", data={"csrf_token": token_csrf(caio_nav)})
+    assert r.status_code == 404
+
+    volta = f"{URL}/{bia.public_id}"
+    r = client.post(
+        f"{URL}/mensagem/{m.id}/apagar",
+        data={"csrf_token": token_csrf(client), "volta": volta},
+    )
+    assert r.status_code == 200 and "Você apagou esta mensagem" in r.text
+    (m,) = _mensagens(db)
+    assert m.deleted_at is not None and m.body is None and m.media_path is None
+    assert not arquivo.exists()
+    html = bia_nav.get(f"{URL}/{ana.public_id}").text
+    assert "Mensagem apagada" in html and "segredo" not in html
+    # A volta só aceita endereços do chat interno.
+    r = client.post(
+        f"{URL}/mensagem/{m.id}/apagar",
+        data={"csrf_token": token_csrf(client), "volta": "https://outro.site/"},
+        follow_redirects=False,
+    )
+    assert r.headers["location"] == URL
+
+
+def test_encaminhar_para_varias_pessoas(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    ana, bia, caio = _pessoas(db)
+    dani = criar_usuario(db, "dani@x.com", nome="Dani Rocha")
+    entrar(client, "ana@x.com")
+    client.post(
+        f"{URL}/{bia.public_id}/enviar",
+        data={"csrf_token": token_csrf(client), "texto": "planilha"},
+        files=[("arquivos", ("p.csv", b"a;b", "text/csv"))],
+    )
+    (original,) = _mensagens(db)
+    volta = f"{URL}/{bia.public_id}"
+    r = client.post(
+        f"{URL}/mensagem/{original.id}/encaminhar",
+        data={
+            "csrf_token": token_csrf(client),
+            "volta": volta,
+            "para": [str(caio.public_id), str(dani.public_id)],
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == volta
+    _, para_caio, para_dani = _mensagens(db)
+    assert para_caio.forwarded and para_dani.forwarded
+    assert para_caio.media_path == original.media_path and para_caio.body == "planilha"
+    assert "Mensagem encaminhada (pessoas: 2)." in client.get(volta).text
+    assert "Encaminhada" in _navegador(client, "caio@x.com").get(f"{URL}/{ana.public_id}").text
+
+    # Apagar a original não apaga o arquivo das encaminhadas.
+    client.post(f"{URL}/mensagem/{original.id}/apagar", data={"csrf_token": token_csrf(client)})
+    assert (Path(settings.files_dir) / "chat" / str(para_caio.media_path)).is_file()
+
+    # Sem ninguém marcado: o aviso e nada muda.
+    r = client.post(
+        f"{URL}/mensagem/{para_caio.id}/encaminhar",
+        data={"csrf_token": token_csrf(client), "volta": volta},
+    )
+    assert "Escolha para quem encaminhar." in r.text
+    assert len(_mensagens(db)) == 3
+    # A mensagem de uma conversa de outras pessoas não se encaminha.
+    bia_nav = _navegador(client, "bia@x.com")
+    r = bia_nav.post(
+        f"{URL}/mensagem/{para_caio.id}/encaminhar",
+        data={"csrf_token": token_csrf(bia_nav), "para": [str(dani.public_id)]},
+    )
+    assert "Mensagem não encontrada." in r.text
+    assert len(_mensagens(db)) == 3
+
+
+def test_fixadas_no_topo_e_a_busca(client: TestClient, db: Session) -> None:
+    ana, bia, caio = _pessoas(db)
+    dani = criar_usuario(db, "dani@x.com", nome="Dani Rocha")
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Reunião às três")
+    _enviar(client, caio, "Café?")
+
+    html = client.get(URL).text
+    # As conversas, da mais recente; depois quem ainda não conversou.
+    assert html.index("Caio Reis") < html.index("Bia Lima") < html.index("Dani Rocha")
+
+    for pessoa in (dani, bia):
+        client.post(f"{URL}/{pessoa.public_id}/fixar", data={"csrf_token": token_csrf(client)})
+    html = client.get(URL).text
+    assert html.index("Bia Lima") < html.index("Dani Rocha") < html.index("Caio Reis")
+    client.post(
+        f"{URL}/fixadas/ordem",
+        data={
+            "csrf_token": token_csrf(client),
+            "conversas": [str(dani.public_id), str(bia.public_id)],
+        },
+    )
+    html = client.get(URL).text
+    assert html.index("Dani Rocha") < html.index("Bia Lima") < html.index("Caio Reis")
+    client.post(
+        f"{URL}/{dani.public_id}/fixar", data={"csrf_token": token_csrf(client), "fixar": "0"}
+    )
+    db.expire_all()
+    fixadas = db.scalars(
+        select(InternalChatMember).where(
+            InternalChatMember.user_id == ana.id, InternalChatMember.pin_position.is_not(None)
+        )
+    ).all()
+    assert len(fixadas) == 1
+
+    # A busca: pessoas pelo nome (sem acento) e mensagens pelo texto.
+    html = client.get(f"{URL}?q=reuniao").text
+    assert "Reunião às três" in html and "Mensagens" in html
+    html = client.get(f"{URL}?q=dani").text
+    assert "Dani Rocha" in html and "Bia Lima" not in html

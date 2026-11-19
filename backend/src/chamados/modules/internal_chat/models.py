@@ -1,0 +1,96 @@
+"""Conversas do chat interno (de duas pessoas), o que cada uma leu e fixou, e as mensagens."""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from chamados.db.base import Base
+from chamados.modules.identity.models import User
+
+KINDS = ("text", "image", "video", "audio", "document")
+
+
+class InternalChat(Base):
+    """A conversa de duas pessoas: uma só por par (`user_a_id` < `user_b_id`). Nasce com a
+    primeira mensagem (ou ao fixar)."""
+
+    __tablename__ = "internal_chats"
+    __table_args__ = (
+        UniqueConstraint("user_a_id", "user_b_id"),
+        CheckConstraint("user_a_id < user_b_id", name="pair"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, unique=True, server_default=text("gen_random_uuid()")
+    )
+    user_a_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    user_b_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class InternalChatMember(Base):
+    """O lado de cada pessoa na conversa: até qual mensagem leu (os ticks azuis e as não lidas),
+    até qual chegou à tela dela (✓✓) e a posição entre as fixadas (nula: não fixada)."""
+
+    __tablename__ = "internal_chat_members"
+
+    chat_id: Mapped[int] = mapped_column(
+        ForeignKey("internal_chats.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
+    last_read_id: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    last_delivered_id: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    pin_position: Mapped[int | None] = mapped_column(Integer)
+
+
+class InternalMessage(Base):
+    """Mensagem do chat interno: texto, ou um arquivo com a legenda. `reply_to_id`: a mensagem
+    respondida; `forwarded`: encaminhada de outra conversa; `deleted_at`: apagada para todos (o
+    texto e o arquivo saem, fica o aviso)."""
+
+    __tablename__ = "internal_messages"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {KINDS}", name="kind"),
+        # A conversa aberta: as mensagens da mais nova para trás.
+        Index("internal_messages_chat_idx", "chat_id", text("id DESC")),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    chat_id: Mapped[int] = mapped_column(ForeignKey("internal_chats.id", ondelete="CASCADE"))
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[str] = mapped_column(Text, server_default=text("'text'"))
+    body: Mapped[str | None] = mapped_column(Text)  # o texto ou a legenda
+    file_name: Mapped[str | None] = mapped_column(Text)
+    # O arquivo, relativo à pasta `FILES_DIR/chat`; o encaminhado aponta para o mesmo arquivo.
+    media_path: Mapped[str | None] = mapped_column(Text)
+    mime_type: Mapped[str | None] = mapped_column(Text)
+    file_size: Mapped[int | None] = mapped_column(BigInteger)
+    reply_to_id: Mapped[int | None] = mapped_column(
+        ForeignKey("internal_messages.id", ondelete="SET NULL")
+    )
+    forwarded: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    author: Mapped[User] = relationship(lazy="joined")
+    reply_to: Mapped["InternalMessage | None"] = relationship(
+        remote_side=[id], lazy="selectin", join_depth=1
+    )

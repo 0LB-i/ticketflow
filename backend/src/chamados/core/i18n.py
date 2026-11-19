@@ -246,6 +246,11 @@ EN: dict[str, str] = {
     "O fim do compromisso precisa ser depois do início.": "The event must end after it starts.",
     "Só quem criou o compromisso pode alterá-lo.": "Only the creator can change this event.",
     "Só quem criou o compromisso pode removê-lo.": "Only the creator can delete this event.",
+    # Chat interno
+    "Pessoa não encontrada.": "Person not found.",
+    "Mensagem não encontrada.": "Message not found.",
+    "Só quem mandou a mensagem pode apagá-la.": "Only the sender can delete this message.",
+    "Escolha para quem encaminhar.": "Choose who to forward to.",
     # Chat do WhatsApp
     "A ponte do WhatsApp não está rodando.": "The WhatsApp bridge is not running.",
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",

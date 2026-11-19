@@ -294,7 +294,9 @@ def test_mensagens_que_chegam_aparecem_para_o_grupo_do_numero(
     caio = TestClient(client.app)
     caio.portal = client.portal
     entrar(caio, "caio@x.com")
-    assert "Nenhum número do WhatsApp está ligado aos seus grupos." in caio.get("/whatsapp").text
+    # Sem número nos grupos dela, a tela abre no chat interno.
+    r = caio.get("/whatsapp", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/whatsapp/interno"
     assert caio.get(f"/whatsapp/conversa/{chat.public_id}").status_code == 403
 
 
