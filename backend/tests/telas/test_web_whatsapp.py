@@ -427,6 +427,21 @@ def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Se
     assert db.scalars(select(WhatsAppPin.chat_id)).all() == [maria.id]
 
 
+def test_nomes_no_meio_do_lote_valem_para_as_mensagens_seguintes(
+    db: Session, settings: Settings
+) -> None:
+    """A conversa lida no começo do lote vê o nome que chegou depois (o pushName não o troca)."""
+    canal = _numero(db)
+    nomes = [{"jid": CLIENTE, "name": "Maria"}, {"jid": CLIENTE, "name": "Maria Silva"}]
+    _chega(
+        settings,
+        _msg(canal, "M1", "Enviada pelo celular", from_me=True),  # sem nome: é nossa
+        {"type": "names", "channel": str(canal.public_id), "names": nomes},
+        _msg(canal, "M2", "Oi", push_name="Maria Cliente"),
+    )
+    assert _conversa(db).name == "Maria Silva"
+
+
 def test_o_lid_bloqueado_continua_bloqueado_ao_juntar(db: Session, settings: Settings) -> None:
     """A conversa do LID bloqueada (ou com nome de exibição) não perde isso na do número."""
     canal = _numero(db)

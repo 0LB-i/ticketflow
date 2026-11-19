@@ -155,6 +155,15 @@ class WhatsAppMessage(Base):
         CheckConstraint(f"status IN {STATUSES}", name="status"),
         # A conversa aberta: as mensagens da mais nova para trás.
         Index("whatsapp_messages_chat_idx", "chat_id", text("sent_at DESC"), text("id DESC")),
+        # Os ticks e os arquivos baixados chegam só com o id do WhatsApp (sem a conversa).
+        Index("whatsapp_messages_wa_id_idx", "wa_id"),
+        # O último nome com que cada um mandou mensagem (o painel lateral).
+        Index(
+            "whatsapp_messages_sender_idx",
+            "sender_jid",
+            text("sent_at DESC"),
+            postgresql_where=text("sender_name IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

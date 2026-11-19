@@ -14,14 +14,15 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, NamedTuple
 
 import structlog
 from fastapi import HTTPException, Request
-from sqlalchemy import Select, delete, func, select, true, update
+from sqlalchemy import Select, Text, column, delete, func, select, true, update, values
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.orm.attributes import set_committed_value
 from starlette.concurrency import run_in_threadpool
 
 from chamados.core.permissions import Actor
@@ -129,22 +130,23 @@ async def list_chats(
     search: str | None = None,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
-    a última mensagem (LATERAL: uma leitura do índice por conversa). As fixadas por `user_id` vêm
-    antes, na ordem dela. `unread`: só as não lidas (as fixadas também); `search`: só as que têm
-    o texto no nome (o de exibição também) ou no número (sem diferença de acentos)."""
-    last = (
-        select(WhatsAppMessage.id)
-        .where(WhatsAppMessage.chat_id == WhatsAppChat.id)
-        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
-        .limit(1)
-        .lateral()
-    )
-    message = aliased(WhatsAppMessage)
-    query = (
-        select(WhatsAppChat, message, WhatsAppPin.position)
-        .select_from(WhatsAppChat)
-        .outerjoin(last, true())
-        .outerjoin(message, message.id == last.c.id)
+    a última mensagem. As fixadas por `user_id` vêm antes, na ordem dela. `unread`: só as não
+    lidas (as fixadas também); `search`: só as que têm o texto no nome (o de exibição também) ou no
+    número (sem diferença de acentos).
+
+    Primeiro as `CHATS` conversas da página (só a tabela das conversas), depois a última mensagem
+    de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
+    buscada para todas as conversas do número antes do LIMIT: a ordem começa pelas fixadas e não
+    sai do índice."""
+
+    def order(position: Any, last_at: Any, chat_id: Any) -> tuple[Any, ...]:
+        recent = (
+            (last_at.asc(), chat_id.asc()) if oldest_first else (last_at.desc(), chat_id.desc())
+        )
+        return (position.asc().nulls_last(), *recent)
+
+    page = (
+        select(WhatsAppChat.id, WhatsAppChat.last_message_at, WhatsAppPin.position)
         .outerjoin(
             WhatsAppPin,
             (WhatsAppPin.chat_id == WhatsAppChat.id) & (WhatsAppPin.user_id == user_id),
@@ -154,27 +156,37 @@ async def list_chats(
             WhatsAppChat.last_message_at.is_not(None),
             WhatsAppChat.blocked_at.is_(None),
         )
-        .order_by(
-            WhatsAppPin.position.asc().nulls_last(),
-            *(
-                (WhatsAppChat.last_message_at.asc(), WhatsAppChat.id.asc())
-                if oldest_first
-                else (WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
-            ),
-        )
+        .order_by(*order(WhatsAppPin.position, WhatsAppChat.last_message_at, WhatsAppChat.id))
         .limit(CHATS)
     )
     if unread:
-        query = query.where(WhatsAppChat.unread > 0)
+        page = page.where(WhatsAppChat.unread > 0)
     if search:
         term = contains_pattern(search)
-        query = query.where(
+        page = page.where(
             func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
             | func.unaccent(WhatsAppChat.display_name).ilike(
                 func.unaccent(term), escape=LIKE_ESCAPE
             )
             | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
         )
+    top = page.subquery()
+    last = (
+        select(WhatsAppMessage.id)
+        .where(WhatsAppMessage.chat_id == top.c.id)
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .limit(1)
+        .lateral()
+    )
+    message = aliased(WhatsAppMessage)
+    query = (
+        select(WhatsAppChat, message, top.c.position)
+        .select_from(top)
+        .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
+        .outerjoin(last, true())
+        .outerjoin(message, message.id == last.c.id)
+        .order_by(*order(top.c.position, top.c.last_message_at, top.c.id))
+    )
     rows = await db.execute(query)
     return [ChatRow(chat, msg, position is not None) for chat, msg, position in rows]
 
@@ -234,6 +246,14 @@ class Participant:
     me: bool  # o próprio número
 
 
+class Contact(NamedTuple):
+    """Um contato do número que pode entrar no grupo (a lista do painel)."""
+
+    jid: str
+    display_name: str | None
+    name: str | None
+
+
 @dataclass
 class ChatInfo:
     """O que o painel lateral mostra além da conversa. `live`: o que veio do WhatsApp agora (falta
@@ -246,7 +266,7 @@ class ChatInfo:
     created: datetime | None = None
     participants: list[Participant] | None = None
     # No grupo: os contatos do número (com conversa aqui) que ainda não estão nele, para adicionar.
-    contacts: list[WhatsAppChat] | None = None
+    contacts: list["Contact"] | None = None
     # Dos contatos sem nome guardado: o último nome com que mandaram mensagem (num grupo, talvez).
     contact_names: dict[str, str] = field(default_factory=dict)
     admin: bool = False  # o nosso número é admin do grupo
@@ -308,20 +328,21 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
         )
         info.admin = any(p.me and p.admin for p in info.participants)
         inside = {p.phone for p in info.participants if p.phone}
-        candidates = await db.scalars(
-            select(WhatsAppChat).where(
+        # Só as colunas que a lista usa: são todas as conversas individuais do número.
+        candidates = await db.execute(
+            select(WhatsAppChat.jid, WhatsAppChat.display_name, WhatsAppChat.name).where(
                 WhatsAppChat.channel_id == chat.channel_id,
                 WhatsAppChat.jid.endswith("@s.whatsapp.net"),
                 WhatsAppChat.blocked_at.is_(None),
                 WhatsAppChat.jid.not_in(inside) if inside else true(),
             )
         )
-        contacts = candidates.all()
+        contacts = [Contact(jid, display, name) for jid, display, name in candidates]
         info.contact_names = await _sender_names(
             db, chat.channel_id, [c.jid for c in contacts if not (c.display_name or c.name)]
         )
 
-        def known(c: WhatsAppChat) -> str | None:
+        def known(c: Contact) -> str | None:
             return c.display_name or c.name or info.contact_names.get(c.jid)
 
         info.contacts = sorted(
@@ -335,17 +356,28 @@ async def _sender_names(db: AsyncSession, channel_id: int, jids: list[str]) -> d
     conversa: o nome de quem só falou num grupo, ou cuja conversa ficou sem nome."""
     if not jids:
         return {}
-    rows = await db.execute(
-        select(WhatsAppMessage.sender_jid, WhatsAppMessage.sender_name)
-        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
-        .where(
-            WhatsAppChat.channel_id == channel_id,
-            WhatsAppMessage.sender_jid.in_(jids),
-            WhatsAppMessage.sender_name.is_not(None),
-        )
-        .order_by(WhatsAppMessage.sent_at)
-    )
+    rows = await db.execute(_last_names(jids, channel_id=channel_id))
     return {jid: name for jid, name in rows if jid and name}
+
+
+def _last_names(
+    jids: Iterable[str], *, channel_id: int | None = None, chat_id: int | None = None
+) -> Select[str, str | None]:
+    """O último nome (pushName) com que cada um mandou mensagem, no número ou na conversa: para
+    cada pessoa, só a mensagem mais recente com nome (LATERAL … LIMIT 1, pelo índice
+    whatsapp_messages_sender_idx), em vez de todas as mensagens dela."""
+    people = values(column("jid", Text), name="people").data([(jid,) for jid in jids])
+    last = select(WhatsAppMessage.sender_name).where(
+        WhatsAppMessage.sender_jid == people.c.jid, WhatsAppMessage.sender_name.is_not(None)
+    )
+    if channel_id is not None:
+        last = last.join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id).where(
+            WhatsAppChat.channel_id == channel_id
+        )
+    if chat_id is not None:
+        last = last.where(WhatsAppMessage.chat_id == chat_id)
+    lateral = last.order_by(WhatsAppMessage.sent_at.desc()).limit(1).lateral()
+    return select(people.c.jid, lateral.c.sender_name).select_from(people).join(lateral, true())
 
 
 async def _known_names(
@@ -355,15 +387,9 @@ async def _known_names(
     ou do contato) e, sem ela, o último nome com que mandou mensagem no grupo."""
     jids = {str(p.get("phone") or p["jid"]) for p in participants}
     names: dict[str, str] = {}
-    rows = await db.execute(
-        select(WhatsAppMessage.sender_jid, WhatsAppMessage.sender_name)
-        .where(
-            WhatsAppMessage.chat_id == chat.id,
-            WhatsAppMessage.sender_jid.in_(jids),
-            WhatsAppMessage.sender_name.is_not(None),
-        )
-        .order_by(WhatsAppMessage.sent_at)
-    )
+    if not jids:
+        return names
+    rows = await db.execute(_last_names(jids, chat_id=chat.id))
     for jid, name in rows:
         if jid and name:
             names[jid] = name
@@ -838,32 +864,45 @@ def _timestamp(value: Any) -> datetime:
         return datetime.now(UTC)
 
 
+# As conversas já lidas no lote, por (número, jid): o histórico traz milhares de mensagens das
+# mesmas conversas. O lote de LIDs junta e apaga conversas, e esvazia isto.
+Chats = dict[tuple[int, str], WhatsAppChat]
+
+
 async def _chat(
-    db: AsyncSession, channel: WhatsAppChannel, jid: str, name: str | None
+    db: AsyncSession, channel: WhatsAppChannel, jid: str, name: str | None, chats: Chats
 ) -> WhatsAppChat:
-    await db.execute(
-        insert(WhatsAppChat)
-        .values(channel_id=channel.id, jid=jid, is_group=jid.endswith("@g.us"), name=name)
-        .on_conflict_do_nothing(index_elements=["channel_id", "jid"])
+    if (chat := chats.get((channel.id, jid))) is not None:
+        return chat
+    # populate_existing: a conversa já carregada na sessão (pela junção dos LIDs, por exemplo) vem
+    # com o que o banco tem agora (o nome do UPDATE em bloco).
+    find = (
+        select(WhatsAppChat)
+        .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == jid)
+        .execution_options(populate_existing=True)
     )
-    return (
-        await db.scalars(
-            select(WhatsAppChat).where(
-                WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == jid
-            )
+    chat = await db.scalar(find)
+    if chat is None:
+        # Só a conversa nova passa pelo INSERT (ele gasta um número da sequência mesmo sem gravar).
+        await db.execute(
+            insert(WhatsAppChat)
+            .values(channel_id=channel.id, jid=jid, is_group=jid.endswith("@g.us"), name=name)
+            .on_conflict_do_nothing(index_elements=["channel_id", "jid"])
         )
-    ).one()
+        chat = (await db.scalars(find)).one()
+    chats[(channel.id, jid)] = chat
+    return chat
 
 
 async def _ingest_message(
-    db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]
+    db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any], chats: Chats
 ) -> None:
     jid = str(event["jid"])
     group = jid.endswith("@g.us")
     push_name = event.get("push_name")
     # O nome da conversa: o assunto do grupo ou, na individual, o nome que o contato usa.
     name = event.get("chat_name") if group else (None if event.get("from_me") else push_name)
-    chat = await _chat(db, channel, jid, name)
+    chat = await _chat(db, channel, jid, name, chats)
     if name and (group or not chat.name):
         chat.name = name
     sent_at = _timestamp(event.get("ts"))
@@ -943,14 +982,35 @@ async def _ingest_avatar(db: AsyncSession, channel: WhatsAppChannel, event: dict
         )
 
 
-async def _ingest_names(db: AsyncSession, channel: WhatsAppChannel, names: Iterable[Any]) -> None:
-    for item in names:
-        if isinstance(item, dict) and item.get("jid") and item.get("name"):
-            await db.execute(
-                update(WhatsAppChat)
-                .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == item["jid"])
-                .values(name=item["name"])
-            )
+NAMES_PER_UPDATE = 1000  # o histórico do pareamento traz milhares de nomes
+
+
+async def _ingest_names(
+    db: AsyncSession, channel: WhatsAppChannel, names: Iterable[Any], chats: Chats
+) -> None:
+    """Um UPDATE … FROM (VALUES …) por bloco. O mesmo jid duas vezes (o nome da conversa e o do
+    contato): fica o último."""
+    latest = {
+        str(item["jid"]): str(item["name"])
+        for item in names
+        if isinstance(item, dict) and item.get("jid") and item.get("name")
+    }
+    pairs = list(latest.items())
+    for start in range(0, len(pairs), NAMES_PER_UPDATE):
+        new = values(column("jid", Text), column("name", Text), name="new").data(
+            pairs[start : start + NAMES_PER_UPDATE]
+        )
+        await db.execute(
+            update(WhatsAppChat)
+            .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == new.c.jid)
+            .values(name=new.c.name)
+            .execution_options(synchronize_session=False)
+        )
+    # As conversas já lidas no lote ficam com o nome novo (sem isso, o pushName da próxima
+    # mensagem tomaria o lugar do nome do contato).
+    for jid, name in latest.items():
+        if (chat := chats.get((channel.id, jid))) is not None:
+            set_committed_value(chat, "name", name)
 
 
 async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterable[Any]) -> None:
@@ -1012,6 +1072,7 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
 async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
     """Grava um lote de eventos da ponte (numa transação: a ponte só apaga depois do commit)."""
     channels: dict[str, WhatsAppChannel | None] = {}
+    chats: Chats = {}
     for event in events:
         key = str(event.get("channel"))
         if key not in channels:
@@ -1028,13 +1089,14 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
             continue  # número que não existe mais no TicketFlow
         kind = event.get("type")
         if kind == "message" and event.get("id") and event.get("jid"):
-            await _ingest_message(db, channel, event)
+            await _ingest_message(db, channel, event, chats)
         elif kind == "names":
-            await _ingest_names(db, channel, event.get("names") or [])
+            await _ingest_names(db, channel, event.get("names") or [], chats)
         elif kind == "avatar":
             await _ingest_avatar(db, channel, event)
         elif kind == "lids":
             await _ingest_lids(db, channel, event.get("lids") or [])
+            chats.clear()
         elif kind == "status":
             await _ingest_status(db, channel, event)
         elif kind == "media":

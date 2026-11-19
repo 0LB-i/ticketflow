@@ -287,6 +287,35 @@ def test_worker_termina_a_tarefa_em_curso_e_sai(
     assert [j.status for j in db.scalars(select(Job).order_by(Job.id))] == ["done", "queued"]
 
 
+def test_envio_demorado_do_whatsapp_nao_segura_as_outras_tarefas(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O whatsapp.send roda na fila das demoradas: um vídeo subindo não atrasa os e-mails."""
+    db.add_all([Job(task="whatsapp.send"), Job(task="teste.rapida")])
+    db.commit()
+
+    async def main() -> None:
+        stop = asyncio.Event()
+        rapida_rodou = asyncio.Event()
+
+        async def demorada(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+            # Só termina depois da outra: numa fila só, ela nunca rodaria (e esta daria timeout).
+            await asyncio.wait_for(rapida_rodou.wait(), 5)
+            stop.set()
+
+        async def rapida(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+            rapida_rodou.set()
+
+        monkeypatch.setitem(worker.TASKS, "whatsapp.send", demorada)
+        monkeypatch.setitem(worker.TASKS, "teste.rapida", rapida)
+        monkeypatch.setattr(worker, "ROUTINES", {})
+        await asyncio.wait_for(worker.run(settings, stop), 10)
+
+    asyncio.run(main())
+    db.expire_all()
+    assert [j.status for j in db.scalars(select(Job).order_by(Job.id))] == ["done", "done"]
+
+
 @pytest.mark.usefixtures("cli_no_banco_de_teste")
 def test_worker_encerra_com_sigterm_depois_da_tarefa(
     db: Session, monkeypatch: pytest.MonkeyPatch

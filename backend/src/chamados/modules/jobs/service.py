@@ -1,6 +1,6 @@
 """Outbox e fila de tarefas no PostgreSQL (ADR 0003): sem broker, transacional com os dados."""
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import datetime, time, timedelta
 from typing import Any
 
@@ -77,6 +77,9 @@ async def run_next(
     settings: Settings,
     tasks: Mapping[str, Task],
     gave_up: Mapping[str, Task] | None = None,
+    *,
+    only: Collection[str] | None = None,
+    skip: Collection[str] = (),
 ) -> bool:
     """Pega a próxima tarefa pronta e a executa. Devolve False se não havia nenhuma.
 
@@ -84,14 +87,16 @@ async def run_next(
     a transação é desfeita e a tarefa volta para a fila. A tarefa roda numa sessão própria, então
     a entrega é "pelo menos uma vez": se o commit final falhar, ela roda de novo. `gave_up`: o
     que fazer quando a tarefa falha de vez (ex.: marcar a mensagem como não enviada), com os args.
+    `only` e `skip`: as tarefas desta fila (o worker roda as demoradas numa fila à parte).
     """
+    query = select(Job).where(Job.status == "queued", Job.run_after <= func.now())
+    if only is not None:
+        query = query.where(Job.task.in_(only))
+    if skip:
+        query = query.where(Job.task.not_in(skip))
     async with sessionmaker() as db:
         job = await db.scalar(
-            select(Job)
-            .where(Job.status == "queued", Job.run_after <= func.now())
-            .order_by(Job.run_after, Job.id)
-            .limit(1)
-            .with_for_update(skip_locked=True)
+            query.order_by(Job.run_after, Job.id).limit(1).with_for_update(skip_locked=True)
         )
         if job is None:
             return False

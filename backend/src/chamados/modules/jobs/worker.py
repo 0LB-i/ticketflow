@@ -56,6 +56,9 @@ TASKS: dict[str, service.Task] = {
 }
 # O que fazer quando a tarefa falha de vez (a 5ª tentativa).
 GAVE_UP: dict[str, service.Task] = {"whatsapp.send": _whatsapp_send_failed}
+# Tarefas demoradas, numa fila à parte: subir um vídeo grande ao WhatsApp leva até 30 min, e os
+# e-mails e as outras tarefas não esperam por ele.
+SLOW = frozenset({"whatsapp.send"})
 # Rotinas diárias (docs/10 §10.11), no horário da máquina.
 ROUTINES = {"attachments.purge": time(3, 0), "jobs.cleanup": time(3, 30)}
 # Eventos do outbox que viram tarefas: os e-mails dos chamados (docs/10 §10.10).
@@ -68,8 +71,24 @@ async def tick(sessionmaker: async_sessionmaker[AsyncSession], settings: Setting
         relayed = await service.relay(db, settings, HANDLERS)
     async with sessionmaker() as db:
         await service.schedule(db, ROUTINES, datetime.now(UTC))
-    ran = await service.run_next(sessionmaker, settings, TASKS, GAVE_UP)
+    ran = await service.run_next(sessionmaker, settings, TASKS, GAVE_UP, skip=SLOW)
     return relayed > 0 or ran
+
+
+async def slow_lane(
+    sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, stop: asyncio.Event
+) -> None:
+    """A fila das tarefas demoradas (`SLOW`), ao lado da principal. Um erro (ex.: banco fora do
+    ar) vai para o log e ela continua, como o consumidor do WhatsApp."""
+    while not stop.is_set():
+        try:
+            ran = await service.run_next(sessionmaker, settings, TASKS, GAVE_UP, only=SLOW)
+        except Exception:
+            log.exception("fila_demorada_falhou")
+            ran = False
+        if not ran:
+            with suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), IDLE_SECONDS)
 
 
 async def run(settings: Settings, stop: asyncio.Event) -> None:
@@ -78,6 +97,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     log.info("worker_iniciado")
     # O que chega do WhatsApp corre ao lado da fila: uma tarefa demorada não atrasa as mensagens.
     whatsapp = asyncio.create_task(whatsapp_consumer.run(sessionmaker, settings, stop))
+    slow = asyncio.create_task(slow_lane(sessionmaker, settings, stop))
     try:
         while not stop.is_set():
             if not await tick(sessionmaker, settings):
@@ -86,6 +106,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     finally:
         stop.set()
         await whatsapp
+        await slow
         await engine.dispose()
         log.info("worker_encerrado")
 
