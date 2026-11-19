@@ -48,29 +48,6 @@ document.addEventListener('click', (e) => {
 sistemaEscuro.addEventListener('change', () => aplicarTema(temaSalvo()))
 aplicarTema(temaSalvo())
 
-// Fundo das mensagens do WhatsApp (menu do usuário). Como o tema, a escolha fica no navegador e o
-// tema.js a aplica antes da primeira pintura; o CSS do fundo está no input.css.
-const CHAVE_FUNDO = 'tf-fundo-whatsapp'
-
-function aplicarFundo(fundo) {
-  document.documentElement.dataset.fundoWhatsapp = fundo
-  for (const opcao of document.querySelectorAll('[data-fundo]')) {
-    opcao.setAttribute('aria-checked', String(opcao.dataset.fundo === fundo))
-  }
-}
-
-document.addEventListener('click', (e) => {
-  const opcao = e.target.closest('[data-fundo]')
-  if (!opcao) return
-  try {
-    localStorage.setItem(CHAVE_FUNDO, opcao.dataset.fundo)
-  } catch {
-    // sem persistência: o fundo vale só nesta página
-  }
-  aplicarFundo(opcao.dataset.fundo)
-})
-aplicarFundo(document.documentElement.dataset.fundoWhatsapp || 'padrao')
-
 // Diálogos nativos (<dialog>): o botão com data-abre-dialogo="id" abre; data-fecha-dialogo e o
 // clique fora (no fundo escurecido) fecham. Esc o navegador já trata.
 document.addEventListener('click', (e) => {

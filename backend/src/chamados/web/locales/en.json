@@ -52,14 +52,6 @@
     "reativar": "Reactivate",
     "nunca": "Never"
   },
-  "fundoWhatsapp": {
-    "titulo": "WhatsApp background",
-    "padrao": "Default",
-    "escritorio": "Office",
-    "natureza": "Nature",
-    "geometrico": "Geometric",
-    "lisa": "Plain"
-  },
   "usuario": {
     "menu": "User menu",
     "sair": "Sign out"

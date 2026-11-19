@@ -52,14 +52,6 @@
     "reativar": "Reativar",
     "nunca": "Nunca"
   },
-  "fundoWhatsapp": {
-    "titulo": "Fundo do WhatsApp",
-    "padrao": "Padrão",
-    "escritorio": "Escritório",
-    "natureza": "Natureza",
-    "geometrico": "Geométrico",
-    "lisa": "Lisa"
-  },
   "usuario": {
     "menu": "Menu do usuário",
     "sair": "Sair"
