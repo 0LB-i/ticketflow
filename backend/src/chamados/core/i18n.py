@@ -276,6 +276,18 @@ EN: dict[str, str] = {
         "This message's file hasn't been downloaded yet, so it can't be forwarded."
     ),
     "Não foi possível obter a localização.": "Could not get the location.",
+    "Escreva a resposta automática para ligá-la.": "Write the automatic reply to turn it on.",
+    "A pausa precisa ser de 1 a 1440 minutos.": "The pause must be from 1 to 1440 minutes.",
+    "O intervalo entre os grupos precisa ser de 3 a 600 segundos.": (
+        "The interval between groups must be from 3 to 600 seconds."
+    ),
+    "Escolha uma data e hora no futuro para o envio.": "Choose a future date and time to send.",
+    "Este número ainda não tem grupos para receber a mensagem.": (
+        "This number has no groups to receive the message yet."
+    ),
+    "Envio não encontrado.": "Send not found.",
+    "Escolha uma foto, um vídeo ou um áudio.": "Choose a photo, a video or an audio file.",
+    "Este envio já saiu ou foi cancelado.": "This send has already gone out or was canceled.",
     "A mensagem ainda não foi enviada ao WhatsApp.": (
         "The message hasn't been sent to WhatsApp yet."
     ),

@@ -969,6 +969,7 @@
     "voce": "Você",
     "grupo": "Grupo",
     "peloCelular": "Pelo celular",
+    "respostaAutomatica": "Resposta automática",
     "naoLidas": "{n} mensagens não lidas",
     "hoje": "Hoje",
     "ontem": "Ontem",
@@ -1177,6 +1178,38 @@
     "semBloqueados": "Nenhuma conversa bloqueada.",
     "bloqueadoPor": "por {quem} em {dia}",
     "desbloquear": "Desbloquear",
-    "desbloqueado": "Conversa desbloqueada."
+    "desbloqueado": "Conversa desbloqueada.",
+    "automaticas": {
+      "titulo": "Mensagens automáticas",
+      "resposta": "Resposta fora do expediente",
+      "ativar": "Responder automaticamente fora do expediente",
+      "texto": "Mensagem",
+      "textoExemplo": "Olá! Nosso atendimento é de segunda a sexta, das 8h às 18h. Respondemos assim que voltarmos.",
+      "pausa": "Pausa (minutos)",
+      "pausaDica": "Depois de responder, espera esse tempo antes de responder de novo o mesmo cliente.",
+      "respostaSalva": "Resposta automática salva.",
+      "grupos": "Mensagem para todos os grupos",
+      "quando": "Quando enviar",
+      "agora": "Agora",
+      "agendar": "Agendar para",
+      "data": "Data e hora do envio",
+      "intervalo": "Intervalo entre os grupos (segundos)",
+      "enviar": "Enviar para os grupos",
+      "envios": "Envios para os grupos",
+      "status": {
+        "scheduled": "Agendado",
+        "sent": "Enviado",
+        "canceled": "Cancelado"
+      },
+      "para": "Para {quando}",
+      "enviadoEm": "Em {quando}, para {n} grupos",
+      "cancelar": "Cancelar",
+      "agendado": "Envio agendado.",
+      "enviando": "Mensagem na fila para os grupos.",
+      "cancelado": "Envio cancelado.",
+      "arquivo": "Foto, vídeo ou áudio (opcional)",
+      "anexo": "Arquivo: {nome}",
+      "tirarArquivo": "Tirar o arquivo"
+    }
   }
 }

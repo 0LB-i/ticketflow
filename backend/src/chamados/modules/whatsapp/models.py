@@ -56,6 +56,7 @@ class WhatsAppChannel(Base):
     __table_args__ = (
         CheckConstraint("length(name) BETWEEN 1 AND 100", name="name"),
         CheckConstraint(f"state IN {STATES}", name="state"),
+        CheckConstraint("auto_reply_pause BETWEEN 1 AND 1440", name="auto_reply_pause"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -68,6 +69,16 @@ class WhatsAppChannel(Base):
     state: Mapped[str] = mapped_column(Text, server_default=text("'new'"))
     # O nome de quem respondeu em negrito no começo da mensagem (*Ana:*), para o cliente saber.
     sign_messages: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # A resposta automática fora do expediente do grupo do número (só o administrador configura):
+    # vai na primeira mensagem do cliente e, depois, só passada a pausa (minutos) desde a última.
+    auto_reply_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    auto_reply_text: Mapped[str | None] = mapped_column(Text)
+    auto_reply_pause: Mapped[int] = mapped_column(Integer, server_default=text("15"))
+    # A foto, o vídeo ou o áudio que vai com ela (na pasta media; o texto vira a legenda).
+    auto_reply_media_path: Mapped[str | None] = mapped_column(Text)
+    auto_reply_media_mime: Mapped[str | None] = mapped_column(Text)
+    auto_reply_media_name: Mapped[str | None] = mapped_column(Text)
+    auto_reply_media_size: Mapped[int | None] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -124,6 +135,8 @@ class WhatsAppChat(Base):
     # e as mensagens continuam chegando e sendo guardadas, sem contar como não lidas.
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     blocked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # A última resposta automática a esta conversa (a pausa conta a partir dela).
+    auto_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     blocked_by: Mapped[User | None] = relationship(lazy="joined")
@@ -197,8 +210,49 @@ class WhatsAppMessage(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Editada (a nossa, por quem mandou; a de fora, pelo cliente): o `body` é o texto novo.
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    automatic: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))  # a resposta
     status: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     author: Mapped[User | None] = relationship(lazy="joined")
+
+
+BROADCAST_STATUSES = ("scheduled", "sent", "canceled")
+
+
+class WhatsAppBroadcast(Base):
+    """Uma mensagem para todos os grupos do número, agora ou agendada (`scheduled_at`): na hora,
+    a tarefa `whatsapp.broadcast` põe uma mensagem em cada grupo na fila, com `interval_seconds`
+    entre uma e outra (o WhatsApp desconfia de muitas de uma vez). `groups`: para quantos foi."""
+
+    __tablename__ = "whatsapp_broadcasts"
+    __table_args__ = (
+        CheckConstraint(f"status IN {BROADCAST_STATUSES}", name="status"),
+        CheckConstraint("interval_seconds BETWEEN 3 AND 600", name="interval"),
+        CheckConstraint("length(body) BETWEEN 1 AND 4096", name="body"),
+        CheckConstraint("body IS NOT NULL OR media_path IS NOT NULL", name="content"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, unique=True, server_default=text("gen_random_uuid()")
+    )
+    channel_id: Mapped[int] = mapped_column(
+        ForeignKey("whatsapp_channels.id", ondelete="CASCADE"), index=True
+    )
+    body: Mapped[str | None] = mapped_column(Text)
+    # A foto, o vídeo ou o áudio (na pasta media; o texto vira a legenda).
+    media_path: Mapped[str | None] = mapped_column(Text)
+    media_mime: Mapped[str | None] = mapped_column(Text)
+    media_name: Mapped[str | None] = mapped_column(Text)
+    media_size: Mapped[int | None] = mapped_column(BigInteger)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    interval_seconds: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default=text("'scheduled'"))
+    groups: Mapped[int | None] = mapped_column(Integer)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    created_by: Mapped[User | None] = relationship(lazy="joined")

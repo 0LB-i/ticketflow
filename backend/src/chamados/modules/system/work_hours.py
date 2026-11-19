@@ -206,6 +206,16 @@ class Calendar:
             return window
 
 
+def in_team_hours(cal: Calendar, team_id: int, at: datetime) -> bool:
+    """Se o instante está no expediente do grupo (ou, sem ele, no da instalação), fora dos
+    feriados e do intervalo. Para quem atende pelo grupo (o número do WhatsApp do grupo)."""
+    day = at.astimezone(TZ).date()
+    schedule = _at(cal.teams.get(team_id), day) or _at(cal.installation, day) or DEFAULT_SCHEDULE
+    if not cal.works(schedule, day):
+        return False
+    return any(a <= at < b for a, b in work_window(day, schedule))
+
+
 def _schedule(row: Any) -> Schedule | None:
     if row.weekdays is None:
         return None

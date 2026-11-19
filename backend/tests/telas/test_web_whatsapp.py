@@ -20,6 +20,7 @@ from chamados.modules.jobs.models import Job
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError
 from chamados.modules.whatsapp.models import (
+    WhatsAppBroadcast,
     WhatsAppChannel,
     WhatsAppChannelManager,
     WhatsAppChat,
@@ -1429,3 +1430,244 @@ def test_editar_so_o_proprio_texto_e_no_prazo(
     _chega(settings, {**evento, "id": "M1", "jid": CLIENTE, "text": "Oi, tudo bem?"})
     html = client.get(base).text
     assert "Oi, tudo bem?" in html and html.count(">Editada<") == 2
+
+
+# Mensagens automáticas (a página do número, só o administrador) -------------------------------
+
+
+def _agora(minutos: int = 0) -> int:
+    return int((datetime.now(UTC) - timedelta(minutes=minutos)).timestamp())
+
+
+def test_resposta_automatica_fora_do_expediente_com_a_pausa(
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    ponte: PonteFalsa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    url = f"/admin/whatsapp/{canal.public_id}/resposta-automatica"
+
+    # Só o administrador configura.
+    entrar(client, "ana@x.com")
+    r = client.post(url, data={"csrf_token": token_csrf(client), "ativar": "1", "texto": "x"})
+    assert r.status_code == 403
+    client.post("/api/v1/auth/logout")
+    entrar(client, "adm@x.com")
+    assert "Resposta fora do expediente" in client.get(f"/admin/whatsapp/{canal.public_id}").text
+    token = token_csrf(client)
+    r = client.post(url, data={"csrf_token": token, "ativar": "1", "texto": " ", "pausa": "15"})
+    assert r.status_code == 422 and "Escreva a resposta automática" in r.text
+    r = client.post(
+        url, data={"csrf_token": token, "ativar": "1", "texto": "Já voltamos", "pausa": "0"}
+    )
+    assert r.status_code == 422 and "de 1 a 1440 minutos" in r.text
+    dados = {"csrf_token": token, "ativar": "1", "texto": " Já voltamos ", "pausa": "15"}
+    r = client.post(url, data=dados, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].endswith("#automaticas")
+    db.expire_all()
+    assert (canal.auto_reply_enabled, canal.auto_reply_text, canal.auto_reply_pause) == (
+        True,
+        "Já voltamos",
+        15,
+    )
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_channel.auto_reply"))
+
+    def respostas() -> list[WhatsAppMessage]:
+        db.expire_all()
+        return list(
+            db.scalars(
+                select(WhatsAppMessage)
+                .where(WhatsAppMessage.automatic)
+                .order_by(WhatsAppMessage.id)
+            )
+        )
+
+    # Fora do expediente: a primeira mensagem do cliente recebe; a seguinte, dentro da pausa, não.
+    monkeypatch.setattr(service, "in_team_hours", lambda *_: False)
+    _chega(settings, _msg(canal, "A1", "Oi", ts=_agora()))
+    _chega(settings, _msg(canal, "A2", "Alô?", ts=_agora()))
+    (resposta,) = respostas()
+    assert (resposta.body, resposta.status, resposta.author_id) == ("Já voltamos", "pending", None)
+    job = db.scalar(select(Job.args).where(Job.task == "whatsapp.send"))
+    assert job == {"message_id": resposta.id}
+
+    # Passada a pausa, responde de novo.
+    chat = _conversa(db)
+    chat.auto_replied_at = datetime.now(UTC) - timedelta(minutes=16)
+    db.commit()
+    _chega(settings, _msg(canal, "A3", "Tem alguém?", ts=_agora()))
+    assert len(respostas()) == 2
+
+    # Grupo, mensagem antiga (a ponte estava parada) e dentro do expediente: não responde.
+    chat.auto_replied_at = None
+    db.commit()
+    _chega(
+        settings,
+        _msg(canal, "G1", "Bom dia", jid=GRUPO_WA, ts=_agora()),
+        _msg(canal, "V1", "De ontem", ts=_agora(60)),
+    )
+    assert len(respostas()) == 2
+    monkeypatch.setattr(service, "in_team_hours", lambda *_: True)
+    _chega(settings, _msg(canal, "A4", "E agora?", ts=_agora()))
+    assert len(respostas()) == 2
+
+    # Vai sem a assinatura e aparece como resposta automática.
+    async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await service.retry_send(s, ponte, resposta.id)
+
+    rodar(settings, enviar)
+    assert ponte.enviadas[-1][2] == "Já voltamos"
+    client.post("/api/v1/auth/logout")
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
+    assert "Resposta automática" in html
+
+
+def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    canal = _numero(db)
+    entrar(client, "adm@x.com")
+    url = f"/admin/whatsapp/{canal.public_id}/grupos"
+    token = token_csrf(client)
+
+    # Sem grupos, não vai.
+    r = client.post(url, data={"csrf_token": token, "texto": "Aviso", "intervalo": "10"})
+    assert r.status_code == 422 and "ainda não tem grupos" in r.text
+
+    outro_grupo = "120363000000000001@g.us"
+    _chega(
+        settings,
+        _msg(canal, "G1", "Oi", jid=GRUPO_WA, chat_name="ACME"),
+        _msg(canal, "G2", "Oi", jid=outro_grupo, chat_name="Beta"),
+        _msg(canal, "C1", "Oi"),
+    )
+    r = client.post(url, data={"csrf_token": token, "texto": "Aviso", "intervalo": "1"})
+    assert r.status_code == 422 and "de 3 a 600 segundos" in r.text
+    passado = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    dados = {"csrf_token": token, "texto": "Aviso", "intervalo": "5", "quando": "agendar"}
+    r = client.post(url, data={**dados, "data": passado})
+    assert r.status_code == 422 and "no futuro" in r.text
+
+    # Agora: na hora, uma mensagem em cada grupo, espaçadas pelo intervalo.
+    r = client.post(url, data={**dados, "quando": "agora"}, follow_redirects=False)
+    assert r.status_code == 303
+    agora = db.scalar(select(WhatsAppBroadcast))
+    assert agora is not None and agora.status == "scheduled"
+    job = db.scalar(select(Job).where(Job.task == "whatsapp.broadcast"))
+    assert job is not None and job.args == {"broadcast_id": agora.id}
+
+    async def disparar(sm: async_sessionmaker[AsyncSession], broadcast_id: int) -> None:
+        async with sm() as s:
+            await service.run_broadcast(s, broadcast_id)
+
+    rodar(settings, lambda sm: disparar(sm, agora.id))
+    db.expire_all()
+    assert (agora.status, agora.groups) == ("sent", 2)
+    enviadas = db.scalars(
+        select(WhatsAppMessage).where(WhatsAppMessage.from_me).order_by(WhatsAppMessage.id)
+    ).all()
+    assert [m.body for m in enviadas] == ["Aviso", "Aviso"]
+    vezes = sorted(j.run_after for j in db.scalars(select(Job).where(Job.task == "whatsapp.send")))
+    assert (vezes[1] - vezes[0]).total_seconds() == 5
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_broadcast.created"))
+
+    # Agendada: aparece na lista e cancela; na hora, a tarefa não faz nada.
+    amanha = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    client.post(url, data={**dados, "data": amanha, "texto": "Amanhã"})
+    agendada = db.scalar(select(WhatsAppBroadcast).where(WhatsAppBroadcast.body == "Amanhã"))
+    assert agendada is not None and agendada.status == "scheduled"
+    assert "Agendado" in client.get(f"/admin/whatsapp/{canal.public_id}").text
+    client.post(f"{url}/{agendada.public_id}/cancelar", data={"csrf_token": token})
+    rodar(settings, lambda sm: disparar(sm, agendada.id))
+    db.expire_all()
+    assert agendada.status == "canceled" and agendada.groups is None
+    assert len(db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.from_me)).all()) == 2
+    r = client.post(f"{url}/{agendada.public_id}/cancelar", data={"csrf_token": token})
+    assert "já saiu ou foi cancelado" in r.text
+
+
+def test_mensagens_automaticas_com_foto_video_ou_audio(
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    ponte: PonteFalsa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    canal = _numero(db)
+    entrar(client, "adm@x.com")
+    base = f"/admin/whatsapp/{canal.public_id}"
+    token = token_csrf(client)
+
+    # Só foto, vídeo ou áudio.
+    r = client.post(
+        f"{base}/resposta-automatica",
+        data={"csrf_token": token, "ativar": "1", "texto": "", "pausa": "15"},
+        files={"arquivo": ("tabela.pdf", b"%PDF", "application/pdf")},
+    )
+    assert r.status_code == 422 and "Escolha uma foto, um vídeo ou um áudio." in r.text
+
+    # A resposta só com o áudio: liga sem texto. Com o texto, o áudio vai depois dele (o áudio
+    # não tem legenda no WhatsApp).
+    client.post(
+        f"{base}/resposta-automatica",
+        data={"csrf_token": token, "ativar": "1", "texto": "Já voltamos", "pausa": "15"},
+        files={"arquivo": ("aviso.ogg", b"OggS", "audio/ogg")},
+    )
+    db.expire_all()
+    assert canal.auto_reply_media_name == "aviso.ogg"
+    assert (
+        settings.whatsapp_dir / "media" / str(canal.auto_reply_media_path)
+    ).read_bytes() == b"OggS"
+    assert "Arquivo: aviso.ogg" in client.get(base).text
+    monkeypatch.setattr(service, "in_team_hours", lambda *_: False)
+    _chega(settings, _msg(canal, "A1", "Oi", ts=_agora()))
+    db.expire_all()
+    texto, audio = db.scalars(
+        select(WhatsAppMessage).where(WhatsAppMessage.automatic).order_by(WhatsAppMessage.id)
+    ).all()
+    assert (texto.kind, texto.body, audio.kind, audio.body) == (
+        "text",
+        "Já voltamos",
+        "audio",
+        None,
+    )
+    assert audio.media_path == canal.auto_reply_media_path
+
+    # Tirar o arquivo: sem texto, não liga.
+    dados = {"csrf_token": token, "ativar": "1", "texto": "", "pausa": "15", "tirar_arquivo": "1"}
+    r = client.post(f"{base}/resposta-automatica", data=dados)
+    assert r.status_code == 422 and "Escreva a resposta automática" in r.text
+
+    # Para os grupos: o vídeo com o texto de legenda, uma mensagem por grupo.
+    _chega(settings, _msg(canal, "G1", "Oi", jid=GRUPO_WA, chat_name="ACME"))
+    r = client.post(
+        f"{base}/grupos",
+        data={"csrf_token": token, "texto": "Novidade", "intervalo": "5", "quando": "agora"},
+        files={"arquivo": ("promo.mp4", b"video", "video/mp4")},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    envio = db.scalar(select(WhatsAppBroadcast))
+    assert envio is not None and envio.media_name == "promo.mp4"
+
+    async def disparar(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await service.run_broadcast(s, envio.id)
+
+    rodar(settings, disparar)
+    grupo_wa = _conversa(db, GRUPO_WA)
+    (video,) = db.scalars(
+        select(WhatsAppMessage).where(
+            WhatsAppMessage.chat_id == grupo_wa.id, WhatsAppMessage.from_me
+        )
+    ).all()
+    assert (video.kind, video.body, video.media_path) == ("video", "Novidade", envio.media_path)
+    assert "Arquivo: promo.mp4" in client.get(base).text

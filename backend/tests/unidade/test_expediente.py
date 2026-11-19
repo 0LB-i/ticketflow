@@ -8,10 +8,12 @@ import pytest
 from chamados.core.timezone import LOCAL_TZ
 from chamados.modules.reports.service import outside_minutes
 from chamados.modules.system.work_hours import (
+    DEFAULT_SCHEDULE,
     Calendar,
     Schedule,
     Source,
     describe,
+    in_team_hours,
     weekday_ranges,
     work_window,
 )
@@ -141,3 +143,25 @@ ALMOCO = Schedule((0, 1, 2, 3, 4), time(8), time(18), time(12), time(13, 30))
 def test_intervalo_fica_fora_do_expediente(fim: datetime, minutos: int, fora: int) -> None:
     cal = Calendar(installation=[(date.min, ALMOCO)])
     assert outside_minutes(fim, minutos, cal) == fora
+
+
+def test_dentro_do_expediente_do_grupo_ou_da_instalacao() -> None:
+    """A resposta automática do WhatsApp: o expediente do grupo do número; sem ele, o da
+    instalação; o intervalo e os feriados ficam fora."""
+    plantao = Schedule((5,), time(9), time(13))  # só sábado de manhã
+    cal = Calendar(
+        installation=[(date.min, DEFAULT_SCHEDULE)],
+        teams={7: [(date.min, plantao)]},
+        holidays=frozenset({date(2026, 11, 20)}),
+    )
+
+    def em(dia: date, hora: int, minuto: int = 0) -> datetime:
+        return datetime.combine(dia, time(hora, minuto), LOCAL_TZ)
+
+    quinta, sexta, sabado = date(2026, 11, 19), date(2026, 11, 20), date(2026, 11, 21)
+    assert in_team_hours(cal, 1, em(quinta, 9))  # o da instalação
+    assert not in_team_hours(cal, 1, em(quinta, 12, 30))  # no intervalo
+    assert not in_team_hours(cal, 1, em(quinta, 18))  # o fim não conta
+    assert not in_team_hours(cal, 1, em(sexta, 9))  # feriado
+    assert not in_team_hours(cal, 7, em(quinta, 9))  # o grupo só trabalha no sábado
+    assert in_team_hours(cal, 7, em(sabado, 10))

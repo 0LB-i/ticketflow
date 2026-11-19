@@ -35,6 +35,11 @@ def enqueue(db: AsyncSession, task: str, **args: Any) -> None:
     db.add(Job(task=task, args=args))
 
 
+def enqueue_at(db: AsyncSession, run_after: datetime, task: str, **args: Any) -> None:
+    """A tarefa só roda a partir de `run_after` (um envio agendado, ou espaçado)."""
+    db.add(Job(task=task, args=args, run_after=run_after))
+
+
 async def relay(
     db: AsyncSession, settings: Settings, handlers: Mapping[str, Handler], limit: int = 100
 ) -> int:

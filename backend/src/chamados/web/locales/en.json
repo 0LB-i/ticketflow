@@ -969,6 +969,7 @@
     "voce": "You",
     "grupo": "Group",
     "peloCelular": "From the phone",
+    "respostaAutomatica": "Automatic reply",
     "naoLidas": "{n} unread messages",
     "hoje": "Today",
     "ontem": "Yesterday",
@@ -1177,6 +1178,38 @@
     "semBloqueados": "No blocked chats.",
     "bloqueadoPor": "by {quem} on {dia}",
     "desbloquear": "Unblock",
-    "desbloqueado": "Chat unblocked."
+    "desbloqueado": "Chat unblocked.",
+    "automaticas": {
+      "titulo": "Automatic messages",
+      "resposta": "Out-of-hours reply",
+      "ativar": "Reply automatically outside working hours",
+      "texto": "Message",
+      "textoExemplo": "Hi! We're available Monday to Friday, 8 am to 6 pm. We'll reply as soon as we're back.",
+      "pausa": "Pause (minutes)",
+      "pausaDica": "After replying, wait this long before replying to the same customer again.",
+      "respostaSalva": "Automatic reply saved.",
+      "grupos": "Message to all groups",
+      "quando": "When to send",
+      "agora": "Now",
+      "agendar": "Schedule for",
+      "data": "Send date and time",
+      "intervalo": "Interval between groups (seconds)",
+      "enviar": "Send to groups",
+      "envios": "Sends to groups",
+      "status": {
+        "scheduled": "Scheduled",
+        "sent": "Sent",
+        "canceled": "Canceled"
+      },
+      "para": "For {quando}",
+      "enviadoEm": "On {quando}, to {n} groups",
+      "cancelar": "Cancel",
+      "agendado": "Send scheduled.",
+      "enviando": "Message queued for the groups.",
+      "cancelado": "Send canceled.",
+      "arquivo": "Photo, video or audio (optional)",
+      "anexo": "File: {nome}",
+      "tirarArquivo": "Remove the file"
+    }
   }
 }

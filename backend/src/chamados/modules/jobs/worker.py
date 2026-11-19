@@ -22,7 +22,12 @@ from chamados.modules.notifications import handlers
 from chamados.modules.notifications.tasks import send_email
 from chamados.modules.whatsapp import consumer as whatsapp_consumer
 from chamados.modules.whatsapp.bridge import get_bridge
-from chamados.modules.whatsapp.service import give_up_send, request_avatars, retry_send
+from chamados.modules.whatsapp.service import (
+    give_up_send,
+    request_avatars,
+    retry_send,
+    run_broadcast,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -43,6 +48,10 @@ async def _whatsapp_send_failed(
     await give_up_send(db, int(args["message_id"]))
 
 
+async def _whatsapp_broadcast(db: AsyncSession, _settings: Settings, args: dict[str, Any]) -> None:
+    await run_broadcast(db, int(args["broadcast_id"]))
+
+
 async def _whatsapp_avatars(db: AsyncSession, settings: Settings, args: dict[str, Any]) -> None:
     await request_avatars(db, get_bridge(settings), int(args["channel_id"]))
 
@@ -52,6 +61,7 @@ TASKS: dict[str, service.Task] = {
     "jobs.cleanup": service.cleanup,
     "notifications.send_email": send_email,
     "whatsapp.avatars": _whatsapp_avatars,
+    "whatsapp.broadcast": _whatsapp_broadcast,
     "whatsapp.send": _send_whatsapp,
 }
 # O que fazer quando a tarefa falha de vez (a 5ª tentativa).

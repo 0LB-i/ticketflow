@@ -1,15 +1,17 @@
 """Números do WhatsApp (admin.organization): cadastrar o número, escolher o grupo que o usa e os
-responsáveis, ligar pelo QR code, desconectar e desbloquear as conversas que os responsáveis
-bloquearam. O estado e o QR code vêm da ponte, ao vivo; sem
+responsáveis, ligar pelo QR code, desconectar, desbloquear as conversas que os responsáveis
+bloquearam e as mensagens automáticas (a resposta fora do expediente e a mensagem para todos os
+grupos). O estado e o QR code vêm da ponte, ao vivo; sem
 ela, a tela mostra o último estado guardado e avisa. As regras ficam em `modules/whatsapp/service`.
 """
 
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 
 from chamados.core.i18n import translate
 from chamados.core.permissions import P
@@ -17,9 +19,9 @@ from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.organization.models import Team
 from chamados.modules.whatsapp import service
-from chamados.modules.whatsapp.bridge import BridgeError
+from chamados.modules.whatsapp.bridge import BridgeError, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel
-from chamados.web.formatting import format_date
+from chamados.web.formatting import format_date, format_datetime
 from chamados.web.page import LoggedPage, check_csrf, requires
 from chamados.web.whatsapp import BridgeDep, chat_label, contact_label
 
@@ -121,6 +123,10 @@ async def _edit(
     *,
     form: dict[str, Any] | None = None,
     error: str | None = None,
+    auto_form: dict[str, Any] | None = None,
+    auto_error: str | None = None,
+    broadcast_form: dict[str, Any] | None = None,
+    broadcast_error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
     public_id = _uuid(channel_id)
@@ -140,6 +146,20 @@ async def _edit(
         teams=await _teams(db),
         members=members,
         blocked=await service.blocked_chats(db, channel),
+        # As mensagens automáticas: a resposta fora do expediente e os envios para os grupos.
+        groups=await service.count_groups(db, channel),
+        broadcasts=await service.broadcasts(db, channel),
+        when=lambda value: format_datetime(page.locale, value),
+        auto_form=auto_form
+        or {
+            "ativar": channel.auto_reply_enabled,
+            "texto": channel.auto_reply_text or "",
+            "pausa": str(channel.auto_reply_pause),
+        },
+        auto_error=auto_error,
+        broadcast_form=broadcast_form
+        or {"texto": "", "quando": "agora", "data": "", "intervalo": str(service.INTERVAL_DEFAULT)},
+        broadcast_error=broadcast_error,
         chat_label=chat_label,
         contact_label=contact_label,
         day=lambda value: format_date(page.locale, value.astimezone(LOCAL_TZ).date()),
@@ -226,6 +246,132 @@ async def unblock(
     )
     response = RedirectResponse(f"{URL}/{channel.public_id}#bloqueados", status_code=303)
     page.flash(response, ("success", page.t("whatsappAdmin.desbloqueado")))
+    return response
+
+
+# Mensagens automáticas (só o administrador): a resposta fora do expediente e a mensagem para
+# todos os grupos do número, com a foto, o vídeo ou o áudio. Voltam para a seção (#automaticas),
+# com o aviso.
+AUTOMATIC = "#automaticas"
+Upload = Annotated[UploadFile | None, File()]
+
+
+async def _media(
+    request: Request, channel: WhatsAppChannel, arquivo: UploadFile | None
+) -> service.Media | None:
+    """O arquivo escolhido, guardado na pasta media do WhatsApp (sem arquivo, None)."""
+    if arquivo is None or not arquivo.filename:
+        return None
+    upload = service.Upload(arquivo.filename, arquivo.content_type, arquivo.file)
+    media = media_dir(request.app.state.settings)
+    return await run_in_threadpool(service.store_media, media, channel, upload)
+
+
+@router.post(URL + "/{channel_id}/resposta-automatica")
+async def auto_reply(
+    channel_id: str,
+    request: Request,
+    page: Admin,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    ativar: Field = "",
+    texto: Field = "",
+    pausa: Field = "15",
+    tirar_arquivo: Field = "",
+    arquivo: Upload = None,
+) -> Response:
+    check_csrf(page, csrf_token)
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    try:
+        await service.set_auto_reply(
+            db,
+            page.auth,
+            page.request,
+            channel,
+            enabled=bool(ativar),
+            text=texto,
+            pause=pausa,
+            media=await _media(request, channel, arquivo),
+            remove_media=bool(tirar_arquivo),
+        )
+    except HTTPException as exc:
+        form = {"ativar": bool(ativar), "texto": texto, "pausa": pausa}
+        return await _edit(
+            page,
+            db,
+            bridge,
+            channel_id,
+            auto_form=form,
+            auto_error=page.api_message(exc),
+            status_code=422,
+        )
+    response = RedirectResponse(f"{URL}/{channel.public_id}{AUTOMATIC}", status_code=303)
+    page.flash(response, ("success", page.t("whatsappAdmin.automaticas.respostaSalva")))
+    return response
+
+
+@router.post(URL + "/{channel_id}/grupos")
+async def broadcast(
+    channel_id: str,
+    request: Request,
+    page: Admin,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    texto: Field = "",
+    quando: Field = "agora",
+    data: Field = "",
+    intervalo: Field = "10",
+    arquivo: Upload = None,
+) -> Response:
+    """A mensagem para todos os grupos do número: agora ou na data e hora escolhidas."""
+    check_csrf(page, csrf_token)
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    try:
+        when = service.local_datetime(data) if quando == "agendar" else None
+        await service.create_broadcast(
+            db,
+            page.auth,
+            page.request,
+            channel,
+            text=texto,
+            when=when,
+            interval=intervalo,
+            media=await _media(request, channel, arquivo),
+        )
+    except HTTPException as exc:
+        form = {"texto": texto, "quando": quando, "data": data, "intervalo": intervalo}
+        return await _edit(
+            page,
+            db,
+            bridge,
+            channel_id,
+            broadcast_form=form,
+            broadcast_error=page.api_message(exc),
+            status_code=422,
+        )
+    response = RedirectResponse(f"{URL}/{channel.public_id}{AUTOMATIC}", status_code=303)
+    key = "agendado" if when else "enviando"
+    page.flash(response, ("success", page.t("whatsappAdmin.automaticas." + key)))
+    return response
+
+
+@router.post(URL + "/{channel_id}/grupos/{broadcast_id}/cancelar")
+async def cancel_broadcast(
+    channel_id: str, broadcast_id: str, page: Admin, db: DB, csrf_token: Field = ""
+) -> Response:
+    check_csrf(page, csrf_token)
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    response = RedirectResponse(f"{URL}/{channel.public_id}{AUTOMATIC}", status_code=303)
+    try:
+        await service.cancel_broadcast(
+            db, page.auth, page.request, channel, _uuid(broadcast_id) or uuid.UUID(int=0)
+        )
+    except HTTPException as exc:
+        page.flash(response, ("error", page.api_message(exc)))
+    else:
+        page.flash(response, ("success", page.t("whatsappAdmin.automaticas.cancelado")))
     return response
 
 

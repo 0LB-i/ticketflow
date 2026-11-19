@@ -103,6 +103,8 @@ class Labels:
 
 def _who(page: LoggedPage, chat: WhatsAppChat, m: WhatsAppMessage) -> str | None:
     """Quem mandou: quem do TicketFlow respondeu (ou o celular), ou quem mandou no grupo."""
+    if m.automatic:
+        return page.t("whatsapp.respostaAutomatica")
     if m.from_me:
         return m.author.display_name if m.author else page.t("whatsapp.peloCelular")
     if chat.is_group:

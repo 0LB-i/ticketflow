@@ -27,14 +27,17 @@ from starlette.concurrency import run_in_threadpool
 
 from chamados.core.permissions import Actor
 from chamados.core.text import LIKE_ESCAPE, contains_pattern
+from chamados.core.timezone import LOCAL_TZ
 from chamados.modules.audit.service import record
 from chamados.modules.identity.deps import Auth
 from chamados.modules.identity.models import User
 from chamados.modules.jobs import service as jobs
 from chamados.modules.organization.models import Team, TeamMember
+from chamados.modules.system.work_hours import in_team_hours, load_calendar
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError
 from chamados.modules.whatsapp.models import (
     STATES,
+    WhatsAppBroadcast,
     WhatsAppChannel,
     WhatsAppChannelManager,
     WhatsAppChat,
@@ -76,6 +79,14 @@ NOT_SENT = "A mensagem ainda não foi enviada ao WhatsApp."
 TOO_OLD = "O WhatsApp só deixa apagar para todos até 2 dias depois do envio."
 NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
 EDIT_TOO_OLD = "O WhatsApp só deixa editar até 15 minutos depois do envio."
+AUTO_REPLY_REQUIRED = "Escreva a resposta automática para ligá-la."
+AUTO_PAUSE_INVALID = "A pausa precisa ser de 1 a 1440 minutos."
+INTERVAL_INVALID = "O intervalo entre os grupos precisa ser de 3 a 600 segundos."
+WHEN_INVALID = "Escolha uma data e hora no futuro para o envio."
+NO_GROUPS = "Este número ainda não tem grupos para receber a mensagem."
+BROADCAST_NOT_FOUND = "Envio não encontrado."
+BROADCAST_DONE = "Este envio já saiu ou foi cancelado."
+NOT_MEDIA = "Escolha uma foto, um vídeo ou um áudio."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -1360,6 +1371,106 @@ async def _ingest_message(
         chat.last_message_at = sent_at
     if not event.get("from_me") and not event.get("history") and not chat.blocked_at:
         chat.unread += 1
+        await _auto_reply(db, channel, chat, sent_at)
+
+
+class Media(NamedTuple):
+    """O arquivo de uma mensagem automática, na pasta media (o caminho é relativo a ela)."""
+
+    path: str | None
+    mime: str | None
+    name: str | None
+    size: int | None
+
+
+def _outgoing(
+    chat: WhatsAppChat,
+    text: str | None,
+    media: Media | None,
+    now: datetime,
+    *,
+    author_id: int | None = None,
+    automatic: bool = False,
+) -> list[WhatsAppMessage]:
+    """As mensagens de uma mensagem automática: o texto, o arquivo com o texto de legenda ou, no
+    áudio (que no WhatsApp não tem legenda), o texto e depois o áudio."""
+
+    def message(body: str | None, file: Media | None) -> WhatsAppMessage:
+        return WhatsAppMessage(
+            chat_id=chat.id,
+            wa_id=new_wa_id(),
+            from_me=True,
+            author_id=author_id,
+            automatic=automatic,
+            kind=kind_for(file.mime) if file else "text",
+            body=body,
+            file_name=file.name if file else None,
+            media_path=file.path if file else None,
+            mime_type=file.mime if file else None,
+            file_size=file.size if file else None,
+            status="pending",
+            sent_at=now,
+        )
+
+    if media is None:
+        return [message(text, None)]
+    if kind_for(media.mime) == "audio" and text:
+        return [message(text, None), message(None, media)]
+    return [message(text, media)]
+
+
+def store_media(media: Path, channel: WhatsAppChannel, upload: Upload) -> Media:
+    """Guarda na pasta media a foto, o vídeo ou o áudio de uma mensagem automática."""
+    name = Path(upload.name or "arquivo").name[:200] or "arquivo"
+    mime = upload.content_type or mimetypes.guess_type(name)[0] or ""
+    if kind_for(mime) not in ("image", "video", "audio"):
+        raise HTTPException(422, NOT_MEDIA)
+    if not disk_ok(media):
+        raise HTTPException(507, DISK_FULL)
+    relative = Path("auto") / str(channel.public_id) / f"{uuid.uuid4().hex}-{name}"
+    size = _copy(upload.file, media / relative)
+    return Media(str(relative), mime, name, size)
+
+
+# Só responde o que acabou de chegar: com a ponte parada, as mensagens acumuladas chegam juntas
+# depois, e ninguém quer um aviso de "fora do expediente" de horas atrás.
+AUTO_REPLY_FRESH = timedelta(minutes=10)
+
+
+async def _auto_reply(
+    db: AsyncSession, channel: WhatsAppChannel, chat: WhatsAppChat, sent_at: datetime
+) -> None:
+    """A resposta automática fora do expediente do grupo do número: só na conversa individual, e
+    passada a pausa desde a última a esta conversa. Vai pela fila, sem assinatura."""
+    now = datetime.now(UTC)
+    if (
+        chat.is_group
+        or not channel.auto_reply_enabled
+        or not (channel.auto_reply_text or channel.auto_reply_media_path)
+        or now - sent_at > AUTO_REPLY_FRESH
+    ):
+        return
+    pause = timedelta(minutes=channel.auto_reply_pause)
+    if chat.auto_replied_at is not None and now - chat.auto_replied_at < pause:
+        return
+    if in_team_hours(await load_calendar(db), channel.team_id, now):
+        return
+    media = (
+        Media(
+            channel.auto_reply_media_path,
+            channel.auto_reply_media_mime,
+            channel.auto_reply_media_name,
+            channel.auto_reply_media_size,
+        )
+        if channel.auto_reply_media_path
+        else None
+    )
+    messages = _outgoing(chat, channel.auto_reply_text, media, now, automatic=True)
+    db.add_all(messages)
+    chat.auto_replied_at = chat.last_message_at = now
+    await db.flush()
+    for message in messages:
+        jobs.enqueue(db, "whatsapp.send", message_id=message.id)
 
 
 async def _message_of(
@@ -1704,4 +1815,239 @@ async def disconnect(
         target_id=channel.public_id,
         before={"phone": channel.phone},
     )
+    await db.commit()
+
+
+# Mensagens automáticas (só o administrador; a página do número) ----------------------------------
+
+AUTO_TEXT_MAX = MAX_TEXT
+BROADCASTS = 20  # os últimos envios na página do número
+INTERVAL_DEFAULT = 10  # segundos entre um grupo e outro
+
+
+async def set_auto_reply(
+    db: AsyncSession,
+    auth: Auth,
+    request: Request | None,
+    channel: WhatsAppChannel,
+    *,
+    enabled: bool,
+    text: str,
+    pause: str,
+    media: Media | None = None,
+    remove_media: bool = False,
+) -> None:
+    """Liga, desliga ou muda a resposta automática fora do expediente (com a auditoria). `media`:
+    o arquivo novo (já guardado, `store_media`); `remove_media`: tira o que estava. O arquivo
+    antigo fica na pasta media (uma mensagem já enviada aponta para ele)."""
+    text = text.strip()
+    try:
+        minutes = int(pause)
+    except ValueError:
+        raise HTTPException(422, AUTO_PAUSE_INVALID) from None
+    if not 1 <= minutes <= 1440:
+        raise HTTPException(422, AUTO_PAUSE_INVALID)
+    keeps_media = media is not None or (channel.auto_reply_media_path and not remove_media)
+    if enabled and not text and not keeps_media:
+        raise HTTPException(422, AUTO_REPLY_REQUIRED)
+    if len(text) > AUTO_TEXT_MAX:
+        raise HTTPException(422, TOO_LONG)
+    before = _auto_snapshot(channel)
+    channel.auto_reply_enabled = enabled
+    channel.auto_reply_text = text or None
+    channel.auto_reply_pause = minutes
+    if media is not None or remove_media:
+        new = media or Media(None, None, None, None)
+        channel.auto_reply_media_path, channel.auto_reply_media_mime = new.path, new.mime
+        channel.auto_reply_media_name, channel.auto_reply_media_size = new.name, new.size
+    record(
+        db,
+        "whatsapp_channel.auto_reply",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_channel",
+        target_id=channel.public_id,
+        before=before,
+        after=_auto_snapshot(channel),
+    )
+    await db.commit()
+
+
+def _auto_snapshot(channel: WhatsAppChannel) -> dict[str, Any]:
+    return {
+        "enabled": channel.auto_reply_enabled,
+        "text": channel.auto_reply_text,
+        "pause": channel.auto_reply_pause,
+        "file": channel.auto_reply_media_name,
+    }
+
+
+def _groups(channel: WhatsAppChannel) -> Select[WhatsAppChat]:
+    """Os grupos do número que o TicketFlow conhece (os que já tiveram mensagem), sem os
+    bloqueados."""
+    return select(WhatsAppChat).where(
+        WhatsAppChat.channel_id == channel.id,
+        WhatsAppChat.is_group,
+        WhatsAppChat.blocked_at.is_(None),
+        WhatsAppChat.last_message_at.is_not(None),
+    )
+
+
+async def count_groups(db: AsyncSession, channel: WhatsAppChannel) -> int:
+    return await db.scalar(select(func.count()).select_from(_groups(channel).subquery())) or 0
+
+
+async def broadcasts(db: AsyncSession, channel: WhatsAppChannel) -> Sequence[WhatsAppBroadcast]:
+    """Os últimos envios para os grupos: os agendados primeiro, depois os mais recentes."""
+    return (
+        await db.scalars(
+            select(WhatsAppBroadcast)
+            .where(WhatsAppBroadcast.channel_id == channel.id)
+            .order_by(
+                (WhatsAppBroadcast.status == "scheduled").desc(),
+                WhatsAppBroadcast.scheduled_at.desc(),
+            )
+            .limit(BROADCASTS)
+        )
+    ).all()
+
+
+def local_datetime(value: str) -> datetime:
+    """A data e hora do campo da tela (datetime-local), no fuso da máquina."""
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=LOCAL_TZ)
+    except ValueError:
+        raise HTTPException(422, WHEN_INVALID) from None
+
+
+async def create_broadcast(
+    db: AsyncSession,
+    auth: Auth,
+    request: Request | None,
+    channel: WhatsAppChannel,
+    *,
+    text: str,
+    when: datetime | None,
+    interval: str,
+    media: Media | None = None,
+) -> WhatsAppBroadcast:
+    """Uma mensagem para todos os grupos do número, agora (`when` nulo) ou na data e hora, com a
+    foto, o vídeo ou o áudio (`media`, já guardado). Na hora, a tarefa `whatsapp.broadcast` a põe
+    na fila de cada grupo, espaçadas por `interval`."""
+    text = text.strip()
+    if not text and media is None:
+        raise HTTPException(422, EMPTY)
+    if len(text) > MAX_TEXT:
+        raise HTTPException(422, TOO_LONG)
+    try:
+        seconds = int(interval)
+    except ValueError:
+        raise HTTPException(422, INTERVAL_INVALID) from None
+    if not 3 <= seconds <= 600:
+        raise HTTPException(422, INTERVAL_INVALID)
+    now = datetime.now(UTC)
+    if when is not None and when <= now:
+        raise HTTPException(422, WHEN_INVALID)
+    if not await count_groups(db, channel):
+        raise HTTPException(422, NO_GROUPS)
+    broadcast = WhatsAppBroadcast(
+        channel_id=channel.id,
+        body=text or None,
+        media_path=media.path if media else None,
+        media_mime=media.mime if media else None,
+        media_name=media.name if media else None,
+        media_size=media.size if media else None,
+        scheduled_at=when or now,
+        interval_seconds=seconds,
+        created_by_id=auth.user.id,
+    )
+    db.add(broadcast)
+    await db.flush()
+    jobs.enqueue_at(db, broadcast.scheduled_at, "whatsapp.broadcast", broadcast_id=broadcast.id)
+    record(
+        db,
+        "whatsapp_broadcast.created",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_channel",
+        target_id=channel.public_id,
+        after={
+            "broadcast": str(broadcast.public_id),
+            "text": text,
+            "file": media.name if media else None,
+            "scheduled_at": broadcast.scheduled_at.isoformat(),
+            "interval_seconds": seconds,
+        },
+    )
+    await db.commit()
+    return broadcast
+
+
+async def cancel_broadcast(
+    db: AsyncSession,
+    auth: Auth,
+    request: Request | None,
+    channel: WhatsAppChannel,
+    broadcast_id: uuid.UUID,
+) -> None:
+    """Cancela um envio que ainda não saiu (a tarefa, na hora, não faz nada)."""
+    broadcast = await db.scalar(
+        select(WhatsAppBroadcast).where(
+            WhatsAppBroadcast.public_id == broadcast_id,
+            WhatsAppBroadcast.channel_id == channel.id,
+        )
+    )
+    if broadcast is None:
+        raise HTTPException(404, BROADCAST_NOT_FOUND)
+    if broadcast.status != "scheduled":
+        raise HTTPException(422, BROADCAST_DONE)
+    broadcast.status = "canceled"
+    record(
+        db,
+        "whatsapp_broadcast.canceled",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_channel",
+        target_id=channel.public_id,
+        before={"broadcast": str(broadcast.public_id), "status": "scheduled"},
+    )
+    await db.commit()
+
+
+async def run_broadcast(db: AsyncSession, broadcast_id: int) -> None:
+    """Tarefa da fila (whatsapp.broadcast), na hora do envio: uma mensagem em cada grupo, com o
+    nome de quem criou (a assinatura, como no envio comum) e o intervalo entre uma e outra (cada
+    uma é uma tarefa whatsapp.send que só roda na sua vez). Cancelado ou já feito, nada."""
+    broadcast = await db.scalar(
+        select(WhatsAppBroadcast)
+        .where(WhatsAppBroadcast.id == broadcast_id)
+        .with_for_update(of=WhatsAppBroadcast)
+    )
+    if broadcast is None or broadcast.status != "scheduled":
+        return
+    channel = await db.get(WhatsAppChannel, broadcast.channel_id)
+    groups = (await db.scalars(_groups(channel))).all() if channel else []
+    now = datetime.now(UTC)
+    media = (
+        Media(
+            broadcast.media_path, broadcast.media_mime, broadcast.media_name, broadcast.media_size
+        )
+        if broadcast.media_path
+        else None
+    )
+    per_group = []
+    for group in groups:
+        messages = _outgoing(group, broadcast.body, media, now, author_id=broadcast.created_by_id)
+        db.add_all(messages)
+        per_group.append(messages)
+        group.last_message_at = now
+    await db.flush()
+    # Um grupo de cada vez; no mesmo grupo (o texto e o áudio), um segundo entre as duas.
+    for i, messages in enumerate(per_group):
+        for j, message in enumerate(messages):
+            run_after = now + timedelta(seconds=i * broadcast.interval_seconds + j)
+            jobs.enqueue_at(db, run_after, "whatsapp.send", message_id=message.id)
+    broadcast.status = "sent"
+    broadcast.sent_at = now
+    broadcast.groups = len(per_group)
     await db.commit()

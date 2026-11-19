@@ -19,6 +19,7 @@ from chamados.modules.tickets.models import (
     TicketTeam,
 )
 from chamados.modules.whatsapp.models import (
+    WhatsAppBroadcast,
     WhatsAppChannel,
     WhatsAppChannelManager,
     WhatsAppChat,
@@ -52,6 +53,7 @@ __all__ = [
     "TicketTeam",
     "User",
     "UserSession",
+    "WhatsAppBroadcast",
     "WhatsAppChannel",
     "WhatsAppChannelManager",
     "WhatsAppChat",
