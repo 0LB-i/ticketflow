@@ -230,6 +230,20 @@ def test_passkey_exigida_e_numero_parado_na_ponte(
     assert "Exige passkey" in html and "Chaves de acesso" in html and "Tentar de novo" in html
 
 
+def test_passkey_exigida_fica_guardada_para_quando_a_ponte_cair(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    canal = _numero(db, state="pairing")
+    evento = {"type": "connection", "channel": str(canal.public_id), "state": "passkey_required"}
+    _chega(settings, evento)
+    db.expire_all()
+    assert canal.state == "passkey_required"
+    entrar(client, "adm@x.com")
+    ponte.fora = True
+    assert "Exige passkey" in client.get(f"/admin/whatsapp/{canal.public_id}").text
+
+
 def test_sem_a_ponte_a_tela_avisa(client: TestClient, db: Session, ponte: PonteFalsa) -> None:
     criar_usuario(db, "adm@x.com", "admin", nome="Adm")
     canal = _numero(db)
@@ -411,6 +425,26 @@ def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Se
     assert conversas["5511777770000@s.whatsapp.net"].name == "Pedro"
     # A fixada pela conversa do LID continua fixada, agora na do número.
     assert db.scalars(select(WhatsAppPin.chat_id)).all() == [maria.id]
+
+
+def test_o_lid_bloqueado_continua_bloqueado_ao_juntar(db: Session, settings: Settings) -> None:
+    """A conversa do LID bloqueada (ou com nome de exibição) não perde isso na do número."""
+    canal = _numero(db)
+    lid = "123@lid"
+    _chega(settings, _msg(canal, "N1", "Pelo número"), _msg(canal, "L1", "Pelo LID", jid=lid))
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    pelo_lid = _conversa(db, lid)
+    pelo_lid.blocked_at = datetime(2026, 11, 18, 15, 0, tzinfo=UTC)
+    pelo_lid.blocked_by_id = ana.id
+    pelo_lid.display_name = "Maria (golpe)"
+    db.commit()
+    _chega(
+        settings,
+        {"type": "lids", "channel": str(canal.public_id), "lids": [{"lid": lid, "pn": CLIENTE}]},
+    )
+    maria = _conversa(db)
+    assert maria.blocked_at is not None and maria.blocked_by_id == ana.id
+    assert maria.display_name == "Maria (golpe)" and maria.unread == 0
 
 
 def test_abas_todas_e_nao_lidas_com_a_ordem(

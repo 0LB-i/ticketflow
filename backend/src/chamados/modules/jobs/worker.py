@@ -22,7 +22,7 @@ from chamados.modules.notifications import handlers
 from chamados.modules.notifications.tasks import send_email
 from chamados.modules.whatsapp import consumer as whatsapp_consumer
 from chamados.modules.whatsapp.bridge import get_bridge
-from chamados.modules.whatsapp.service import request_avatars, retry_send
+from chamados.modules.whatsapp.service import give_up_send, request_avatars, retry_send
 
 log = structlog.get_logger(__name__)
 
@@ -37,6 +37,12 @@ async def _send_whatsapp(db: AsyncSession, settings: Settings, args: dict[str, A
     await retry_send(db, get_bridge(settings), int(args["message_id"]))
 
 
+async def _whatsapp_send_failed(
+    db: AsyncSession, _settings: Settings, args: dict[str, Any]
+) -> None:
+    await give_up_send(db, int(args["message_id"]))
+
+
 async def _whatsapp_avatars(db: AsyncSession, settings: Settings, args: dict[str, Any]) -> None:
     await request_avatars(db, get_bridge(settings), int(args["channel_id"]))
 
@@ -48,6 +54,8 @@ TASKS: dict[str, service.Task] = {
     "whatsapp.avatars": _whatsapp_avatars,
     "whatsapp.send": _send_whatsapp,
 }
+# O que fazer quando a tarefa falha de vez (a 5ª tentativa).
+GAVE_UP: dict[str, service.Task] = {"whatsapp.send": _whatsapp_send_failed}
 # Rotinas diárias (docs/10 §10.11), no horário da máquina.
 ROUTINES = {"attachments.purge": time(3, 0), "jobs.cleanup": time(3, 30)}
 # Eventos do outbox que viram tarefas: os e-mails dos chamados (docs/10 §10.10).
@@ -60,7 +68,7 @@ async def tick(sessionmaker: async_sessionmaker[AsyncSession], settings: Setting
         relayed = await service.relay(db, settings, HANDLERS)
     async with sessionmaker() as db:
         await service.schedule(db, ROUTINES, datetime.now(UTC))
-    ran = await service.run_next(sessionmaker, settings, TASKS)
+    ran = await service.run_next(sessionmaker, settings, TASKS, GAVE_UP)
     return relayed > 0 or ran
 
 

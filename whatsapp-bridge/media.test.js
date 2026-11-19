@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { avatarPath, diskOk, incomingPath, mediaContent, resolveInside } from './media.js';
+import { PassThrough, Readable, Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+import { avatarPath, diskOk, idleGuard, incomingPath, mediaContent, resolveInside } from './media.js';
 
 test('caminhos vindos do TicketFlow ficam dentro da pasta de mídia', () => {
   assert.equal(resolveInside('/m', 'out/c1/a.pdf'), '/m/out/c1/a.pdf');
@@ -42,4 +45,32 @@ test('o conteúdo de envio de cada tipo', () => {
 test('a foto do contato fica numa pasta por número, com o jid sem caracteres estranhos', () => {
   assert.equal(avatarPath('c1', '5511999990000@s.whatsapp.net'), 'avatars/c1/5511999990000_s_whatsapp_net.jpg');
   assert.equal(avatarPath('c1', '../x@g.us'), 'avatars/c1/___x_g_us.jpg');
+});
+
+const sink = () => new Writable({ write: (_chunk, _enc, done) => done() });
+
+test('download parado no meio: desiste no prazo, em vez de prender a fila', async () => {
+  const guard = idleGuard(50);
+  const source = new PassThrough();
+  source.write('um pedaço'); // e depois mais nada, sem fechar
+  await assert.rejects(pipeline(source, guard.watch, sink(), { signal: guard.signal }), { name: 'AbortError' });
+  guard.done();
+});
+
+test('download que não começa: desiste no prazo', async () => {
+  const guard = idleGuard(50);
+  await assert.rejects(guard.until(new Promise(() => {})), /download parado/);
+});
+
+test('download que continua chegando passa do prazo sem desistir', async () => {
+  const guard = idleGuard(80);
+  async function* devagar() {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 40)); // 200 ms no total, 40 por pedaço
+      yield Buffer.from('x');
+    }
+  }
+  const stream = await guard.until(Promise.resolve(Readable.from(devagar())));
+  await pipeline(stream, guard.watch, sink(), { signal: guard.signal });
+  guard.done();
 });

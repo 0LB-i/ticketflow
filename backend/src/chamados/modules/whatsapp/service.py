@@ -611,8 +611,14 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
         )
     else:
         await bridge.send_text(channel.public_id, chat.jid, text, message.wa_id)
-    if RANK.get(message.status, 0) < RANK["sent"]:
-        message.status = "sent"
+    # Só a pendente: o "entregue" pode já ter chegado pelo worker enquanto a ponte respondia, e o
+    # objeto na memória ainda diz "pending" (sobrescrever voltaria o tick).
+    await db.execute(
+        update(WhatsAppMessage)
+        .where(WhatsAppMessage.id == message.id, WhatsAppMessage.status == "pending")
+        .values(status="sent")
+        .execution_options(synchronize_session="fetch")
+    )
 
 
 async def send_text(
@@ -811,6 +817,17 @@ async def retry_send(db: AsyncSession, bridge: Bridge, message_id: int) -> None:
     await db.commit()
 
 
+async def give_up_send(db: AsyncSession, message_id: int) -> None:
+    """A fila desistiu (5 tentativas, ~42 min sem a ponte ou com o número desconectado): a
+    mensagem aparece como não enviada, em vez de "enviando" para sempre."""
+    await db.execute(
+        update(WhatsAppMessage)
+        .where(WhatsAppMessage.id == message_id, WhatsAppMessage.status == "pending")
+        .values(status="failed")
+    )
+    await db.commit()
+
+
 # O que chega da ponte -------------------------------------------------------------------------
 
 
@@ -978,8 +995,12 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
             .where(WhatsAppPin.chat_id == old.id, WhatsAppPin.user_id.not_in(both))
             .values(chat_id=chat.id)
         )
-        chat.unread += old.unread
         chat.name = chat.name or old.name
+        chat.display_name = chat.display_name or old.display_name
+        # Bloqueada em qualquer das duas, continua bloqueada (e sem não lidas, como no bloqueio).
+        if old.blocked_at and not chat.blocked_at:
+            chat.blocked_at, chat.blocked_by_id = old.blocked_at, old.blocked_by_id
+        chat.unread = 0 if chat.blocked_at else chat.unread + old.unread
         if old.last_message_at and (
             chat.last_message_at is None or old.last_message_at > chat.last_message_at
         ):

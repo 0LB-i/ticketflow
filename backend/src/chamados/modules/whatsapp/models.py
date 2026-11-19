@@ -28,7 +28,7 @@ from chamados.db.base import Base
 from chamados.modules.identity.models import User
 from chamados.modules.organization.models import Team
 
-STATES = ("new", "pairing", "connected", "disconnected", "logged_out")
+STATES = ("new", "pairing", "connected", "disconnected", "logged_out", "passkey_required")
 KINDS = (
     "text",
     "image",

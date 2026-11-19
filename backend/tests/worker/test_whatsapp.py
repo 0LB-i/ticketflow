@@ -1,17 +1,21 @@
 """O consumidor da ponte do WhatsApp (dentro do worker): grava os eventos e só então confirma."""
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
+from chamados.modules.jobs import service as jobs
+from chamados.modules.jobs import worker
+from chamados.modules.jobs.models import Job
 from chamados.modules.whatsapp import consumer, service
-from chamados.modules.whatsapp.bridge import Bridge
-from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppMessage
+from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError
+from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from tests.apoio import rodar
 from tests.conftest import grupo
 
@@ -59,6 +63,20 @@ def test_grava_e_confirma_ate_o_ultimo(db: Session, settings: Settings) -> None:
 
     assert rodar(settings, lote) == 2
     assert ponte.confirmados == [9]
+    assert sorted(db.scalars(select(WhatsAppMessage.wa_id))) == ["A", "B"]
+
+
+def test_evento_que_o_banco_recusa_nao_trava_os_outros(db: Session, settings: Settings) -> None:
+    """Texto com NUL o PostgreSQL nunca aceita: sem descartar, o lote voltaria para sempre."""
+    canal = _canal(db)
+    ruim = {**_evento(canal, 2, "RUIM"), "text": "a\x00b"}
+    ponte = PonteComEventos([_evento(canal, 1, "A"), ruim, _evento(canal, 3, "B")])
+
+    async def lote(sm: async_sessionmaker[AsyncSession]) -> int:
+        return await consumer.drain(sm, ponte, 0)
+
+    assert rodar(settings, lote) == 3
+    assert ponte.confirmados == [3]
     assert sorted(db.scalars(select(WhatsAppMessage.wa_id))) == ["A", "B"]
 
 
@@ -128,3 +146,74 @@ def test_falha_na_gravacao_nao_derruba_o_consumidor(
     # A ponte falsa entrega de novo depois da confirmação: a mensagem entra uma vez só.
     assert len(tentativas) >= 2 and ponte.confirmados[0] == 1
     assert list(db.scalars(select(WhatsAppMessage.wa_id))) == ["A"]
+
+
+def _pendente(db: Session, canal: WhatsAppChannel) -> WhatsAppMessage:
+    chat = WhatsAppChat(channel_id=canal.id, jid="5511999990000@s.whatsapp.net")
+    db.add(chat)
+    db.flush()
+    mensagem = WhatsAppMessage(
+        chat_id=chat.id,
+        wa_id=service.new_wa_id(),
+        from_me=True,
+        kind="text",
+        body="Oi",
+        status="pending",
+        sent_at=datetime.now(UTC),
+    )
+    db.add(mensagem)
+    db.commit()
+    return mensagem
+
+
+class PonteFora(Bridge):
+    def __init__(self) -> None:
+        super().__init__(socket=None)  # type: ignore[arg-type]
+
+    async def send_text(self, *_args: Any) -> None:
+        raise BridgeError(DOWN)
+
+
+def test_envio_que_esgota_as_tentativas_fica_como_nao_enviado(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mensagem = _pendente(db, _canal(db))
+    db.add(Job(task="whatsapp.send", args={"message_id": mensagem.id}, attempts=4))
+    db.commit()
+    monkeypatch.setattr(worker, "get_bridge", lambda _s: PonteFora())
+
+    async def ultima(sm: async_sessionmaker[AsyncSession]) -> bool:
+        return await jobs.run_next(sm, settings, worker.TASKS, worker.GAVE_UP)
+
+    assert rodar(settings, ultima)
+    db.expire_all()
+    assert db.scalar(select(Job.status)) == "failed"
+    assert mensagem.status == "failed"
+
+
+def test_entregue_que_chega_durante_o_envio_nao_volta_para_enviada(
+    db: Session, settings: Settings
+) -> None:
+    """O worker grava o "entregue" enquanto a ponte ainda responde ao envio."""
+    mensagem = _pendente(db, _canal(db))
+
+    async def roda(sm: async_sessionmaker[AsyncSession]) -> None:
+        class PonteRapida(Bridge):
+            def __init__(self) -> None:
+                super().__init__(socket=None)  # type: ignore[arg-type]
+
+            async def send_text(self, *_args: Any) -> None:
+                async with sm() as outra:
+                    await outra.execute(
+                        update(WhatsAppMessage)
+                        .where(WhatsAppMessage.id == mensagem.id)
+                        .values(status="delivered")
+                    )
+                    await outra.commit()
+
+        async with sm() as s:
+            await service.retry_send(s, PonteRapida(), mensagem.id)
+
+    rodar(settings, roda)
+    db.expire_all()
+    assert mensagem.status == "delivered"

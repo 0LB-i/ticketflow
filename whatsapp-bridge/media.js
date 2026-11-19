@@ -50,6 +50,41 @@ export function mediaContent({ file, kind, mime, fileName, caption }) {
   return { document: media, mimetype: mime || 'application/octet-stream', fileName, caption: text };
 }
 
+// O prazo de um download que parou (a conexão com o servidor de arquivos do WhatsApp para de mandar
+// dados sem fechar): sem ele, a fila dos downloads, um de cada vez, ficaria presa para sempre.
+// `until` espera o começo do download (a Baileys não aceita um signal) e `watch`, no meio do
+// pipeline, renova o prazo a cada pedaço que chega: um arquivo grande pode levar o tempo que for.
+export function idleGuard(ms) {
+  const controller = new AbortController();
+  let timer;
+  const touch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(new Error(`download parado há ${ms / 1000} s`)), ms);
+  };
+  touch();
+  const aborted = new Promise((_, reject) => {
+    controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true });
+  });
+  aborted.catch(() => {});
+  return {
+    signal: controller.signal,
+    until(promise) {
+      // O stream que chegar depois do prazo é fechado (senão a conexão ficaria aberta).
+      promise.then((value) => controller.signal.aborted && value?.destroy?.(), () => {});
+      return Promise.race([promise, aborted]);
+    },
+    async *watch(source) {
+      for await (const chunk of source) {
+        touch();
+        yield chunk;
+      }
+    },
+    done() {
+      clearTimeout(timer);
+    },
+  };
+}
+
 // Uma fila simples: os downloads um de cada vez, sem segurar as mensagens.
 export function makeSerialQueue(onError) {
   let tail = Promise.resolve();

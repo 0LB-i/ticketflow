@@ -8,6 +8,7 @@ from contextlib import suppress
 from typing import Any
 
 import structlog
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
@@ -18,6 +19,8 @@ log = structlog.get_logger(__name__)
 
 WAIT_S = 25  # o long-poll: a ponte responde assim que chega um evento
 RETRY_S = 5  # ponte fora do ar: tenta de novo depois disto
+# Erros do próprio evento (o dado), não do banco: tentar de novo não adianta.
+INVALID = (DataError, IntegrityError, KeyError, TypeError, ValueError)
 
 
 async def drain(sessionmaker: async_sessionmaker[AsyncSession], bridge: Bridge, wait: int) -> int:
@@ -25,8 +28,22 @@ async def drain(sessionmaker: async_sessionmaker[AsyncSession], bridge: Bridge, 
     events = await bridge.events(wait)
     if not events:
         return 0
-    async with sessionmaker() as db:
-        await service.ingest(db, events)
+    try:
+        async with sessionmaker() as db:
+            await service.ingest(db, events)
+    except INVALID:
+        # Um evento que o banco nunca aceita (ex.: texto com o caractere NUL) travaria o lote para
+        # sempre, e nada mais entraria: grava um por um e descarta só o que falhar. Banco fora do
+        # ar ou migração faltando não caem aqui: o lote volta sem a confirmação.
+        log.exception("whatsapp_lote_com_evento_invalido")
+        for event in events:
+            try:
+                async with sessionmaker() as db:
+                    await service.ingest(db, [event])
+            except INVALID:
+                log.exception(
+                    "whatsapp_evento_descartado", seq=event.get("seq"), tipo=event.get("type")
+                )
     await bridge.ack(max(int(e["seq"]) for e in events))
     return len(events)
 

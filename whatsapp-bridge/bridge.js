@@ -35,7 +35,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 
 import { isGroup, MEDIA_KINDS, messageEvent, receiptOf } from './content.js';
-import { avatarPath, diskOk, HISTORY_MAX, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
+import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
 const DIR = process.env.WHATSAPP_DIR || '/var/lib/ticketflow/whatsapp';
@@ -99,6 +99,7 @@ async function withPhones(sock, msg, event) {
 // na hora, e o arquivo chega depois (evento `media`). Uma ponte reiniciada no meio perde os que
 // estavam na fila (a mensagem fica com "mídia não baixada").
 const downloads = makeSerialQueue((error) => log('erro_ao_baixar', { error: String(error) }));
+const DOWNLOAD_IDLE_MS = 60_000; // sem chegar nenhum dado por isto, o download desiste
 
 function download(id, channel, msg, event) {
   if (!MEDIA_KINDS.has(event.kind)) return;
@@ -111,11 +112,18 @@ function download(id, channel, msg, event) {
     const relative = incomingPath(id, event.id);
     const file = path.join(MEDIA, relative);
     mkdirSync(path.dirname(file), { recursive: true });
-    const stream = await downloadMediaMessage(msg, 'stream', {}, {
-      logger,
-      reuploadRequest: channel.sock?.updateMediaMessage,
-    });
-    await pipeline(stream, createWriteStream(file));
+    const guard = idleGuard(DOWNLOAD_IDLE_MS);
+    try {
+      const stream = await guard.until(
+        downloadMediaMessage(msg, 'stream', {}, { logger, reuploadRequest: channel.sock?.updateMediaMessage }),
+      );
+      await pipeline(stream, guard.watch, createWriteStream(file), { signal: guard.signal });
+    } catch (error) {
+      rmSync(file, { force: true }); // sem o arquivo pela metade na pasta
+      throw error;
+    } finally {
+      guard.done();
+    }
     queue.push({
       type: 'media',
       channel: id,
@@ -134,6 +142,7 @@ function download(id, channel, msg, event) {
 // sem foto (ou escondida pela privacidade).
 const AVATAR_EVERY_MS = 24 * 60 * 60 * 1000;
 const AVATAR_PAUSE_MS = 1000;
+const AVATAR_TIMEOUT_MS = 30_000;
 const avatarChecked = new Map(); // `${canal}|${jid}` → quando
 const avatars = makeSerialQueue((error) => log('erro_na_foto', { error: String(error) }));
 
@@ -157,7 +166,8 @@ function fetchAvatar(id, channel, jid, { force = false } = {}) {
     }
     let relative = null;
     if (url && diskOk(DIR)) {
-      const response = await fetch(url);
+      // Com prazo: uma conexão parada seguraria a fila das fotos para sempre.
+      const response = await fetch(url, { signal: AbortSignal.timeout(AVATAR_TIMEOUT_MS) });
       if (!response.ok) throw new Error(`foto: HTTP ${response.status}`);
       relative = avatarPath(id, jid);
       const file = path.join(MEDIA, relative);
@@ -279,7 +289,17 @@ async function groupReceipt(channelId, channel, receipt) {
   queue.push(...events);
 }
 
-async function start(id) {
+// Um start por vez para cada número: o timer da reconexão e o Conectar da tela podem chegar juntos,
+// e os dois passariam pela checagem do socket antes de ele existir (o await da sessão no meio),
+// abrindo dois sockets na mesma sessão.
+const starting = new Map(); // id → a promessa do start em andamento
+
+function start(id) {
+  if (!starting.has(id)) starting.set(id, open(id).finally(() => starting.delete(id)));
+  return starting.get(id);
+}
+
+async function open(id) {
   const existing = channels.get(id);
   // Já tem um socket ativo (conectado, conectando ou mostrando o QR code).
   if (existing?.sock && !existing.stopping) return existing;

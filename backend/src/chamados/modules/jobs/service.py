@@ -73,13 +73,17 @@ def retry_delay(attempts: int) -> timedelta:
 
 
 async def run_next(
-    sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, tasks: Mapping[str, Task]
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    tasks: Mapping[str, Task],
+    gave_up: Mapping[str, Task] | None = None,
 ) -> bool:
     """Pega a próxima tarefa pronta e a executa. Devolve False se não havia nenhuma.
 
     A linha fica travada até o fim (FOR UPDATE SKIP LOCKED): outro worker a pula, e se este cair
     a transação é desfeita e a tarefa volta para a fila. A tarefa roda numa sessão própria, então
-    a entrega é "pelo menos uma vez": se o commit final falhar, ela roda de novo.
+    a entrega é "pelo menos uma vez": se o commit final falhar, ela roda de novo. `gave_up`: o
+    que fazer quando a tarefa falha de vez (ex.: marcar a mensagem como não enviada), com os args.
     """
     async with sessionmaker() as db:
         job = await db.scalar(
@@ -101,6 +105,12 @@ async def run_next(
                 job.status = "failed"
                 job.finished_at = func.now()
                 log.exception("tarefa_falhou", job_id=job.id, task=job.task, attempts=job.attempts)
+                if (give_up := (gave_up or {}).get(job.task)) is not None:
+                    try:
+                        async with sessionmaker() as session:
+                            await give_up(session, settings, job.args)
+                    except Exception:
+                        log.exception("tarefa_falhou_sem_desfecho", job_id=job.id, task=job.task)
             else:
                 job.run_after = func.now() + retry_delay(job.attempts)
                 log.warning(
