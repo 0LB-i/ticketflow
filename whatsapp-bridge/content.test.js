@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { messageEvent, receiptOf } from './content.js';
+import { messageEvent, receiptOf, sendOptions } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -26,6 +26,8 @@ test('texto de uma conversa individual', () => {
     mime: null,
     size: null,
     status: null,
+    reply_to: null,
+    forwarded: false,
     kind: 'text',
     text: 'Bom dia',
   });
@@ -130,4 +132,28 @@ test('confirmações: só as de outra pessoa contam', () => {
 test('a nossa mandada pelo celular chega com o estado', () => {
   const doCelular = messageEvent('c1', { key: key({ fromMe: true }), message: { conversation: 'x' }, status: 2 });
   assert.equal(doCelular.status, 'sent');
+});
+
+test('resposta e encaminhada: o id da respondida e a marca', () => {
+  const event = messageEvent('c1', {
+    key: key(),
+    message: { extendedTextMessage: { text: 'Isso', contextInfo: { stanzaId: 'M0', isForwarded: true } } },
+  });
+  assert.equal(event.reply_to, 'M0');
+  assert.equal(event.forwarded, true);
+  const foto = messageEvent('c1', {
+    key: key(),
+    message: { imageMessage: { mimetype: 'image/jpeg', contextInfo: { stanzaId: 'M1' } } },
+  });
+  assert.equal(foto.reply_to, 'M1');
+  assert.equal(foto.forwarded, false);
+});
+
+test('envio: o id gerado e a mensagem respondida', () => {
+  const jid = '5511999990000@s.whatsapp.net';
+  assert.deepEqual(sendOptions(jid, { id: 'X1' }), { messageId: 'X1' });
+  assert.deepEqual(sendOptions(jid, { id: 'X1', quoted: { id: 'M0', from_me: false, participant: null, text: 'Oi' } }), {
+    messageId: 'X1',
+    quoted: { key: { remoteJid: jid, id: 'M0', fromMe: false, participant: undefined }, message: { conversation: 'Oi' } },
+  });
 });

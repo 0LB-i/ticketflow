@@ -1052,6 +1052,18 @@
     },
     "soltar": "Solte os arquivos para enviar",
     "opcoes": "Mais opções",
+    "copiar": "Copiar",
+    "copiado": "Copiado",
+    "encaminhada": "Mensagem encaminhada (conversas: {n}).",
+    "filtrarConversas": "Buscar conversa",
+    "emojis": {
+      "abrir": "Emojis",
+      "rostos": "Rostos",
+      "gestos": "Gestos",
+      "coracoes": "Corações",
+      "objetos": "Objetos",
+      "simbolos": "Símbolos"
+    },
     "bloquear": "Bloquear",
     "confirmarBloqueio": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
     "bloqueada": "Conversa bloqueada."

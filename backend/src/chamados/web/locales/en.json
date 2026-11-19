@@ -1052,6 +1052,18 @@
     },
     "soltar": "Drop the files to send",
     "opcoes": "More options",
+    "copiar": "Copy",
+    "copiado": "Copied",
+    "encaminhada": "Message forwarded (conversations: {n}).",
+    "filtrarConversas": "Search conversation",
+    "emojis": {
+      "abrir": "Emojis",
+      "rostos": "Smileys",
+      "gestos": "Gestures",
+      "coracoes": "Hearts",
+      "objetos": "Objects",
+      "simbolos": "Symbols"
+    },
     "bloquear": "Block",
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
     "bloqueada": "Chat blocked."

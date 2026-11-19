@@ -76,7 +76,9 @@ def test_envio_nao_lidas_e_os_ticks(client: TestClient, db: Session) -> None:
     assert r.status_code == 200 and "Oi, Bia!" in r.text
     (m,) = _mensagens(db)
     assert m.body == "Oi, Bia!" and m.author_id == ana.id
-    assert 'title="Enviada"' in client.get(f"{URL}/{bia.public_id}").text
+    html = client.get(f"{URL}/{bia.public_id}").text
+    assert 'title="Enviada"' in html and 'data-copiar="Oi, Bia!"' in html
+    assert 'data-emoji="👍"' in html  # o seletor de emojis do campo de escrever
 
     # Bia abre o chat interno: chegou (✓✓) e aparece como não lida, com o número na lista.
     bia_nav = _navegador(client, "bia@x.com")

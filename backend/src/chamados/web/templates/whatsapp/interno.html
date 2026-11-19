@@ -8,7 +8,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import attachment, person_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import attachment, emoji_picker, person_avatar, sources, ticks with context %}
 
 {% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
 
@@ -177,14 +177,17 @@
         {%- if m.deleted_at %}
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
         {%- else %}
-        {#- O menu da mensagem (a seta, ao passar o mouse): responder, encaminhar e, nas da
-            pessoa, apagar para todos. #}
+        {#- O menu da mensagem (a seta, ao passar o mouse): responder, copiar o texto, encaminhar e,
+            nas da pessoa, apagar para todos. #}
         <details data-menu class="group/menu absolute top-1 right-1 z-10">
           <summary class="inline-flex size-6 cursor-pointer list-none items-center justify-center rounded-md bg-inherit text-muted opacity-0 group-hover/msg:opacity-100 group-open/menu:opacity-100 hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
             {{- icon("chevron-down", "size-4") -}}
           </summary>
           <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
             <button type="button" role="menuitem" data-responder="{{ m.id }}" data-responder-nome="{{ t('whatsapp.voce') if b.mine else person.display_name }}" data-responder-texto="{{ snippet(m) }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
+            {%- if m.body %}
+            <button type="button" role="menuitem" data-copiar="{{ m.body }}" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
+            {%- endif %}
             <button type="button" role="menuitem" data-encaminhar="/whatsapp/interno/mensagem/{{ m.id }}/encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
             {%- if b.mine %}
             <form method="post" action="/whatsapp/interno/mensagem/{{ m.id }}/apagar" hx-post="/whatsapp/interno/mensagem/{{ m.id }}/apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML" hx-confirm="{{ t('interno.confirmarApagar') }}">
@@ -241,6 +244,7 @@
           {{ icon("paperclip", "size-5") }}<span class="sr-only">{{ t("whatsapp.anexar") }}</span>
         </label>
         <input type="file" id="arquivos" name="arquivos" multiple class="sr-only" data-anexos-entrada data-tirar="{{ t('whatsapp.tirar') }}">
+        {{ emoji_picker() }}
         <label for="texto" class="sr-only">{{ t("whatsapp.mensagem") }}</label>
         <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter class="max-h-40 min-h-10 flex-1 resize-none rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ draft }}</textarea>
         <button type="submit" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>

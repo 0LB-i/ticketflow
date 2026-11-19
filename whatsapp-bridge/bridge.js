@@ -7,14 +7,15 @@
 //   GET  /channels               estado de cada canal (e o QR code em SVG, durante o pareamento)
 //   POST /channels/:id/start     conecta (sem sessão salva, gera o QR code)
 //   POST /channels/:id/logout    desconecta o aparelho e apaga a sessão
-//   POST /channels/:id/send      { jid, text, id } envia um texto com o id que o TicketFlow gerou
+//   POST /channels/:id/send      { jid, text, id, quoted, forwarded } envia um texto com o id que o
+//                                TicketFlow gerou (respondendo a `quoted`, ou marcado como encaminhado)
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/info      { jid } o recado do contato, ou o grupo com os participantes
 //   POST /channels/:id/group-subject { jid, subject } renomeia o grupo (para todos)
 //   POST /channels/:id/group-add { jid, phones } adiciona participantes ao grupo
 //   POST /channels/:id/group-picture { jid, path } troca a foto do grupo (arquivo da pasta media)
-//   POST /channels/:id/send-media { jid, path, kind, mime, file_name, caption, id } envia um arquivo
-//                                da pasta media (o caminho é relativo a ela)
+//   POST /channels/:id/send-media { jid, path, kind, mime, file_name, caption, id, quoted, forwarded }
+//                                envia um arquivo da pasta media (o caminho é relativo a ela)
 //   GET  /events?after=N&wait=S  eventos depois de N (espera até S segundos se não houver)
 //   POST /events/ack             { upto } o TicketFlow guardou até este evento
 //
@@ -34,7 +35,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { isGroup, MEDIA_KINDS, messageEvent, receiptOf } from './content.js';
+import { FORWARDED, isGroup, MEDIA_KINDS, messageEvent, receiptOf, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -627,7 +628,7 @@ async function handle(req, res) {
     if (action === 'send-media') {
       const channel = channels.get(id);
       if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
-      const { jid, path: relative, kind, mime, file_name: fileName, caption, id: messageId } = await readJson(req);
+      const { jid, path: relative, kind, mime, file_name: fileName, caption, id: messageId, quoted, forwarded } = await readJson(req);
       const file = resolveInside(MEDIA, relative);
       if (!jid || !file || !existsSync(file)) return send(res, 400, { error: 'arquivo inválido' });
       if (messageId) {
@@ -635,15 +636,17 @@ async function handle(req, res) {
         if (sentHere.size > 10_000) sentHere.delete(sentHere.values().next().value);
       }
       const content = mediaContent({ file, kind, mime, fileName, caption });
-      const sent = await channel.sock.sendMessage(jid, content, messageId ? { messageId } : {});
+      if (forwarded) content.contextInfo = FORWARDED;
+      const sent = await channel.sock.sendMessage(jid, content, sendOptions(jid, { id: messageId, quoted }));
       return send(res, 200, { id: sent?.key?.id ?? messageId });
     }
     if (action === 'send') {
       const channel = channels.get(id);
       if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
-      const { jid, text, id: messageId } = await readJson(req);
+      const { jid, text, id: messageId, quoted, forwarded } = await readJson(req);
       if (!jid || !text) return send(res, 400, { error: 'jid e text são obrigatórios' });
-      const sent = await channel.sock.sendMessage(jid, { text }, messageId ? { messageId } : {});
+      const content = forwarded ? { text, contextInfo: FORWARDED } : { text };
+      const sent = await channel.sock.sendMessage(jid, content, sendOptions(jid, { id: messageId, quoted }));
       return send(res, 200, { id: sent?.key?.id ?? messageId });
     }
   }

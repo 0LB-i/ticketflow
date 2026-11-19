@@ -40,6 +40,7 @@ class PonteFalsa(Bridge):
         self.fora = False
         self.estado: dict[uuid.UUID, dict[str, Any]] = {}
         self.enviadas: list[tuple[uuid.UUID, str, str, str]] = []
+        self.extras: list[dict[str, Any]] = []  # a respondida e se vai encaminhada
         self.midias: list[dict[str, Any]] = []
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
@@ -67,9 +68,12 @@ class PonteFalsa(Bridge):
         self._confere()
         self.desconectados.append(channel)
 
-    async def send_text(self, channel: uuid.UUID, jid: str, text: str, wa_id: str) -> None:
+    async def send_text(
+        self, channel: uuid.UUID, jid: str, text: str, wa_id: str, **extra: Any
+    ) -> None:
         self._confere()
         self.enviadas.append((channel, jid, text, wa_id))
+        self.extras.append(extra)
 
     async def send_media(self, channel: uuid.UUID, jid: str, **dados: Any) -> None:
         self._confere()
@@ -856,7 +860,8 @@ def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     # A responsável tem o menu em cada conversa, com Bloquear (e o painel não tem mais o botão).
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{joao.public_id}").text
-    assert html.count('aria-label="Mais opções"') == 2 and f"{url}/bloquear" in html
+    lista = html.split('id="conversa"', 1)[0]  # sem o menu de cada mensagem
+    assert lista.count('aria-label="Mais opções"') == 2 and f"{url}/bloquear" in html
     assert "Bloquear" not in client.get(f"{url}/dados").text
     # Bloqueia a Maria com a conversa do João aberta: volta para a do João, sem a Maria.
     volta = f"/whatsapp/conversa/{joao.public_id}?filtro=todas&ordem=recentes"
@@ -1077,3 +1082,134 @@ def test_sem_a_ponte_a_mensagem_espera_na_fila(
     rodar(settings, reenviar)
     db.expire_all()
     assert mensagem.status == "sent" and ponte.enviadas[0][2] == "*Ana:*\nOi!"
+
+
+def test_responder_cita_a_mensagem_aqui_e_no_whatsapp(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Qual o prazo?"), _msg(canal, "G1", "Oi", jid=GRUPO_WA))
+    chat = _conversa(db)
+    pergunta = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1"))
+    do_grupo = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "G1"))
+    assert pergunta is not None and do_grupo is not None
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}/enviar"
+    html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
+    assert f'data-responder="{pergunta.id}"' in html and 'data-copiar="Qual o prazo?"' in html
+    assert 'data-emoji="👍"' in html  # o seletor de emojis do campo de escrever
+
+    r = client.post(
+        url, data={"csrf_token": token_csrf(client), "texto": "Amanhã", "responde": pergunta.id}
+    )
+    assert r.status_code == 200
+    assert ponte.extras[-1] == {
+        "quoted": {"id": "M1", "from_me": False, "participant": None, "text": "Qual o prazo?"},
+        "forwarded": False,
+    }
+    resposta = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.body == "Amanhã"))
+    assert resposta is not None and resposta.reply_to_wa_id == "M1"
+    assert f'href="#m-{pergunta.id}"' in r.text
+
+    # De outra conversa: vai sem a citação.
+    client.post(
+        url, data={"csrf_token": token_csrf(client), "texto": "Outra", "responde": do_grupo.id}
+    )
+    assert ponte.extras[-1]["quoted"] is None
+
+    # O cliente responde no WhatsApp: a citação aparece; a de uma mensagem que não está guardada,
+    # não.
+    _chega(
+        settings,
+        _msg(canal, "M2", "Ótimo", reply_to=resposta.wa_id),
+        _msg(canal, "M3", "E aquilo?", reply_to="ANTIGA"),
+    )
+    html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
+    assert html.count(f'href="#m-{pergunta.id}"') == 1
+    assert html.count(f'href="#m-{resposta.id}"') == 1
+    assert html.count('href="#m-') == 2
+
+    # No grupo, a citação leva quem mandou.
+    grupo_wa = _conversa(db, GRUPO_WA)
+    client.post(
+        f"/whatsapp/conversa/{grupo_wa.public_id}/enviar",
+        data={"csrf_token": token_csrf(client), "texto": "Oi!", "responde": do_grupo.id},
+    )
+    assert ponte.extras[-1] == {
+        "quoted": {"id": "G1", "from_me": False, "participant": CLIENTE, "text": "Oi"},
+        "forwarded": False,
+    }
+
+
+def test_encaminhar_para_outras_conversas_do_numero(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    outro = "5511888880000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Endereço: Rua A, 10"),
+        _msg(canal, "F1", None, kind="image", mime="image/jpeg"),
+        _msg(canal, "O1", "Oi", jid=outro, sender=outro, push_name="João"),
+        _msg(canal, "E1", "Veja", jid=outro, sender=outro, forwarded=True),
+    )
+    chat, destino = _conversa(db), _conversa(db, outro)
+    texto = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1"))
+    foto = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "F1"))
+    assert texto is not None and foto is not None
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
+    # A janela lista as outras conversas; a foto ainda não baixada não encaminha.
+    assert f'value="{destino.public_id}"' in html and f'value="{chat.public_id}"' not in html
+    assert f"/mensagem/{texto.id}/encaminhar" in html
+    assert f"/mensagem/{foto.id}/encaminhar" not in html
+
+    volta = f"/whatsapp/conversa/{chat.public_id}?filtro=todas"
+    r = client.post(
+        f"/whatsapp/conversa/{chat.public_id}/mensagem/{texto.id}/encaminhar",
+        data={"csrf_token": token_csrf(client), "volta": volta, "para": [str(destino.public_id)]},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == volta
+    copia = db.scalar(
+        select(WhatsAppMessage).where(
+            WhatsAppMessage.chat_id == destino.id, WhatsAppMessage.from_me
+        )
+    )
+    assert copia is not None and copia.forwarded and copia.body == "Endereço: Rua A, 10"
+    job = db.scalar(select(Job.args).where(Job.task == "whatsapp.send"))
+    assert job == {"message_id": copia.id}
+
+    async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await service.retry_send(s, ponte, copia.id)
+
+    rodar(settings, enviar)
+    # Vai como estava (sem a assinatura), marcada como encaminhada.
+    assert ponte.enviadas[-1][1:3] == (outro, "Endereço: Rua A, 10")
+    assert ponte.extras[-1] == {"quoted": None, "forwarded": True}
+    html = client.get(f"/whatsapp/conversa/{destino.public_id}").text
+    assert html.count("Encaminhada") == 2  # a nossa e a que chegou encaminhada
+
+    # O arquivo baixado encaminha apontando para o mesmo; sem destino válido, o aviso.
+    foto.media_path = "in/x/F1"
+    db.commit()
+    url = f"/whatsapp/conversa/{chat.public_id}/mensagem/{foto.id}/encaminhar"
+    client.post(url, data={"csrf_token": token_csrf(client), "para": [str(destino.public_id)]})
+    db.expire_all()
+    copia_foto = db.scalar(
+        select(WhatsAppMessage).where(
+            WhatsAppMessage.media_path == "in/x/F1", WhatsAppMessage.from_me
+        )
+    )
+    assert copia_foto is not None and (copia_foto.kind, copia_foto.forwarded) == ("image", True)
+    r = client.post(url, data={"csrf_token": token_csrf(client), "para": [str(uuid.uuid4())]})
+    assert "Escolha para quem encaminhar." in r.text
+    # A mensagem de outra conversa não encaminha por esta.
+    r = client.post(
+        f"/whatsapp/conversa/{destino.public_id}/mensagem/{texto.id}/encaminhar",
+        data={"csrf_token": token_csrf(client), "para": [str(chat.public_id)]},
+    )
+    assert "Mensagem não encontrada." in r.text

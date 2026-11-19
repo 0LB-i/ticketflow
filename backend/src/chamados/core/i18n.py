@@ -260,6 +260,9 @@ EN: dict[str, str] = {
         "You don't have access to this WhatsApp number."
     ),
     "Escreva a mensagem.": "Write the message.",
+    "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada.": (
+        "This message's file hasn't been downloaded yet, so it can't be forwarded."
+    ),
     "A mensagem passou do limite de 4096 caracteres.": (
         "The message is over the 4096-character limit."
     ),

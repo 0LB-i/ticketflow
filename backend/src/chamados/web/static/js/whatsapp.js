@@ -3,8 +3,9 @@
 // aparecem acima do campo em miniatura (com o X para tirar), o
 // envio mostra o progresso, a conversa abre no fim e continua no fim quando chega mensagem (se a
 // pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
-// trocam de lugar arrastando, e o X fecha o painel lateral. No chat interno (a mesma tela), o menu
-// de cada mensagem responde (a mensagem aparece acima do campo) e encaminha (abre a janela).
+// trocam de lugar arrastando, e o X fecha o painel lateral. Nas duas abas (WhatsApp e Interno), o
+// menu de cada mensagem responde (a mensagem aparece acima do campo), copia o texto e encaminha
+// (abre a janela), e o botão da carinha põe emojis no campo.
 
 const PERTO_DO_FIM = 80 // px
 
@@ -252,8 +253,8 @@ document.addEventListener('htmx:beforeRequest', (e) => {
   }
 })
 
-// Responder (chat interno): a mensagem escolhida aparece acima do campo e vai junto no envio
-// (responde); o X desiste.
+// Responder: a mensagem escolhida aparece acima do campo e vai junto no envio (responde); o X
+// desiste.
 function limparResposta () {
   const campo = document.querySelector('[data-responde]')
   if (campo) campo.value = ''
@@ -279,8 +280,71 @@ document.addEventListener('click', (e) => {
     const form = janela.querySelector('[data-encaminhar-form]')
     form.action = encaminhar.dataset.encaminhar
     form.querySelectorAll('input[type=checkbox]').forEach((caixa) => { caixa.checked = false })
+    const filtro = form.querySelector('[data-filtra-conversas]')
+    if (filtro) {
+      filtro.value = ''
+      filtrarConversas(filtro)
+    }
     janela.showModal()
   }
+  const copiar = e.target.closest?.('[data-copiar]')
+  if (copiar) copiarTexto(copiar.dataset.copiar, copiar.dataset.copiado)
+})
+
+// Emojis: o escolhido entra onde está o cursor (ou no lugar do texto selecionado), e o campo cresce
+// com ele. O painel continua aberto para escolher mais.
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest?.('[data-emoji]')
+  const campo = botao?.closest('form')?.querySelector('[data-envia-com-enter]')
+  if (!campo) return
+  const emoji = botao.dataset.emoji
+  if (campo.maxLength > 0 && campo.value.length + emoji.length > campo.maxLength) return
+  campo.setRangeText(emoji, campo.selectionStart, campo.selectionEnd, 'end')
+  ajustarAltura(campo)
+  campo.focus()
+})
+
+// Copiar: o texto da mensagem vai para a área de transferência, e o aviso "Copiado" aparece por
+// um instante. Sem HTTPS (o navegador não oferece a API nova fora dele), pelo jeito antigo.
+function copiarTexto (texto, aviso) {
+  const avisar = () => {
+    const caixa = document.createElement('p')
+    caixa.setAttribute('role', 'status')
+    caixa.className = 'fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-fg px-3 py-2 text-sm text-bg shadow-lg'
+    caixa.textContent = aviso
+    document.body.append(caixa)
+    setTimeout(() => caixa.remove(), 1500)
+  }
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(texto).then(avisar)
+    return
+  }
+  const campo = document.createElement('textarea')
+  campo.value = texto
+  campo.setAttribute('readonly', '')
+  campo.className = 'fixed -left-[9999px]'
+  document.body.append(campo)
+  campo.select()
+  if (document.execCommand('copy')) avisar()
+  campo.remove()
+}
+
+// Encaminhar (WhatsApp): o campo da janela filtra as conversas pelo nome ou número; as marcadas
+// continuam marcadas mesmo escondidas.
+function filtrarConversas (campo) {
+  const termo = campo.value.trim().toLocaleLowerCase()
+  campo.form.querySelectorAll('li[data-nome]').forEach((item) => {
+    item.hidden = Boolean(termo) && !item.dataset.nome.toLocaleLowerCase().includes(termo)
+  })
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-filtra-conversas]')) filtrarConversas(e.target)
+})
+
+// O Enter no filtro não encaminha (só o botão).
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches?.('[data-filtra-conversas]')) e.preventDefault()
 })
 
 // Esc no campo de escrever desiste da resposta.

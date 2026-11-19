@@ -65,6 +65,9 @@ GROUP_NAME_TOO_LONG = "O nome do grupo passou do limite de 100 caracteres."
 NO_PHONES = "Informe os números com o código do país e o DDD."
 NOT_AN_IMAGE = "Escolha uma foto (JPG, PNG ou WebP)."
 NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
+MESSAGE_NOT_FOUND = "Mensagem não encontrada."
+NO_TARGET = "Escolha para quem encaminhar."
+NOT_FORWARDABLE = "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -229,6 +232,46 @@ async def list_messages(
         )
     ).all()
     return list(reversed(rows))
+
+
+async def replied(
+    db: AsyncSession, chat: WhatsAppChat, messages: Sequence[WhatsAppMessage]
+) -> dict[str, WhatsAppMessage]:
+    """As mensagens respondidas pelas da tela, pelo id do WhatsApp (numa consulta só: a respondida
+    pode ser mais antiga que as da tela). A que não está guardada fica de fora."""
+    ids = {m.reply_to_wa_id for m in messages if m.reply_to_wa_id}
+    if not ids:
+        return {}
+    rows = await db.scalars(
+        select(WhatsAppMessage).where(
+            WhatsAppMessage.chat_id == chat.id, WhatsAppMessage.wa_id.in_(ids)
+        )
+    )
+    return {m.wa_id: m for m in rows}
+
+
+def forwardable(message: WhatsAppMessage) -> bool:
+    """Dá para encaminhar o texto e o que tem o arquivo baixado (a localização, o contato e a
+    enquete chegam só com o nome: não há o que reenviar)."""
+    return bool(message.media_path) or (message.kind == "text" and bool(message.body))
+
+
+async def forward_targets(db: AsyncSession, chat: WhatsAppChat) -> Sequence[WhatsAppChat]:
+    """Para onde encaminhar: as outras conversas do número (sem as bloqueadas), da mais recente
+    para trás."""
+    return (
+        await db.scalars(
+            select(WhatsAppChat)
+            .where(
+                WhatsAppChat.channel_id == chat.channel_id,
+                WhatsAppChat.id != chat.id,
+                WhatsAppChat.last_message_at.is_not(None),
+                WhatsAppChat.blocked_at.is_(None),
+            )
+            .order_by(WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
+            .limit(CHATS)
+        )
+    ).all()
 
 
 # Painel lateral: dados, nome de exibição e o grupo ----------------------------------------------
@@ -614,6 +657,47 @@ def signed(text: str, name: str) -> str:
     return f"*{name}:*\n{text}"
 
 
+# A prévia da mensagem respondida, para o cliente: o texto ou, sem ele, o tipo.
+PREVIEW = {
+    "image": "📷 Foto",
+    "video": "🎥 Vídeo",
+    "gif": "GIF",
+    "audio": "🎵 Áudio",
+    "voice": "🎤 Mensagem de voz",
+    "document": "📄 Documento",
+    "sticker": "Figurinha",
+    "location": "📍 Localização",
+    "contact": "👤 Contato",
+    "poll": "📊 Enquete",
+}
+
+
+async def _quoted(db: AsyncSession, chat: WhatsAppChat, wa_id: str | None) -> dict[str, Any] | None:
+    """A mensagem respondida como a ponte pede: a chave (no grupo, quem mandou) e a prévia."""
+    if not wa_id:
+        return None
+    message = await db.scalar(
+        select(WhatsAppMessage).where(
+            WhatsAppMessage.chat_id == chat.id, WhatsAppMessage.wa_id == wa_id
+        )
+    )
+    if message is None:
+        return None
+    return {
+        "id": message.wa_id,
+        "from_me": message.from_me,
+        "participant": message.sender_jid if chat.is_group and not message.from_me else None,
+        "text": message.body or message.file_name or PREVIEW.get(message.kind, ""),
+    }
+
+
+async def _reply_to(db: AsyncSession, chat: WhatsAppChat, message_id: int | None) -> str | None:
+    """O id do WhatsApp da mensagem respondida, se for desta conversa (senão, vai sem a
+    citação)."""
+    replied = await db.get(WhatsAppMessage, message_id) if message_id else None
+    return replied.wa_id if replied is not None and replied.chat_id == chat.id else None
+
+
 async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -> None:
     """Manda à ponte; sem ela (ou com o número desconectado), a fila tenta de novo."""
     chat = await db.get(WhatsAppChat, message.chat_id)
@@ -621,8 +705,10 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
     if chat is None or channel is None:
         return
     text = message.body or ""
-    if channel.sign_messages and message.author is not None:
+    # A encaminhada vai como estava, sem a assinatura.
+    if channel.sign_messages and message.author is not None and not message.forwarded:
         text = signed(text, message.author.display_name).rstrip()
+    quoted = await _quoted(db, chat, message.reply_to_wa_id)
     # Sem transação aberta durante o envio: subir um arquivo grande leva mais que os 5 min de
     # transação parada que o PostgreSQL aceita, e a sessão cairia no meio.
     await db.commit()
@@ -637,9 +723,18 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
             # O áudio não leva legenda: vai sem a assinatura.
             caption=None if message.kind == "audio" else (text or None),
             wa_id=message.wa_id,
+            quoted=quoted,
+            forwarded=message.forwarded,
         )
     else:
-        await bridge.send_text(channel.public_id, chat.jid, text, message.wa_id)
+        await bridge.send_text(
+            channel.public_id,
+            chat.jid,
+            text,
+            message.wa_id,
+            quoted=quoted,
+            forwarded=message.forwarded,
+        )
     # Só a pendente: o "entregue" pode já ter chegado pelo worker enquanto a ponte respondia, e o
     # objeto na memória ainda diz "pending" (sobrescrever voltaria o tick).
     await db.execute(
@@ -652,8 +747,14 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
 
 
 async def send_text(
-    db: AsyncSession, bridge: Bridge, auth: Auth, chat: WhatsAppChat, text: str
+    db: AsyncSession,
+    bridge: Bridge,
+    auth: Auth,
+    chat: WhatsAppChat,
+    text: str,
+    reply_to: int | None = None,
 ) -> WhatsAppMessage:
+    """`reply_to`: a mensagem respondida (o id no TicketFlow), se for desta conversa."""
     text = text.strip()
     if not text:
         raise HTTPException(422, EMPTY)
@@ -667,6 +768,7 @@ async def send_text(
         author_id=auth.user.id,
         kind="text",
         body=text,
+        reply_to_wa_id=await _reply_to(db, chat, reply_to),
         status="pending",
         sent_at=now,
     )
@@ -718,14 +820,17 @@ async def send_files(
     chat: WhatsAppChat,
     uploads: Sequence[Upload],
     caption: str,
+    reply_to: int | None = None,
 ) -> list[WhatsAppMessage]:
-    """Guarda os arquivos na pasta media e os põe na fila de envio, um por mensagem (a legenda vai
-    no primeiro). Sem limite de tamanho além do do WhatsApp: só a reserva de disco."""
+    """Guarda os arquivos na pasta media e os põe na fila de envio, um por mensagem (a legenda e
+    a resposta vão no primeiro). Sem limite de tamanho além do do WhatsApp: só a reserva de
+    disco."""
     caption = caption.strip()
     if len(caption) > MAX_TEXT:
         raise HTTPException(422, TOO_LONG)
     if not disk_ok(media):
         raise HTTPException(507, DISK_FULL)
+    reply_wa_id = await _reply_to(db, chat, reply_to)
     now = datetime.now(UTC)
     messages = []
     for i, upload in enumerate(uploads):
@@ -740,6 +845,7 @@ async def send_files(
             author_id=auth.user.id,
             kind=kind_for(mime),
             body=caption if i == 0 and caption else None,
+            reply_to_wa_id=reply_wa_id if i == 0 else None,
             file_name=name,
             media_path=str(relative),
             mime_type=mime,
@@ -756,6 +862,63 @@ async def send_files(
         jobs.enqueue(db, "whatsapp.send", message_id=message.id)
     await db.commit()
     return messages
+
+
+async def forward(
+    db: AsyncSession,
+    auth: Auth,
+    chat: WhatsAppChat,
+    message_id: int,
+    targets: Sequence[uuid.UUID],
+) -> int:
+    """Encaminha a mensagem de `chat` (o texto ou o arquivo, com a legenda) para as conversas
+    escolhidas do mesmo número, marcada como encaminhada e sem a assinatura. O arquivo não é
+    copiado: a nova mensagem aponta para o mesmo (os da pasta media nunca saem). Vai pela fila,
+    como os arquivos. Devolve para quantas conversas foi."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if not forwardable(message):
+        raise HTTPException(422, NOT_FORWARDABLE)
+    ids = list(dict.fromkeys(targets))
+    chats = (
+        await db.scalars(
+            select(WhatsAppChat).where(
+                WhatsAppChat.channel_id == chat.channel_id,
+                WhatsAppChat.public_id.in_(ids),
+                WhatsAppChat.blocked_at.is_(None),
+            )
+        )
+    ).all()
+    if not chats:
+        raise HTTPException(422, NO_TARGET)
+    now = datetime.now(UTC)
+    copies = []
+    for target in chats:
+        copy = WhatsAppMessage(
+            chat_id=target.id,
+            wa_id=new_wa_id(),
+            from_me=True,
+            author_id=auth.user.id,
+            # Pelo tipo do arquivo: a figurinha vai como foto e a mensagem de voz, como áudio.
+            kind=kind_for(message.mime_type) if message.media_path else "text",
+            body=message.body,
+            file_name=message.file_name,
+            media_path=message.media_path,
+            mime_type=message.mime_type,
+            file_size=message.file_size,
+            forwarded=True,
+            status="pending",
+            sent_at=now,
+        )
+        db.add(copy)
+        copies.append(copy)
+        target.last_message_at = now
+    await db.flush()
+    for copy in copies:
+        jobs.enqueue(db, "whatsapp.send", message_id=copy.id)
+    await db.commit()
+    return len(chats)
 
 
 # Os tipos que o navegador mostra na própria tela; o resto só baixa (um HTML ou SVG mandado pelo
@@ -923,6 +1086,8 @@ async def _ingest_message(
             file_name=event.get("file_name"),
             mime_type=event.get("mime"),
             file_size=event.get("size"),
+            reply_to_wa_id=event.get("reply_to"),
+            forwarded=bool(event.get("forwarded")),
             status=(event.get("status") or "sent") if event.get("from_me") else "received",
             sent_at=sent_at,
         )

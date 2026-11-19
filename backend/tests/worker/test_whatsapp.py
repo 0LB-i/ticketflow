@@ -172,7 +172,7 @@ class PonteFora(Bridge):
     def __init__(self) -> None:
         super().__init__(socket=None)  # type: ignore[arg-type]
 
-    async def send_text(self, *_args: Any) -> None:
+    async def send_text(self, *_args: Any, **_kwargs: Any) -> None:
         raise BridgeError(DOWN)
 
 
@@ -204,7 +204,7 @@ def test_entregue_que_chega_durante_o_envio_nao_volta_para_enviada(
             def __init__(self) -> None:
                 super().__init__(socket=None)  # type: ignore[arg-type]
 
-            async def send_text(self, *_args: Any) -> None:
+            async def send_text(self, *_args: Any, **_kwargs: Any) -> None:
                 async with sm() as outra:
                     await outra.execute(
                         update(WhatsAppMessage)
@@ -230,7 +230,7 @@ def test_envio_demorado_nao_segura_transacao_aberta(db: Session, settings: Setti
         def __init__(self) -> None:
             super().__init__(socket=None)  # type: ignore[arg-type]
 
-        async def send_text(self, *_args: Any) -> None:
+        async def send_text(self, *_args: Any, **_kwargs: Any) -> None:
             await asyncio.sleep(1.5)
 
     async def main() -> None:

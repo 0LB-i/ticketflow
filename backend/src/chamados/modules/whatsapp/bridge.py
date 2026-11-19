@@ -54,9 +54,22 @@ class Bridge:
     async def logout(self, channel: uuid.UUID) -> None:
         await self._request("POST", f"/channels/{channel}/logout")
 
-    async def send_text(self, channel: uuid.UUID, jid: str, text: str, wa_id: str) -> None:
+    async def send_text(
+        self,
+        channel: uuid.UUID,
+        jid: str,
+        text: str,
+        wa_id: str,
+        *,
+        quoted: dict[str, Any] | None = None,
+        forwarded: bool = False,
+    ) -> None:
+        """`quoted`: a mensagem respondida (id, from_me, participant, text); `forwarded`: vai
+        marcada como encaminhada."""
         await self._request(
-            "POST", f"/channels/{channel}/send", json={"jid": jid, "text": text, "id": wa_id}
+            "POST",
+            f"/channels/{channel}/send",
+            json={"jid": jid, "text": text, "id": wa_id, "quoted": quoted, "forwarded": forwarded},
         )
 
     async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
@@ -106,6 +119,8 @@ class Bridge:
         file_name: str | None,
         caption: str | None,
         wa_id: str,
+        quoted: dict[str, Any] | None = None,
+        forwarded: bool = False,
     ) -> None:
         """Envia um arquivo da pasta `media` (o caminho é relativo a ela). Um arquivo grande leva
         minutos para subir ao WhatsApp: por isso só a fila do worker chama."""
@@ -120,6 +135,8 @@ class Bridge:
                 "file_name": file_name,
                 "caption": caption,
                 "id": wa_id,
+                "quoted": quoted,
+                "forwarded": forwarded,
             },
             seconds=30 * 60,
         )

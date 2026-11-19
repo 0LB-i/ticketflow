@@ -2,7 +2,8 @@
 Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as conversas
 fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a do topo da tela, aqui só no
 WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos contatos e dos
-grupos, o envio de texto e de arquivos e os ticks. A conversa aberta pergunta a cada 3 s se mudou
+grupos, o envio de texto e de arquivos (respondendo a uma mensagem), encaminhar para outras
+conversas do número e os ticks. A conversa aberta pergunta a cada 3 s se mudou
 algo (`versao`: 204 sem mudança) e a lista, a cada 5 s; a fase 2 troca isso por SSE. As regras
 ficam em `modules/whatsapp/service`.
 """
@@ -65,6 +66,9 @@ class Bubble:
     time: str
     # O nome em cima do balão: quem do TicketFlow respondeu, ou quem mandou no grupo.
     who: str | None
+    # A mensagem respondida (quando está guardada) e de quem ela é.
+    reply: WhatsAppMessage | None = None
+    reply_who: str | None = None
 
 
 class Labels:
@@ -95,22 +99,32 @@ class Labels:
         return self.time(value) if local == self.today else self.day(local)
 
 
-def _bubbles(page: LoggedPage, chat: WhatsAppChat, messages: list[WhatsAppMessage]) -> list[Bubble]:
+def _who(page: LoggedPage, chat: WhatsAppChat, m: WhatsAppMessage) -> str | None:
+    """Quem mandou: quem do TicketFlow respondeu (ou o celular), ou quem mandou no grupo."""
+    if m.from_me:
+        return m.author.display_name if m.author else page.t("whatsapp.peloCelular")
+    if chat.is_group:
+        return m.sender_name or (contact_label(m.sender_jid) if m.sender_jid else None)
+    return None
+
+
+def _bubbles(
+    page: LoggedPage,
+    chat: WhatsAppChat,
+    messages: list[WhatsAppMessage],
+    replies: dict[str, WhatsAppMessage],
+) -> list[Bubble]:
     labels = Labels(page)
     bubbles = []
     previous: date | None = None
     for m in messages:
         local = m.sent_at.astimezone(LOCAL_TZ).date()
-        who: str | None
-        if m.from_me:
-            who = m.author.display_name if m.author else page.t("whatsapp.peloCelular")
-        elif chat.is_group:
-            who = m.sender_name or (contact_label(m.sender_jid) if m.sender_jid else None)
-        else:
-            who = None
-        bubbles.append(
-            Bubble(m, labels.day(local) if local != previous else None, labels.time(m.sent_at), who)
-        )
+        day = labels.day(local) if local != previous else None
+        bubble = Bubble(m, day, labels.time(m.sent_at), _who(page, chat, m))
+        if m.reply_to_wa_id and (r := replies.get(m.reply_to_wa_id)) is not None:
+            bubble.reply = r
+            bubble.reply_who = _who(page, chat, r) or chat_label(chat)
+        bubbles.append(bubble)
         previous = local
     return bubbles
 
@@ -219,6 +233,7 @@ async def _render(
     lista = list_version(rows, found, labels.today, manager, interno_nao_lidas, whatsapp_nao_lidas)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
+    replies = await service.replied(db, chat, messages) if chat else {}
     return page.render(
         "whatsapp/index.html",
         status_code=status_code,
@@ -230,7 +245,10 @@ async def _render(
         ordem=ordem,
         q=q,
         found=found,
-        bubbles=_bubbles(page, chat, messages) if chat else [],
+        bubbles=_bubbles(page, chat, messages, replies) if chat else [],
+        # Para onde encaminhar: as outras conversas do número.
+        targets=await service.forward_targets(db, chat) if chat and not only_list else [],
+        forwardable=service.forwardable,
         version=version(messages),
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
@@ -519,6 +537,33 @@ async def block(
     return response
 
 
+@router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/encaminhar")
+async def forward(
+    chat_id: str,
+    message_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    volta: Field = "",
+    para: Annotated[list[str] | None, Form()] = None,
+) -> Response:
+    """Encaminha para as conversas escolhidas na janela (do mesmo número) e volta para a conversa
+    (`volta`), com o aviso."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    ids = [i for i in (_uuid(c) for c in para or []) if i is not None]
+    # Só endereços da própria tela (nada de redirecionar para outro site).
+    url = volta if volta.startswith(URL) and "//" not in volta else f"{URL}/conversa/{chat_id}"
+    response = RedirectResponse(url, status_code=303)
+    try:
+        n = await service.forward(db, page.auth, chat, message_id, ids)
+    except HTTPException as exc:
+        page.flash(response, ("error", page.api_message(exc)))
+    else:
+        page.flash(response, ("success", page.t("whatsapp.encaminhada", n=n)))
+    return response
+
+
 @router.get(URL + "/conversa/{chat_id}/foto")
 async def avatar(chat_id: str, request: Request, page: LoggedPageDep, db: DB) -> FileResponse:
     """A foto do contato ou do grupo (a URL leva `?v=` de quando foi olhada: muda com a foto)."""
@@ -560,18 +605,20 @@ async def send(
     texto: Field = "",
     filtro: Field = "todas",
     ordem: Field = "recentes",
+    responde: Field = "",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
 ) -> Response:
     check_csrf(page, csrf_token)
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     chosen = [f for f in arquivos or [] if f.filename]
+    reply_to = int(responde) if responde.isdigit() else None
     try:
         if chosen:
             uploads = [service.Upload(f.filename or "", f.content_type, f.file) for f in chosen]
             media = media_dir(request.app.state.settings)
-            await service.send_files(db, media, page.auth, chat, uploads, texto)
+            await service.send_files(db, media, page.auth, chat, uploads, texto, reply_to)
         else:
-            await service.send_text(db, bridge, page.auth, chat, texto)
+            await service.send_text(db, bridge, page.auth, chat, texto, reply_to)
     except HTTPException as exc:
         error = page.api_message(exc)
         return await _render(

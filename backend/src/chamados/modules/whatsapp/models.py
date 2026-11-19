@@ -146,7 +146,8 @@ class WhatsAppPin(Base):
 class WhatsAppMessage(Base):
     """Mensagem de uma conversa. `wa_id` é o id do WhatsApp (o das enviadas daqui é gerado pelo
     TicketFlow antes do envio, e a cópia que a ponte devolve é ignorada pelo índice único).
-    `author_id`: quem do TicketFlow mandou; nossa sem autor = mandada pelo celular."""
+    `author_id`: quem do TicketFlow mandou; nossa sem autor = mandada pelo celular. `forwarded`:
+    encaminhada (daqui, de outra conversa do número; ou a que chegou marcada assim)."""
 
     __tablename__ = "whatsapp_messages"
     __table_args__ = (
@@ -181,6 +182,10 @@ class WhatsAppMessage(Base):
     media_path: Mapped[str | None] = mapped_column(Text)
     mime_type: Mapped[str | None] = mapped_column(Text)
     file_size: Mapped[int | None] = mapped_column(BigInteger)
+    # A mensagem respondida, pelo id do WhatsApp (na mesma conversa): a de lá pode chegar antes
+    # dela (o histórico) ou ser de antes do pareamento (aí o balão vai sem a citação).
+    reply_to_wa_id: Mapped[str | None] = mapped_column(Text)
+    forwarded: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     status: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

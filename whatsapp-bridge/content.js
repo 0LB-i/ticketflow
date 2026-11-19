@@ -72,6 +72,14 @@ function describe(content) {
   }
 }
 
+// O contexto da mensagem (a respondida e se veio encaminhada); o texto simples não tem.
+function contextOf(content) {
+  const type = getContentType(content);
+  const inner = type ? content[type] : null;
+  if (type === 'documentWithCaptionMessage') return contextOf(inner?.message || {});
+  return inner && typeof inner === 'object' ? inner.contextInfo || null : null;
+}
+
 export function messageEvent(channel, msg, { history = false } = {}) {
   const key = msg?.key;
   if (!key?.remoteJid || !key.id || ignoredJid(key.remoteJid)) return null;
@@ -82,6 +90,7 @@ export function messageEvent(channel, msg, { history = false } = {}) {
   const jid = preferPhone(key.remoteJid, key.remoteJidAlt);
   const group = jid.endsWith('@g.us');
   const fromMe = Boolean(key.fromMe);
+  const context = contextOf(content);
   return {
     type: 'message',
     channel,
@@ -99,9 +108,29 @@ export function messageEvent(channel, msg, { history = false } = {}) {
     // A nossa mandada pelo celular (ou do histórico) já chega com o estado (os ticks); no
     // histórico, às vezes só nas confirmações de quem recebeu (userReceipt).
     status: fromMe ? statusName(msg.status) ?? receiptsStatus(msg.userReceipt) : null,
+    reply_to: context?.stanzaId || null,
+    forwarded: Boolean(context?.isForwarded),
     ...described,
   };
 }
+
+// As opções do sendMessage: o id que o TicketFlow gerou e a mensagem respondida (`quoted`, que o
+// TicketFlow manda como { id, from_me, participant, text }). A Baileys só precisa da chave e de um
+// conteúdo para a prévia da citação: vai o texto (ou o tipo, "📷 Foto"), não o arquivo.
+export function sendOptions(jid, { id, quoted } = {}) {
+  const options = {};
+  if (id) options.messageId = id;
+  if (quoted?.id) {
+    options.quoted = {
+      key: { remoteJid: jid, id: String(quoted.id), fromMe: Boolean(quoted.from_me), participant: quoted.participant || undefined },
+      message: { conversation: String(quoted.text || '') },
+    };
+  }
+  return options;
+}
+
+// Encaminhada: o WhatsApp mostra "Encaminhada" em cima da mensagem.
+export const FORWARDED = { isForwarded: true, forwardingScore: 1 };
 
 // Os tipos que têm arquivo para baixar.
 export const MEDIA_KINDS = new Set(['image', 'video', 'gif', 'audio', 'voice', 'document', 'sticker']);
