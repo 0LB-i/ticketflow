@@ -303,8 +303,9 @@
    amostra do menu mostra a cor dela.
    Padrão: o cinza translúcido dos desenhos escurece o fundo claro e clareia o escuro, e a cor muda
    com o tema. Os outros são escuros nos dois temas: um bloco de 960 px que se repete sem emenda
-   (static/img/whatsapp/, gerados por um script de padrão doodle com ícones do Feather, MIT), com as
-   bordas escurecidas. Um valor desconhecido no navegador fica com o padrão. */
+   (static/img/whatsapp/, gerados por um script de padrão doodle com ícones do Feather, MIT), mostrado
+   a 640 px para os desenhos ficarem menores, com as bordas escurecidas. Um valor desconhecido no
+   navegador fica com o padrão. */
 :root,
 [data-fundo-whatsapp='padrao'] {
   --tf-conversa: #efe9e1;
@@ -321,27 +322,33 @@
   --tf-conversa: #0d1828;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/escura.svg');
+  --tf-desenho-tamanho: 100% 100%, 640px;
 }
 [data-fundo-whatsapp='verde-petroleo'] {
   --tf-conversa: #0b1f1c;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/verde-petroleo.svg');
+  --tf-desenho-tamanho: 100% 100%, 640px;
 }
 [data-fundo-whatsapp='laranja'] {
   --tf-conversa: #1f1208;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/laranja.svg');
+  --tf-desenho-tamanho: 100% 100%, 640px;
 }
 [data-fundo-whatsapp='roxo'] {
   --tf-conversa: #1a1129;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/roxo.svg');
+  --tf-desenho-tamanho: 100% 100%, 640px;
 }
 [data-fundo-whatsapp='grafite'] {
   --tf-conversa: #151515;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/grafite.svg');
+  --tf-desenho-tamanho: 100% 100%, 640px;
 }
 @utility fundo-whatsapp {
   background-image: var(--tf-desenho);
+  background-size: var(--tf-desenho-tamanho, auto);
 }
