@@ -1,7 +1,8 @@
 {#- Um número do WhatsApp: a conexão (o QR code para ler no celular) e os dados: nome, grupo,
-    responsáveis e a assinatura com o nome de quem respondeu (web/admin_whatsapp.py). -#}
+    responsáveis e a assinatura com o nome de quem respondeu; e as conversas bloqueadas
+    (web/admin_whatsapp.py). -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, button_class, checkbox, field, select_field with context %}
+{% from "_ui.html" import alert, badge, button_class, checkbox, field, select_field with context %}
 {% from "_fields.html" import dialog with context %}
 {% from "admin/_whatsapp.html" import state_badge with context %}
 
@@ -73,6 +74,34 @@
       <p class="-mt-3 pl-6 text-sm text-muted">{{ t("whatsappAdmin.assinarDica") }}</p>
       <div><button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button></div>
     </form>
+  </section>
+
+  {#- As conversas que os responsáveis bloquearam (ou marcaram como spam) na tela do WhatsApp:
+      somem da lista de todos; desbloquear traz de volta, com o que chegou nesse tempo. #}
+  <section id="bloqueados" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="bloqueados-titulo">
+    <h2 id="bloqueados-titulo" class="font-semibold">{{ t("whatsappAdmin.bloqueados") }}</h2>
+    {%- if blocked %}
+    <ul class="flex flex-col">
+      {%- for c in blocked %}
+      <li class="flex flex-wrap items-center gap-3 border-b border-border py-2 last:border-b-0">
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate font-medium">{{ chat_label(c) }}</span>
+          <span class="text-sm text-muted">
+            {%- if chat_label(c) != contact_label(c.jid) %}{{ contact_label(c.jid) }} · {% endif -%}
+            {{ t("whatsappAdmin.bloqueadoPor", quem=(c.blocked_by.display_name if c.blocked_by else "—"), dia=day(c.blocked_at)) }}
+          </span>
+        </span>
+        {{ badge(t("whatsappAdmin.motivo." ~ c.blocked), "red" if c.blocked == "spam" else "gray") }}
+        <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/desbloquear/{{ c.public_id }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("whatsappAdmin.desbloquear") }}</button>
+        </form>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="text-muted">{{ t("whatsappAdmin.semBloqueados") }}</p>
+    {%- endif %}
   </section>
 
   {%- if state == "connected" %}

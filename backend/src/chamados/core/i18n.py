@@ -278,4 +278,8 @@ EN: dict[str, str] = {
         "Enter the numbers with the country and area codes."
     ),
     "Escolha uma foto (JPG, PNG ou WebP).": "Choose a photo (JPG, PNG or WebP).",
+    "Só os responsáveis pelo número bloqueiam conversas.": (
+        "Only the number's managers can block chats."
+    ),
+    "Motivo do bloqueio inválido.": "Invalid block reason.",
 }

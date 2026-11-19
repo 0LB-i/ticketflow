@@ -363,6 +363,7 @@ async def _panel(
         status_code=status_code,
         chat=chat,
         info=info,
+        manager=await service.is_manager(db, page.auth.actor.user_id, chat.channel_id),
         ok=ok,
         error=error,
         added=added or [],
@@ -472,6 +473,30 @@ async def group_picture(
         return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
     ok = page.t("whatsapp.painel.fotoTrocada")
     return await _panel(page, db, bridge, chat, ok=ok)
+
+
+@router.post(URL + "/conversa/{chat_id}/bloquear")
+async def block(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    motivo: Field = "block",
+) -> Response:
+    """Bloqueia ou marca como spam (só os responsáveis pelo número): a conversa some da lista e a
+    tela volta à lista do número, com o aviso."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    await service.block_chat(db, page.auth, page.request, chat, motivo)
+    channel = await db.get(WhatsAppChannel, chat.channel_id)
+    url = f"{URL}?numero={channel.public_id}" if channel else URL
+    response: Response
+    if page.request.headers.get("HX-Request"):
+        response = Response(status_code=204, headers={"HX-Redirect": url})
+    else:
+        response = RedirectResponse(url, status_code=303)
+    page.flash(response, ("success", page.t("whatsapp.painel.bloqueado." + motivo)))
+    return response
 
 
 @router.get(URL + "/conversa/{chat_id}/foto")

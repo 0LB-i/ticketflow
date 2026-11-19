@@ -776,6 +776,78 @@ def test_a_lista_so_volta_quando_muda(client: TestClient, db: Session, settings:
     assert client.get(url).status_code == 200
 
 
+def test_responsavel_bloqueia_e_a_administracao_desbloqueia(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    db.add(WhatsAppChannelManager(channel_id=canal.id, user_id=ana.id))
+    db.commit()
+    outro = "5511888880000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Promoção imperdível"),
+        _msg(canal, "J1", "Oi", jid=outro, sender=outro, push_name="João"),
+    )
+    maria = _conversa(db)
+    url = f"/whatsapp/conversa/{maria.public_id}"
+    # Quem não é responsável não vê os botões nem consegue bloquear.
+    entrar(client, "bia@x.com")
+    assert "Marcar como spam" not in client.get(f"{url}/dados").text
+    r = client.post(f"{url}/bloquear", data={"csrf_token": token_csrf(client), "motivo": "spam"})
+    assert r.status_code == 403
+    client.post("/api/v1/auth/logout")
+    # A responsável marca como spam: a conversa some da lista e da busca de todos.
+    entrar(client, "ana@x.com")
+    html = client.get(f"{url}/dados").text
+    assert "Bloquear" in html and "Marcar como spam" in html
+    dados = {"csrf_token": token_csrf(client), "motivo": "spam"}
+    r = client.post(f"{url}/bloquear", data=dados, headers={"HX-Request": "true"})
+    assert (
+        r.status_code == 204 and r.headers["HX-Redirect"] == f"/whatsapp?numero={canal.public_id}"
+    )
+    assert _lista(client) == ["João"]
+    assert "Promoção" not in client.get("/whatsapp", params={"q": "promo"}).text
+    dados["motivo"] = "outro"
+    assert client.post(f"{url}/bloquear", data=dados).status_code == 422
+    # O que chega continua guardado, sem contar como não lida.
+    _chega(settings, _msg(canal, "M2", "Mais promoção"))
+    maria = _conversa(db)
+    assert maria.unread == 0 and maria.blocked == "spam" and maria.blocked_by_id == ana.id
+    assert db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M2")) is not None
+    bloqueio = db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_chat.blocked"))
+    assert bloqueio is not None and bloqueio.after == {"jid": CLIENTE, "reason": "spam"}
+    client.post("/api/v1/auth/logout")
+    entrar(client, "bia@x.com")
+    assert _lista(client) == ["João"]
+    # A responsável que não é administradora não abre a administração do número.
+    client.post("/api/v1/auth/logout")
+    entrar(client, "ana@x.com")
+    assert client.get(f"/admin/whatsapp/{canal.public_id}").status_code == 403
+    client.post("/api/v1/auth/logout")
+    # A administração lista as bloqueadas e desbloqueia.
+    entrar(client, "adm@x.com")
+    admin = f"/admin/whatsapp/{canal.public_id}"
+    html = client.get(admin).text.split('id="bloqueados"')[1]
+    assert (
+        "Maria Cliente" in html
+        and "+5511999990000" in html
+        and "Spam" in html
+        and "por Ana" in html
+    )
+    r = client.post(
+        f"{admin}/desbloquear/{maria.public_id}", data={"csrf_token": token_csrf(client)}
+    )
+    assert r.status_code == 200 and "Nenhuma conversa bloqueada." in r.text
+    assert _conversa(db).blocked is None
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_chat.unblocked"))
+    client.post("/api/v1/auth/logout")
+    entrar(client, "bia@x.com")
+    assert sorted(_lista(client)) == ["João", "Maria Cliente"]
+
+
 def test_no_grupo_do_whatsapp_aparece_quem_mandou(
     client: TestClient, db: Session, settings: Settings
 ) -> None:

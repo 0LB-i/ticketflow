@@ -1021,6 +1021,16 @@
         "408": "Saiu do grupo há pouco",
         "409": "Já está no grupo",
         "outro": "Não foi possível adicionar"
+      },
+      "bloquear": "Bloquear",
+      "marcarSpam": "Marcar como spam",
+      "confirmar": {
+        "block": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
+        "spam": "Marcar esta conversa como spam? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia."
+      },
+      "bloqueado": {
+        "block": "Conversa bloqueada.",
+        "spam": "Conversa marcada como spam."
       }
     },
     "fixar": "Fixar conversa",
@@ -1085,6 +1095,15 @@
       "passkey_required": "Exige passkey"
     },
     "passkey": "O WhatsApp pediu a passkey (chave de acesso) desta conta para conectar um aparelho novo, e a ponte ainda não consegue responder a esse pedido. Por isso o celular pediu para ler o QR code de novo. Se a conta tem uma chave de acesso (no celular: Configurações → Conta → Chaves de acesso), apague-a e tente de novo; depois de conectar, ela pode ser criada outra vez.",
-    "tentarDeNovo": "Tentar de novo"
+    "tentarDeNovo": "Tentar de novo",
+    "bloqueados": "Conversas bloqueadas",
+    "semBloqueados": "Nenhuma conversa bloqueada.",
+    "bloqueadoPor": "por {quem} em {dia}",
+    "motivo": {
+      "block": "Bloqueada",
+      "spam": "Spam"
+    },
+    "desbloquear": "Desbloquear",
+    "desbloqueado": "Conversa desbloqueada."
   }
 }

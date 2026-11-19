@@ -120,6 +120,20 @@
     </section>
     {%- endif %}
     {%- endif %}
+
+    {#- Só os responsáveis pelo número: a conversa some da lista de todos (o WhatsApp não muda); a
+        administração do número lista as bloqueadas e desbloqueia. #}
+    {%- if manager %}
+    <div class="flex flex-wrap gap-2 border-t border-border pt-4">
+      {%- for motivo, rotulo in (("block", "whatsapp.painel.bloquear"), ("spam", "whatsapp.painel.marcarSpam")) %}
+      <form method="post" action="{{ base }}/bloquear" hx-post="{{ base }}/bloquear" hx-swap="none" hx-confirm="{{ t('whatsapp.painel.confirmar.' ~ motivo) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="motivo" value="{{ motivo }}">
+        <button type="submit" class="{{ button_class('danger' if motivo == 'spam' else 'secondary') }}">{{ t(rotulo) }}</button>
+      </form>
+      {%- endfor %}
+    </div>
+    {%- endif %}
   </div>
 </aside>
 {%- if changed %}

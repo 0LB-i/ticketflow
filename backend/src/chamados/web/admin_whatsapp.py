@@ -1,5 +1,6 @@
 """Números do WhatsApp (admin.organization): cadastrar o número, escolher o grupo que o usa e os
-responsáveis, ligar pelo QR code e desconectar. O estado e o QR code vêm da ponte, ao vivo; sem
+responsáveis, ligar pelo QR code, desconectar e desbloquear as conversas que os responsáveis
+bloquearam. O estado e o QR code vêm da ponte, ao vivo; sem
 ela, a tela mostra o último estado guardado e avisa. As regras ficam em `modules/whatsapp/service`.
 """
 
@@ -12,13 +13,15 @@ from sqlalchemy import select
 
 from chamados.core.i18n import translate
 from chamados.core.permissions import P
+from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.organization.models import Team
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import BridgeError
 from chamados.modules.whatsapp.models import WhatsAppChannel
+from chamados.web.formatting import format_date
 from chamados.web.page import LoggedPage, check_csrf, requires
-from chamados.web.whatsapp import BridgeDep
+from chamados.web.whatsapp import BridgeDep, chat_label, contact_label
 
 router = APIRouter()
 
@@ -136,6 +139,10 @@ async def _edit(
         bridge_up=bridge_up,
         teams=await _teams(db),
         members=members,
+        blocked=await service.blocked_chats(db, channel),
+        chat_label=chat_label,
+        contact_label=contact_label,
+        day=lambda value: format_date(page.locale, value.astimezone(LOCAL_TZ).date()),
         form=form
         or {
             "nome": channel.name,
@@ -205,6 +212,20 @@ async def connect(
         await service.connect(db, bridge, channel)
     except BridgeError as exc:
         page.flash(response, ("error", translate(str(exc), page.locale)))
+    return response
+
+
+@router.post(URL + "/{channel_id}/desbloquear/{chat_id}")
+async def unblock(
+    channel_id: str, chat_id: str, page: Admin, db: DB, csrf_token: Field = ""
+) -> Response:
+    check_csrf(page, csrf_token)
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    await service.unblock_chat(
+        db, page.auth, page.request, channel, _uuid(chat_id) or uuid.UUID(int=0)
+    )
+    response = RedirectResponse(f"{URL}/{channel.public_id}#bloqueados", status_code=303)
+    page.flash(response, ("success", page.t("whatsappAdmin.desbloqueado")))
     return response
 
 

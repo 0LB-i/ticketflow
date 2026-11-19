@@ -1021,6 +1021,16 @@
         "408": "Left the group recently",
         "409": "Already in the group",
         "outro": "Could not add"
+      },
+      "bloquear": "Block",
+      "marcarSpam": "Mark as spam",
+      "confirmar": {
+        "block": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
+        "spam": "Mark this chat as spam? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it."
+      },
+      "bloqueado": {
+        "block": "Chat blocked.",
+        "spam": "Chat marked as spam."
       }
     },
     "fixar": "Pin chat",
@@ -1085,6 +1095,15 @@
       "passkey_required": "Passkey required"
     },
     "passkey": "WhatsApp asked for this account's passkey to link a new device, and the bridge can't answer that request yet. That's why the phone asked to scan the QR code again. If the account has a passkey (on the phone: Settings → Account → Passkeys), delete it and try again; it can be created again after connecting.",
-    "tentarDeNovo": "Try again"
+    "tentarDeNovo": "Try again",
+    "bloqueados": "Blocked chats",
+    "semBloqueados": "No blocked chats.",
+    "bloqueadoPor": "by {quem} on {dia}",
+    "motivo": {
+      "block": "Blocked",
+      "spam": "Spam"
+    },
+    "desbloquear": "Unblock",
+    "desbloqueado": "Chat unblocked."
   }
 }

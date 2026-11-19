@@ -33,6 +33,7 @@ from chamados.modules.jobs import service as jobs
 from chamados.modules.organization.models import Team, TeamMember
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError
 from chamados.modules.whatsapp.models import (
+    BLOCK_REASONS,
     STATES,
     WhatsAppChannel,
     WhatsAppChannelManager,
@@ -63,6 +64,8 @@ GROUP_NAME_REQUIRED = "Informe o nome do grupo."
 GROUP_NAME_TOO_LONG = "O nome do grupo passou do limite de 100 caracteres."
 NO_PHONES = "Informe os números com o código do país e o DDD."
 NOT_AN_IMAGE = "Escolha uma foto (JPG, PNG ou WebP)."
+NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
+INVALID_REASON = "Motivo do bloqueio inválido."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -132,7 +135,11 @@ async def list_chats(
             WhatsAppPin,
             (WhatsAppPin.chat_id == WhatsAppChat.id) & (WhatsAppPin.user_id == user_id),
         )
-        .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.last_message_at.is_not(None))
+        .where(
+            WhatsAppChat.channel_id == channel.id,
+            WhatsAppChat.last_message_at.is_not(None),
+            WhatsAppChat.blocked.is_(None),
+        )
         .order_by(
             WhatsAppPin.position.asc().nulls_last(),
             *(
@@ -173,6 +180,7 @@ async def search_messages(
         .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
         .where(
             WhatsAppChat.channel_id == channel.id,
+            WhatsAppChat.blocked.is_(None),
             func.unaccent(WhatsAppMessage.body).ilike(func.unaccent(term), escape=LIKE_ESCAPE),
         )
         .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
@@ -290,6 +298,7 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
             select(WhatsAppChat).where(
                 WhatsAppChat.channel_id == chat.channel_id,
                 WhatsAppChat.jid.endswith("@s.whatsapp.net"),
+                WhatsAppChat.blocked.is_(None),
                 WhatsAppChat.jid.not_in(inside) if inside else true(),
             )
         )
@@ -422,6 +431,86 @@ async def set_group_picture(
         await bridge.group_picture(channel.public_id, chat.jid, str(relative))
     finally:
         (media / relative).unlink(missing_ok=True)
+
+
+# Bloqueio --------------------------------------------------------------------------------------
+
+
+async def is_manager(db: AsyncSession, user_id: int, channel_id: int) -> bool:
+    """Responsável pelo número: bloqueia conversas (e vai decidir o acesso a elas, na fase 2)."""
+    found = await db.scalar(
+        select(WhatsAppChannelManager.user_id).where(
+            WhatsAppChannelManager.channel_id == channel_id,
+            WhatsAppChannelManager.user_id == user_id,
+        )
+    )
+    return found is not None
+
+
+async def block_chat(
+    db: AsyncSession, auth: Auth, request: Request | None, chat: WhatsAppChat, reason: str
+) -> None:
+    """Bloqueia (ou marca como spam) a conversa no TicketFlow: some da lista e da busca de todos
+    que atendem o número. O WhatsApp não muda: as mensagens continuam chegando e ficam guardadas."""
+    if not await is_manager(db, auth.user.id, chat.channel_id):
+        raise HTTPException(403, NOT_MANAGER)
+    if reason not in BLOCK_REASONS:
+        raise HTTPException(422, INVALID_REASON)
+    chat.blocked = reason
+    chat.blocked_at = datetime.now(UTC)
+    chat.blocked_by_id = auth.user.id
+    chat.unread = 0
+    record(
+        db,
+        "whatsapp_chat.blocked",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_chat",
+        target_id=chat.public_id,
+        after={"jid": chat.jid, "reason": reason},
+    )
+    await db.commit()
+
+
+async def blocked_chats(db: AsyncSession, channel: WhatsAppChannel) -> Sequence[WhatsAppChat]:
+    """As conversas bloqueadas do número, as mais recentes primeiro (a administração do número)."""
+    return (
+        await db.scalars(
+            select(WhatsAppChat)
+            .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.blocked.is_not(None))
+            .order_by(WhatsAppChat.blocked_at.desc())
+        )
+    ).all()
+
+
+async def unblock_chat(
+    db: AsyncSession,
+    auth: Auth,
+    request: Request | None,
+    channel: WhatsAppChannel,
+    chat_id: uuid.UUID,
+) -> WhatsAppChat:
+    """Desbloqueia (administração do número): a conversa volta à lista, com o que chegou."""
+    chat = await db.scalar(
+        select(WhatsAppChat).where(
+            WhatsAppChat.public_id == chat_id, WhatsAppChat.channel_id == channel.id
+        )
+    )
+    if chat is None:
+        raise HTTPException(404, NOT_FOUND)
+    before = {"jid": chat.jid, "reason": chat.blocked}
+    chat.blocked = chat.blocked_at = chat.blocked_by_id = None
+    record(
+        db,
+        "whatsapp_chat.unblocked",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_chat",
+        target_id=chat.public_id,
+        before=before,
+    )
+    await db.commit()
+    return chat
 
 
 # Fixadas ----------------------------------------------------------------------------------------
@@ -690,6 +779,7 @@ async def request_avatars(db: AsyncSession, bridge: Bridge, channel_id: int) -> 
             .where(
                 WhatsAppChat.channel_id == channel.id,
                 WhatsAppChat.last_message_at.is_not(None),
+                WhatsAppChat.blocked.is_(None),
                 ~WhatsAppChat.jid.endswith("@lid"),
                 (WhatsAppChat.avatar_checked_at.is_(None))
                 | (WhatsAppChat.avatar_checked_at < since),
@@ -773,7 +863,7 @@ async def _ingest_message(
         return  # já estava guardada (a cópia do que enviamos daqui, ou um evento repetido)
     if chat.last_message_at is None or sent_at > chat.last_message_at:
         chat.last_message_at = sent_at
-    if not event.get("from_me") and not event.get("history"):
+    if not event.get("from_me") and not event.get("history") and not chat.blocked:
         chat.unread += 1
 
 
