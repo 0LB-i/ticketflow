@@ -5,6 +5,7 @@ import re
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -43,6 +44,11 @@ class PonteFalsa(Bridge):
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
         self.fotos: list[tuple[uuid.UUID, list[str]]] = []
+        self.dados: dict[str, Any] = {}
+        self.renomeados: list[tuple[str, str]] = []
+        self.adicionar: dict[str, str] = {}
+        self.fotos_do_grupo: list[tuple[str, bytes]] = []
+        self.media = Path()
 
     def _confere(self) -> None:
         if self.fora:
@@ -72,6 +78,26 @@ class PonteFalsa(Bridge):
     async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
         self._confere()
         self.fotos.append((channel, jids))
+
+    async def info(self, channel: uuid.UUID, jid: str) -> dict[str, Any]:
+        self._confere()
+        return self.dados
+
+    async def group_subject(self, channel: uuid.UUID, jid: str, subject: str) -> None:
+        self._confere()
+        self.renomeados.append((jid, subject))
+
+    async def group_add(
+        self, channel: uuid.UUID, jid: str, phones: list[str]
+    ) -> list[dict[str, Any]]:
+        self._confere()
+        return [
+            {"jid": f"{p}@s.whatsapp.net", "status": self.adicionar.get(p, "200")} for p in phones
+        ]
+
+    async def group_picture(self, channel: uuid.UUID, jid: str, path: str) -> None:
+        self._confere()
+        self.fotos_do_grupo.append((jid, (self.media / path).read_bytes()))
 
 
 @pytest.fixture
@@ -468,7 +494,7 @@ def test_fixadas_no_topo_na_ordem_de_cada_pessoa(
             data={"csrf_token": token_csrf(client), "fixar": valor},
             headers={"HX-Request": "true"},
         )
-        assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-fixadas"
+        assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-lista"
 
     fixar(ciro)
     fixar(duda)  # a última fixada fica em cima
@@ -567,6 +593,137 @@ def test_a_foto_do_contato_vem_da_ponte(
     criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
     entrar(client, "rui@x.com")
     assert client.get(f"/whatsapp/conversa/{maria.public_id}/foto").status_code == 403
+
+
+def test_painel_do_contato_com_o_nome_de_exibicao(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "M2", "Tudo bem?"))
+    maria = _conversa(db)
+    ponte.dados = {"about": "Disponível"}
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{maria.public_id}"
+    assert f'hx-get="{url}/dados"' in client.get(url).text
+    html = client.get(f"{url}/dados").text
+    assert 'id="painel"' in html and "Dados do contato" in html
+    assert "+5511999990000" in html and "Disponível" in html and "Maria Cliente" in html
+    assert re.search(r"Mensagens guardadas</dt><dd>2<", html)
+    # O nome de exibição troca o nome na lista, no topo e na busca (só no TicketFlow).
+    dados = {"csrf_token": token_csrf(client), "nome": "  Maria (financeiro) "}
+    r = client.post(f"{url}/nome-exibicao", data=dados)
+    assert r.status_code == 200 and r.headers["HX-Trigger"] == "whatsapp-lista"
+    assert "Nome de exibição salvo." in r.text and 'hx-swap-oob="true"' in r.text
+    assert _conversa(db).display_name == "Maria (financeiro)"
+    assert _lista(client) == ["Maria (financeiro)"]
+    assert _lista(client, q="financeiro") == ["Maria (financeiro)"]
+    assert ponte.renomeados == []  # não muda nada no WhatsApp
+    # Grande demais: o erro aparece no painel.
+    dados["nome"] = "x" * 101
+    r = client.post(f"{url}/nome-exibicao", data=dados)
+    assert r.status_code == 422 and "limite de 100 caracteres" in r.text
+    # Vazio volta ao nome do WhatsApp.
+    dados["nome"] = ""
+    client.post(f"{url}/nome-exibicao", data=dados)
+    assert _lista(client) == ["Maria Cliente"]
+    # Contato não é grupo: não renomeia nem adiciona.
+    r = client.post(f"{url}/grupo/nome", data={"csrf_token": token_csrf(client), "nome": "X"})
+    assert r.status_code == 422 and "não é um grupo" in r.text
+    # Sem a ponte, o painel abre com o que o TicketFlow sabe.
+    ponte.fora = True
+    html = client.get(f"{url}/dados").text
+    assert "A ponte do WhatsApp não está rodando." in html and "+5511999990000" in html
+
+
+def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    pedro = "5511777770000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(
+            canal,
+            "G1",
+            "Bom dia",
+            jid=GRUPO_WA,
+            sender=pedro,
+            push_name="Pedro",
+            chat_name="Equipe",
+        ),
+    )
+    grupo_wa = _conversa(db, GRUPO_WA)
+    ponte.dados = {
+        "subject": "Equipe",
+        "description": "Grupo da equipe",
+        "created": int(datetime(2026, 1, 5, tzinfo=UTC).timestamp()),
+        "participants": [
+            {"jid": "1@lid", "phone": None, "admin": None, "me": False},
+            {"jid": pedro, "phone": pedro, "admin": None, "me": False},
+            {
+                "jid": "5511555550000@s.whatsapp.net",
+                "phone": "5511555550000@s.whatsapp.net",
+                "admin": "superadmin",
+                "me": True,
+            },
+        ],
+    }
+    ponte.media = settings.whatsapp_dir / "media"
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{grupo_wa.public_id}"
+    html = client.get(f"{url}/dados").text
+    assert "Dados do grupo" in html and "Grupo da equipe" in html and "3 participantes" in html
+    participantes = html.split('id="participantes"')[1]
+    # Você e os admins primeiro; o nome que o TicketFlow conhece; o número escondido pelo LID.
+    assert (
+        participantes.index("Você")
+        < participantes.index("Pedro")
+        < participantes.index("Número escondido")
+    )
+    assert "+5511777770000" in participantes and "Admin" in participantes
+    csrf = token_csrf(client)
+    # Renomear: muda no WhatsApp e aqui.
+    r = client.post(f"{url}/grupo/nome", data={"csrf_token": csrf, "nome": " Equipe de suporte "})
+    assert r.status_code == 200 and "Grupo renomeado no WhatsApp." in r.text
+    assert ponte.renomeados == [(GRUPO_WA, "Equipe de suporte")]
+    assert _conversa(db, GRUPO_WA).name == "Equipe de suporte"
+    # Adicionar: cada número com o que o WhatsApp respondeu.
+    ponte.adicionar = {"5521988880000": "403"}
+    numeros = "+55 11 96666-0000, 5521988880000; 12"
+    r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": numeros})
+    adicionados = r.text.split('id="adicionados"')[1]
+    assert "+5511966660000" in adicionados and "Adicionado" in adicionados
+    assert "+5521988880000" in adicionados and "só aceita convite" in adicionados
+    assert "+12<" not in adicionados  # curto demais: não é número
+    r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": "abc"})
+    assert r.status_code == 422 and "código do país" in r.text
+    # Trocar a foto: só imagem; o arquivo vai para a ponte e não fica na pasta.
+    foto = {"foto": ("nova.png", b"\x89PNGfoto", "image/png")}
+    r = client.post(f"{url}/grupo/foto", data={"csrf_token": csrf}, files=foto)
+    assert r.status_code == 200 and "Foto do grupo trocada" in r.text
+    assert ponte.fotos_do_grupo == [(GRUPO_WA, b"\x89PNGfoto")]
+    assert not list((ponte.media / "out").rglob("foto-*"))
+    texto = {"foto": ("a.txt", b"oi", "text/plain")}
+    r = client.post(f"{url}/grupo/foto", data={"csrf_token": csrf}, files=texto)
+    assert r.status_code == 422 and "Escolha uma foto" in r.text
+
+    # O WhatsApp recusou (o número não é admin): a tela explica.
+    async def recusa(*_: Any) -> None:
+        raise BridgeError("O WhatsApp não deixou: o número precisa ser administrador do grupo.")
+
+    ponte.group_subject = recusa  # type: ignore[method-assign,assignment]
+    r = client.post(f"{url}/grupo/nome", data={"csrf_token": csrf, "nome": "Outro"})
+    assert r.status_code == 422 and "precisa ser administrador" in r.text
+    # Sem o token CSRF, nada muda.
+    r = client.post(f"{url}/grupo/nome", data={"nome": "Outro"})
+    assert r.status_code == 403
+    # Quem não é do grupo do número não abre o painel.
+    client.post("/api/v1/auth/logout")
+    criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
+    entrar(client, "rui@x.com")
+    assert client.get(f"{url}/dados").status_code == 403
 
 
 def test_no_grupo_do_whatsapp_aparece_quem_mandou(

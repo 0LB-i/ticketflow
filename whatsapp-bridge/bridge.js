@@ -9,6 +9,10 @@
 //   POST /channels/:id/logout    desconecta o aparelho e apaga a sessão
 //   POST /channels/:id/send      { jid, text, id } envia um texto com o id que o TicketFlow gerou
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
+//   POST /channels/:id/info      { jid } o recado do contato, ou o grupo com os participantes
+//   POST /channels/:id/group-subject { jid, subject } renomeia o grupo (para todos)
+//   POST /channels/:id/group-add { jid, phones } adiciona participantes ao grupo
+//   POST /channels/:id/group-picture { jid, path } troca a foto do grupo (arquivo da pasta media)
 //   POST /channels/:id/send-media { jid, path, kind, mime, file_name, caption, id } envia um arquivo
 //                                da pasta media (o caminho é relativo a ela)
 //   GET  /events?after=N&wait=S  eventos depois de N (espera até S segundos se não houver)
@@ -133,9 +137,9 @@ const AVATAR_PAUSE_MS = 1000;
 const avatarChecked = new Map(); // `${canal}|${jid}` → quando
 const avatars = makeSerialQueue((error) => log('erro_na_foto', { error: String(error) }));
 
-function fetchAvatar(id, channel, jid) {
+function fetchAvatar(id, channel, jid, { force = false } = {}) {
   const key = `${id}|${jid}`;
-  if (!jid || Date.now() - (avatarChecked.get(key) || 0) < AVATAR_EVERY_MS) return;
+  if (!jid || (!force && Date.now() - (avatarChecked.get(key) || 0) < AVATAR_EVERY_MS)) return;
   avatarChecked.set(key, Date.now());
   avatars(async () => {
     if (!channel.sock || channel.state !== 'connected') {
@@ -178,6 +182,41 @@ async function groupInfo(channel, jid) {
   } catch {
     return { name: null, others: null };
   }
+}
+
+// O número de um participante (que pode vir só pelo LID), para a tela mostrar e achar o nome.
+async function participantPhone(sock, participant) {
+  if (participant.phoneNumber) return jidNormalizedUser(participant.phoneNumber);
+  if (participant.id?.endsWith('@s.whatsapp.net')) return jidNormalizedUser(participant.id);
+  const pn = await sock.signalRepository.lidMapping.getPNForLID(participant.id).catch(() => null);
+  return pn ? jidNormalizedUser(pn) : null;
+}
+
+// Os dados do painel lateral: do contato, o recado; do grupo, a descrição, os participantes (com
+// quem é admin) e se o nosso número é admin.
+async function chatInfo(channel, jid) {
+  const sock = channel.sock;
+  if (!isGroup(jid)) {
+    const status = await sock.fetchStatus(jid).catch(() => null);
+    return { about: status?.[0]?.status?.status ?? null };
+  }
+  const meta = await sock.groupMetadata(jid);
+  channel.groups?.delete(jid); // o tamanho e o assunto podem ter mudado
+  const me = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
+  const participants = [];
+  for (const participant of meta.participants || []) {
+    const phone = await participantPhone(sock, participant);
+    const mine = me.has(jidNormalizedUser(participant.id)) || (phone && me.has(phone));
+    participants.push({ jid: jidNormalizedUser(participant.id), phone, admin: participant.admin || null, me: Boolean(mine) });
+  }
+  return {
+    subject: meta.subject || null,
+    description: meta.desc || null,
+    created: meta.creation || null,
+    restrict: Boolean(meta.restrict),
+    member_add: Boolean(meta.memberAddMode),
+    participants,
+  };
 }
 
 async function groupName(channel, jid) {
@@ -450,6 +489,32 @@ async function handle(req, res) {
       await logout(id);
       return send(res, 200, { ok: true });
     }
+    if (['info', 'group-subject', 'group-add', 'group-picture'].includes(action)) {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const body = await readJson(req);
+      const jid = typeof body.jid === 'string' ? body.jid : '';
+      if (!jid || (action !== 'info' && !isGroup(jid))) return send(res, 400, { error: 'conversa inválida' });
+      if (action === 'info') return send(res, 200, await chatInfo(channel, jid));
+      if (action === 'group-subject') {
+        if (!body.subject) return send(res, 400, { error: 'nome vazio' });
+        await channel.sock.groupUpdateSubject(jid, String(body.subject));
+        channel.groups?.delete(jid);
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'group-add') {
+        const phones = (Array.isArray(body.phones) ? body.phones : []).map((p) => String(p).replace(/\D/g, '')).filter(Boolean);
+        if (!phones.length) return send(res, 400, { error: 'nenhum número' });
+        const results = await channel.sock.groupParticipantsUpdate(jid, phones.map((p) => `${p}@s.whatsapp.net`), 'add');
+        channel.groups?.delete(jid);
+        return send(res, 200, results.map(({ status, jid: who }) => ({ status: String(status), jid: who || null })));
+      }
+      const file = resolveInside(MEDIA, body.path);
+      if (!file || !existsSync(file)) return send(res, 400, { error: 'arquivo inválido' });
+      await channel.sock.updateProfilePicture(jid, { url: file });
+      fetchAvatar(id, channel, jid, { force: true });
+      return send(res, 200, { ok: true });
+    }
     if (action === 'avatars') {
       const channel = channels.get(id);
       if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
@@ -488,7 +553,9 @@ async function handle(req, res) {
 const server = createServer((req, res) => {
   handle(req, res).catch((error) => {
     log('erro', { url: req.url, error: String(error) });
-    if (!res.headersSent) send(res, 500, { error: String(error) });
+    // O WhatsApp não deixou (o número não é admin do grupo, por exemplo): 403 para a tela explicar.
+    const forbidden = [401, 403].includes(error?.data) || [401, 403].includes(error?.output?.statusCode);
+    if (!res.headersSent) send(res, forbidden ? 403 : 500, { error: String(error) });
   });
 });
 // O long-poll segura a resposta por até MAX_WAIT_S.

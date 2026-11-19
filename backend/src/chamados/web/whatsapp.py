@@ -15,10 +15,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
+from chamados.core.i18n import translate
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.whatsapp import service
-from chamados.modules.whatsapp.bridge import Bridge, get_bridge, media_dir
+from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from chamados.modules.whatsapp.service import RANK
 from chamados.web.formatting import format_date
@@ -41,6 +42,11 @@ def contact_label(jid: str) -> str:
     """O número do contato (+5511…), quando a conversa ainda não tem nome."""
     user = jid.split("@", 1)[0]
     return f"+{user}" if jid.endswith("@s.whatsapp.net") and user.isdigit() else user
+
+
+def chat_label(chat: WhatsAppChat) -> str:
+    """O nome da conversa na tela: o de exibição (só do TicketFlow), o do WhatsApp ou o número."""
+    return chat.display_name or chat.name or contact_label(chat.jid)
 
 
 def _uuid(value: str | None) -> uuid.UUID | None:
@@ -184,6 +190,7 @@ async def _render(
         version=version(messages),
         when=labels.when,
         contact_label=contact_label,
+        chat_label=chat_label,
         inline=service.inline_mime,
         draft=draft,
         error=error,
@@ -257,7 +264,7 @@ async def chat_list(
 
 
 # A lista se atualiza na hora (o #conversas escuta este evento, além dos 5 s).
-PINS_CHANGED = {"HX-Trigger": "whatsapp-fixadas"}
+LIST_CHANGED = {"HX-Trigger": "whatsapp-lista"}
 
 
 @router.post(URL + "/conversa/{chat_id}/fixar")
@@ -272,7 +279,7 @@ async def toggle_pin(
     else:
         await service.pin(db, page.auth.actor.user_id, chat)
     if page.request.headers.get("HX-Request"):
-        return Response(status_code=204, headers=PINS_CHANGED)
+        return Response(status_code=204, headers=LIST_CHANGED)
     return RedirectResponse(f"{URL}/conversa/{chat.public_id}", status_code=303)
 
 
@@ -287,7 +294,144 @@ async def reorder_pins(
     check_csrf(page, csrf_token)
     ids = [i for i in (_uuid(c) for c in conversas or []) if i is not None]
     await service.reorder_pins(db, page.auth.actor.user_id, ids)
-    return Response(status_code=204, headers=PINS_CHANGED)
+    return Response(status_code=204, headers=LIST_CHANGED)
+
+
+# Painel lateral (o nome da conversa no topo abre): os dados do contato ou do grupo, o nome de
+# exibição e, no grupo, renomear, adicionar participantes e trocar a foto. As ações devolvem o
+# painel de novo, com o aviso, e atualizam a lista e o nome no topo.
+
+
+async def _panel(
+    page: LoggedPage,
+    db: DB,
+    bridge: Bridge,
+    chat: WhatsAppChat,
+    *,
+    ok: str | None = None,
+    error: str | None = None,
+    added: list[tuple[str, str]] | None = None,
+    changed: bool = False,
+    status_code: int = 200,
+) -> HTMLResponse:
+    labels = Labels(page)
+    info = await service.chat_info(db, bridge, chat)
+    if info.error:
+        info.error = translate(info.error, page.locale)
+    response = page.render(
+        "whatsapp/_painel.html",
+        status_code=status_code,
+        chat=chat,
+        info=info,
+        ok=ok,
+        error=error,
+        added=added or [],
+        changed=changed,
+        contact_label=contact_label,
+        chat_label=chat_label,
+        day=lambda value: labels.day(value.astimezone(LOCAL_TZ).date()),
+    )
+    if changed:
+        response.headers.update(LIST_CHANGED)
+    return response
+
+
+def _error(page: LoggedPage, exc: HTTPException | BridgeError) -> str:
+    """A mensagem do erro no idioma da tela: a regra recusou, ou a ponte (ou o WhatsApp)."""
+    if isinstance(exc, HTTPException):
+        return page.api_message(exc)
+    return translate(str(exc), page.locale)
+
+
+async def _chat(page: LoggedPage, db: DB, chat_id: str) -> WhatsAppChat:
+    return await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+
+
+@router.get(URL + "/conversa/{chat_id}/dados")
+async def panel(chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep) -> HTMLResponse:
+    return await _panel(page, db, bridge, await _chat(page, db, chat_id))
+
+
+@router.post(URL + "/conversa/{chat_id}/nome-exibicao")
+async def display_name(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    nome: Field = "",
+) -> HTMLResponse:
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await service.set_display_name(db, chat, nome)
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    ok = page.t("whatsapp.painel.nomeSalvo")
+    return await _panel(page, db, bridge, chat, ok=ok, changed=True)
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/nome")
+async def group_name(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    nome: Field = "",
+) -> HTMLResponse:
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await service.rename_group(db, bridge, chat, nome)
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    ok = page.t("whatsapp.painel.grupoRenomeado")
+    return await _panel(page, db, bridge, chat, ok=ok, changed=True)
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/participantes")
+async def group_add(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    numeros: Field = "",
+) -> HTMLResponse:
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        added = await service.add_to_group(db, bridge, chat, numeros)
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    return await _panel(page, db, bridge, chat, added=added)
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/foto")
+async def group_picture(
+    chat_id: str,
+    request: Request,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    foto: Annotated[UploadFile | None, File()] = None,
+) -> HTMLResponse:
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        upload = (
+            service.Upload(foto.filename, foto.content_type, foto.file)
+            if foto is not None and foto.filename
+            else None
+        )
+        media = media_dir(request.app.state.settings)
+        await service.set_group_picture(db, bridge, media, chat, upload)
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    ok = page.t("whatsapp.painel.fotoTrocada")
+    return await _panel(page, db, bridge, chat, ok=ok)
 
 
 @router.get(URL + "/conversa/{chat_id}/foto")

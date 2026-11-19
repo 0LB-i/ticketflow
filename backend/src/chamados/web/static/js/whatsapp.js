@@ -3,7 +3,7 @@
 // aparecem acima do campo em miniatura (com o X para tirar), o
 // envio mostra o progresso, a conversa abre no fim e continua no fim quando chega mensagem (se a
 // pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
-// trocam de lugar arrastando.
+// trocam de lugar arrastando, e o X fecha o painel lateral.
 
 const PERTO_DO_FIM = 80 // px
 
@@ -216,11 +216,17 @@ document.addEventListener('dragend', () => {
   dados.append('csrf_token', lista.dataset.csrf)
   ordem.forEach((id) => dados.append('conversas', id))
   fetch(lista.dataset.ordemFixadas, { method: 'POST', body: dados })
-    .finally(() => document.body.dispatchEvent(new Event('whatsapp-fixadas')))
+    .finally(() => document.body.dispatchEvent(new Event('whatsapp-lista')))
 })
 
 document.addEventListener('htmx:beforeRequest', (e) => {
   if (fixadaArrastada && e.detail.elt?.id === 'conversas') e.preventDefault()
+})
+
+// O X do painel lateral (os dados da conversa) fecha; o nome da conversa no topo abre de novo.
+document.addEventListener('click', (e) => {
+  const fechar = e.target.closest?.('[data-fecha-painel]')
+  if (fechar) fechar.closest('#painel').hidden = true
 })
 
 // Sem texto e sem arquivo, não envia.

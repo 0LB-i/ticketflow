@@ -15,6 +15,7 @@ from chamados.config import Settings
 DOWN = "A ponte do WhatsApp não está rodando."
 DISCONNECTED = "O número está desconectado do WhatsApp."
 REFUSED = "A ponte do WhatsApp recusou o pedido."
+FORBIDDEN = "O WhatsApp não deixou: o número precisa ser administrador do grupo."
 
 
 class BridgeError(Exception):
@@ -36,6 +37,8 @@ class Bridge:
             raise BridgeError(DOWN) from e
         if response.status_code == 503:
             raise BridgeError(DISCONNECTED)
+        if response.status_code == 403:
+            raise BridgeError(FORBIDDEN)
         if response.status_code != 200:
             raise BridgeError(REFUSED)
         return response.json()
@@ -60,6 +63,37 @@ class Bridge:
         """Pede as fotos desses contatos e grupos: a ponte busca uma de cada vez e manda o evento
         `avatar` de cada uma."""
         await self._request("POST", f"/channels/{channel}/avatars", json={"jids": jids})
+
+    async def info(self, channel: uuid.UUID, jid: str) -> dict[str, Any]:
+        """Os dados do painel lateral: do contato, o recado (`about`); do grupo, o assunto, a
+        descrição e os participantes (`jid`, `phone`, `admin`, `me`)."""
+        result: dict[str, Any] = await self._request(
+            "POST", f"/channels/{channel}/info", json={"jid": jid}
+        )
+        return result
+
+    async def group_subject(self, channel: uuid.UUID, jid: str, subject: str) -> None:
+        await self._request(
+            "POST", f"/channels/{channel}/group-subject", json={"jid": jid, "subject": subject}
+        )
+
+    async def group_add(
+        self, channel: uuid.UUID, jid: str, phones: list[str]
+    ) -> list[dict[str, Any]]:
+        """Adiciona os números ao grupo; cada um volta com o `status` do WhatsApp (200 entrou)."""
+        result: list[dict[str, Any]] = await self._request(
+            "POST", f"/channels/{channel}/group-add", json={"jid": jid, "phones": phones}
+        )
+        return result
+
+    async def group_picture(self, channel: uuid.UUID, jid: str, path: str) -> None:
+        """Troca a foto do grupo por um arquivo da pasta `media` (o caminho é relativo a ela)."""
+        await self._request(
+            "POST",
+            f"/channels/{channel}/group-picture",
+            json={"jid": jid, "path": path},
+            seconds=60,
+        )
 
     async def send_media(
         self,

@@ -111,6 +111,8 @@ class WhatsAppChat(Base):
     jid: Mapped[str] = mapped_column(Text)
     is_group: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     name: Mapped[str | None] = mapped_column(Text)  # do contato, do grupo ou o pushName
+    # O nome de exibição: só no TicketFlow (o pessoal da plataforma vê no lugar do `name`).
+    display_name: Mapped[str | None] = mapped_column(Text)
     unread: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A foto do contato ou do grupo (a miniatura do WhatsApp), na pasta media; nula sem foto (ou

@@ -6,6 +6,7 @@ Acesso: os membros do grupo do número veem e respondem todas as conversas dele.
 """
 
 import mimetypes
+import re
 import secrets
 import shutil
 import uuid
@@ -56,6 +57,12 @@ TEAM_NOT_FOUND = "Grupo não encontrado."
 MANAGER_NOT_MEMBER = "Os responsáveis precisam ser membros do grupo."
 DISK_FULL = "Espaço em disco insuficiente para guardar o arquivo. Avise quem administra o servidor."
 NO_FILE = "Arquivo não encontrado."
+NAME_TOO_LONG = "O nome passou do limite de 100 caracteres."
+NOT_A_GROUP = "Esta conversa não é um grupo."
+GROUP_NAME_REQUIRED = "Informe o nome do grupo."
+GROUP_NAME_TOO_LONG = "O nome do grupo passou do limite de 100 caracteres."
+NO_PHONES = "Informe os números com o código do país e o DDD."
+NOT_AN_IMAGE = "Escolha uma foto (JPG, PNG ou WebP)."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -107,7 +114,7 @@ async def list_chats(
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
     a última mensagem (LATERAL: uma leitura do índice por conversa). As fixadas por `user_id` vêm
     antes, na ordem dela. `unread`: só as não lidas (as fixadas também); `search`: só as que têm
-    o texto no nome ou no número (sem diferença de acentos)."""
+    o texto no nome (o de exibição também) ou no número (sem diferença de acentos)."""
     last = (
         select(WhatsAppMessage.id)
         .where(WhatsAppMessage.chat_id == WhatsAppChat.id)
@@ -142,6 +149,9 @@ async def list_chats(
         term = contains_pattern(search)
         query = query.where(
             func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
+            | func.unaccent(WhatsAppChat.display_name).ilike(
+                func.unaccent(term), escape=LIKE_ESCAPE
+            )
             | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
         )
     rows = await db.execute(query)
@@ -185,6 +195,192 @@ async def list_messages(
         )
     ).all()
     return list(reversed(rows))
+
+
+# Painel lateral: dados, nome de exibição e o grupo ----------------------------------------------
+
+NAME_MAX = 100
+GROUP_PHOTOS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+
+@dataclass
+class Participant:
+    jid: str
+    phone: str | None  # o jid do número (pode faltar, quando o WhatsApp só deu o LID)
+    name: str | None  # o nome conhecido no TicketFlow (de exibição, do contato ou o pushName)
+    admin: str | None  # admin, superadmin
+    me: bool  # o próprio número
+
+
+@dataclass
+class ChatInfo:
+    """O que o painel lateral mostra além da conversa. `live`: o que veio do WhatsApp agora (falta
+    com a ponte fora, e o painel mostra o resto)."""
+
+    messages: int
+    first_at: datetime | None
+    about: str | None = None
+    description: str | None = None
+    created: datetime | None = None
+    participants: list[Participant] | None = None
+    admin: bool = False  # o nosso número é admin do grupo
+    live: bool = False
+    error: str | None = None
+
+
+async def _channel_of(db: AsyncSession, chat: WhatsAppChat) -> WhatsAppChannel:
+    """O número da conversa (a chave estrangeira garante que existe)."""
+    channel = await db.get(WhatsAppChannel, chat.channel_id)
+    if channel is None:
+        raise HTTPException(404, CHANNEL_NOT_FOUND)
+    return channel
+
+
+async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> ChatInfo:
+    channel = await _channel_of(db, chat)
+    count, first_at = (
+        await db.execute(
+            select(func.count(), func.min(WhatsAppMessage.sent_at)).where(
+                WhatsAppMessage.chat_id == chat.id
+            )
+        )
+    ).one()
+    info = ChatInfo(messages=count, first_at=first_at)
+    try:
+        data = await bridge.info(channel.public_id, chat.jid)
+    except BridgeError as e:
+        info.error = str(e)
+        return info
+    info.live = True
+    info.about = data.get("about")
+    info.description = data.get("description")
+    if data.get("created"):
+        info.created = _timestamp(data["created"])
+    if chat.is_group:
+        raw = [p for p in data.get("participants") or [] if isinstance(p, dict) and p.get("jid")]
+        names = await _known_names(db, chat, raw)
+        info.participants = sorted(
+            (
+                Participant(
+                    jid=str(p["jid"]),
+                    phone=p.get("phone"),
+                    name=names.get(str(p.get("phone") or p["jid"])),
+                    admin=p.get("admin"),
+                    me=bool(p.get("me")),
+                )
+                for p in raw
+            ),
+            # Como no WhatsApp: você, os admins e os outros pelo nome; sem nome, pelo número; por
+            # último, os que só o LID identifica (o número escondido).
+            key=lambda p: (
+                not p.me,
+                p.admin is None,
+                p.name is None,
+                p.phone is None,
+                (p.name or p.phone or p.jid).lower(),
+            ),
+        )
+        info.admin = any(p.me and p.admin for p in info.participants)
+    return info
+
+
+async def _known_names(
+    db: AsyncSession, chat: WhatsAppChat, participants: list[dict[str, Any]]
+) -> dict[str, str]:
+    """Os nomes que o TicketFlow conhece dos participantes: o da conversa com cada um (de exibição
+    ou do contato) e, sem ela, o último nome com que mandou mensagem no grupo."""
+    jids = {str(p.get("phone") or p["jid"]) for p in participants}
+    names: dict[str, str] = {}
+    rows = await db.execute(
+        select(WhatsAppMessage.sender_jid, WhatsAppMessage.sender_name)
+        .where(
+            WhatsAppMessage.chat_id == chat.id,
+            WhatsAppMessage.sender_jid.in_(jids),
+            WhatsAppMessage.sender_name.is_not(None),
+        )
+        .order_by(WhatsAppMessage.sent_at)
+    )
+    for jid, name in rows:
+        if jid and name:
+            names[jid] = name
+    chats = await db.execute(
+        select(WhatsAppChat.jid, WhatsAppChat.display_name, WhatsAppChat.name).where(
+            WhatsAppChat.channel_id == chat.channel_id, WhatsAppChat.jid.in_(jids)
+        )
+    )
+    for jid, display, name in chats:
+        if known := display or name:
+            names[jid] = known
+    return names
+
+
+async def set_display_name(db: AsyncSession, chat: WhatsAppChat, value: str) -> None:
+    """O nome que só o pessoal do TicketFlow vê (vazio volta ao nome do WhatsApp)."""
+    name = value.strip() or None
+    if name and len(name) > NAME_MAX:
+        raise HTTPException(422, NAME_TOO_LONG)
+    chat.display_name = name
+    await db.commit()
+
+
+def _group_of(chat: WhatsAppChat) -> None:
+    if not chat.is_group:
+        raise HTTPException(422, NOT_A_GROUP)
+
+
+async def rename_group(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, value: str) -> None:
+    """Muda o nome do grupo no WhatsApp, para todos os participantes (BridgeError: a ponte não
+    pôde, ou o WhatsApp não deixou)."""
+    _group_of(chat)
+    subject = value.strip()
+    if not subject:
+        raise HTTPException(422, GROUP_NAME_REQUIRED)
+    if len(subject) > NAME_MAX:
+        raise HTTPException(422, GROUP_NAME_TOO_LONG)
+    channel = await _channel_of(db, chat)
+    await bridge.group_subject(channel.public_id, chat.jid, subject)
+    chat.name = subject
+    await db.commit()
+
+
+def parse_phones(value: str) -> list[str]:
+    """Os números digitados (separados por vírgula, ponto e vírgula ou linha), só os dígitos."""
+    parts = (re.sub(r"\D", "", p) for p in re.split(r"[,;\n]+", value))
+    return list(dict.fromkeys(p for p in parts if len(p) >= 8))
+
+
+async def add_to_group(
+    db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, value: str
+) -> list[tuple[str, str]]:
+    """Adiciona os números ao grupo. Devolve cada número com o `status` do WhatsApp: 200 entrou,
+    403 a privacidade da pessoa só aceita convite, 408 saiu há pouco, 409 já estava."""
+    _group_of(chat)
+    phones = parse_phones(value)
+    if not phones:
+        raise HTTPException(422, NO_PHONES)
+    channel = await _channel_of(db, chat)
+    results = await bridge.group_add(channel.public_id, chat.jid, phones)
+    by_phone = {str(r.get("jid") or "").split("@")[0]: str(r.get("status")) for r in results}
+    return [(phone, by_phone.get(phone, "500")) for phone in phones]
+
+
+async def set_group_picture(
+    db: AsyncSession, bridge: Bridge, media: Path, chat: WhatsAppChat, upload: "Upload | None"
+) -> None:
+    """Troca a foto do grupo no WhatsApp (a ponte busca a nova foto e manda o evento `avatar`)."""
+    _group_of(chat)
+    mime = upload and (upload.content_type or mimetypes.guess_type(upload.name or "")[0])
+    if upload is None or mime not in GROUP_PHOTOS:
+        raise HTTPException(422, NOT_AN_IMAGE)
+    if not disk_ok(media):
+        raise HTTPException(507, DISK_FULL)
+    relative = Path("out") / str(chat.public_id) / f"foto-{uuid.uuid4().hex}{GROUP_PHOTOS[mime]}"
+    await run_in_threadpool(_copy, upload.file, media / relative)
+    channel = await _channel_of(db, chat)
+    try:
+        await bridge.group_picture(channel.public_id, chat.jid, str(relative))
+    finally:
+        (media / relative).unlink(missing_ok=True)
 
 
 # Fixadas ----------------------------------------------------------------------------------------

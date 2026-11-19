@@ -1,0 +1,118 @@
+{#- Painel lateral da conversa (web/whatsapp.py, GET /whatsapp/conversa/<id>/dados): os dados do
+    contato ou do grupo, o nome de exibição (só do TicketFlow) e, no grupo, o nome do grupo (para
+    todos), a foto, os participantes e adicionar participantes. Os formulários trocam o painel
+    inteiro (#painel); depois de mudar o nome, o topo da conversa muda junto (hx-swap-oob) e a
+    lista se atualiza (HX-Trigger). -#}
+{% from "_ui.html" import alert, badge, button_class with context %}
+{% from "_icons.html" import icon %}
+{% from "whatsapp/_macros.html" import chat_avatar with context %}
+{%- set base = "/whatsapp/conversa/" ~ chat.public_id %}
+{%- set swap = 'hx-target="#painel" hx-swap="outerHTML"' %}
+<aside id="painel" aria-labelledby="painel-titulo" class="flex w-96 shrink-0 flex-col border-l border-border bg-surface">
+  <div class="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
+    <button type="button" data-fecha-painel class="inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.painel.fechar') }}">{{ icon("x") }}</button>
+    <h2 id="painel-titulo" class="font-semibold">{{ t("whatsapp.painel.grupo" if chat.is_group else "whatsapp.painel.contato") }}</h2>
+  </div>
+
+  <div class="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
+    {#- Foto, nome e número; no grupo, trocar a foto. #}
+    <div class="flex flex-col items-center gap-2 text-center">
+      {{ chat_avatar(chat, "size-32 text-4xl", "size-14") }}
+      {%- if chat.is_group %}
+      <form method="post" action="{{ base }}/grupo/foto" enctype="multipart/form-data" hx-post="{{ base }}/grupo/foto" hx-encoding="multipart/form-data" hx-trigger="change" {{ swap | safe }}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="cursor-pointer text-sm font-medium text-primary hover:underline">
+          {{- t("whatsapp.painel.trocarFoto") -}}
+          <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" class="sr-only">
+        </label>
+      </form>
+      {%- endif %}
+      <p class="text-lg font-semibold break-words">{{ chat_label(chat) }}</p>
+      <p class="text-muted">
+        {%- if chat.is_group %}{{ t("whatsapp.painel.participantesN", n=info.participants | length) if info.participants is not none else t("whatsapp.grupo") }}
+        {%- else %}{{ contact_label(chat.jid) }}{% endif -%}
+      </p>
+    </div>
+
+    {%- if ok %}{{ alert(ok, "success") }}{% endif %}
+    {%- if error %}{{ alert(error) }}{% endif %}
+    {%- if info.error %}{{ alert(info.error, "info") }}{% endif %}
+
+    {#- O nome de exibição: só o pessoal do TicketFlow vê. #}
+    <form method="post" action="{{ base }}/nome-exibicao" hx-post="{{ base }}/nome-exibicao" {{ swap | safe }} class="flex flex-col gap-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="nome-exibicao" class="font-medium">{{ t("whatsapp.painel.nomeExibicao") }}</label>
+      <div class="flex gap-2">
+        <input id="nome-exibicao" name="nome" value="{{ chat.display_name or '' }}" maxlength="100" placeholder="{{ chat.name or contact_label(chat.jid) }}" aria-describedby="nome-exibicao-dica" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+        <button type="submit" class="{{ button_class('secondary') }}">{{ t("whatsapp.painel.salvar") }}</button>
+      </div>
+      <p id="nome-exibicao-dica" class="text-sm text-muted">{{ t("whatsapp.painel.nomeExibicaoDica") }}</p>
+    </form>
+
+    {%- if chat.is_group %}
+    {#- O nome do grupo no WhatsApp: muda para todos os participantes. #}
+    <form method="post" action="{{ base }}/grupo/nome" hx-post="{{ base }}/grupo/nome" {{ swap | safe }} class="flex flex-col gap-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="nome-grupo" class="font-medium">{{ t("whatsapp.painel.nomeGrupo") }}</label>
+      <div class="flex gap-2">
+        <input id="nome-grupo" name="nome" value="{{ chat.name or '' }}" maxlength="100" required aria-describedby="nome-grupo-dica" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
+        <button type="submit" class="{{ button_class('secondary') }}">{{ t("whatsapp.painel.renomear") }}</button>
+      </div>
+      <p id="nome-grupo-dica" class="text-sm text-muted">{{ t("whatsapp.painel.nomeGrupoDica") }}</p>
+    </form>
+    {%- endif %}
+
+    {#- Os dados. #}
+    <dl class="flex flex-col gap-3">
+      {%- if not chat.is_group %}
+      <div><dt class="text-sm text-muted">{{ t("whatsapp.painel.telefone") }}</dt><dd>{{ contact_label(chat.jid) }}</dd></div>
+      {%- if chat.name %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.nomeWhatsapp") }}</dt><dd>{{ chat.name }}</dd></div>{% endif %}
+      {%- if info.about %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.recado") }}</dt><dd class="break-words whitespace-pre-wrap">{{ info.about }}</dd></div>{% endif %}
+      {%- else %}
+      {%- if info.description %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.descricao") }}</dt><dd class="break-words whitespace-pre-wrap">{{ info.description }}</dd></div>{% endif %}
+      {%- if info.created %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.criado") }}</dt><dd>{{ day(info.created) }}</dd></div>{% endif %}
+      {%- endif %}
+      {%- if info.first_at %}<div><dt class="text-sm text-muted">{{ t("whatsapp.painel.desde") }}</dt><dd>{{ day(info.first_at) }}</dd></div>{% endif %}
+      <div><dt class="text-sm text-muted">{{ t("whatsapp.painel.mensagens") }}</dt><dd>{{ info.messages }}</dd></div>
+    </dl>
+
+    {%- if chat.is_group %}
+    {#- Adicionar participantes, pelo número. #}
+    <form method="post" action="{{ base }}/grupo/participantes" hx-post="{{ base }}/grupo/participantes" {{ swap | safe }} class="flex flex-col gap-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="numeros" class="font-medium">{{ t("whatsapp.painel.adicionar") }}</label>
+      <textarea id="numeros" name="numeros" rows="2" required placeholder="5511999990000, 5521988880000" aria-describedby="numeros-dica" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted"></textarea>
+      <p id="numeros-dica" class="text-sm text-muted">{{ t("whatsapp.painel.adicionarDica") }}</p>
+      <button type="submit" class="{{ button_class('secondary') }} self-start">{{ icon("plus", "size-4") }}{{ t("whatsapp.painel.adicionarBotao") }}</button>
+      {%- if added %}
+      <ul id="adicionados" class="mt-2 flex flex-col gap-1 text-sm" role="status">
+        {%- for phone, status in added %}
+        <li class="flex justify-between gap-2"><span>+{{ phone }}</span><span class="{{ 'text-green-fg' if status == '200' else 'text-danger' }}">{{ t("whatsapp.painel.resultado." ~ (status if status in ("200", "403", "408", "409") else "outro")) }}</span></li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+    </form>
+
+    {%- if info.participants is not none %}
+    <section aria-labelledby="participantes-titulo" class="flex flex-col gap-1">
+      <h3 id="participantes-titulo" class="font-medium">{{ t("whatsapp.painel.participantesN", n=info.participants | length) }}</h3>
+      <ul id="participantes" class="flex flex-col">
+        {%- for p in info.participants %}
+        <li class="flex items-center gap-3 border-b border-border py-2">
+          <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">{{ (p.name or "#")[:1] | upper }}</span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate font-medium">{{ t("whatsapp.voce") if p.me else (p.name or (contact_label(p.phone) if p.phone else t("whatsapp.painel.semNumero"))) }}</span>
+            {%- if p.phone and (p.name or p.me) %}<span class="truncate text-sm text-muted">{{ contact_label(p.phone) }}</span>{% endif %}
+          </span>
+          {%- if p.admin %}{{ badge(t("whatsapp.painel.admin"), "green") }}{% endif %}
+        </li>
+        {%- endfor %}
+      </ul>
+    </section>
+    {%- endif %}
+    {%- endif %}
+  </div>
+</aside>
+{%- if changed %}
+<span id="conversa-titulo" hx-swap-oob="true" class="truncate font-semibold">{{ chat_label(chat) }}</span>
+{%- endif %}

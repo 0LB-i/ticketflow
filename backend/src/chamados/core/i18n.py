@@ -265,4 +265,17 @@ EN: dict[str, str] = {
         "Not enough disk space to store the file. Let the server administrator know."
     ),
     "Arquivo não encontrado.": "File not found.",
+    "O WhatsApp não deixou: o número precisa ser administrador do grupo.": (
+        "WhatsApp refused: the number must be a group admin."
+    ),
+    "O nome passou do limite de 100 caracteres.": "The name is over the 100-character limit.",
+    "Esta conversa não é um grupo.": "This chat is not a group.",
+    "Informe o nome do grupo.": "Enter the group name.",
+    "O nome do grupo passou do limite de 100 caracteres.": (
+        "The group name is over the 100-character limit."
+    ),
+    "Informe os números com o código do país e o DDD.": (
+        "Enter the numbers with the country and area codes."
+    ),
+    "Escolha uma foto (JPG, PNG ou WebP).": "Choose a photo (JPG, PNG or WebP).",
 }
