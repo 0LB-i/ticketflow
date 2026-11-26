@@ -25,31 +25,65 @@ function rolarAteOFim () {
 }
 
 // O botão de ir para o fim (#ir-ao-fim): aparece longe do fim, com quantas mensagens recebidas
-// chegaram desde a última vez que a pessoa estava lá (as vistas: os ids de então; pelo id do
-// balão, não pelo número, porque o histórico pode chegar depois e no meio).
-let vistas = new Set()
+// chegaram depois da última que estava na tela quando a pessoa esteve no fim (pela posição, não
+// pelo id: o histórico que chega depois entra no meio e não é novo). Some com o menu de uma
+// mensagem aberto (o menu fica por cima do botão, e a seta dele, por baixo).
+const fim = { ultima: null, noFim: true, indo: false }
 
-function baloes (mensagens, soRecebidas) {
+function baloes (mensagens) {
   return Array.from(mensagens.querySelectorAll(':scope > [id^="m-"]'))
-    .filter((balao) => !soRecebidas || balao.classList.contains('self-start'))
-    .map((balao) => balao.id)
+}
+
+function noFimDaConversa (mensagens) {
+  return mensagens.scrollHeight - mensagens.scrollTop - mensagens.clientHeight < PERTO_DO_FIM
 }
 
 function atualizarBotaoDoFim () {
   const mensagens = document.getElementById('mensagens')
   const botao = document.getElementById('ir-ao-fim')
   if (!mensagens || !botao) return
-  if (mensagens.scrollHeight - mensagens.scrollTop - mensagens.clientHeight < PERTO_DO_FIM) {
-    vistas = new Set(baloes(mensagens))
+  fim.noFim = noFimDaConversa(mensagens)
+  const todos = baloes(mensagens)
+  if (fim.noFim) {
+    fim.ultima = todos.at(-1)?.id ?? null
+    fim.indo = false
     botao.hidden = true
     return
   }
-  const novas = baloes(mensagens, true).filter((id) => !vistas.has(id)).length
+  const depois = todos.slice(todos.findIndex((balao) => balao.id === fim.ultima) + 1)
+  const novas = depois.filter((balao) => balao.classList.contains('self-start')).length
   const contador = botao.querySelector('[data-novas]')
   contador.textContent = novas
   contador.hidden = !novas
-  botao.setAttribute('aria-label', novas ? botao.dataset.rotuloNovas.replace('{n}', novas) : botao.dataset.rotulo)
-  botao.hidden = false
+  const rotulo = novas === 1 ? botao.dataset.rotuloNova : novas ? botao.dataset.rotuloNovas : botao.dataset.rotulo
+  botao.setAttribute('aria-label', rotulo.replace('{n}', novas))
+  botao.hidden = Boolean(mensagens.querySelector('details[data-menu][open]'))
+}
+
+// Quem está no fim continua no fim quando as fotos carregam (empurram a conversa); quem subiu,
+// não é puxado de volta quando uma foto antiga carrega ao passar por ela.
+function seguirOFim () {
+  if (fim.noFim) rolarAteOFim()
+}
+
+function seguirAsFotos (mensagens) {
+  mensagens?.querySelectorAll('img, video').forEach((midia) => {
+    midia.addEventListener('load', seguirOFim, { once: true })
+    midia.addEventListener('loadedmetadata', seguirOFim, { once: true })
+  })
+}
+
+// O campo de escrever que cresce (a resposta, os arquivos escolhidos, o texto longo) encolhe as
+// mensagens sem rolar: quem estava no fim continua nele; quem não, vê o botão.
+const tamanhoDasMensagens = new ResizeObserver(() => {
+  if (fim.noFim) rolarAteOFim()
+  atualizarBotaoDoFim()
+})
+
+function observarMensagens () {
+  tamanhoDasMensagens.disconnect()
+  const mensagens = document.getElementById('mensagens')
+  if (mensagens) tamanhoDasMensagens.observe(mensagens)
 }
 
 // O scroll não sobe: na captura, para valer também no #mensagens novo depois de cada troca.
@@ -63,10 +97,25 @@ document.addEventListener('scroll', (e) => {
   })
 }, true)
 
+// Abrir ou fechar o menu de uma mensagem esconde ou mostra o botão (o toggle não sobe).
+document.addEventListener('toggle', (e) => {
+  if (e.target.matches?.('#mensagens details[data-menu]')) atualizarBotaoDoFim()
+}, true)
+
+// A descida suave acabou (ou a pessoa a interrompeu rolando): não está mais indo ao fim.
+document.addEventListener('scrollend', (e) => {
+  if (e.target.id === 'mensagens') fim.indo = false
+}, true)
+
+// O clique desce suave até o fim (a troca do #mensagens no meio do caminho continua indo, pelo
+// fim.indo) e o foco vai para o campo de escrever, já que o botão some.
 document.addEventListener('click', (e) => {
   if (!e.target.closest?.('[data-ir-ao-fim]')) return
   const mensagens = document.getElementById('mensagens')
-  mensagens?.scrollTo({ top: mensagens.scrollHeight, behavior: 'smooth' })
+  if (!mensagens) return
+  fim.indo = true
+  mensagens.scrollTo({ top: mensagens.scrollHeight, behavior: 'smooth' })
+  document.querySelector('[data-envia-com-enter]')?.focus({ preventScroll: true })
 })
 
 function ajustarAltura (campo) {
@@ -160,16 +209,12 @@ function iniciar () {
   const tela = document.getElementById('whatsapp')
   if (!tela || tela.dataset.iniciada) return
   tela.dataset.iniciada = '1'
+  // A conversa abre no fim: o que está nela já foi visto, e as fotos que carregam depois a
+  // mantêm no fim (enquanto a pessoa não subir).
   rolarAteOFim()
-  // A conversa abre no fim: o que está nela já foi visto.
-  const mensagens = document.getElementById('mensagens')
-  vistas = new Set(mensagens ? baloes(mensagens) : [])
   atualizarBotaoDoFim()
-  // As fotos carregam depois e empurram a conversa: fica no fim.
-  tela.querySelectorAll('#mensagens img, #mensagens video').forEach((midia) => {
-    midia.addEventListener('load', rolarAteOFim, { once: true })
-    midia.addEventListener('loadedmetadata', rolarAteOFim, { once: true })
-  })
+  seguirAsFotos(document.getElementById('mensagens'))
+  observarMensagens()
   const campo = document.querySelector('[data-envia-com-enter]')
   if (campo) {
     ajustarAltura(campo)
@@ -797,7 +842,7 @@ document.addEventListener('htmx:beforeSwap', (e) => {
     e.detail.isError = false
   }
   if (alvo.id === 'mensagens') {
-    rolagem.noFim = alvo.scrollHeight - alvo.scrollTop - alvo.clientHeight < PERTO_DO_FIM
+    rolagem.noFim = fim.indo || noFimDaConversa(alvo)
     rolagem.mensagens = alvo.scrollTop
     if ([422, 507].includes(e.detail.xhr.status)) {
       e.detail.shouldSwap = true
@@ -818,13 +863,8 @@ document.addEventListener('htmx:afterSwap', (e) => {
   if (enviou || rolagem.noFim) rolarAteOFim()
   else if (mensagens) mensagens.scrollTop = rolagem.mensagens
   atualizarBotaoDoFim()
-  // As fotos carregam depois: quem está no fim continua no fim.
-  if (enviou || rolagem.noFim) {
-    mensagens?.querySelectorAll('img, video').forEach((midia) => {
-      midia.addEventListener('load', rolarAteOFim, { once: true })
-      midia.addEventListener('loadedmetadata', rolarAteOFim, { once: true })
-    })
-  }
+  seguirAsFotos(mensagens)
+  observarMensagens()
 })
 
 // Enviada: o campo e os arquivos ficam limpos (no erro, continuam lá).
@@ -847,4 +887,4 @@ document.addEventListener('htmx:afterRequest', (e) => {
 })
 
 // Na abertura, as fotos também empurram a conversa: fica no fim depois que carregam.
-window.addEventListener('load', rolarAteOFim)
+window.addEventListener('load', seguirOFim)
