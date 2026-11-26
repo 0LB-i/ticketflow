@@ -280,13 +280,27 @@ function describe(content) {
       const first = inner.contacts?.[0];
       return { kind: 'contact', text: first?.displayName || inner.displayName || null, phone: vcardPhone(first?.vcard) };
     }
+    // A enquete: a pergunta em negrito e as opções; quando vale mais de uma (0 é sem limite), o
+    // aviso. Os votos não aparecem (chegam cifrados, nos pollUpdateMessage).
     case 'pollCreationMessage':
     case 'pollCreationMessageV2':
     case 'pollCreationMessageV3':
-      return { kind: 'poll', text: inner.name || null };
-    // Avisos internos do protocolo (chaves, reações; o apagar e o editar saem antes).
+    case 'pollCreationMessageV5': {
+      const options = (inner.options || []).map((option) => option?.optionName).filter((name) => name?.trim());
+      return {
+        kind: 'poll',
+        text: lines(
+          bold(inner.name),
+          options.map((name) => `○ ${name.trim()}`).join('\n'),
+          options.length && inner.selectableOptionsCount !== 1 ? italic('Pode escolher mais de uma opção') : null,
+        ),
+      };
+    }
+    // Avisos internos do protocolo (chaves, reações, os votos das enquetes; o apagar e o editar
+    // saem antes).
     case 'protocolMessage':
     case 'reactionMessage':
+    case 'pollUpdateMessage':
     case 'senderKeyDistributionMessage':
     case 'messageContextInfo':
     case undefined:

@@ -90,6 +90,7 @@ test('ignora status, canais, avisos do protocolo e reações', () => {
   assert.equal(messageEvent('c1', { key: key({ remoteJid: '1@newsletter' }), message: { conversation: 'x' } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: { protocolMessage: {} } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: { reactionMessage: { text: '👍' } } }), null);
+  assert.equal(messageEvent('c1', { key: key(), message: { pollUpdateMessage: { vote: {} } } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: null }), null);
 });
 
@@ -287,4 +288,19 @@ test('empresas: a mensagem como a Baileys entrega (decodificada, dentro do visua
   const message = proto.Message.decode(proto.Message.encode(original).finish());
   const event = messageEvent('c1', { key: key(), message, messageTimestamp: 1763460000 });
   assert.deepEqual([event.kind, event.text], ['text', 'Código: 4321\n\n_Banco_']);
+});
+
+test('enquete: a pergunta, as opções e o aviso de mais de uma', () => {
+  const enquete = (inner, tipo = 'pollCreationMessageV3') => {
+    const event = messageEvent('c1', { key: key(), message: { [tipo]: inner }, messageTimestamp: 1763460000 });
+    return [event.kind, event.text];
+  };
+  assert.deepEqual(enquete({ name: 'Melhor dia?', options: [{ optionName: 'Seg' }, { optionName: 'Ter' }], selectableOptionsCount: 1 }), [
+    'poll',
+    '*Melhor dia?*\n\n○ Seg\n○ Ter',
+  ]);
+  assert.deepEqual(enquete({ name: 'Sabores', options: [{ optionName: 'Uva' }, { optionName: ' ' }], selectableOptionsCount: 0 }, 'pollCreationMessage'), [
+    'poll',
+    '*Sabores*\n\n○ Uva\n\n_Pode escolher mais de uma opção_',
+  ]);
 });
