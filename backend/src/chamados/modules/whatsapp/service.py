@@ -1216,11 +1216,16 @@ def download_name(file_name: str | None, path: Path, mime: str | None) -> str:
     """O nome do arquivo ao baixar: o da mensagem (a foto não tem: o do arquivo salvo, sem
     extensão), com a extensão do tipo quando falta."""
     name = file_name or path.name
-    if mimetypes.guess_type(name)[0] is None:
-        base = (mime or "").split(";", 1)[0].strip().lower()
-        # O áudio do WhatsApp (ogg) sairia .oga, que o computador não reconhece.
-        name += ".ogg" if base == "audio/ogg" else mimetypes.guess_extension(base) or ""
-    return name
+    base = (mime or "").split(";", 1)[0].strip().lower()
+    # Nome com extensão (mesmo uma que o Python não conhece, como .ofx) e o tipo genérico (que
+    # daria .bin) ficam como estão.
+    if HAS_EXTENSION.search(name) or base in ("", "application/octet-stream"):
+        return name
+    # O áudio do WhatsApp (ogg) sairia .oga, que o computador não reconhece.
+    return name + (".ogg" if base == "audio/ogg" else mimetypes.guess_extension(base) or "")
+
+
+HAS_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}$")
 
 
 async def chat_media(

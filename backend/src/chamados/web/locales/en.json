@@ -1061,7 +1061,7 @@
     "zoom": {
       "aproximar": "Zoom in",
       "afastar": "Zoom out",
-      "original": "Original size"
+      "original": "Fit to screen"
     },
     "copiar": "Copy",
     "copiado": "Copied",

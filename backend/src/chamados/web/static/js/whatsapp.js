@@ -327,12 +327,12 @@ document.addEventListener('click', (e) => {
 // A foto da mensagem abre na própria tela, na janela #ver-foto (com o Ctrl, ou o botão do meio, abre
 // numa aba nova, como um link). Lá, o zoom: a roda do mouse aproxima onde está o cursor, o clique na
 // foto aproxima (e volta), os botões e as teclas + - 0; aproximada, a foto arrasta. O clique fora
-// da foto (sem arrastar) fecha.
+// da foto fecha (apertado e solto no fundo, sem arrastar).
 const ZOOM_MIN = 1
 const ZOOM_MAX = 8
 const ZOOM_PASSO = 1.5
 const ZOOM_CLIQUE = 2.5
-const foto = { escala: 1, x: 0, y: 0, arrasto: null, arrastou: false }
+const foto = { escala: 1, x: 0, y: 0, arrasto: null, arrastou: false, apertou: null }
 
 function janelaDaFoto () {
   const janela = document.getElementById('ver-foto')
@@ -350,6 +350,14 @@ function mostrarZoom (animar) {
   v.janela.querySelector('[data-ver-foto-zoom="afastar"]').disabled = foto.escala <= ZOOM_MIN
   v.janela.querySelector('[data-ver-foto-zoom="original"]').disabled = foto.escala <= ZOOM_MIN
   v.janela.querySelector('[data-ver-foto-zoom="aproximar"]').disabled = foto.escala >= ZOOM_MAX
+  // O botão que ficou desativado perde o foco: vai para o outro botão do zoom, não some.
+  if (document.activeElement?.disabled) v.janela.querySelector('[data-ver-foto-zoom]:not(:disabled)')?.focus()
+}
+
+// A roda só na janela (passive: false): no documento, toda rolagem da tela esperaria o JS.
+function rodaDaFoto (e) {
+  e.preventDefault()
+  zoomPara(foto.escala * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY, false)
 }
 
 // Muda o zoom mantendo parado o ponto da tela (px, py); sem ponto, o centro.
@@ -377,6 +385,10 @@ document.addEventListener('click', (e) => {
   v.janela.querySelector('[data-ver-foto-baixar]').href = link.dataset.verFoto
   Object.assign(foto, { escala: ZOOM_MIN, x: 0, y: 0, arrasto: null })
   mostrarZoom(false)
+  if (!v.palco.dataset.roda) {
+    v.palco.addEventListener('wheel', rodaDaFoto, { passive: false })
+    v.palco.dataset.roda = '1'
+  }
   v.janela.showModal()
 })
 
@@ -389,21 +401,16 @@ document.addEventListener('click', (e) => {
     zoomPara(acao === 'original' ? ZOOM_MIN : acao === 'aproximar' ? foto.escala * ZOOM_PASSO : foto.escala / ZOOM_PASSO, null, null, true)
     return
   }
-  if (foto.arrastou) return
+  // Só vale o clique apertado e solto no mesmo lugar (a foto ou o fundo), sem arrastar.
+  if (foto.arrastou || e.target !== foto.apertou) return
   if (e.target === v.img) zoomPara(foto.escala > ZOOM_MIN ? ZOOM_MIN : ZOOM_CLIQUE, e.clientX, e.clientY, true)
-  else if (e.target === v.palco || e.target === v.janela) v.janela.close()
+  else if (e.target === v.palco) v.janela.close()
 })
-
-document.addEventListener('wheel', (e) => {
-  const v = janelaDaFoto()
-  if (!v?.janela.open || !v.palco.contains(e.target)) return
-  e.preventDefault()
-  zoomPara(foto.escala * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY, false)
-}, { passive: false })
 
 document.addEventListener('pointerdown', (e) => {
   const v = janelaDaFoto()
   foto.arrastou = false
+  foto.apertou = e.target
   if (!v?.janela.open || e.target !== v.img || e.button || foto.escala <= ZOOM_MIN) return
   foto.arrasto = { px: e.clientX, py: e.clientY, x: foto.x, y: foto.y }
   v.img.setPointerCapture(e.pointerId)
@@ -420,11 +427,23 @@ document.addEventListener('pointermove', (e) => {
   mostrarZoom(false)
 })
 
-document.addEventListener('pointerup', () => {
+// Solto o botão, ou perdida a captura sem soltar (Alt+Tab, o menu do botão direito): para de arrastar.
+function pararDeArrastar () {
   if (!foto.arrasto) return
   foto.arrasto = null
   mostrarZoom(false)
-})
+}
+document.addEventListener('pointerup', pararDeArrastar)
+document.addEventListener('pointercancel', pararDeArrastar)
+document.addEventListener('lostpointercapture', pararDeArrastar)
+
+// Fechada a foto, o foco volta ao link dela; se a conversa se atualizou e o link sumiu, ao campo.
+document.addEventListener('close', (e) => {
+  if (e.target.id !== 'ver-foto') return
+  setTimeout(() => {
+    if (document.activeElement === document.body) document.querySelector('[data-envia-com-enter]')?.focus()
+  })
+}, true)
 
 document.addEventListener('keydown', (e) => {
   const v = janelaDaFoto()

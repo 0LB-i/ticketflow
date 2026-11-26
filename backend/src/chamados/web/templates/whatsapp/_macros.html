@@ -49,17 +49,17 @@
 <img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
 {%- elif m.kind == "image" and show %}
 <div class="relative w-fit max-w-full">
-  <a href="{{ url }}" target="_blank" rel="noopener" data-ver-foto="{{ url }}?baixar=1" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-[25dvh] max-w-[min(100%,22vw)] rounded-md object-contain"></a>
+  <a href="{{ url }}" target="_blank" rel="noopener" data-ver-foto="{{ url }}?baixar=1" class="block w-fit"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-[25dvh] max-w-[22vw] rounded-md"></a>
   {{ download_button(url) }}
 </div>
 {%- elif m.kind == "gif" and show %}
 <div class="relative w-fit max-w-full">
-  <video src="{{ url }}" autoplay loop muted playsinline class="max-h-80 max-w-full rounded-md"></video>
+  <video src="{{ url }}" autoplay loop muted playsinline class="max-h-80 max-w-[40vw] rounded-md"></video>
   {{ download_button(url) }}
 </div>
 {%- elif m.kind == "video" and show %}
 <div class="relative w-fit max-w-full">
-  <video src="{{ url }}" controls preload="metadata" class="max-h-80 max-w-full rounded-md"></video>
+  <video src="{{ url }}" controls preload="metadata" class="max-h-80 max-w-[40vw] rounded-md"></video>
   {{ download_button(url) }}
 </div>
 {%- elif m.kind in ("audio", "voice") and show %}
@@ -99,7 +99,9 @@
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
 } -%}
-{%- set ext = name.rsplit(".", 1)[1].lower() if name and "." in name else mimes.get((mime or "").split(";")[0].strip().lower(), "") -%}
+{#- Depois do último ponto, só é extensão se for curta e sem espaço ("Sr. Silva", "v2.0 final" não). #}
+{%- set tail = name.rsplit(".", 1)[1].lower() if name and "." in name else "" -%}
+{%- set ext = tail if tail | length <= 5 and tail.isalnum() else mimes.get((mime or "").split(";")[0].strip().lower(), "") -%}
 {%- set label, color, glyph = types.get(ext, ((ext[:4] | upper) if ext else "", "#80868b", "lines")) -%}
 <svg viewBox="0 0 32 40" class="h-10 w-8 shrink-0" aria-hidden="true">
   <path d="M6 1.5h15.5L30.5 10.5V36a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 36V4A2.5 2.5 0 0 1 6 1.5z" fill="#fff" stroke="#c4c7cc"/>
@@ -135,7 +137,7 @@
 {% macro photo_viewer() -%}
 <dialog id="ver-foto" aria-label="{{ t('whatsapp.tipos.image') }}" class="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-black/85">
   <div data-ver-foto-palco class="flex size-full touch-none items-center justify-center overflow-hidden select-none">
-    <img src="" alt="" draggable="false" data-ver-foto-img class="max-h-[85dvh] max-w-[90vw] rounded-md object-contain will-change-transform">
+    <img src="" alt="" draggable="false" data-ver-foto-img class="max-h-[85dvh] max-w-[90vw] rounded-md object-contain">
   </div>
   <div class="fixed top-4 right-4 flex items-center gap-2">
     <div class="flex items-center gap-1 rounded-full bg-black/50 p-1">
