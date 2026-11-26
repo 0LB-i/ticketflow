@@ -74,63 +74,124 @@ export function sendContent({ text, location, contact, forwarded } = {}) {
 
 // As mensagens de empresas (botões, listas, modelos e as interativas) viram texto: o título em
 // negrito, o corpo, o rodapé em itálico e os botões e as opções da lista como itens (o botão de
-// link com o endereço, o de ligar com o número). A mídia do cabeçalho não vem.
+// link com o endereço, o de ligar com o número, o Pix com a chave ou o código). O arquivo do
+// cabeçalho vem como arquivo quando a Baileys sabe baixá-lo (botões e modelo); senão, um aviso.
+const OPEN_ON_PHONE = '(abra no celular para ver)';
+const FILE_ON_PHONE = `📎 Esta mensagem tem um arquivo ${OPEN_ON_PHONE}`;
+
 function lines(...parts) {
-  const text = parts.flat().filter((part) => typeof part === 'string' && part.trim()).join('\n\n').trim();
+  const text = parts.flat(Infinity).filter((part) => typeof part === 'string' && part.trim()).join('\n\n').trim();
   return text || null;
 }
 
-const bold = (text) => (text?.trim() ? `*${text.trim()}*` : null);
-const italic = (text) => (text?.trim() ? `_${text.trim()}_` : null);
+// O marcador em cada linha (o da formatação não passa de uma linha), e não na que já o tem.
+function mark(marker, text) {
+  if (typeof text !== 'string' || !text.trim()) return null;
+  return text
+    .trim()
+    .split('\n')
+    .map((line) => (line.trim() && !line.includes(marker) ? `${marker}${line.trim()}${marker}` : line))
+    .join('\n');
+}
+
+const bold = (text) => mark('*', text);
+const italic = (text) => mark('_', text);
 
 function items(labels) {
-  const list = labels.filter((label) => typeof label === 'string' && label.trim()).map((label) => `• ${label.trim()}`);
+  const list = labels
+    .flat()
+    .filter((label) => typeof label === 'string' && label.trim())
+    .map((label) => `• ${label.trim()}`);
   return list.length ? list.join('\n') : null;
 }
 
+const labelled = (label, value) => (label && value ? `${label}: ${value}` : label || value || null);
+
+// A opção da lista: o título e a descrição ("Plus — R$ 99/mês"), ou só um deles.
+const row = (r) => [r?.title, r?.description].filter((part) => part?.trim()).join(' — ') || null;
+
+function sections(list) {
+  return (list || []).map((section) => lines(bold(section?.title), items((section?.rows || []).map(row))));
+}
+
 function templateButton(button) {
-  const url = button?.urlButton;
-  if (url) return url.url ? `${url.displayText || ''}: ${url.url}`.replace(/^: /, '') : url.displayText;
-  const call = button?.callButton;
-  if (call) return call.phoneNumber ? `${call.displayText || ''}: ${call.phoneNumber}`.replace(/^: /, '') : call.displayText;
+  if (button?.urlButton) return labelled(button.urlButton.displayText, button.urlButton.url);
+  if (button?.callButton) return labelled(button.callButton.displayText, button.callButton.phoneNumber);
   return button?.quickReplyButton?.displayText;
 }
 
-function nativeFlowButton(button) {
-  try {
-    const params = JSON.parse(button?.buttonParamsJson || '{}');
+function money(amount, currency) {
+  const value = Number(amount?.value) / (Number(amount?.offset) || 100);
+  if (!Number.isFinite(value)) return null;
+  const text = value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return currency && currency !== 'BRL' ? `${currency} ${text}` : `R$ ${text}`;
+}
+
+// O Pix das faturas: a chave (Pix estático) ou o código copia e cola (dinâmico), com o valor.
+function pix(params) {
+  return (params.payment_settings || []).flatMap((setting) => {
+    const fixed = setting?.pix_static_code;
+    const dynamic = setting?.pix_dynamic_code;
+    if (dynamic?.code) return [`Pix copia e cola: ${dynamic.code}`];
+    if (fixed?.key) return [`Pix (${fixed.key_type || 'chave'}): ${fixed.key}${fixed.merchant_name ? ` — ${fixed.merchant_name}` : ''}`];
+    return [];
+  });
+}
+
+function nativeFlowButtons(buttons) {
+  const labels = [];
+  const lists = [];
+  for (const button of buttons || []) {
+    let params = {};
+    try {
+      params = JSON.parse(button?.buttonParamsJson || '{}') || {};
+    } catch {
+      params = {};
+    }
+    if (Array.isArray(params.sections)) {
+      lists.push(lines(bold(params.title), sections(params.sections)));
+      continue;
+    }
+    const total = params.total_amount ? money(params.total_amount, params.currency) : null;
+    const payment = pix(params);
+    if (payment.length || total) {
+      labels.push(total ? `Valor: ${total}` : null, ...payment);
+      continue;
+    }
     const label = params.display_text || params.title;
     const target = params.url || params.phone_number || params.copy_code;
-    return label && target ? `${label}: ${target}` : label || target;
-  } catch {
-    return null;
+    labels.push(label || target ? labelled(label, target) : `Botão ${OPEN_ON_PHONE}`);
   }
+  return [items(labels), lists];
 }
+
+const hasMedia = (part) => Boolean(part?.imageMessage || part?.documentMessage || part?.videoMessage);
 
 function interactiveText(inner) {
   if (!inner) return null;
-  const cards = inner.carouselMessage?.cards || [];
+  const header = inner.header;
   return lines(
-    bold(inner.header?.title),
-    inner.header?.subtitle,
+    bold(header?.title),
+    header?.subtitle,
     inner.body?.text,
     italic(inner.footer?.text),
-    items((inner.nativeFlowMessage?.buttons || []).map(nativeFlowButton)),
-    cards.map(interactiveText),
+    nativeFlowButtons(inner.nativeFlowMessage?.buttons),
+    (inner.carouselMessage?.cards || []).map(interactiveText),
+    header?.hasMediaAttachment || hasMedia(header) ? FILE_ON_PHONE : null,
   );
 }
 
 function templateText(inner) {
   const hydrated = inner?.hydratedTemplate || inner?.hydratedFourRowTemplate;
-  if (hydrated) {
-    return lines(
-      bold(hydrated.hydratedTitleText),
-      hydrated.hydratedContentText,
-      italic(hydrated.hydratedFooterText),
-      items((hydrated.hydratedButtons || []).map(templateButton)),
-    );
-  }
-  return interactiveText(inner?.interactiveMessageTemplate);
+  if (!hydrated) return interactiveText(inner?.interactiveMessageTemplate);
+  return lines(
+    bold(hydrated.hydratedTitleText),
+    hydrated.hydratedContentText,
+    italic(hydrated.hydratedFooterText),
+    items((hydrated.hydratedButtons || []).map(templateButton)),
+    // O arquivo do modelo só baixa no hydratedFourRowTemplate (headerMedia); no outro, o aviso.
+    hasMedia(hydrated) && !inner?.hydratedFourRowTemplate ? FILE_ON_PHONE : null,
+  );
 }
 
 function businessText(type, inner) {
@@ -140,33 +201,46 @@ function businessText(type, inner) {
         bold(inner.text),
         inner.contentText,
         italic(inner.footerText),
-        items((inner.buttons || []).map((button) => button.buttonText?.displayText)),
+        items((inner.buttons || []).map((button) => button?.buttonText?.displayText)),
       );
     case 'listMessage':
-      return lines(
-        bold(inner.title),
-        inner.description,
-        italic(inner.footerText),
-        (inner.sections || []).map((section) =>
-          lines(bold(section.title), items((section.rows || []).map((row) => row.title))),
-        ),
-      );
+      return lines(bold(inner.title), inner.description, italic(inner.footerText), sections(inner.sections));
     case 'templateMessage':
       return templateText(inner);
+    case 'highlyStructuredMessage':
+      return templateText(inner.hydratedHsm);
     case 'interactiveMessage':
       return interactiveText(inner);
     // A resposta do cliente a uma delas: o botão ou a opção que ele escolheu.
     case 'buttonsResponseMessage':
-      return inner.selectedDisplayText || null;
     case 'templateButtonReplyMessage':
       return inner.selectedDisplayText || null;
     case 'listResponseMessage':
       return inner.title || inner.description || null;
-    case 'interactiveResponseMessage':
-      return inner.body?.text || null;
+    case 'interactiveResponseMessage': {
+      if (inner.body?.text) return inner.body.text;
+      try {
+        const params = JSON.parse(inner.nativeFlowResponseMessage?.paramsJson || '{}') || {};
+        return params.description || params.title || null;
+      } catch {
+        return null;
+      }
+    }
     default:
       return undefined;
   }
+}
+
+// O arquivo do cabeçalho que a Baileys baixa (o extractMessageContent dela): o dos botões e o do
+// modelo hydratedFourRowTemplate.
+function headerMedia(type, inner) {
+  const holder = type === 'buttonsMessage' ? inner : type === 'templateMessage' ? inner.hydratedFourRowTemplate : null;
+  if (holder?.imageMessage) return { kind: 'image', ...media(holder.imageMessage) };
+  if (holder?.videoMessage) return { kind: 'video', ...media(holder.videoMessage) };
+  if (holder?.documentMessage) {
+    return { kind: 'document', file_name: holder.documentMessage.fileName || null, ...media(holder.documentMessage) };
+  }
+  return null;
 }
 
 // Tipo e texto de cada conteúdo; nas mídias, a legenda e o tipo e o tamanho do arquivo.
@@ -187,6 +261,7 @@ function describe(content) {
     case 'documentMessage':
       return { kind: 'document', text: inner.caption || null, file_name: inner.fileName || null, ...media(inner) };
     case 'documentWithCaptionMessage':
+    case 'botInvokeMessage':
       return describe(inner.message || {});
     case 'stickerMessage':
       return { kind: 'sticker', text: null, ...media(inner) };
@@ -217,7 +292,10 @@ function describe(content) {
     case undefined:
       return null;
     default: {
-      const text = inner && typeof inner === 'object' ? businessText(type, inner) : undefined;
+      if (!inner || typeof inner !== 'object') return { kind: 'other', text: null };
+      const text = businessText(type, inner);
+      const file = headerMedia(type, inner);
+      if (file) return { ...file, text: text || null };
       return text ? { kind: 'text', text } : { kind: 'other', text: null };
     }
   }

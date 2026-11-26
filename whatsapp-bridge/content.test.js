@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { proto } from '@whiskeysockets/baileys';
+
 import { messageEvent, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
@@ -236,7 +238,7 @@ test('mensagens de empresas (botões, lista, modelo, interativa) viram texto', (
   );
   assert.deepEqual(
     texto({ interactiveMessage: { header: { title: 'Código' }, body: { text: 'Use o código abaixo' }, footer: { text: 'Banco' }, nativeFlowMessage: { buttons: [{ name: 'cta_copy', buttonParamsJson: '{"display_text":"Copiar","copy_code":"123456"}' }, { name: 'quick_reply', buttonParamsJson: 'inválido' }] } } }),
-    ['text', '*Código*\n\nUse o código abaixo\n\n_Banco_\n\n• Copiar: 123456'],
+    ['text', '*Código*\n\nUse o código abaixo\n\n_Banco_\n\n• Copiar: 123456\n• Botão (abra no celular para ver)'],
   );
   // A resposta do cliente: o que ele escolheu.
   assert.deepEqual(texto({ buttonsResponseMessage: { selectedButtonId: 'p', selectedDisplayText: 'Pagar' } }), ['text', 'Pagar']);
@@ -245,4 +247,44 @@ test('mensagens de empresas (botões, lista, modelo, interativa) viram texto', (
   assert.deepEqual(texto({ interactiveResponseMessage: { body: { text: 'Quero o boleto' } } }), ['text', 'Quero o boleto']);
   // Sem nenhum texto, continua "não suportada".
   assert.deepEqual(texto({ buttonsMessage: { buttons: [] } }), ['other', null]);
+});
+
+test('empresas: Pix, menu com opções, arquivo do cabeçalho, marcadores e envelopes', () => {
+  const evento = (message) => messageEvent('c1', { key: key(), message, messageTimestamp: 1763460000 });
+  const texto = (message) => evento(message).text;
+  const botao = (name, params) => ({ name, buttonParamsJson: JSON.stringify(params) });
+
+  // Pix da fatura: o valor e o código copia e cola; o Pix estático com a chave.
+  assert.equal(
+    texto({ interactiveMessage: { body: { text: 'Sua fatura' }, nativeFlowMessage: { buttons: [
+      botao('review_and_pay', { currency: 'BRL', total_amount: { value: 12345, offset: 100 }, payment_settings: [{ type: 'pix_dynamic_code', pix_dynamic_code: { code: '000201PIX' } }] }),
+      botao('payment_info', { payment_settings: [{ type: 'pix_static_code', pix_static_code: { key: '12345678000199', key_type: 'CNPJ', merchant_name: 'Loja' } }] }),
+    ] } } }),
+    'Sua fatura\n\n• Valor: R$ 123,45\n• Pix copia e cola: 000201PIX\n• Pix (CNPJ): 12345678000199 — Loja',
+  );
+  // O menu (single_select) com as opções e a descrição de cada uma.
+  assert.equal(
+    texto({ interactiveMessage: { body: { text: 'Como posso ajudar?' }, nativeFlowMessage: { buttons: [
+      botao('single_select', { title: 'Ver opções', sections: [{ title: 'Planos', rows: [{ title: 'Plus', description: 'R$ 99/mês' }, { description: 'Só descrição' }] }] }),
+    ] } } }),
+    'Como posso ajudar?\n\n*Ver opções*\n\n*Planos*\n\n• Plus — R$ 99/mês\n• Só descrição',
+  );
+  // O boleto no cabeçalho dos botões vem como documento (a ponte baixa), com o texto de legenda.
+  const boleto = evento({ buttonsMessage: { documentMessage: { fileName: 'boleto.pdf', mimetype: 'application/pdf', fileLength: 2048 }, contentText: 'Segue o boleto', buttons: [{ buttonText: { displayText: 'Pagar' } }] } });
+  assert.deepEqual([boleto.kind, boleto.file_name, boleto.mime, boleto.size, boleto.text], ['document', 'boleto.pdf', 'application/pdf', 2048, 'Segue o boleto\n\n• Pagar']);
+  // Na interativa, o arquivo não baixa: o aviso.
+  assert.match(texto({ interactiveMessage: { header: { hasMediaAttachment: true }, body: { text: 'Boleto' } } }), /📎 Esta mensagem tem um arquivo/);
+  // O marcador por linha, e não onde já há o próprio marcador.
+  assert.equal(texto({ buttonsMessage: { text: 'Promoção *top*', contentText: 'x', footerText: 'linha 1\nsuporte_bot' } }), 'Promoção *top*\n\nx\n\n_linha 1_\nsuporte_bot');
+  // Os envelopes: highlyStructuredMessage, botInvokeMessage; a resposta interativa sem texto.
+  assert.equal(texto({ highlyStructuredMessage: { hydratedHsm: { hydratedTemplate: { hydratedContentText: 'Modelo' } } } }), 'Modelo');
+  assert.equal(texto({ botInvokeMessage: { message: { interactiveMessage: { body: { text: 'Do robô' } } } } }), 'Do robô');
+  assert.equal(texto({ interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"description":"Plano Plus"}' } } }), 'Plano Plus');
+});
+
+test('empresas: a mensagem como a Baileys entrega (decodificada, dentro do visualização única)', () => {
+  const original = { viewOnceMessage: { message: { messageContextInfo: {}, interactiveMessage: { body: { text: 'Código: 4321' }, footer: { text: 'Banco' } } } } };
+  const message = proto.Message.decode(proto.Message.encode(original).finish());
+  const event = messageEvent('c1', { key: key(), message, messageTimestamp: 1763460000 });
+  assert.deepEqual([event.kind, event.text], ['text', 'Código: 4321\n\n_Banco_']);
 });
