@@ -970,28 +970,61 @@ def test_no_grupo_do_whatsapp_aparece_quem_mandou(
     assert "João ACME" in html and "+5511777770000" in html
 
 
+def _baloes(html: str, db: Session, *wa_ids: str) -> dict[str, str]:
+    """As classes do balão de cada mensagem (pelo id do WhatsApp)."""
+    classes = {}
+    for wa_id in wa_ids:
+        m = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == wa_id))
+        assert m is not None
+        achou = re.search(rf'<div id="m-{m.id}" class="([^"]*)"', html)
+        assert achou, wa_id
+        classes[wa_id] = achou[1]
+    return classes
+
+
 def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(
     client: TestClient, db: Session, settings: Settings
 ) -> None:
     criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
     joao = {"jid": GRUPO_WA, "sender": "5511888880000@s.whatsapp.net", "push_name": "João ACME"}
+    celular = {"from_me": True, "push_name": None}
     _chega(
         settings,
         _msg(canal, "S1", "um", **joao),
         _msg(canal, "S2", "dois", **joao),
-        _msg(canal, "S3", "três", jid=GRUPO_WA, sender="5511777770000@s.whatsapp.net"),
+        # O mesmo João pelo LID (antes de a ponte conhecer o par): continua junto.
+        _msg(canal, "S3", "três", **{**joao, "sender": "123@lid"}),
+        _msg(canal, "S4", "quatro", jid=GRUPO_WA, sender="5511777770000@s.whatsapp.net"),
+        _msg(canal, "S5", "cinco", jid=GRUPO_WA, **celular),
+        _msg(canal, "S6", "seis", jid=GRUPO_WA, **celular),
+        # No dia seguinte, a sequência recomeça (com o separador do dia, sem o espaço a mais).
+        _msg(
+            canal,
+            "S7",
+            "sete",
+            jid=GRUPO_WA,
+            ts=int(datetime(2026, 11, 19, 13, 0, tzinfo=UTC).timestamp()),
+            **celular,
+        ),
+        # Na conversa individual, o contato pelo LID e depois pelo número é a mesma sequência.
+        _msg(canal, "C1", "oi", sender="999@lid"),
+        _msg(canal, "C2", "tudo bem?"),
     )
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{_conversa(db, GRUPO_WA).public_id}").text
-    balao = {
-        texto: html[html.rindex('<div id="m-', 0, html.index(f">{texto}</p>")) :][:400]
-        for texto in ("um", "dois", "três")
-    }
-    # A primeira de cada pessoa leva a pontinha; a seguinte do João, não, nem repete o nome.
-    assert "cauda-esquerda" in balao["um"] and "cauda-esquerda" in balao["três"]
-    assert "cauda-esquerda" not in balao["dois"]
+    b = _baloes(html, db, "S1", "S2", "S3", "S4", "S5", "S6", "S7")
+    assert "cauda-esquerda" in b["S1"] and "cauda-esquerda" in b["S4"]
+    assert "cauda" not in b["S2"] and "cauda" not in b["S3"]
+    assert "cauda-direita" in b["S5"] and "cauda" not in b["S6"]
+    assert "cauda-direita" in b["S7"] and "mt-1.5" not in b["S7"] and "mt-1.5" in b["S4"]
+    # O nome aparece só no primeiro; nos seguintes, só para o leitor de tela.
     assert html.count("João ACME</p>") == 1
+    assert html.count('<span class="sr-only">João ACME: </span>') == 2
+
+    html = client.get(f"/whatsapp/conversa/{_conversa(db).public_id}").text
+    b = _baloes(html, db, "C1", "C2")
+    assert "cauda-esquerda" in b["C1"] and "cauda" not in b["C2"]
 
 
 def test_envio_vai_com_o_nome_em_negrito_e_aparece_em_cima_da_mensagem(

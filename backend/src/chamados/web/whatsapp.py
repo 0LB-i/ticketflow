@@ -115,6 +115,22 @@ def _who(page: LoggedPage, chat: WhatsAppChat, m: WhatsAppMessage) -> str | None
     return None
 
 
+@dataclass
+class _Sender:
+    from_me: bool
+    who: str | None
+    jid: str | None  # só no grupo, de quem escreveu
+
+    def same(self, other: "_Sender") -> bool:
+        """A mesma pessoa. No grupo, o mesmo participante pode vir pelo LID numa mensagem e pelo
+        número na outra (antes e depois de a ponte conhecer o par): aí vale o nome."""
+        if (self.from_me, self.who) != (other.from_me, other.who):
+            return False
+        if self.jid == other.jid or not (self.jid and other.jid):
+            return True
+        return self.jid.endswith("@lid") != other.jid.endswith("@lid")
+
+
 def _bubbles(
     page: LoggedPage,
     chat: WhatsAppChat,
@@ -124,17 +140,16 @@ def _bubbles(
     labels = Labels(page)
     bubbles = []
     previous: date | None = None
-    sender: tuple[bool, str | None, str | None] | None = None
+    sender: _Sender | None = None
     for m in messages:
         local = m.sent_at.astimezone(LOCAL_TZ).date()
         day = labels.day(local) if local != previous else None
         who = _who(page, chat, m)
         # Quem mandou: o lado, quem respondeu (ou o celular, a resposta automática) e, no grupo,
         # o número de quem escreveu (dois com o mesmo nome não se juntam).
-        this = (m.from_me, who, None if m.from_me else m.sender_jid)
-        bubble = Bubble(
-            m, day, labels.time(m.sent_at), who, first=day is not None or this != sender
-        )
+        this = _Sender(m.from_me, who, m.sender_jid if chat.is_group and not m.from_me else None)
+        first = day is not None or sender is None or not sender.same(this)
+        bubble = Bubble(m, day, labels.time(m.sent_at), who, first=first)
         sender = this
         if m.reply_to_wa_id and (r := replies.get(m.reply_to_wa_id)) is not None:
             bubble.reply = r

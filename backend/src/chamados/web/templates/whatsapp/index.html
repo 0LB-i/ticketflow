@@ -215,10 +215,12 @@
       {%- if b.day %}
       <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ b.day }}</p>
       {%- endif %}
-      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if m.from_me else 'self-start bg-surface' }}{{ (' mt-1.5 rounded-tr-none cauda-direita' if m.from_me else ' mt-1.5 rounded-tl-none cauda-esquerda') if b.first }}">
+      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if m.from_me else 'self-start bg-surface' }}{{ ' mt-1.5' if b.first and not b.day }}{{ (' rounded-tr-none cauda-direita' if m.from_me else ' rounded-tl-none cauda-esquerda') if b.first }}">
         {%- if m.deleted_at %}
         {%- if b.who and b.first %}
         <p class="text-sm font-semibold {{ 'text-primary' if m.from_me else 'text-teal-fg' }}">{{ b.who }}</p>
+        {%- elif b.who %}
+        <span class="sr-only">{{ b.who }}: </span>
         {%- endif %}
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if m.from_me and m.author_id == page.auth.actor.user_id else "interno.apagada") }}</p>
         {%- else %}
@@ -255,6 +257,8 @@
         </details>
         {%- if b.who and b.first %}
         <p class="pr-6 text-sm font-semibold {{ 'text-primary' if m.from_me else 'text-teal-fg' }}">{{ b.who }}</p>
+        {%- elif b.who %}
+        <span class="sr-only">{{ b.who }}: </span>
         {%- endif %}
         {%- if m.forwarded %}
         <p class="flex items-center gap-1 pr-6 text-xs text-muted italic">{{ icon("forward", "size-3.5") }}{{ t("interno.encaminhadaRotulo") }}</p>

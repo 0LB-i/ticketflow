@@ -1,6 +1,7 @@
 """Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente), o envio
 de texto e de arquivos, os ticks, responder, apagar para todos, encaminhar, fixar e a busca."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -426,3 +427,21 @@ def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -
     r = _enviar(client, bia, "Tarde", edita=str(minha.id))
     assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
     assert [m.body for m in _mensagens(db)] == ["Reunião às 3"]
+
+
+def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(client: TestClient, db: Session) -> None:
+    ana, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "um")
+    _enviar(client, bia, "dois")
+    _enviar(_navegador(client, "bia@x.com"), ana, "três")
+    um, dois, tres = _mensagens(db)
+    html = client.get(f"{URL}/{bia.public_id}").text
+
+    def classes(m: InternalMessage) -> str:
+        achou = re.search(rf'<div id="m-{m.id}" class="([^"]*)"', html)
+        assert achou
+        return achou[1]
+
+    assert "cauda-direita" in classes(um) and "cauda" not in classes(dois)
+    assert "cauda-esquerda" in classes(tres) and "mt-1.5" in classes(tres)
