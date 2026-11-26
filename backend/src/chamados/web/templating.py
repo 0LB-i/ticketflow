@@ -9,6 +9,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 from chamados.modules.attachments.files import TYPES
+from chamados.web.formatting import format_international_phone
 from chamados.web.markdown import render_markdown
 from chamados.web.whatsapp_text import whatsapp_text
 
@@ -52,5 +53,6 @@ class CachedStaticFiles(StaticFiles):
 templates.env.globals["static"] = static
 templates.env.filters["markdown"] = render_markdown
 templates.env.filters["whatsapp"] = whatsapp_text
+templates.env.filters["telefone"] = format_international_phone
 # Extensões aceitas pela API (docs/11 §11.2), para o seletor de arquivos já filtrar.
 templates.env.globals["ACCEPTED_FILES"] = ",".join(f".{ext}" for ext in TYPES)

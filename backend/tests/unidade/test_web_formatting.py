@@ -11,6 +11,7 @@ from chamados.web.formatting import (
     format_datetime,
     format_duration,
     format_hours,
+    format_international_phone,
     format_percent,
     format_size,
     format_tenths,
@@ -125,3 +126,16 @@ def test_casas_decimais_fixas() -> None:
     assert format_hours("en", 90, 0) == "2 h"
     assert format_percent("pt-BR", 3300) == "33%" and format_percent("pt-BR", 3300, 2) == "33,00%"
     assert format_tenths("pt-BR", 250) == "2,5" and format_tenths("en", 250, 0) == "2"
+
+
+@pytest.mark.parametrize(
+    ("digitos", "esperado"),
+    [
+        ("5511999990000", "+55 (11) 99999-0000"),  # celular, com o 9
+        ("555198528505", "+55 (51) 9852-8505"),  # o WhatsApp às vezes manda sem o 9
+        ("14155552671", "+14155552671"),  # de fora: só o +
+        ("55119999", "+55119999"),  # curto demais para ser do Brasil
+    ],
+)
+def test_telefone_internacional(digitos: str, esperado: str) -> None:
+    assert format_international_phone(digitos) == esperado

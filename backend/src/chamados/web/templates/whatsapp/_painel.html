@@ -96,7 +96,7 @@
       {%- if added %}
       <ul id="adicionados" class="mt-2 flex flex-col gap-1 text-sm" role="status">
         {%- for phone, status in added %}
-        <li class="flex justify-between gap-2"><span>+{{ phone }}</span><span class="{{ 'text-green-fg' if status == '200' else 'text-danger' }}">{{ t("whatsapp.painel.resultado." ~ (status if status in ("200", "403", "408", "409") else "outro")) }}</span></li>
+        <li class="flex justify-between gap-2"><span>{{ phone | telefone }}</span><span class="{{ 'text-green-fg' if status == '200' else 'text-danger' }}">{{ t("whatsapp.painel.resultado." ~ (status if status in ("200", "403", "408", "409") else "outro")) }}</span></li>
         {%- endfor %}
       </ul>
       {%- endif %}

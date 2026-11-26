@@ -27,7 +27,7 @@ from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from chamados.modules.whatsapp.service import RANK
-from chamados.web.formatting import format_date
+from chamados.web.formatting import format_date, format_international_phone
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 
 router = APIRouter()
@@ -44,9 +44,11 @@ BridgeDep = Annotated[Bridge, Depends(bridge_dep)]
 
 
 def contact_label(jid: str) -> str:
-    """O número do contato (+5511…), quando a conversa ainda não tem nome."""
+    """O número do contato (+55 (11) 99999-0000), quando a conversa ainda não tem nome."""
     user = jid.split("@", 1)[0]
-    return f"+{user}" if jid.endswith("@s.whatsapp.net") and user.isdigit() else user
+    if jid.endswith("@s.whatsapp.net") and user.isdigit():
+        return format_international_phone(user)
+    return user
 
 
 def chat_label(chat: WhatsAppChat) -> str:

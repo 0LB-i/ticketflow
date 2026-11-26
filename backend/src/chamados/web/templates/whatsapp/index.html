@@ -332,7 +332,7 @@
         <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
           <input type="radio" name="contato" value="{{ item.public_id }}" class="size-4 accent-primary">
           {{ chat_avatar(item, "size-8", "size-4") }}
-          <span class="flex min-w-0 flex-col"><span class="truncate">{{ chat_label(item) }}</span><span class="text-xs text-muted">+{{ phone }}</span></span>
+          <span class="flex min-w-0 flex-col"><span class="truncate">{{ chat_label(item) }}</span><span class="text-xs text-muted">{{ phone | telefone }}</span></span>
         </label>
       </li>
       {%- endfor %}
@@ -355,7 +355,7 @@
         </label>
         <ul class="flex-1 overflow-y-auto py-1">
           {%- for item in targets %}
-          <li data-nome="{{ chat_label(item) }} {{ contact_label(item.jid) }}">
+          <li data-nome="{{ chat_label(item) }} {{ contact_label(item.jid) }} {{ item.jid.split('@')[0] }}">
             <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
               <input type="checkbox" name="para" value="{{ item.public_id }}" class="size-4 accent-primary">
               {{ chat_avatar(item, "size-8", "size-4") }}

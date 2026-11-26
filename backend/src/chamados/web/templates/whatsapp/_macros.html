@@ -7,7 +7,8 @@
 <img src="/whatsapp/conversa/{{ item.public_id }}/foto?v={{ item.avatar_checked_at.timestamp() | int }}" alt="" loading="lazy" class="{{ size }} shrink-0 rounded-full bg-primary-subtle object-cover">
 {%- else %}
 <span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">
-  {%- if item.is_group %}{{ icon("users-round", icon_size) }}{% else %}{{ (item.display_name or item.name or "#")[:1] | upper }}{% endif -%}
+  {#- Sem nome, o ícone de pessoa (o número não tem uma inicial). #}
+  {%- if item.is_group %}{{ icon("users-round", icon_size) }}{% elif item.display_name or item.name %}{{ (item.display_name or item.name)[:1] | upper }}{% else %}{{ icon("user", icon_size) }}{% endif -%}
 </span>
 {%- endif %}
 {%- endmacro %}
@@ -40,7 +41,7 @@
   {{ icon("user", "size-8 shrink-0 text-muted") }}
   <span class="flex min-w-0 flex-col">
     <span class="truncate font-medium">{{ m.body or t("whatsapp.tipos.contact") }}</span>
-    <span class="text-sm text-muted">+{{ m.contact_phone }}</span>
+    <span class="text-sm text-muted">{{ m.contact_phone | telefone }}</span>
   </span>
 </div>
 {%- elif not m.media_path %}

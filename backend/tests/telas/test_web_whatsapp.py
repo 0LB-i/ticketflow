@@ -695,7 +695,7 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     assert f'hx-get="{url}/dados"' in client.get(url).text
     html = client.get(f"{url}/dados").text
     assert 'id="painel"' in html and "Dados do contato" in html
-    assert "+5511999990000" in html and "Disponível" in html and "Maria Cliente" in html
+    assert "+55 (11) 99999-0000" in html and "Disponível" in html and "Maria Cliente" in html
     assert 'Mensagens guardadas:</dt><dd class="min-w-0">2<' in html
     # O nome de exibição troca o nome na lista, no topo e na busca (só no TicketFlow).
     dados = {"csrf_token": token_csrf(client), "nome": "  Maria (financeiro) "}
@@ -720,7 +720,7 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     # Sem a ponte, o painel abre com o que o TicketFlow sabe.
     ponte.fora = True
     html = client.get(f"{url}/dados").text
-    assert "A ponte do WhatsApp não está rodando." in html and "+5511999990000" in html
+    assert "A ponte do WhatsApp não está rodando." in html and "+55 (11) 99999-0000" in html
 
 
 def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
@@ -787,12 +787,12 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
         < participantes.index("Pedro")
         < participantes.index("Número escondido")
     )
-    assert "+5511777770000" in participantes and "Admin" in participantes
+    assert "+55 (11) 77777-0000" in participantes and "Admin" in participantes
     # Para adicionar, os contatos do número que ainda não estão no grupo.
     escolher = html.split('id="contato-do-grupo"')[1].split("</select>")[0]
-    assert '<option value="5511999990000">Maria Cliente · +5511999990000</option>' in escolher
+    assert '<option value="5511999990000">Maria Cliente · +55 (11) 99999-0000</option>' in escolher
     assert "Pedro" not in escolher
-    assert '<option value="5511444440000">Rita · +5511444440000</option>' in escolher
+    assert '<option value="5511444440000">Rita · +55 (11) 44444-0000</option>' in escolher
     assert "Só o pessoal do TicketFlow vê" not in html
     csrf = token_csrf(client)
     # Renomear: muda no WhatsApp e aqui.
@@ -805,8 +805,8 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     numeros = "+55 11 96666-0000, 5521988880000; 12"
     r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": numeros})
     adicionados = r.text.split('id="adicionados"')[1]
-    assert "+5511966660000" in adicionados and "Adicionado" in adicionados
-    assert "+5521988880000" in adicionados and "só aceita convite" in adicionados
+    assert "+55 (11) 96666-0000" in adicionados and "Adicionado" in adicionados
+    assert "+55 (21) 98888-0000" in adicionados and "só aceita convite" in adicionados
     assert "+12<" not in adicionados  # curto demais: não é número
     r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": "abc"})
     assert r.status_code == 422 and "código do país" in r.text
@@ -925,7 +925,7 @@ def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     entrar(client, "adm@x.com")
     admin = f"/admin/whatsapp/{canal.public_id}"
     html = client.get(admin).text.split('id="bloqueados"')[1]
-    assert "Maria Cliente" in html and "+5511999990000" in html and "por Ana" in html
+    assert "Maria Cliente" in html and "+55 (11) 99999-0000" in html and "por Ana" in html
     assert "Spam" not in html
     r = client.post(
         f"{admin}/desbloquear/{maria.public_id}", data={"csrf_token": token_csrf(client)}
@@ -967,7 +967,7 @@ def test_no_grupo_do_whatsapp_aparece_quem_mandou(
     assert chat.is_group and chat.name == "Clientes ACME"
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
-    assert "João ACME" in html and "+5511777770000" in html
+    assert "João ACME" in html and "+55 (11) 77777-0000" in html
 
 
 def _baloes(html: str, db: Session, *wa_ids: str) -> dict[str, str]:
@@ -1346,7 +1346,7 @@ def test_anexar_contato_e_localizacao(
     # O contato escolhido na lista e o digitado (o telefone só com os dígitos).
     token = token_csrf(client)
     r = client.post(f"{base}/contato", data={"csrf_token": token, "contato": str(joao.public_id)})
-    assert r.status_code == 200 and "+5511988887777" in r.text
+    assert r.status_code == 200 and "+55 (11) 98888-7777" in r.text
     assert (ponte.outros[-1]["name"], ponte.outros[-1]["phone"]) == ("João", "5511988887777")
     dados = {"csrf_token": token, "nome": " Carlos  Lima ", "telefone": "+55 (11) 97777-6666"}
     client.post(f"{base}/contato", data=dados)
@@ -1363,7 +1363,7 @@ def test_anexar_contato_e_localizacao(
         _msg(canal, "L1", "Loja", kind="location", latitude=-22.9, longitude=-43.2),
     )
     html = client.get(base).text
-    assert "+5521966665555" in html and "https://www.google.com/maps?q=-22.9,-43.2" in html
+    assert "+55 (21) 96666-5555" in html and "https://www.google.com/maps?q=-22.9,-43.2" in html
     assert 'data-copiar="+5521966665555"' in html
 
     # A localização encaminha com as coordenadas.

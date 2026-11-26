@@ -8,6 +8,7 @@ from datetime import date, datetime
 from math import floor
 
 from chamados.core.timezone import LOCAL_TZ
+from chamados.modules.clients.documents import format_phone
 
 TIMEZONE = LOCAL_TZ
 
@@ -159,6 +160,15 @@ def parse_duration(text: str) -> int | None:
     if int(minutes) > 59 or total == 0:
         raise ValueError(text)
     return total
+
+
+def format_international_phone(digits: str) -> str:
+    """O telefone com o código do país (só dígitos, como o WhatsApp manda), no jeito de ler: os do
+    Brasil como os do cadastro, com o +55 na frente ("+55 (11) 99999-0000"); os de fora, "+" e os
+    dígitos."""
+    if digits.startswith("55") and len(digits) in (12, 13) and digits.isdigit():
+        return f"+55 {format_phone(digits)}"
+    return f"+{digits}"
 
 
 # Horários sugeridos no campo de tempo: 20 e 30 min, de 15 em 15 até 3 h, de hora em hora
