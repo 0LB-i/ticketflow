@@ -96,8 +96,9 @@
             </span>
             <span class="flex items-center gap-1">
               {%- if row.status %}<span class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
-              <span class="truncate text-sm text-muted {{ 'italic' if row.last and row.last.deleted_at }}">
-                {%- if row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
+              <span class="texto-whatsapp truncate text-sm text-muted {{ 'italic' if row.last and row.last.deleted_at }}">
+                {%- if row.last and row.last.kind == "text" and not row.last.deleted_at %}{{ row.last.body | whatsapp(inline=True) }}
+                {%- elif row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
               </span>
               {%- if row.unread %}
               <span class="ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary">
@@ -134,7 +135,7 @@
               <span class="truncate font-medium">{{ item.display_name }}</span>
               <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
             </span>
-            <span class="line-clamp-2 text-sm text-muted">{% if m.author_id != item.id %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body }}</span>
+            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.author_id != item.id %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True) }}</span>
           </span>
         </a>
       </li>
@@ -216,7 +217,7 @@
         {%- endif %}
         {%- if m.kind != "text" %}{{ attachment(m, "/whatsapp/interno/mensagem/" ~ m.id ~ "/arquivo") }}{% endif %}
         {%- if m.body and m.kind not in ("location", "contact") %}
-        <p class="pr-6 break-words whitespace-pre-wrap">{{ m.body }}</p>
+        <p class="texto-whatsapp pr-6 break-words whitespace-pre-wrap">{{ m.body | whatsapp }}</p>
         {%- endif %}
         {%- endif %}
         <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">

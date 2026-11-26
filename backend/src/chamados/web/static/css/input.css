@@ -280,6 +280,20 @@
   }
 }
 
+/* O texto das mensagens do chat com a formatação do WhatsApp (web/whatsapp_text.py): o negrito,
+   o itálico e o riscado são as tags comuns; aqui os links, o `código` e o bloco ```. */
+@layer components {
+  .texto-whatsapp a {
+    @apply text-primary underline hover:text-primary-hover;
+  }
+  .texto-whatsapp code {
+    @apply rounded bg-fg/10 px-1 font-mono text-[0.85em];
+  }
+  .texto-whatsapp code.bloco {
+    @apply my-1 block px-2 py-1;
+  }
+}
+
 /* Relatórios impressos pelo navegador: sem o menu lateral, a barra do topo e o espaço em volta do
    conteúdo (só nesta tela, pelo #relatorio), e com as cores dos gráficos; o que mais some ou
    aparece está nas classes print: da própria tela (templates/reports). */

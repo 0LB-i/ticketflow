@@ -115,11 +115,11 @@
             </span>
             <span class="flex items-center gap-1">
               {%- if row.last and row.last.from_me and not row.last.deleted_at %}<span class="shrink-0 text-muted">{{ ticks(row.last.status) }}</span>{% endif %}
-              <span class="truncate text-sm text-muted">
+              <span class="texto-whatsapp truncate text-sm text-muted">
                 {%- if row.last and row.last.deleted_at %}
                 {{ t("interno.apagada") }}
                 {%- elif row.last %}
-                {{ row.last.body if row.last.kind == "text" else t("whatsapp.tipos." ~ row.last.kind) }}
+                {{ row.last.body | whatsapp(inline=True) if row.last.kind == "text" else t("whatsapp.tipos." ~ row.last.kind) }}
                 {%- endif -%}
               </span>
               {%- if item.unread %}
@@ -175,7 +175,7 @@
               <span class="truncate font-medium">{{ chat_label(item) }}</span>
               <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
             </span>
-            <span class="line-clamp-2 text-sm text-muted">{% if m.from_me %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body }}</span>
+            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.from_me %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True) }}</span>
           </span>
         </a>
       </li>
@@ -267,7 +267,7 @@
         {%- endif %}
         {%- if m.kind != "text" %}{{ attachment(m, "/whatsapp/conversa/" ~ chat.public_id ~ "/arquivo/" ~ m.id) }}{% endif %}
         {%- if m.body and m.kind not in ("location", "contact") %}
-        <p class="pr-6 break-words whitespace-pre-wrap">{{ m.body }}</p>
+        <p class="texto-whatsapp pr-6 break-words whitespace-pre-wrap">{{ m.body | whatsapp }}</p>
         {%- endif %}
         {%- endif %}
         <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">

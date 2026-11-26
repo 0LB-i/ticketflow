@@ -10,6 +10,7 @@ from starlette.types import Scope
 
 from chamados.modules.attachments.files import TYPES
 from chamados.web.markdown import render_markdown
+from chamados.web.whatsapp_text import whatsapp_text
 
 WEB_DIR = Path(__file__).resolve().parent
 STATIC_DIR = WEB_DIR / "static"
@@ -50,5 +51,6 @@ class CachedStaticFiles(StaticFiles):
 
 templates.env.globals["static"] = static
 templates.env.filters["markdown"] = render_markdown
+templates.env.filters["whatsapp"] = whatsapp_text
 # Extensões aceitas pela API (docs/11 §11.2), para o seletor de arquivos já filtrar.
 templates.env.globals["ACCEPTED_FILES"] = ",".join(f".{ext}" for ext in TYPES)
