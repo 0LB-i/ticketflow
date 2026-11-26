@@ -48,6 +48,9 @@
   --tf-primary-hover: #9a3412;
   --tf-on-primary: #ffffff;
   --tf-primary-subtle: #fff7ed;
+  /* O balão das mensagens enviadas no chat: o tom da marca, para se destacar do fundo bege da
+     conversa e do balão recebido (branco), como o verde do WhatsApp */
+  --tf-balao-enviado: #ffedd5;
   --tf-focus: #ea580c;
   --tf-bg: #fafafa;
   --tf-surface: #ffffff;
@@ -90,6 +93,7 @@
     --tf-primary-hover: #fdba74;
     --tf-on-primary: #0a0a0a;
     --tf-primary-subtle: #262626;
+    --tf-balao-enviado: #431407;
     --tf-focus: #fb923c;
     --tf-bg: #0a0a0a;
     --tf-surface: #171717;
@@ -158,6 +162,7 @@
   --color-red-fg: var(--tf-red-fg);
   --color-red-bg: var(--tf-red-bg);
   --color-conversa: var(--tf-conversa);
+  --color-balao-enviado: var(--tf-balao-enviado);
 }
 
 @layer base {
