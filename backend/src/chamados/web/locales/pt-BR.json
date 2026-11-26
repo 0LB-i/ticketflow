@@ -1058,6 +1058,11 @@
     "editando": "Editando a mensagem",
     "cancelarEdicao": "Cancelar a edição",
     "baixar": "Baixar",
+    "zoom": {
+      "aproximar": "Aproximar",
+      "afastar": "Afastar",
+      "original": "Tamanho original"
+    },
     "copiar": "Copiar",
     "copiado": "Copiado",
     "encaminhada": "Mensagem encaminhada (conversas: {n}).",

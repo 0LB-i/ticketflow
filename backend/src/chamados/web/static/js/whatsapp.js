@@ -325,17 +325,114 @@ document.addEventListener('click', (e) => {
 })
 
 // A foto da mensagem abre na própria tela, na janela #ver-foto (com o Ctrl, ou o botão do meio, abre
-// numa aba nova, como um link).
-document.addEventListener('click', (e) => {
-  const foto = e.target.closest?.('[data-ver-foto]')
-  if (!foto || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return
-  e.preventDefault()
+// numa aba nova, como um link). Lá, o zoom: a roda do mouse aproxima onde está o cursor, o clique na
+// foto aproxima (e volta), os botões e as teclas + - 0; aproximada, a foto arrasta. O clique fora
+// da foto (sem arrastar) fecha.
+const ZOOM_MIN = 1
+const ZOOM_MAX = 8
+const ZOOM_PASSO = 1.5
+const ZOOM_CLIQUE = 2.5
+const foto = { escala: 1, x: 0, y: 0, arrasto: null, arrastou: false }
+
+function janelaDaFoto () {
   const janela = document.getElementById('ver-foto')
-  const img = janela.querySelector('[data-ver-foto-img]')
-  img.src = foto.href
-  img.alt = foto.querySelector('img')?.alt || ''
-  janela.querySelector('[data-ver-foto-baixar]').href = foto.dataset.verFoto
-  janela.showModal()
+  return janela && { janela, img: janela.querySelector('[data-ver-foto-img]'), palco: janela.querySelector('[data-ver-foto-palco]') }
+}
+
+function mostrarZoom (animar) {
+  const v = janelaDaFoto()
+  if (!v) return
+  if (foto.escala <= ZOOM_MIN) Object.assign(foto, { escala: ZOOM_MIN, x: 0, y: 0 })
+  v.img.style.transition = animar ? 'transform 150ms ease-out' : 'none'
+  v.img.style.transform = `translate(${foto.x}px, ${foto.y}px) scale(${foto.escala})`
+  v.img.style.cursor = foto.arrasto ? 'grabbing' : foto.escala > ZOOM_MIN ? 'grab' : 'zoom-in'
+  v.janela.querySelector('[data-ver-foto-nivel]').textContent = `${Math.round(foto.escala * 100)}%`
+  v.janela.querySelector('[data-ver-foto-zoom="afastar"]').disabled = foto.escala <= ZOOM_MIN
+  v.janela.querySelector('[data-ver-foto-zoom="original"]').disabled = foto.escala <= ZOOM_MIN
+  v.janela.querySelector('[data-ver-foto-zoom="aproximar"]').disabled = foto.escala >= ZOOM_MAX
+}
+
+// Muda o zoom mantendo parado o ponto da tela (px, py); sem ponto, o centro.
+function zoomPara (escala, px, py, animar) {
+  const { palco } = janelaDaFoto()
+  const r = palco.getBoundingClientRect()
+  const cx = r.left + r.width / 2
+  const cy = r.top + r.height / 2
+  const nova = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, escala))
+  const ax = (px ?? cx) - cx
+  const ay = (py ?? cy) - cy
+  foto.x = ax - (ax - foto.x) * nova / foto.escala
+  foto.y = ay - (ay - foto.y) * nova / foto.escala
+  foto.escala = nova
+  mostrarZoom(animar)
+}
+
+document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('[data-ver-foto]')
+  if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault()
+  const v = janelaDaFoto()
+  v.img.src = link.href
+  v.img.alt = link.querySelector('img')?.alt || ''
+  v.janela.querySelector('[data-ver-foto-baixar]').href = link.dataset.verFoto
+  Object.assign(foto, { escala: ZOOM_MIN, x: 0, y: 0, arrasto: null })
+  mostrarZoom(false)
+  v.janela.showModal()
+})
+
+document.addEventListener('click', (e) => {
+  const v = janelaDaFoto()
+  if (!v?.janela.open || !v.janela.contains(e.target)) return
+  const botao = e.target.closest('[data-ver-foto-zoom]')
+  if (botao) {
+    const acao = botao.dataset.verFotoZoom
+    zoomPara(acao === 'original' ? ZOOM_MIN : acao === 'aproximar' ? foto.escala * ZOOM_PASSO : foto.escala / ZOOM_PASSO, null, null, true)
+    return
+  }
+  if (foto.arrastou) return
+  if (e.target === v.img) zoomPara(foto.escala > ZOOM_MIN ? ZOOM_MIN : ZOOM_CLIQUE, e.clientX, e.clientY, true)
+  else if (e.target === v.palco || e.target === v.janela) v.janela.close()
+})
+
+document.addEventListener('wheel', (e) => {
+  const v = janelaDaFoto()
+  if (!v?.janela.open || !v.palco.contains(e.target)) return
+  e.preventDefault()
+  zoomPara(foto.escala * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY, false)
+}, { passive: false })
+
+document.addEventListener('pointerdown', (e) => {
+  const v = janelaDaFoto()
+  foto.arrastou = false
+  if (!v?.janela.open || e.target !== v.img || e.button || foto.escala <= ZOOM_MIN) return
+  foto.arrasto = { px: e.clientX, py: e.clientY, x: foto.x, y: foto.y }
+  v.img.setPointerCapture(e.pointerId)
+  mostrarZoom(false)
+})
+
+document.addEventListener('pointermove', (e) => {
+  if (!foto.arrasto) return
+  const dx = e.clientX - foto.arrasto.px
+  const dy = e.clientY - foto.arrasto.py
+  if (Math.abs(dx) + Math.abs(dy) > 3) foto.arrastou = true
+  foto.x = foto.arrasto.x + dx
+  foto.y = foto.arrasto.y + dy
+  mostrarZoom(false)
+})
+
+document.addEventListener('pointerup', () => {
+  if (!foto.arrasto) return
+  foto.arrasto = null
+  mostrarZoom(false)
+})
+
+document.addEventListener('keydown', (e) => {
+  const v = janelaDaFoto()
+  if (!v?.janela.open || e.ctrlKey || e.metaKey || e.altKey) return
+  const escala = { '+': foto.escala * ZOOM_PASSO, '=': foto.escala * ZOOM_PASSO, '-': foto.escala / ZOOM_PASSO, 0: ZOOM_MIN }[e.key]
+  if (escala === undefined) return
+  e.preventDefault()
+  zoomPara(escala, null, null, true)
 })
 
 // Emojis: o escolhido entra onde está o cursor (ou no lugar do texto selecionado), e o campo cresce

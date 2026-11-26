@@ -83,15 +83,23 @@
 </a>
 {%- endmacro %}
 
-{#- A foto aberta na própria tela (o clique na foto da mensagem, static/js/whatsapp.js), sobre o
-    fundo escurecido, com baixar e fechar no canto; o clique fora e o Esc também fecham. #}
+{#- A foto aberta na própria tela (o clique na foto da mensagem), sobre o fundo escurecido, com o
+    zoom (a roda do mouse, o clique na foto, os botões e as teclas + - 0; aproximada, arrasta),
+    baixar e fechar no canto; o clique fora da foto e o Esc também fecham (static/js/whatsapp.js). #}
 {% macro photo_viewer() -%}
-<dialog id="ver-foto" aria-label="{{ t('whatsapp.tipos.image') }}" class="m-auto overflow-visible bg-transparent p-0 backdrop:bg-black/80">
-  <div class="fixed top-4 right-4 flex gap-2">
-    <a href="" download data-ver-foto-baixar title="{{ t('whatsapp.baixar') }}" aria-label="{{ t('whatsapp.baixar') }}" class="inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70">{{ icon("download", "size-5") }}</a>
-    <button type="button" data-fecha-dialogo title="{{ t('comum.fechar') }}" aria-label="{{ t('comum.fechar') }}" class="inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70">{{ icon("x", "size-5") }}</button>
+<dialog id="ver-foto" aria-label="{{ t('whatsapp.tipos.image') }}" class="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-black/85">
+  <div data-ver-foto-palco class="flex size-full touch-none items-center justify-center overflow-hidden select-none">
+    <img src="" alt="" draggable="false" data-ver-foto-img class="max-h-[85dvh] max-w-[90vw] rounded-md object-contain will-change-transform">
   </div>
-  <img src="" alt="" data-ver-foto-img class="max-h-[85dvh] max-w-[90vw] rounded-md object-contain">
+  <div class="fixed top-4 right-4 flex items-center gap-2">
+    <div class="flex items-center gap-1 rounded-full bg-black/50 p-1">
+      <button type="button" data-ver-foto-zoom="afastar" title="{{ t('whatsapp.zoom.afastar') }} (-)" aria-label="{{ t('whatsapp.zoom.afastar') }}" class="inline-flex size-8 items-center justify-center rounded-full text-white transition hover:scale-105 hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:pointer-events-none disabled:opacity-40">{{ icon("zoom-out", "size-5") }}</button>
+      <button type="button" data-ver-foto-zoom="original" title="{{ t('whatsapp.zoom.original') }} (0)" aria-label="{{ t('whatsapp.zoom.original') }}" class="h-8 min-w-14 rounded-full px-2 text-sm font-medium text-white tabular-nums transition hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:pointer-events-none disabled:opacity-60"><span data-ver-foto-nivel>100%</span></button>
+      <button type="button" data-ver-foto-zoom="aproximar" title="{{ t('whatsapp.zoom.aproximar') }} (+)" aria-label="{{ t('whatsapp.zoom.aproximar') }}" class="inline-flex size-8 items-center justify-center rounded-full text-white transition hover:scale-105 hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:pointer-events-none disabled:opacity-40">{{ icon("zoom-in", "size-5") }}</button>
+    </div>
+    <a href="" download data-ver-foto-baixar title="{{ t('whatsapp.baixar') }}" aria-label="{{ t('whatsapp.baixar') }}" class="inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white transition hover:scale-105 hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:pointer-events-none disabled:opacity-40">{{ icon("download", "size-5") }}</a>
+    <button type="button" data-fecha-dialogo title="{{ t('comum.fechar') }} (Esc)" aria-label="{{ t('comum.fechar') }}" class="inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white transition hover:scale-105 hover:bg-black/75 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none active:scale-95 disabled:pointer-events-none disabled:opacity-40">{{ icon("x", "size-5") }}</button>
+  </div>
 </dialog>
 {%- endmacro %}
 
