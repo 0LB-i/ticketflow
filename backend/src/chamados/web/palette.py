@@ -29,6 +29,7 @@ TOKENS = (
     "border",
     "border-input",
     "chart-before",
+    "balao-enviado",
 )
 
 DEFAULT_COLORS: Colors = {"brand": "#F97316", "neutral": "#737373", "background": "#FFFFFF"}
@@ -62,6 +63,7 @@ DEFAULT_PALETTE: dict[Mode, Tokens] = {
         "border": "#E5E5E5",
         "border-input": "#737373",
         "chart-before": "#D3785C",
+        "balao-enviado": "#FED7AA",
     },
     "dark": {
         "brand": "#F97316",
@@ -78,6 +80,7 @@ DEFAULT_PALETTE: dict[Mode, Tokens] = {
         "border": "#404040",
         "border-input": "#737373",
         "chart-before": "#BE7844",
+        "balao-enviado": "#431407",
     },
 }
 
@@ -229,9 +232,12 @@ def _derive(colors: Colors, mode: Mode) -> Tokens:
         border = _tone(neutral, 0.371, 0.015)
     light_bgs = _luminance(surface) > 0.18
     backgrounds = [bg, surface, raised]
+    # O balão das mensagens enviadas no chat: a marca bem clara (ou bem escura), para se destacar
+    # do fundo da conversa e do balão recebido (surface). O texto e a hora ficam legíveis nele.
+    bubble = _tone(brand, 0.9, 0.08) if light_bgs else _tone(brand, 0.27, 0.07)
 
-    fg = _readable(_tone(neutral, 0.205 if light_bgs else 0.97, 0.02), backgrounds, 7)
-    muted = _readable(neutral, backgrounds, 4.5)
+    fg = _readable(_tone(neutral, 0.205 if light_bgs else 0.97, 0.02), [*backgrounds, bubble], 7)
+    muted = _readable(neutral, [*backgrounds, bubble], 4.5)
     border_input = _readable(neutral, [surface, bg], 3)
 
     subtle = (
@@ -243,7 +249,8 @@ def _derive(colors: Colors, mode: Mode) -> Tokens:
     on_primary = WHITE if light_bgs else DARK_TEXT
     # Primária: legível como texto (links, item de menu ativo) e com o texto do botão por cima.
     primary = _readable(brand, [*backgrounds, subtle, on_primary], 4.5)
-    hover = _readable(_shift(primary, -0.07 if light_bgs else 0.07), [on_primary], 4.5)
+    # O hover também é o destaque dentro do balão enviado (nome, citação e links; input.css).
+    hover = _readable(_shift(primary, -0.07 if light_bgs else 0.07), [on_primary, bubble], 4.5)
     focus = _readable(brand, [surface, bg], 3)
     return {
         "brand": brand,
@@ -260,6 +267,7 @@ def _derive(colors: Colors, mode: Mode) -> Tokens:
         "border": border,
         "border-input": border_input,
         "chart-before": _before_series(primary, [surface, bg], light_bgs),
+        "balao-enviado": bubble,
     }
 
 

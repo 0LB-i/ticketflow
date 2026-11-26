@@ -49,8 +49,9 @@
   --tf-on-primary: #ffffff;
   --tf-primary-subtle: #fff7ed;
   /* O balão das mensagens enviadas no chat: o tom da marca, para se destacar do fundo bege da
-     conversa e do balão recebido (branco), como o verde do WhatsApp */
-  --tf-balao-enviado: #ffedd5;
+     conversa e do balão recebido (branco), como o verde do WhatsApp. Derivado em web/palette.py
+     com as cores da instalação. */
+  --tf-balao-enviado: #fed7aa;
   --tf-focus: #ea580c;
   --tf-bg: #fafafa;
   --tf-surface: #ffffff;
@@ -283,6 +284,12 @@
   .texto-formatado p.is-editor-empty:first-child::before {
     @apply pointer-events-none float-left h-0 text-muted content-[attr(data-placeholder)];
   }
+}
+
+/* Dentro do balão enviado, o destaque (o nome, a citação respondida, os links) é o tom do hover:
+   o primary não tem contraste sobre a cor do balão (palette.py garante o do hover). */
+.bg-balao-enviado {
+  --tf-primary: var(--tf-primary-hover);
 }
 
 /* O texto das mensagens do chat com a formatação do WhatsApp (web/whatsapp_text.py): o negrito,

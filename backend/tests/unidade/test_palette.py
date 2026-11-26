@@ -28,6 +28,9 @@ def _conferir(t: Tokens) -> None:
     assert contrast(t["primary"], t["primary-subtle"]) >= 4.5, "item de menu ativo"
     assert contrast(t["border-input"], t["surface"]) >= 3, "borda de campo"
     assert contrast(t["focus"], t["surface"]) >= 3, "contorno de foco"
+    # O balão enviado do chat: o texto, a hora e o destaque (o hover) legíveis nele.
+    for cor, nome in ((t["fg"], "texto"), (t["muted"], "hora"), (t["primary-hover"], "destaque")):
+        assert contrast(cor, t["balao-enviado"]) >= 4.5, f"{nome} no balão enviado"
     # A série do período comparado nos gráficos: uma marca, 3:1.
     for fundo in (t["bg"], t["surface"]):
         assert contrast(t["chart-before"], fundo) >= 3, f"período anterior sobre {fundo}"

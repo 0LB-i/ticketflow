@@ -158,7 +158,7 @@
 {%- elif status == "sent" %}<span title="{{ label }}">{{ icon("check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
 {%- elif status == "delivered" %}<span title="{{ label }}">{{ icon("check-check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
 {%- elif status == "read" %}<span title="{{ label }}" class="text-blue-fg">{{ icon("check-check", "size-4") }}<span class="sr-only">{{ label }}</span></span>
-{%- elif status == "failed" %}<span class="text-danger">{{ label }}</span>
+{%- elif status == "failed" %}<span class="text-red-fg">{{ label }}</span>
 {%- endif %}
 {%- endmacro %}
 
