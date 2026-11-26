@@ -216,3 +216,33 @@ test('editada: o aviso vira o evento com o id e o texto novo', () => {
   });
   assert.deepEqual(event, { type: 'edit', channel: 'c1', id: 'M1', jid: '5511999990000@s.whatsapp.net', text: 'Texto novo' });
 });
+
+test('mensagens de empresas (botões, lista, modelo, interativa) viram texto', () => {
+  const texto = (message) => {
+    const event = messageEvent('c1', { key: key(), message, messageTimestamp: 1763460000 });
+    return [event.kind, event.text];
+  };
+  assert.deepEqual(
+    texto({ buttonsMessage: { text: 'Fatura', contentText: 'Sua fatura venceu.', footerText: 'Claro', buttons: [{ buttonText: { displayText: 'Pagar' } }, { buttonText: { displayText: 'Ajuda' } }] } }),
+    ['text', '*Fatura*\n\nSua fatura venceu.\n\n_Claro_\n\n• Pagar\n• Ajuda'],
+  );
+  assert.deepEqual(
+    texto({ listMessage: { title: 'Menu', description: 'Escolha', buttonText: 'Ver', sections: [{ title: 'Planos', rows: [{ title: 'Básico' }, { title: 'Plus' }] }] } }),
+    ['text', '*Menu*\n\nEscolha\n\n*Planos*\n\n• Básico\n• Plus'],
+  );
+  assert.deepEqual(
+    texto({ templateMessage: { hydratedTemplate: { hydratedTitleText: 'Oi', hydratedContentText: 'Seu pedido saiu.', hydratedButtons: [{ urlButton: { displayText: 'Rastrear', url: 'https://x.com/r' } }, { callButton: { displayText: 'Ligar', phoneNumber: '+551133334444' } }, { quickReplyButton: { displayText: 'Ok' } }] } } }),
+    ['text', '*Oi*\n\nSeu pedido saiu.\n\n• Rastrear: https://x.com/r\n• Ligar: +551133334444\n• Ok'],
+  );
+  assert.deepEqual(
+    texto({ interactiveMessage: { header: { title: 'Código' }, body: { text: 'Use o código abaixo' }, footer: { text: 'Banco' }, nativeFlowMessage: { buttons: [{ name: 'cta_copy', buttonParamsJson: '{"display_text":"Copiar","copy_code":"123456"}' }, { name: 'quick_reply', buttonParamsJson: 'inválido' }] } } }),
+    ['text', '*Código*\n\nUse o código abaixo\n\n_Banco_\n\n• Copiar: 123456'],
+  );
+  // A resposta do cliente: o que ele escolheu.
+  assert.deepEqual(texto({ buttonsResponseMessage: { selectedButtonId: 'p', selectedDisplayText: 'Pagar' } }), ['text', 'Pagar']);
+  assert.deepEqual(texto({ listResponseMessage: { title: 'Plus', singleSelectReply: { selectedRowId: '2' } } }), ['text', 'Plus']);
+  assert.deepEqual(texto({ templateButtonReplyMessage: { selectedId: 'x', selectedDisplayText: 'Ok' } }), ['text', 'Ok']);
+  assert.deepEqual(texto({ interactiveResponseMessage: { body: { text: 'Quero o boleto' } } }), ['text', 'Quero o boleto']);
+  // Sem nenhum texto, continua "não suportada".
+  assert.deepEqual(texto({ buttonsMessage: { buttons: [] } }), ['other', null]);
+});

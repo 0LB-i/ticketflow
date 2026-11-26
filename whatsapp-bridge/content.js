@@ -72,6 +72,103 @@ export function sendContent({ text, location, contact, forwarded } = {}) {
   return content;
 }
 
+// As mensagens de empresas (botões, listas, modelos e as interativas) viram texto: o título em
+// negrito, o corpo, o rodapé em itálico e os botões e as opções da lista como itens (o botão de
+// link com o endereço, o de ligar com o número). A mídia do cabeçalho não vem.
+function lines(...parts) {
+  const text = parts.flat().filter((part) => typeof part === 'string' && part.trim()).join('\n\n').trim();
+  return text || null;
+}
+
+const bold = (text) => (text?.trim() ? `*${text.trim()}*` : null);
+const italic = (text) => (text?.trim() ? `_${text.trim()}_` : null);
+
+function items(labels) {
+  const list = labels.filter((label) => typeof label === 'string' && label.trim()).map((label) => `• ${label.trim()}`);
+  return list.length ? list.join('\n') : null;
+}
+
+function templateButton(button) {
+  const url = button?.urlButton;
+  if (url) return url.url ? `${url.displayText || ''}: ${url.url}`.replace(/^: /, '') : url.displayText;
+  const call = button?.callButton;
+  if (call) return call.phoneNumber ? `${call.displayText || ''}: ${call.phoneNumber}`.replace(/^: /, '') : call.displayText;
+  return button?.quickReplyButton?.displayText;
+}
+
+function nativeFlowButton(button) {
+  try {
+    const params = JSON.parse(button?.buttonParamsJson || '{}');
+    const label = params.display_text || params.title;
+    const target = params.url || params.phone_number || params.copy_code;
+    return label && target ? `${label}: ${target}` : label || target;
+  } catch {
+    return null;
+  }
+}
+
+function interactiveText(inner) {
+  if (!inner) return null;
+  const cards = inner.carouselMessage?.cards || [];
+  return lines(
+    bold(inner.header?.title),
+    inner.header?.subtitle,
+    inner.body?.text,
+    italic(inner.footer?.text),
+    items((inner.nativeFlowMessage?.buttons || []).map(nativeFlowButton)),
+    cards.map(interactiveText),
+  );
+}
+
+function templateText(inner) {
+  const hydrated = inner?.hydratedTemplate || inner?.hydratedFourRowTemplate;
+  if (hydrated) {
+    return lines(
+      bold(hydrated.hydratedTitleText),
+      hydrated.hydratedContentText,
+      italic(hydrated.hydratedFooterText),
+      items((hydrated.hydratedButtons || []).map(templateButton)),
+    );
+  }
+  return interactiveText(inner?.interactiveMessageTemplate);
+}
+
+function businessText(type, inner) {
+  switch (type) {
+    case 'buttonsMessage':
+      return lines(
+        bold(inner.text),
+        inner.contentText,
+        italic(inner.footerText),
+        items((inner.buttons || []).map((button) => button.buttonText?.displayText)),
+      );
+    case 'listMessage':
+      return lines(
+        bold(inner.title),
+        inner.description,
+        italic(inner.footerText),
+        (inner.sections || []).map((section) =>
+          lines(bold(section.title), items((section.rows || []).map((row) => row.title))),
+        ),
+      );
+    case 'templateMessage':
+      return templateText(inner);
+    case 'interactiveMessage':
+      return interactiveText(inner);
+    // A resposta do cliente a uma delas: o botão ou a opção que ele escolheu.
+    case 'buttonsResponseMessage':
+      return inner.selectedDisplayText || null;
+    case 'templateButtonReplyMessage':
+      return inner.selectedDisplayText || null;
+    case 'listResponseMessage':
+      return inner.title || inner.description || null;
+    case 'interactiveResponseMessage':
+      return inner.body?.text || null;
+    default:
+      return undefined;
+  }
+}
+
 // Tipo e texto de cada conteúdo; nas mídias, a legenda e o tipo e o tamanho do arquivo.
 function describe(content) {
   const type = getContentType(content);
@@ -119,8 +216,10 @@ function describe(content) {
     case 'messageContextInfo':
     case undefined:
       return null;
-    default:
-      return { kind: 'other', text: null };
+    default: {
+      const text = inner && typeof inner === 'object' ? businessText(type, inner) : undefined;
+      return text ? { kind: 'text', text } : { kind: 'other', text: null };
+    }
   }
 }
 
