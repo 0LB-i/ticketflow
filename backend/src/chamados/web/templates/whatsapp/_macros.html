@@ -22,7 +22,8 @@
 {%- endmacro %}
 
 {#- O arquivo de uma mensagem (`url`, o endereço dele): foto, vídeo e áudio na própria tela; o resto,
-    para baixar. Vale para o WhatsApp e para o chat interno. #}
+    para baixar. Foto e vídeo têm também o botão de baixar (ao passar o mouse). Vale para o WhatsApp
+    e para o chat interno. #}
 {% macro attachment(m, url) -%}
 {%- set show = inline(m.mime_type) -%}
 {%- if m.kind == "location" and m.latitude is not none and m.longitude is not none %}
@@ -47,11 +48,20 @@
 {%- elif m.kind == "sticker" and show %}
 <img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
 {%- elif m.kind == "image" and show %}
-<a href="{{ url }}" target="_blank" rel="noopener" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
+<div class="relative w-fit max-w-full">
+  <a href="{{ url }}" target="_blank" rel="noopener" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
+  {{ download_button(url) }}
+</div>
 {%- elif m.kind == "gif" and show %}
-<video src="{{ url }}" autoplay loop muted playsinline class="max-h-80 max-w-full rounded-md"></video>
+<div class="relative w-fit max-w-full">
+  <video src="{{ url }}" autoplay loop muted playsinline class="max-h-80 max-w-full rounded-md"></video>
+  {{ download_button(url) }}
+</div>
 {%- elif m.kind == "video" and show %}
-<video src="{{ url }}" controls preload="metadata" class="max-h-80 max-w-full rounded-md"></video>
+<div class="relative w-fit max-w-full">
+  <video src="{{ url }}" controls preload="metadata" class="max-h-80 max-w-full rounded-md"></video>
+  {{ download_button(url) }}
+</div>
 {%- elif m.kind in ("audio", "voice") and show %}
 <audio src="{{ url }}" controls preload="none" class="w-72 max-w-full"></audio>
 {%- else %}
@@ -64,6 +74,13 @@
   {{ icon("download", "size-4 shrink-0 text-muted") }}
 </a>
 {%- endif %}
+{%- endmacro %}
+
+{#- Baixar o arquivo da foto ou do vídeo: no canto, ao passar o mouse na mensagem. #}
+{% macro download_button(url) -%}
+<a href="{{ url }}?baixar=1" download title="{{ t('whatsapp.baixar') }}" aria-label="{{ t('whatsapp.baixar') }}" class="absolute top-2 left-2 inline-flex size-8 items-center justify-center rounded-full bg-black/50 text-white opacity-0 group-hover/msg:opacity-100 hover:bg-black/70 focus-visible:opacity-100">
+  {{- icon("download", "size-4") -}}
+</a>
 {%- endmacro %}
 
 {#- Os ticks das nossas mensagens, como no WhatsApp. #}

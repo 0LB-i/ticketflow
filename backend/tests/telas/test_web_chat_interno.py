@@ -131,6 +131,11 @@ def test_arquivos_so_para_as_duas_pessoas(
 
     r = client.get(f"{URL}/mensagem/{foto.id}/arquivo")
     assert r.content == b"\x89PNG-de-mentira" and r.headers["content-type"] == "image/png"
+    assert r.headers["content-disposition"].startswith("inline")
+    r = client.get(f"{URL}/mensagem/{foto.id}/arquivo", params={"baixar": 1})
+    assert r.headers["content-disposition"].startswith("attachment")  # o Baixar da mensagem
+    tela = client.get(f"{URL}/{bia.public_id}")
+    assert f'href="{URL}/mensagem/{foto.id}/arquivo?baixar=1" download' in tela.text
     r = _navegador(client, "bia@x.com").get(f"{URL}/mensagem/{pdf.id}/arquivo")
     assert r.content == b"%PDF-1.7"
     assert r.headers["content-type"] == "application/octet-stream"  # PDF só baixa

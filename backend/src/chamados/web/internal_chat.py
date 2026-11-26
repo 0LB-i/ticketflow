@@ -222,9 +222,12 @@ async def avatar(person_id: str, page: LoggedPageDep, db: DB) -> Response:
 
 
 @router.get(URL + "/mensagem/{message_id}/arquivo")
-async def media(message_id: int, request: Request, page: LoggedPageDep, db: DB) -> FileResponse:
+async def media(
+    message_id: int, request: Request, page: LoggedPageDep, db: DB, baixar: bool = False
+) -> FileResponse:
     """O arquivo de uma mensagem, só de uma conversa da pessoa. Foto, vídeo e áudio dos tipos que o
-    navegador mostra abrem na tela; o resto só baixa."""
+    navegador mostra abrem na tela; o resto só baixa. Com `baixar` (o Baixar da mensagem), até a
+    foto baixa."""
     message, _ = await service.message_for(db, page.auth.actor.user_id, message_id)
     path = service.message_file(_files(request), message)
     show = whatsapp.inline_mime(message.mime_type)
@@ -232,7 +235,7 @@ async def media(message_id: int, request: Request, page: LoggedPageDep, db: DB) 
         path,
         media_type=show or "application/octet-stream",
         filename=message.file_name or path.name,
-        content_disposition_type="inline" if show else "attachment",
+        content_disposition_type="inline" if show and not baixar else "attachment",
         headers={"Cache-Control": "private, max-age=86400"},
     )
 

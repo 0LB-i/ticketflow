@@ -712,10 +712,16 @@ async def avatar(chat_id: str, request: Request, page: LoggedPageDep, db: DB) ->
 
 @router.get(URL + "/conversa/{chat_id}/arquivo/{message_id}")
 async def media(
-    chat_id: str, message_id: int, request: Request, page: LoggedPageDep, db: DB
+    chat_id: str,
+    message_id: int,
+    request: Request,
+    page: LoggedPageDep,
+    db: DB,
+    baixar: bool = False,
 ) -> FileResponse:
     """O arquivo de uma mensagem, com o acesso da conversa. Foto, vídeo e áudio dos tipos que o
-    navegador mostra abrem na tela; o resto (e todo o resto do cliente) só baixa."""
+    navegador mostra abrem na tela; o resto (e todo o resto do cliente) só baixa. Com `baixar`
+    (o Baixar da mensagem), até a foto baixa."""
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     media = media_dir(request.app.state.settings)
     message, path = await service.chat_media(db, media, chat, message_id)
@@ -724,7 +730,7 @@ async def media(
         path,
         media_type=show or "application/octet-stream",
         filename=message.file_name or path.name,
-        content_disposition_type="inline" if show else "attachment",
+        content_disposition_type="inline" if show and not baixar else "attachment",
         # O arquivo de uma mensagem nunca muda: rolar ou reabrir a conversa não baixa de novo.
         headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
