@@ -234,7 +234,7 @@ async def media(
     return FileResponse(
         path,
         media_type=show or "application/octet-stream",
-        filename=message.file_name or path.name,
+        filename=whatsapp.download_name(message.file_name, path, message.mime_type),
         content_disposition_type="inline" if show and not baixar else "attachment",
         headers={"Cache-Control": "private, max-age=86400"},
     )

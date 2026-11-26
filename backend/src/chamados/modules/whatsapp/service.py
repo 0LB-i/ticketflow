@@ -1212,6 +1212,17 @@ def inline_mime(mime: str | None) -> str | None:
     return base if base in INLINE else None
 
 
+def download_name(file_name: str | None, path: Path, mime: str | None) -> str:
+    """O nome do arquivo ao baixar: o da mensagem (a foto não tem: o do arquivo salvo, sem
+    extensão), com a extensão do tipo quando falta."""
+    name = file_name or path.name
+    if mimetypes.guess_type(name)[0] is None:
+        base = (mime or "").split(";", 1)[0].strip().lower()
+        # O áudio do WhatsApp (ogg) sairia .oga, que o computador não reconhece.
+        name += ".ogg" if base == "audio/ogg" else mimetypes.guess_extension(base) or ""
+    return name
+
+
 async def chat_media(
     db: AsyncSession, media: Path, chat: WhatsAppChat, message_id: int
 ) -> tuple[WhatsAppMessage, Path]:

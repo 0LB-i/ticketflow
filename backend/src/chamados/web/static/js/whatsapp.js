@@ -324,6 +324,20 @@ document.addEventListener('click', (e) => {
   if (copiar) copiarTexto(copiar.dataset.copiar, copiar.dataset.copiado)
 })
 
+// A foto da mensagem abre na própria tela, na janela #ver-foto (com o Ctrl, ou o botão do meio, abre
+// numa aba nova, como um link).
+document.addEventListener('click', (e) => {
+  const foto = e.target.closest?.('[data-ver-foto]')
+  if (!foto || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault()
+  const janela = document.getElementById('ver-foto')
+  const img = janela.querySelector('[data-ver-foto-img]')
+  img.src = foto.href
+  img.alt = foto.querySelector('img')?.alt || ''
+  janela.querySelector('[data-ver-foto-baixar]').href = foto.dataset.verFoto
+  janela.showModal()
+})
+
 // Emojis: o escolhido entra onde está o cursor (ou no lugar do texto selecionado), e o campo cresce
 // com ele. O painel continua aberto para escolher mais.
 document.addEventListener('click', (e) => {

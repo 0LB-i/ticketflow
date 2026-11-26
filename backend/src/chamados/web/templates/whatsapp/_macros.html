@@ -49,7 +49,7 @@
 <img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
 {%- elif m.kind == "image" and show %}
 <div class="relative w-fit max-w-full">
-  <a href="{{ url }}" target="_blank" rel="noopener" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
+  <a href="{{ url }}" target="_blank" rel="noopener" data-ver-foto="{{ url }}?baixar=1" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
   {{ download_button(url) }}
 </div>
 {%- elif m.kind == "gif" and show %}
@@ -81,6 +81,18 @@
 <a href="{{ url }}?baixar=1" download title="{{ t('whatsapp.baixar') }}" aria-label="{{ t('whatsapp.baixar') }}" class="absolute top-2 left-2 inline-flex size-8 items-center justify-center rounded-full bg-black/50 text-white opacity-0 group-hover/msg:opacity-100 hover:bg-black/70 focus-visible:opacity-100">
   {{- icon("download", "size-4") -}}
 </a>
+{%- endmacro %}
+
+{#- A foto aberta na própria tela (o clique na foto da mensagem, static/js/whatsapp.js), sobre o
+    fundo escurecido, com baixar e fechar no canto; o clique fora e o Esc também fecham. #}
+{% macro photo_viewer() -%}
+<dialog id="ver-foto" aria-label="{{ t('whatsapp.tipos.image') }}" class="m-auto overflow-visible bg-transparent p-0 backdrop:bg-black/80">
+  <div class="fixed top-4 right-4 flex gap-2">
+    <a href="" download data-ver-foto-baixar title="{{ t('whatsapp.baixar') }}" aria-label="{{ t('whatsapp.baixar') }}" class="inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70">{{ icon("download", "size-5") }}</a>
+    <button type="button" data-fecha-dialogo title="{{ t('comum.fechar') }}" aria-label="{{ t('comum.fechar') }}" class="inline-flex size-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70">{{ icon("x", "size-5") }}</button>
+  </div>
+  <img src="" alt="" data-ver-foto-img class="max-h-[85dvh] max-w-[90vw] rounded-md object-contain">
+</dialog>
 {%- endmacro %}
 
 {#- Os ticks das nossas mensagens, como no WhatsApp. #}

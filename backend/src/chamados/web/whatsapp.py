@@ -729,7 +729,7 @@ async def media(
     return FileResponse(
         path,
         media_type=show or "application/octet-stream",
-        filename=message.file_name or path.name,
+        filename=service.download_name(message.file_name, path, message.mime_type),
         content_disposition_type="inline" if show and not baixar else "attachment",
         # O arquivo de uma mensagem nunca muda: rolar ou reabrir a conversa não baixa de novo.
         headers={"Cache-Control": "private, max-age=31536000, immutable"},

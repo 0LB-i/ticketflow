@@ -411,6 +411,10 @@ def test_a_conversa_aberta_so_atualiza_quando_algo_muda(
     baixada = client.get(f"{url}/arquivo/{foto.id}", params={"baixar": 1})
     assert baixada.content == b"\xff\xd8foto"
     assert baixada.headers["content-disposition"].startswith("attachment")
+    # A foto não tem nome: baixa com o do arquivo salvo e a extensão do tipo.
+    assert 'filename="F1.jpg"' in baixada.headers["content-disposition"]
+    assert 'id="ver-foto"' in r.text
+    assert f'data-ver-foto="{url}/arquivo/{foto.id}?baixar=1"' in r.text
 
 
 def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Settings) -> None:
