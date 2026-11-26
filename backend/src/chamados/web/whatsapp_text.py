@@ -9,48 +9,62 @@ from html import escape
 
 from markupsafe import Markup
 
-# Trechos que não recebem formatação: o bloco ```, o `código` e os endereços (um _ ou * do
-# endereço não pode virar itálico ou negrito).
+# Trechos que não recebem formatação: o bloco ``` (com a quebra de linha colada antes e depois,
+# que o bloco já separa), o `código` e os endereços (um _ ou * do endereço não pode virar itálico
+# ou negrito). O endereço começa fora de palavra (foo.www.bar.com e a@www.x.com não são links) e o
+# www. precisa de um domínio com ponto.
 _TOKENS = re.compile(
-    r"```(?P<block>.+?)```"
+    r"(?P<pre>\n?)```(?P<block>.+?)```(?P<post>\n?)"
     r"|`(?P<code>[^`\n]+)`"
-    r"|(?P<url>(?:https?://|www\.)\w[^\s<>\"']*)",
+    r"|(?<![\w.@/-])(?P<url>(?:https?://\w|www\.[\w-]+\.\w)[^\s<>\"']*)",
     re.DOTALL | re.IGNORECASE,
 )
 # Pontuação no fim do endereço é da frase, não dele ("veja https://x.com.").
-_URL_END = ".,;:!?*_~'\""
+_URL_END = ".,;:!?'\""
+# Na prévia da lista só cabe o começo: formatar a mensagem inteira lá é trabalho à toa.
+PREVIEW = 300
 
 
 def _emphasis(marker: str) -> re.Pattern[str]:
     """O marcador colado no texto (sem espaço logo depois de abrir nem logo antes de fechar),
-    numa linha só, sem letra ou número encostado por fora (2*3*4 e nome_do_arquivo não mudam)."""
+    numa linha só, sem letra ou número encostado por fora (2*3*4 e nome_do_arquivo não mudam).
+    Sem o próprio marcador no meio: a busca de cada um para no próximo, e a mensagem longa cheia
+    de * não trava (com ele, o custo crescia com o quadrado do tamanho)."""
     m = re.escape(marker)
-    return re.compile(rf"(?<![^\W_]){m}(?=[^\s{m}])([^\n]*?[^\s{m}]){m}(?![^\W_])")
+    return re.compile(rf"(?<![^\W_]){m}(?=[^\s{m}])([^\n{m}]*?[^\s{m}]){m}(?![^\W_])")
 
 
 _EMPHASIS = [(_emphasis("*"), "strong"), (_emphasis("_"), "em"), (_emphasis("~"), "s")]
-_TAGS = ("strong", "em", "s")
+_TAG = re.compile(r"<(/?)(strong|em|s)>")
 
 
 def _wrap(tag: str, match: re.Match[str]) -> str:
-    """Só formata o que não corta outra formatação ao meio (*a _b* c_ fica só com o negrito)."""
-    inner = match[1]
-    if any(inner.count(f"<{t}>") != inner.count(f"</{t}>") for t in _TAGS):
+    """Só formata o que não corta outra formatação ao meio (*a _b* c_ fica só com o negrito): as
+    tags de dentro abrem e fecham na ordem."""
+    open_tags: list[str] = []
+    for closing, name in _TAG.findall(match[1]):
+        if not closing:
+            open_tags.append(name)
+        elif not open_tags or open_tags.pop() != name:
+            return match[0]
+    if open_tags:
         return match[0]
-    return f"<{tag}>{inner}</{tag}>"
+    return f"<{tag}>{match[1]}</{tag}>"
 
 
-def _url(raw: str) -> tuple[str, str]:
-    """O endereço sem a pontuação do fim (o parêntese só sai se não abriu nele) e o que sobrou."""
-    url = raw.rstrip(_URL_END)
+def _url(raw: str, before: str) -> tuple[str, str]:
+    """O endereço sem a pontuação do fim (o parêntese só sai se não abriu nele; o * _ ~ só se o
+    mesmo marcador abriu colado antes dele, como em *https://x.com*) e o que sobrou."""
+    end = _URL_END + (before if before in "*_~" else "")
+    url = raw.rstrip(end)
     while url.endswith(")") and url.count("(") < url.count(")"):
-        url = url[:-1].rstrip(_URL_END)
+        url = url[:-1].rstrip(end)
     return url, raw[len(url) :]
 
 
 def whatsapp_text(text: str | None, inline: bool = False) -> Markup:
-    """O HTML do texto. `inline` (a prévia na lista de conversas, que já é um link): os endereços
-    ficam como texto e o bloco ``` vira um trecho de código na linha."""
+    """O HTML do texto. `inline` (a prévia na lista de conversas, que já é um link): só o começo,
+    os endereços ficam como texto e o bloco ``` vira um trecho de código na linha."""
     if not text:
         return Markup("")
     pieces: list[str] = []
@@ -62,23 +76,30 @@ def whatsapp_text(text: str | None, inline: bool = False) -> Markup:
     out: list[str] = []
     last = 0
     source = text.replace("\x00", "")
+    if inline:
+        source = source[:PREVIEW]
     for match in _TOKENS.finditer(source):
         out.append(escape(source[last : match.start()]))
         last = match.end()
         if match["block"] is not None:
-            css = "" if inline else ' class="bloco"'
-            out.append(keep(f"<code{css}>{escape(match['block'].strip(chr(10)))}</code>"))
+            content = escape(match["block"].strip("\n"))
+            # Em linha própria (ou com várias linhas), o bloco ocupa a largura; no meio da frase,
+            # fica na linha, como o `código`.
+            starts = match.start() == 0 or bool(match["pre"])
+            ends = match.end() == len(source) or bool(match["post"])
+            if not inline and ((starts and ends) or "\n" in match["block"].strip("\n")):
+                out.append(keep(f'<code class="bloco">{content}</code>'))
+            else:
+                out.append(match["pre"] + keep(f"<code>{content}</code>") + match["post"])
         elif match["code"] is not None:
             out.append(keep(f"<code>{escape(match['code'])}</code>"))
+        elif inline:
+            out.append(keep(escape(match["url"])))
         else:
-            url, rest = _url(match["url"])
-            if inline:
-                out.append(escape(match["url"]))
-                continue
+            url, rest = _url(match["url"], source[match.start() - 1 : match.start()])
             href = url if url.lower().startswith("http") else f"https://{url}"
             attrs = f'href="{escape(href)}" target="_blank" rel="noopener noreferrer"'
-            link = f"<a {attrs}>{escape(url)}</a>"
-            out.append(keep(link) + escape(rest))
+            out.append(keep(f"<a {attrs}>{escape(url)}</a>") + escape(rest))
     out.append(escape(source[last:]))
 
     html = "".join(out)

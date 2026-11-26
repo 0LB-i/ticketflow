@@ -1,5 +1,7 @@
 """O texto das mensagens do chat com a formatação do WhatsApp (web/whatsapp_text.py)."""
 
+import time
+
 import pytest
 
 from chamados.web.whatsapp_text import whatsapp_text
@@ -72,6 +74,50 @@ def test_html_digitado_fica_como_texto(texto: str) -> None:
     html = str(whatsapp_text(texto))
     assert "<script" not in html and "<img" not in html and "<b>" not in html
     assert "\x00" not in html
+
+
+LINK = '<a href="{0}" target="_blank" rel="noopener noreferrer">{0}</a>'
+
+
+def test_bloco_em_linha_propria_leva_as_quebras_coladas() -> None:
+    # Sem a linha em branco depois (e antes) do bloco, que já separa.
+    assert whatsapp_text("antes\n```x```\ndepois") == 'antes<code class="bloco">x</code>depois'
+    # No meio da frase, fica na linha.
+    assert whatsapp_text("rode ```ls``` aqui") == "rode <code>ls</code> aqui"
+
+
+def test_tags_aninhadas_na_ordem() -> None:
+    html = str(whatsapp_text("*a _b* *c_ d*"))
+    assert html.count("<strong>") == html.count("</strong>")
+    assert "<em>" not in html  # o itálico cortaria o negrito ao meio
+
+
+@pytest.mark.parametrize(
+    ("texto", "html"),
+    [
+        ("foo.www.bar.com", "foo.www.bar.com"),
+        ("abcwww.site.com", "abcwww.site.com"),
+        ("contato@www.empresa.com.br", "contato@www.empresa.com.br"),
+        ("www.a", "www.a"),
+        ("https://site.com/_promo_", LINK.format("https://site.com/_promo_")),
+        ("https://x.com/*a*", LINK.format("https://x.com/*a*")),
+    ],
+)
+def test_onde_comeca_e_termina_o_endereco(texto: str, html: str) -> None:
+    assert whatsapp_text(texto) == html
+
+
+def test_na_lista_o_endereco_nao_ganha_formatacao() -> None:
+    assert (
+        whatsapp_text("https://site.com/_promo_ ok", inline=True) == "https://site.com/_promo_ ok"
+    )
+
+
+@pytest.mark.parametrize("texto", ["*a " * 21000, "_a " * 21000, "*a b*c " * 9300, "~" * 60000])
+def test_mensagem_longa_cheia_de_marcadores_nao_trava(texto: str) -> None:
+    inicio = time.perf_counter()
+    whatsapp_text(texto)
+    assert time.perf_counter() - inicio < 1
 
 
 def test_vazio() -> None:
