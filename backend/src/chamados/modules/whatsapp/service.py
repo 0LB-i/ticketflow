@@ -274,9 +274,16 @@ async def replied(
     return {m.wa_id: m for m in rows}
 
 
+def poll_question(body: str | None) -> str:
+    """A pergunta da enquete (a 1ª linha do texto que a ponte monta, "*pergunta*" e as opções):
+    na citação, como no WhatsApp."""
+    return body.splitlines()[0].strip("*").strip() if body else ""
+
+
 def forwardable(message: WhatsAppMessage) -> bool:
     """Dá para encaminhar o texto, o que tem o arquivo baixado, a localização com as coordenadas e
-    o contato com o telefone (a enquete e o resto chegam só com o nome: não há o que reenviar)."""
+    o contato com o telefone (a enquete chega como texto, sem os dados para criar outra igual, e o
+    resto só com o nome: não há o que reenviar)."""
     if message.media_path:
         return True
     if message.kind == "location":
@@ -771,7 +778,9 @@ async def _quoted(db: AsyncSession, chat: WhatsAppChat, wa_id: str | None) -> di
         "id": message.wa_id,
         "from_me": message.from_me,
         "participant": message.sender_jid if chat.is_group and not message.from_me else None,
-        "text": message.body or message.file_name or PREVIEW.get(message.kind, ""),
+        "text": poll_question(message.body)
+        if message.kind == "poll"
+        else message.body or message.file_name or PREVIEW.get(message.kind, ""),
     }
 
 

@@ -260,8 +260,10 @@ function describe(content) {
       return { kind: inner.ptt ? 'voice' : 'audio', text: null, ...media(inner) };
     case 'documentMessage':
       return { kind: 'document', text: inner.caption || null, file_name: inner.fileName || null, ...media(inner) };
+    // Os envelopes: o conteúdo de dentro (a enquete com imagens chega no V4).
     case 'documentWithCaptionMessage':
     case 'botInvokeMessage':
+    case 'pollCreationMessageV4':
       return describe(inner.message || {});
     case 'stickerMessage':
       return { kind: 'sticker', text: null, ...media(inner) };

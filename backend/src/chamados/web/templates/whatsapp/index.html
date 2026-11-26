@@ -17,6 +17,8 @@
 {% macro snippet(m) -%}
 {%- if m.deleted_at %}{{ t("interno.apagada") }}
 {%- elif m.kind == "text" %}{{ m.body }}
+{#- A enquete, só a pergunta (o texto tem as opções embaixo). #}
+{%- elif m.kind == "poll" %}{{ t("whatsapp.tipos.poll") }}{% if m.body %} · {{ m.body.splitlines()[0].strip("*") }}{% endif %}
 {%- else %}{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.body %} · {{ m.body }}{% endif %}
 {%- endif %}
 {%- endmacro %}

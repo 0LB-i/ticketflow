@@ -303,4 +303,9 @@ test('enquete: a pergunta, as opções e o aviso de mais de uma', () => {
     'poll',
     '*Sabores*\n\n○ Uva\n\n_Pode escolher mais de uma opção_',
   ]);
+  // A V4 (com imagens) é um envelope com a enquete dentro.
+  assert.deepEqual(enquete({ message: { pollCreationMessageV3: { name: 'Cor?', options: [{ optionName: 'Azul' }], selectableOptionsCount: 1 } } }, 'pollCreationMessageV4'), [
+    'poll',
+    '*Cor?*\n\n○ Azul',
+  ]);
 });
