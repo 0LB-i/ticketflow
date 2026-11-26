@@ -292,6 +292,29 @@
   --tf-primary: var(--tf-primary-hover);
 }
 
+/* A pontinha do primeiro balão de uma sequência no chat (cauda-direita no enviado,
+   cauda-esquerda no recebido), como no WhatsApp: um triângulo da cor do balão, colado no canto de
+   cima que fica reto (rounded-tr-none / rounded-tl-none). */
+@layer components {
+  .cauda-direita::before,
+  .cauda-esquerda::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 0.5rem;
+    height: 0.8125rem;
+    background: inherit;
+  }
+  .cauda-direita::before {
+    right: -0.5rem;
+    clip-path: polygon(0 0, 100% 0, 0 100%);
+  }
+  .cauda-esquerda::before {
+    left: -0.5rem;
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+  }
+}
+
 /* O texto das mensagens do chat com a formatação do WhatsApp (web/whatsapp_text.py): o negrito,
    o itálico e o riscado são as tags comuns; aqui os links, o `código` e o bloco ```. */
 @layer components {

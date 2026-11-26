@@ -71,6 +71,9 @@ class Bubble:
     # A mensagem respondida (quando está guardada) e de quem ela é.
     reply: WhatsAppMessage | None = None
     reply_who: str | None = None
+    # A primeira de uma sequência da mesma pessoa (ou do dia): leva a pontinha e o nome, e o
+    # espaço maior em cima; as seguintes ficam juntas, como no WhatsApp.
+    first: bool = True
 
 
 class Labels:
@@ -121,10 +124,18 @@ def _bubbles(
     labels = Labels(page)
     bubbles = []
     previous: date | None = None
+    sender: tuple[bool, str | None, str | None] | None = None
     for m in messages:
         local = m.sent_at.astimezone(LOCAL_TZ).date()
         day = labels.day(local) if local != previous else None
-        bubble = Bubble(m, day, labels.time(m.sent_at), _who(page, chat, m))
+        who = _who(page, chat, m)
+        # Quem mandou: o lado, quem respondeu (ou o celular, a resposta automática) e, no grupo,
+        # o número de quem escreveu (dois com o mesmo nome não se juntam).
+        this = (m.from_me, who, None if m.from_me else m.sender_jid)
+        bubble = Bubble(
+            m, day, labels.time(m.sent_at), who, first=day is not None or this != sender
+        )
+        sender = this
         if m.reply_to_wa_id and (r := replies.get(m.reply_to_wa_id)) is not None:
             bubble.reply = r
             bubble.reply_who = _who(page, chat, r) or chat_label(chat)

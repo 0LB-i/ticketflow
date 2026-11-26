@@ -970,6 +970,30 @@ def test_no_grupo_do_whatsapp_aparece_quem_mandou(
     assert "João ACME" in html and "+5511777770000" in html
 
 
+def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    joao = {"jid": GRUPO_WA, "sender": "5511888880000@s.whatsapp.net", "push_name": "João ACME"}
+    _chega(
+        settings,
+        _msg(canal, "S1", "um", **joao),
+        _msg(canal, "S2", "dois", **joao),
+        _msg(canal, "S3", "três", jid=GRUPO_WA, sender="5511777770000@s.whatsapp.net"),
+    )
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{_conversa(db, GRUPO_WA).public_id}").text
+    balao = {
+        texto: html[html.rindex('<div id="m-', 0, html.index(f">{texto}</p>")) :][:400]
+        for texto in ("um", "dois", "três")
+    }
+    # A primeira de cada pessoa leva a pontinha; a seguinte do João, não, nem repete o nome.
+    assert "cauda-esquerda" in balao["um"] and "cauda-esquerda" in balao["três"]
+    assert "cauda-esquerda" not in balao["dois"]
+    assert html.count("João ACME</p>") == 1
+
+
 def test_envio_vai_com_o_nome_em_negrito_e_aparece_em_cima_da_mensagem(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:

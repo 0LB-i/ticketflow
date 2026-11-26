@@ -46,6 +46,9 @@ class Bubble:
     time: str
     mine: bool
     status: str | None  # o tick das da própria pessoa
+    # A primeira de uma sequência da mesma pessoa (ou do dia): leva a pontinha e o espaço maior
+    # em cima; as seguintes ficam juntas, como no WhatsApp.
+    first: bool = True
 
 
 def _bubbles(
@@ -55,19 +58,23 @@ def _bubbles(
     me = page.auth.actor.user_id
     bubbles = []
     previous: date | None = None
+    author: int | None = None
     for m in messages:
         local = m.sent_at.astimezone(LOCAL_TZ).date()
         mine = m.author_id == me
+        day = labels.day(local) if local != previous else None
         bubbles.append(
             Bubble(
                 m,
-                labels.day(local) if local != previous else None,
+                day,
                 labels.time(m.sent_at),
                 mine,
                 service.status_of(m, other) if mine and m.deleted_at is None else None,
+                first=day is not None or m.author_id != author,
             )
         )
         previous = local
+        author = m.author_id
     return bubbles
 
 

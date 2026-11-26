@@ -164,7 +164,7 @@
       {{ icon("paperclip", "size-10") }}
       <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
     </div>
-    <div id="mensagens" class="flex flex-1 flex-col gap-1 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
+    <div id="mensagens" class="flex flex-1 flex-col gap-0.5 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
       <div hx-get="/whatsapp/interno/{{ person.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
       {%- if not bubbles %}
       <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-sm text-muted shadow-sm">{{ t("interno.semMensagens", nome=person.display_name) }}</p>
@@ -174,7 +174,7 @@
       {%- if b.day %}
       <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ b.day }}</p>
       {%- endif %}
-      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if b.mine else 'self-start bg-surface' }}">
+      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if b.mine else 'self-start bg-surface' }}{{ (' mt-1.5 rounded-tr-none cauda-direita' if b.mine else ' mt-1.5 rounded-tl-none cauda-esquerda') if b.first }}">
         {%- if m.deleted_at %}
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
         {%- else %}
