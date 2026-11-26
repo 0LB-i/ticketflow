@@ -49,7 +49,7 @@
 <img src="{{ url }}" alt="{{ t('whatsapp.tipos.sticker') }}" loading="lazy" class="size-32 object-contain">
 {%- elif m.kind == "image" and show %}
 <div class="relative w-fit max-w-full">
-  <a href="{{ url }}" target="_blank" rel="noopener" data-ver-foto="{{ url }}?baixar=1" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-80 max-w-full rounded-md object-contain"></a>
+  <a href="{{ url }}" target="_blank" rel="noopener" data-ver-foto="{{ url }}?baixar=1" class="block"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="max-h-[25dvh] max-w-[min(100%,22vw)] rounded-md object-contain"></a>
   {{ download_button(url) }}
 </div>
 {%- elif m.kind == "gif" and show %}
