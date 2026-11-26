@@ -1033,6 +1033,8 @@ def test_envio_de_arquivos_vai_pela_fila_com_a_legenda_assinada(
     assert (foto.kind, foto.body, pagina.kind) == ("image", None, "document")
     assert all(m.status == "pending" for m in (pdf, foto, pagina))
     assert "orçamento.pdf" in r.text and f"/arquivo/{foto.id}" in r.text
+    # O ícone pelo tipo: a etiqueta do PDF e, no tipo sem cor, a extensão.
+    assert 'fill="#d93025"' in r.text and ">PDF</text>" in r.text and ">HTML</text>" in r.text
     jobs = db.scalars(select(Job.args).where(Job.task == "whatsapp.send")).all()
     assert sorted(j["message_id"] for j in jobs) == [pdf.id, foto.id, pagina.id]
 

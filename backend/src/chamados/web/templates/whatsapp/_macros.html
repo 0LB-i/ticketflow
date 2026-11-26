@@ -66,7 +66,7 @@
 <audio src="{{ url }}" controls preload="none" class="w-72 max-w-full"></audio>
 {%- else %}
 <a href="{{ url }}" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 hover:bg-border" download>
-  {{ icon("file-text", "size-8 shrink-0 text-muted") }}
+  {{ file_icon(m.file_name, m.mime_type) }}
   <span class="flex min-w-0 flex-col">
     <span class="truncate font-medium">{{ m.file_name or t("whatsapp.tipos." ~ m.kind) }}</span>
     {%- if m.file_size %}<span class="text-xs text-muted">{{ size(m.file_size) }}</span>{% endif %}
@@ -74,6 +74,52 @@
   {{ icon("download", "size-4 shrink-0 text-muted") }}
 </a>
 {%- endif %}
+{%- endmacro %}
+
+{#- O ícone do arquivo pelo tipo (a extensão do nome; sem ela, o mime), no estilo de sempre: a folha
+    com a etiqueta colorida (PDF vermelho, planilha verde, Word azul...). O tipo sem cor fica cinza,
+    com a extensão na etiqueta. #}
+{% macro file_icon(name, mime) -%}
+{%- set types = {
+  "pdf": ("PDF", "#d93025", "lines"),
+  "xls": ("XLS", "#1d6f42", "grid"), "xlsx": ("XLS", "#1d6f42", "grid"), "xlsm": ("XLS", "#1d6f42", "grid"),
+  "ods": ("ODS", "#1d6f42", "grid"), "csv": ("CSV", "#1d6f42", "grid"),
+  "doc": ("DOC", "#2b579a", "lines"), "docx": ("DOC", "#2b579a", "lines"), "odt": ("ODT", "#2b579a", "lines"),
+  "rtf": ("RTF", "#2b579a", "lines"),
+  "ppt": ("PPT", "#c43e1c", "slide"), "pptx": ("PPT", "#c43e1c", "slide"), "odp": ("ODP", "#c43e1c", "slide"),
+  "txt": ("TXT", "#5f6368", "lines"), "log": ("LOG", "#5f6368", "lines"), "md": ("MD", "#5f6368", "lines"),
+  "zip": ("ZIP", "#b7791f", "zip"), "rar": ("RAR", "#b7791f", "zip"), "7z": ("7Z", "#b7791f", "zip"),
+  "gz": ("GZ", "#b7791f", "zip"),
+  "xml": ("XML", "#6b46c1", "lines"), "json": ("JSON", "#6b46c1", "lines"),
+} -%}
+{%- set mimes = {
+  "application/pdf": "pdf", "text/plain": "txt", "text/csv": "csv", "application/zip": "zip",
+  "application/msword": "doc", "application/vnd.ms-excel": "xls", "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+} -%}
+{%- set ext = name.rsplit(".", 1)[1].lower() if name and "." in name else mimes.get((mime or "").split(";")[0].strip().lower(), "") -%}
+{%- set label, color, glyph = types.get(ext, ((ext[:4] | upper) if ext else "", "#80868b", "lines")) -%}
+<svg viewBox="0 0 32 40" class="h-10 w-8 shrink-0" aria-hidden="true">
+  <path d="M6 1.5h15.5L30.5 10.5V36a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 36V4A2.5 2.5 0 0 1 6 1.5z" fill="#fff" stroke="#c4c7cc"/>
+  <path d="M21.5 1.5V8a2.5 2.5 0 0 0 2.5 2.5h6.5" fill="#eceef1" stroke="#c4c7cc" stroke-linejoin="round"/>
+  {%- if glyph == "grid" %}
+  <path d="M12 13h14v14H12zM12 17.7h14M12 22.3h14M17 13v14" fill="none" stroke="{{ color }}" stroke-width="1.2" opacity=".55"/>
+  {%- elif glyph == "slide" %}
+  <rect x="12" y="13" width="14" height="10" rx="1" fill="none" stroke="{{ color }}" stroke-width="1.2" opacity=".55"/>
+  <path d="M15 26h8" stroke="{{ color }}" stroke-width="1.2" opacity=".55"/>
+  {%- elif glyph == "zip" %}
+  <path d="M19 3v2h2v2h-2v2h2v2h-2v2h2v2h-2" fill="none" stroke="{{ color }}" stroke-width="1.4" opacity=".7"/>
+  <rect x="17.5" y="17" width="5" height="6" rx="1" fill="{{ color }}" opacity=".7"/>
+  {%- else %}
+  <path d="M12 14h14M12 18h14M12 22h14M12 26h10" stroke="{{ color }}" stroke-width="1.2" opacity=".45"/>
+  {%- endif %}
+  {%- if label %}
+  <rect x="0.5" y="22.5" width="{{ 23 if label | length > 3 else 20 }}" height="12" rx="2" fill="{{ color }}"/>
+  <text x="{{ 12 if label | length > 3 else 10.5 }}" y="31.4" text-anchor="middle" font-family="Segoe UI, system-ui, sans-serif" font-size="{{ 7 if label | length > 3 else 8 }}" font-weight="700" fill="#fff">{{ label }}</text>
+  {%- endif %}
+</svg>
 {%- endmacro %}
 
 {#- Baixar o arquivo da foto ou do vídeo: no canto, ao passar o mouse na mensagem. #}
