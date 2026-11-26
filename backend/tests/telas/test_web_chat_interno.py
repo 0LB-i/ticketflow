@@ -383,7 +383,8 @@ def test_anexar_contato_e_localizacao(client: TestClient, db: Session) -> None:
     assert (lugar.kind, lugar.latitude, lugar.longitude) == ("location", -23.5, -46.6)
 
     # Bia vê os dois; encaminhada, a localização vai com as coordenadas; apagada, elas saem.
-    assert "+5511955554444" in _navegador(client, "bia@x.com").get(f"{URL}/{ana.public_id}").text
+    html = _navegador(client, "bia@x.com").get(f"{URL}/{ana.public_id}").text
+    assert "Carlos" in html and "+55 (11) 95555-4444" in html
     client.post(
         f"{URL}/mensagem/{lugar.id}/encaminhar",
         data={"csrf_token": token, "volta": base, "para": [str(caio.public_id)]},

@@ -40,8 +40,13 @@
 <div class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 pr-6">
   {{ icon("user", "size-8 shrink-0 text-muted") }}
   <span class="flex min-w-0 flex-col">
-    <span class="truncate font-medium">{{ m.body or t("whatsapp.tipos.contact") }}</span>
+    {#- Sem nome (ou com o número no lugar dele), só o número, formatado. #}
+    {%- if m.body and m.body != "+" ~ m.contact_phone %}
+    <span class="truncate font-medium">{{ m.body }}</span>
     <span class="text-sm text-muted">{{ m.contact_phone | telefone }}</span>
+    {%- else %}
+    <span class="truncate font-medium">{{ m.contact_phone | telefone }}</span>
+    {%- endif %}
   </span>
 </div>
 {%- elif not m.media_path %}

@@ -765,10 +765,14 @@ document.addEventListener('close', (e) => {
 
 // Encaminhar (WhatsApp): o campo da janela filtra as conversas pelo nome ou número; as marcadas
 // continuam marcadas mesmo escondidas.
+// Um telefone digitado (+55 11 9…, (11) 9…) vale pelos dígitos, como quer que a tela o mostre.
 function filtrarConversas (campo) {
   const termo = campo.value.trim().toLocaleLowerCase()
+  const digitos = /^[\d\s()+.-]+$/.test(termo) ? termo.replace(/\D/g, '') : ''
   campo.form.querySelectorAll('li[data-nome]').forEach((item) => {
-    item.hidden = Boolean(termo) && !item.dataset.nome.toLocaleLowerCase().includes(termo)
+    const nome = item.dataset.nome.toLocaleLowerCase()
+    const acha = nome.includes(termo) || (digitos && nome.replace(/\D/g, '').includes(digitos))
+    item.hidden = Boolean(termo) && !acha
   })
 }
 

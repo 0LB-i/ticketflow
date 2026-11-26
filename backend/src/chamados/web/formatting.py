@@ -162,10 +162,12 @@ def parse_duration(text: str) -> int | None:
     return total
 
 
-def format_international_phone(digits: str) -> str:
+def format_international_phone(digits: str | None) -> str:
     """O telefone com o código do país (só dígitos, como o WhatsApp manda), no jeito de ler: os do
     Brasil como os do cadastro, com o +55 na frente ("+55 (11) 99999-0000"); os de fora, "+" e os
-    dígitos."""
+    dígitos. Sem número, nada."""
+    if not digits:
+        return ""
     if digits.startswith("55") and len(digits) in (12, 13) and digits.isdigit():
         return f"+55 {format_phone(digits)}"
     return f"+{digits}"

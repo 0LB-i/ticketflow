@@ -18,7 +18,7 @@ from typing import Any, BinaryIO, NamedTuple
 
 import structlog
 from fastapi import HTTPException, Request
-from sqlalchemy import Select, Text, column, delete, func, select, true, update, values
+from sqlalchemy import Select, Text, column, delete, false, func, select, true, update, values
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -191,6 +191,11 @@ async def list_chats(
                 func.unaccent(term), escape=LIKE_ESCAPE
             )
             | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
+            | (
+                WhatsAppChat.jid.ilike(contains_pattern(digits), escape=LIKE_ESCAPE)
+                if (digits := phone_digits(search))
+                else false()
+            )
         )
     top = page.subquery()
     last = (
@@ -279,6 +284,14 @@ def forwardable(message: WhatsAppMessage) -> bool:
     if message.kind == "contact":
         return bool(message.contact_phone and message.body)
     return message.kind == "text" and bool(message.body)
+
+
+def phone_digits(search: str) -> str | None:
+    """Os dígitos do telefone buscado como a tela o mostra ("+55 (11) 99999-0000"), que é como o
+    número fica no jid; a busca que não é telefone não tem."""
+    if not re.fullmatch(r"[\d\s()+.-]+", search):
+        return None
+    return re.sub(r"\D", "", search) or None
 
 
 def phone_of(chat: WhatsAppChat) -> str | None:

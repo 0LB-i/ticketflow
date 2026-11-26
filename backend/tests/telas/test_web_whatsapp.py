@@ -628,6 +628,8 @@ def test_a_busca_do_topo_procura_conversas_e_mensagens(
     # Pelo nome, sem diferença de acentos; e pelo número.
     assert _lista(client, q="joao") == ["João"]
     assert _lista(client, q="88888") == ["João"]
+    # E pelo número como a tela o mostra.
+    assert _lista(client, q="+55 (11) 88888-0000") == ["João"]
     # Pelo texto da mensagem: a conversa não tem o texto no nome, a mensagem aparece embaixo.
     html = client.get("/whatsapp", params={"q": "BOLETO"}).text
     achadas = html.split('id="mensagens-achadas"')[1]
@@ -1346,7 +1348,9 @@ def test_anexar_contato_e_localizacao(
     # O contato escolhido na lista e o digitado (o telefone só com os dígitos).
     token = token_csrf(client)
     r = client.post(f"{base}/contato", data={"csrf_token": token, "contato": str(joao.public_id)})
-    assert r.status_code == 200 and "+55 (11) 98888-7777" in r.text
+    # No balão (não na janela de contatos, que também mostra o João).
+    baloes = r.text.split('id="mensagens"', 1)[1].split('id="escrever"', 1)[0]
+    assert r.status_code == 200 and "+55 (11) 98888-7777" in baloes
     assert (ponte.outros[-1]["name"], ponte.outros[-1]["phone"]) == ("João", "5511988887777")
     dados = {"csrf_token": token, "nome": " Carlos  Lima ", "telefone": "+55 (11) 97777-6666"}
     client.post(f"{base}/contato", data=dados)
