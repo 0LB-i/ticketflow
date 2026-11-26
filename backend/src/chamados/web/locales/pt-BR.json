@@ -1057,6 +1057,8 @@
     "editada": "Editada",
     "editando": "Editando a mensagem",
     "cancelarEdicao": "Cancelar a edição",
+    "irParaOFim": "Ir para o fim",
+    "novasMensagens": "Ir para o fim: {n} mensagens novas",
     "baixar": "Baixar",
     "zoom": {
       "aproximar": "Aproximar",

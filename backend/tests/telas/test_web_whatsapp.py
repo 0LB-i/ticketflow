@@ -1025,6 +1025,9 @@ def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(
     html = client.get(f"/whatsapp/conversa/{_conversa(db).public_id}").text
     b = _baloes(html, db, "C1", "C2")
     assert "cauda-esquerda" in b["C1"] and "cauda" not in b["C2"]
+    # O botão de ir para o fim (o whatsapp.js mostra e conta as novas), fora do #mensagens.
+    assert 'id="ir-ao-fim"' in html.split('id="mensagens"', 1)[0]
+    assert 'data-rotulo-novas="Ir para o fim: {n} mensagens novas"' in html
 
 
 def test_envio_vai_com_o_nome_em_negrito_e_aparece_em_cima_da_mensagem(

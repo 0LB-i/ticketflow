@@ -1057,6 +1057,8 @@
     "editada": "Edited",
     "editando": "Editing the message",
     "cancelarEdicao": "Cancel editing",
+    "irParaOFim": "Go to the end",
+    "novasMensagens": "Go to the end: {n} new messages",
     "baixar": "Download",
     "zoom": {
       "aproximar": "Zoom in",

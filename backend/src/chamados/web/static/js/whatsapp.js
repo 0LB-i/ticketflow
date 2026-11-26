@@ -24,6 +24,51 @@ function rolarAteOFim () {
   if (mensagens) mensagens.scrollTop = mensagens.scrollHeight
 }
 
+// O botão de ir para o fim (#ir-ao-fim): aparece longe do fim, com quantas mensagens recebidas
+// chegaram desde a última vez que a pessoa estava lá (as vistas: os ids de então; pelo id do
+// balão, não pelo número, porque o histórico pode chegar depois e no meio).
+let vistas = new Set()
+
+function baloes (mensagens, soRecebidas) {
+  return Array.from(mensagens.querySelectorAll(':scope > [id^="m-"]'))
+    .filter((balao) => !soRecebidas || balao.classList.contains('self-start'))
+    .map((balao) => balao.id)
+}
+
+function atualizarBotaoDoFim () {
+  const mensagens = document.getElementById('mensagens')
+  const botao = document.getElementById('ir-ao-fim')
+  if (!mensagens || !botao) return
+  if (mensagens.scrollHeight - mensagens.scrollTop - mensagens.clientHeight < PERTO_DO_FIM) {
+    vistas = new Set(baloes(mensagens))
+    botao.hidden = true
+    return
+  }
+  const novas = baloes(mensagens, true).filter((id) => !vistas.has(id)).length
+  const contador = botao.querySelector('[data-novas]')
+  contador.textContent = novas
+  contador.hidden = !novas
+  botao.setAttribute('aria-label', novas ? botao.dataset.rotuloNovas.replace('{n}', novas) : botao.dataset.rotulo)
+  botao.hidden = false
+}
+
+// O scroll não sobe: na captura, para valer também no #mensagens novo depois de cada troca.
+let botaoAgendado = false
+document.addEventListener('scroll', (e) => {
+  if (e.target.id !== 'mensagens' || botaoAgendado) return
+  botaoAgendado = true
+  requestAnimationFrame(() => {
+    botaoAgendado = false
+    atualizarBotaoDoFim()
+  })
+}, true)
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('[data-ir-ao-fim]')) return
+  const mensagens = document.getElementById('mensagens')
+  mensagens?.scrollTo({ top: mensagens.scrollHeight, behavior: 'smooth' })
+})
+
 function ajustarAltura (campo) {
   campo.style.height = 'auto'
   campo.style.height = `${campo.scrollHeight}px`
@@ -116,6 +161,10 @@ function iniciar () {
   if (!tela || tela.dataset.iniciada) return
   tela.dataset.iniciada = '1'
   rolarAteOFim()
+  // A conversa abre no fim: o que está nela já foi visto.
+  const mensagens = document.getElementById('mensagens')
+  vistas = new Set(mensagens ? baloes(mensagens) : [])
+  atualizarBotaoDoFim()
   // As fotos carregam depois e empurram a conversa: fica no fim.
   tela.querySelectorAll('#mensagens img, #mensagens video').forEach((midia) => {
     midia.addEventListener('load', rolarAteOFim, { once: true })
@@ -768,6 +817,7 @@ document.addEventListener('htmx:afterSwap', (e) => {
   const enviou = ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
   if (enviou || rolagem.noFim) rolarAteOFim()
   else if (mensagens) mensagens.scrollTop = rolagem.mensagens
+  atualizarBotaoDoFim()
   // As fotos carregam depois: quem está no fim continua no fim.
   if (enviou || rolagem.noFim) {
     mensagens?.querySelectorAll('img, video').forEach((midia) => {
