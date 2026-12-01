@@ -138,14 +138,15 @@ def access_changed(notices: Iterable[dict[str, Any]], user_id: int) -> bool:
 async def _next(
     queue: asyncio.Queue[dict[str, Any]], stopping: asyncio.Event, wait: float
 ) -> list[dict[str, Any]] | None:
-    """Os avisos que chegaram (os que vieram juntos, de uma vez), ou None no prazo ou ao parar."""
+    """Os avisos que chegaram (os que vieram juntos, de uma vez), ou None no prazo ou ao parar.
+    As duas esperas terminam sempre: a tela que fecha cancela o stream no meio do asyncio.wait."""
     get = asyncio.ensure_future(queue.get())
     stop = asyncio.ensure_future(stopping.wait())
-    done, pending = await asyncio.wait(
-        {get, stop}, timeout=wait, return_when=asyncio.FIRST_COMPLETED
-    )
-    for task in pending:
-        task.cancel()
+    try:
+        done, _ = await asyncio.wait({get, stop}, timeout=wait, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        get.cancel()
+        stop.cancel()
     if get not in done:
         return None
     notices = [get.result()]

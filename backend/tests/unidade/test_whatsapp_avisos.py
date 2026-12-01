@@ -1,9 +1,11 @@
 """Os avisos do chat para as telas (modules/whatsapp/push.py): o que é de cada pessoa e o stream."""
 
 import asyncio
+import contextlib
 import os
 import signal
-from typing import Any
+from collections.abc import AsyncGenerator
+from typing import Any, cast
 
 from chamados.modules.whatsapp import push
 
@@ -103,3 +105,27 @@ def test_o_stream_termina_quando_muda_o_acesso_da_pessoa() -> None:
     assert resultado(7, {"acesso": [7, 8]}) == []
     assert resultado(7, {"acesso": "*"}) == []
     assert resultado(9, {"acesso": [7, 8]}) == "event: whatsapp\ndata: a\n\n"
+
+
+def test_desconectar_nao_deixa_tarefas_penduradas() -> None:
+    """A tela fechou: o Starlette cancela o stream no meio da espera (`_next`). As esperas pela
+    fila e pela parada do processo não podem ficar para trás (eram duas por desconexão)."""
+
+    async def desconectar_varias_vezes() -> tuple[int, int]:
+        hub = push.Hub("postgresql+psycopg://ninguem@127.0.0.1:1/nada")
+        for _ in range(20):
+            stream = cast(AsyncGenerator[str], push.stream(hub, {1}, 7))
+            await anext(stream)
+            leitura = asyncio.ensure_future(anext(stream))
+            await asyncio.sleep(0.01)  # esperando o próximo aviso
+            leitura.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await leitura
+            await stream.aclose()
+        await asyncio.sleep(0.01)
+        sobras = asyncio.all_tasks() - {asyncio.current_task(), hub._task}
+        esperas = len(hub.stopping._waiters)
+        await hub.close()
+        return len(sobras), esperas
+
+    assert asyncio.run(desconectar_varias_vezes()) == (0, 0)
