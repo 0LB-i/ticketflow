@@ -15,7 +15,7 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
@@ -23,8 +23,9 @@ from sqlalchemy.orm import Session
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.jobs.models import Job
+from chamados.modules.organization.models import TeamMember
 from chamados.modules.whatsapp import push, service
-from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError
+from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError, media_dir
 from chamados.modules.whatsapp.models import (
     WhatsAppBroadcast,
     WhatsAppChannel,
@@ -148,7 +149,7 @@ def _numero(db: Session, nome_grupo: str = "Suporte", **extra: Any) -> WhatsAppC
 def _chega(settings: Settings, *eventos: dict[str, Any]) -> None:
     async def gravar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.ingest(s, list(eventos))
+            await service.ingest(s, list(eventos), media_dir(settings))
 
     rodar(settings, gravar)
 
@@ -984,6 +985,103 @@ def test_o_banco_avisa_as_telas_no_commit(
         avisos = _avisos(escuta)
         assert {"interno": [ana.id, bia.id]} in avisos or {"interno": [bia.id, ana.id]} in avisos
         assert all(set(a["interno"]) <= {ana.id, bia.id} for a in avisos)
+
+
+def test_a_foto_so_avisa_e_muda_a_lista_quando_muda(
+    client: TestClient, db: Session, settings: Settings, database_url: str
+) -> None:
+    """Ao conectar, a ponte olha centenas de fotos, uma por segundo: a mesma foto olhada de novo só
+    agenda a próxima verificação (sem aviso, sem mudar a lista e o ?v= da foto, que o navegador
+    guarda). O arquivo é regravado no mesmo caminho: o ?v= é do conteúdo."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    entrar(client, "ana@x.com")
+    foto = settings.whatsapp_dir / "media" / "avatars" / "c" / "maria.jpg"
+    foto.parent.mkdir(parents=True)
+    foto.write_bytes(b"\xff\xd8foto")
+    evento = {
+        "type": "avatar",
+        "channel": str(canal.public_id),
+        "jid": CLIENTE,
+        "path": "avatars/c/maria.jpg",
+    }
+    aviso = {"canal": canal.id, "conversa": str(maria.public_id)}
+
+    def tela() -> tuple[str, str]:
+        """O ?v= da foto e a atualização da lista (com a impressão)."""
+        html = client.get("/whatsapp").text
+        v = re.search(rf"/whatsapp/conversa/{maria.public_id}/foto\?v=(\w+)", html)
+        lista = re.search(r'hx-get="(/whatsapp/lista[^"]+)"', html)
+        assert v is not None and lista is not None
+        return v.group(1), lista.group(1).replace("&amp;", "&")
+
+    with _escuta(database_url) as escuta:
+        _chega(settings, evento)
+        assert _avisos(escuta) == [aviso]
+        v, lista = tela()
+        db.expire_all()
+        olhada = db.get(WhatsAppChat, maria.id).avatar_checked_at  # type: ignore[union-attr]
+        # Olhada de novo, a mesma foto: sem aviso, a lista e o ?v= iguais.
+        _chega(settings, evento)
+        assert _avisos(escuta) == []
+        assert client.get(lista).status_code == 204
+        assert tela()[0] == v
+        db.expire_all()
+        assert db.get(WhatsAppChat, maria.id).avatar_checked_at > olhada  # type: ignore[union-attr,operator]
+        # A foto mudou, no mesmo arquivo: avisa, e o ?v= muda.
+        foto.write_bytes(b"\xff\xd8outra")
+        _chega(settings, evento)
+        assert _avisos(escuta) == [aviso]
+        assert client.get(lista).status_code == 200
+        assert tela()[0] != v
+        # Sem foto (ou escondida): avisa.
+        _chega(settings, {**evento, "path": None})
+        assert _avisos(escuta) == [aviso]
+
+
+def test_mudar_o_acesso_avisa_quem_ganhou_ou_perdeu(
+    db: Session, settings: Settings, database_url: str
+) -> None:
+    """As telas abertas leem os números da pessoa ao conectar: quem ganha ou perde o acesso (o
+    grupo, o grupo do número) ou vira responsável é avisado, e a tela dela reconecta."""
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    bia = criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Outro": "member"})
+    cris = criar_usuario(db, "cris@x.com", nome="Cris", grupos={"Outro": "member"})
+    canal = _numero(db)
+    suporte, outro = grupo(db, "Suporte"), grupo(db, "Outro")
+
+    def acesso(escuta: psycopg.Connection[Any]) -> list[list[int]]:
+        return [sorted(a["acesso"]) for a in _avisos(escuta) if "acesso" in a]
+
+    with _escuta(database_url) as escuta:
+        db.add(TeamMember(team_id=suporte.id, user_id=bia.id))
+        db.commit()
+        assert acesso(escuta) == [[bia.id]]
+        db.execute(
+            delete(TeamMember).where(TeamMember.team_id == suporte.id, TeamMember.user_id == ana.id)
+        )
+        db.commit()
+        assert acesso(escuta) == [[ana.id]]
+        # O papel no grupo não muda o acesso.
+        db.execute(update(TeamMember).where(TeamMember.user_id == bia.id).values(role="supervisor"))
+        db.commit()
+        assert acesso(escuta) == []
+        # O número vai para outro grupo: quem estava num ou no outro.
+        canal.team_id = outro.id
+        db.commit()
+        assert acesso(escuta) == [sorted([bia.id, cris.id])]
+        canal.name = "Vendas"
+        db.commit()
+        assert acesso(escuta) == []
+        # Responsável: o menu da conversa muda (bloquear).
+        db.add(WhatsAppChannelManager(channel_id=canal.id, user_id=cris.id))
+        db.commit()
+        assert acesso(escuta) == [[cris.id]]
+        db.execute(delete(WhatsAppChannelManager))
+        db.commit()
+        assert acesso(escuta) == [[cris.id]]
 
 
 def test_a_tela_recebe_os_avisos_pelo_sse(

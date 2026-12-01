@@ -130,9 +130,11 @@ class WhatsAppChat(Base):
     unread: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A foto do contato ou do grupo (a miniatura do WhatsApp), na pasta media; nula sem foto (ou
-    # escondida pela privacidade). `avatar_checked_at`: quando a ponte olhou pela última vez.
+    # escondida pela privacidade). `avatar_checked_at`: quando a ponte olhou pela última vez (agenda
+    # a próxima; não avisa a tela). `avatar_hash`: do conteúdo, muda só quando a foto muda (`?v=`).
     avatar_path: Mapped[str | None] = mapped_column(Text)
     avatar_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    avatar_hash: Mapped[str | None] = mapped_column(Text)
     # Bloqueada por um responsável do número (só no TicketFlow): some da lista e da busca de todos,
     # e as mensagens continuam chegando e sendo guardadas, sem contar como não lidas.
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,7 +17,7 @@ from chamados.modules.jobs import service as jobs
 from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
 from chamados.modules.whatsapp import consumer, service
-from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError
+from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from tests.apoio import rodar
 from tests.conftest import grupo
@@ -61,7 +62,7 @@ def test_grava_e_confirma_ate_o_ultimo(db: Session, settings: Settings) -> None:
     ponte = PonteComEventos([_evento(canal, 7, "A"), _evento(canal, 9, "B")])
 
     async def lote(sm: async_sessionmaker[AsyncSession]) -> int:
-        return await consumer.drain(sm, ponte, 0)
+        return await consumer.drain(sm, ponte, media_dir(settings), 0)
 
     assert rodar(settings, lote) == 2
     assert ponte.confirmados == [9]
@@ -75,7 +76,7 @@ def test_evento_que_o_banco_recusa_nao_trava_os_outros(db: Session, settings: Se
     ponte = PonteComEventos([_evento(canal, 1, "A"), ruim, _evento(canal, 3, "B")])
 
     async def lote(sm: async_sessionmaker[AsyncSession]) -> int:
-        return await consumer.drain(sm, ponte, 0)
+        return await consumer.drain(sm, ponte, media_dir(settings), 0)
 
     assert rodar(settings, lote) == 3
     assert ponte.confirmados == [3]
@@ -89,13 +90,13 @@ def test_sem_gravar_nao_confirma(
     canal = _canal(db)
     ponte = PonteComEventos([_evento(canal, 1, "A")])
 
-    async def falha(_db: AsyncSession, _events: Any) -> None:
+    async def falha(_db: AsyncSession, _events: Any, _media: Path) -> None:
         raise RuntimeError("banco fora do ar")
 
     monkeypatch.setattr(service, "ingest", falha)
 
     async def lote(sm: async_sessionmaker[AsyncSession]) -> int:
-        return await consumer.drain(sm, ponte, 0)
+        return await consumer.drain(sm, ponte, media_dir(settings), 0)
 
     with pytest.raises(RuntimeError):
         rodar(settings, lote)
@@ -123,11 +124,13 @@ def test_falha_na_gravacao_nao_derruba_o_consumidor(
     ponte = PonteComEventos([_evento(canal, 1, "A")])
     tentativas: list[int] = []
 
-    async def falha_uma_vez(sm: async_sessionmaker[AsyncSession], b: Bridge, wait: int) -> int:
+    async def falha_uma_vez(
+        sm: async_sessionmaker[AsyncSession], b: Bridge, media: Path, wait: int
+    ) -> int:
         tentativas.append(1)
         if len(tentativas) == 1:
             raise RuntimeError("coluna não existe")
-        return await original(sm, b, wait)
+        return await original(sm, b, media, wait)
 
     original = consumer.drain
     monkeypatch.setattr(consumer, "drain", falha_uma_vez)

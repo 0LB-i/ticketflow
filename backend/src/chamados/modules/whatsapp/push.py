@@ -1,7 +1,8 @@
 """Os avisos do banco para as telas do chat (SSE), no lugar de perguntar a cada 3 e 5 s.
 
 Os gatilhos da migração 0070 avisam no canal `whatsapp` do PostgreSQL (LISTEN/NOTIFY) quando muda
-uma conversa ou o chat interno, no commit, venha a mudança do worker ou das telas. Cada processo do
+uma conversa ou o chat interno, no commit, venha a mudança do worker ou das telas; os da 0073,
+quando muda o acesso de alguém aos números. Cada processo do
 app tem uma central (`Hub`, no lifespan): uma conexão só, fora do pool, que escuta o canal e repassa
 a cada tela aberta (`GET /whatsapp/eventos`, `stream`). A tela atualiza a lista e, se mudou a
 conversa aberta, as mensagens (static/js/whatsapp.js).
@@ -129,6 +130,11 @@ def relevant(
     return chats, internal
 
 
+def access_changed(notices: Iterable[dict[str, Any]], user_id: int) -> bool:
+    """Se mudou o acesso da pessoa aos números (o grupo dela, o grupo de um número, responsável)."""
+    return any(n.get("acesso") == "*" or user_id in (n.get("acesso") or ()) for n in notices)
+
+
 async def _next(
     queue: asyncio.Queue[dict[str, Any]], stopping: asyncio.Event, wait: float
 ) -> list[dict[str, Any]] | None:
@@ -150,8 +156,9 @@ async def _next(
 
 async def stream(hub: Hub, channels: set[int], user_id: int) -> AsyncIterator[str]:
     """O SSE de uma tela: `whatsapp` com as conversas que mudaram (separadas por vírgula; "*":
-    todas) e `interno`. Um comentário a cada KEEPALIVE; termina em LIFETIME e ao parar o processo
-    (o navegador reconecta sozinho)."""
+    todas) e `interno`. Um comentário a cada KEEPALIVE; termina em LIFETIME, ao parar o processo e
+    quando muda o acesso da pessoa (o navegador reconecta sozinho, com os números de agora, e
+    atualiza a lista e a conversa aberta)."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + LIFETIME
     async with hub.subscribe() as queue:
@@ -161,6 +168,8 @@ async def stream(hub: Hub, channels: set[int], user_id: int) -> AsyncIterator[st
             if notices is None:
                 yield ": ping\n\n"
                 continue
+            if access_changed(notices, user_id):
+                return
             chats, internal = relevant(notices, channels, user_id)
             if chats:
                 yield f"event: whatsapp\ndata: {','.join(sorted(chats))}\n\n"

@@ -5,6 +5,7 @@ e o índice único das mensagens não deixa entrar duas vezes."""
 
 import asyncio
 from contextlib import suppress
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -13,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
 from chamados.modules.whatsapp import service
-from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge
+from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 
 log = structlog.get_logger(__name__)
 
@@ -25,14 +26,16 @@ RETRY_S = 5  # ponte fora do ar: tenta de novo depois disto
 INVALID = (DataError,)
 
 
-async def drain(sessionmaker: async_sessionmaker[AsyncSession], bridge: Bridge, wait: int) -> int:
+async def drain(
+    sessionmaker: async_sessionmaker[AsyncSession], bridge: Bridge, media: Path, wait: int
+) -> int:
     """Um lote: grava os eventos pendentes e confirma. Devolve quantos foram gravados."""
     events = await bridge.events(wait)
     if not events:
         return 0
     try:
         async with sessionmaker() as db:
-            await service.ingest(db, events)
+            await service.ingest(db, events, media)
     except INVALID:
         # Um evento que o banco nunca aceita (ex.: texto com o caractere NUL) travaria o lote para
         # sempre, e nada mais entraria: grava um por um e descarta só o que falhar. Banco fora do
@@ -41,7 +44,7 @@ async def drain(sessionmaker: async_sessionmaker[AsyncSession], bridge: Bridge, 
         for event in events:
             try:
                 async with sessionmaker() as db:
-                    await service.ingest(db, [event])
+                    await service.ingest(db, [event], media)
             except INVALID:
                 log.exception(
                     "whatsapp_evento_descartado", seq=event.get("seq"), tipo=event.get("type")
@@ -57,7 +60,9 @@ async def run(
     down = False
     while not stop.is_set():
         try:
-            total = await _until_stop(drain(sessionmaker, bridge, WAIT_S), stop)
+            total = await _until_stop(
+                drain(sessionmaker, bridge, media_dir(settings), WAIT_S), stop
+            )
         except BridgeError:
             # Sem a ponte instalada ou fora do ar: avisa uma vez e continua tentando.
             if not down:

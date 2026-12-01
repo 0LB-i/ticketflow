@@ -3,8 +3,8 @@
 
 {#- A foto do contato ou do grupo, quando a ponte achou; senão a inicial (ou o ícone do grupo). #}
 {% macro chat_avatar(item, size="size-10", icon_size="size-5") -%}
-{%- if item.avatar_path and item.avatar_checked_at %}
-<img src="/whatsapp/conversa/{{ item.public_id }}/foto?v={{ item.avatar_checked_at.timestamp() | int }}" alt="" loading="lazy" class="{{ size }} shrink-0 rounded-full bg-primary-subtle object-cover">
+{%- if item.avatar_path and item.avatar_hash %}
+<img src="/whatsapp/conversa/{{ item.public_id }}/foto?v={{ item.avatar_hash }}" alt="" loading="lazy" class="{{ size }} shrink-0 rounded-full bg-primary-subtle object-cover">
 {%- else %}
 <span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">
   {#- Sem nome, o ícone de pessoa (o número não tem uma inicial). #}

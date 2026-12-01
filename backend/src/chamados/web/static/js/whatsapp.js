@@ -22,33 +22,47 @@ document.addEventListener('htmx:confirm', (evento) => {
 // Os avisos do servidor (SSE, o data-avisos do #whatsapp; modules/whatsapp/push.py), no lugar de
 // perguntar a cada 3 e 5 s: a lista se atualiza quando muda algo nos números da pessoa ou nas não
 // lidas do chat interno, e a conversa aberta quando é ela que muda ("*": todas). Os que chegam
-// juntos (AVISOS_JUNTA) viram uma atualização só. Ao conectar (também entre a página montada e
+// em AVISOS_JUNTA, contados do primeiro (avisos seguidos, como os da sincronização do histórico,
+// não adiam a atualização), viram uma só. A lista, que leva até ~1 s para se redesenhar com
+// centenas de conversas, se atualiza no máximo a cada LISTA_INTERVALO (ultimaLista: o último
+// pedido dela, venha de onde vier): o aviso que chega antes fica para o fim do intervalo, sem se
+// perder. As mensagens da conversa aberta, na hora. Ao conectar (também entre a página montada e
 // a conexão pode ter mudado algo), ao reconectar (o servidor fecha a cada 5 min, ou a conexão
 // caiu) e ao voltar à aba, as duas se atualizam: o que mudou nesse meio tempo. O chat interno não
 // tem data-avisos (pergunta a cada 3 e 5 s).
 const AVISOS_JUNTA = 150 // ms
-const pendentes = { lista: false, mensagens: false }
-let avisosAgendados = null
+const LISTA_INTERVALO = 2000 // ms
+const agendadas = { lista: null, mensagens: null }
+let ultimaLista = -Infinity
 
 function atualizarTela (lista, mensagens) {
-  pendentes.lista ||= lista
-  pendentes.mensagens ||= mensagens
-  clearTimeout(avisosAgendados)
-  avisosAgendados = setTimeout(() => {
-    if (pendentes.lista) htmx.trigger(document.body, 'whatsapp-lista')
-    if (pendentes.mensagens) htmx.trigger(document.body, 'whatsapp-mensagens')
-    pendentes.lista = pendentes.mensagens = false
-  }, AVISOS_JUNTA)
+  if (mensagens && !agendadas.mensagens) {
+    agendadas.mensagens = setTimeout(() => {
+      agendadas.mensagens = null
+      htmx.trigger(document.body, 'whatsapp-mensagens')
+    }, AVISOS_JUNTA)
+  }
+  if (lista && !agendadas.lista) {
+    const espera = Math.max(AVISOS_JUNTA, ultimaLista + LISTA_INTERVALO - performance.now())
+    agendadas.lista = setTimeout(() => {
+      agendadas.lista = null
+      htmx.trigger(document.body, 'whatsapp-lista')
+    }, espera)
+  }
 }
 
 function ouvirAvisos () {
   const endereco = document.getElementById('whatsapp')?.dataset.avisos
   if (!endereco || !window.EventSource) return
   const avisos = new EventSource(endereco)
-  avisos.addEventListener('open', () => atualizarTela(true, true))
+  avisos.addEventListener('open', () => {
+    preCargas.clear()
+    atualizarTela(true, true)
+  })
   avisos.addEventListener('whatsapp', (e) => {
     const aberta = document.getElementById('conversa')?.dataset.conversa
     const conversas = e.data.split(',')
+    descartarPreCargas(conversas)
     atualizarTela(true, conversas.includes('*') || conversas.includes(aberta))
   })
   avisos.addEventListener('interno', () => atualizarTela(true, false))
@@ -137,8 +151,10 @@ document.addEventListener('scroll', (e) => {
 }, true)
 
 // Abrir ou fechar o menu de uma mensagem esconde ou mostra o botão (o toggle não sobe).
+// Fechar o menu de uma conversa: a atualização da lista que ele segurou.
 document.addEventListener('toggle', (e) => {
   if (e.target.matches?.('#mensagens details[data-menu]')) atualizarBotaoDoFim()
+  if (listaAdiada && !e.target.open && e.target.matches?.('#conversas details[data-menu]')) atualizarTela(true, false)
 }, true)
 
 // A descida suave acabou (ou a pessoa a interrompeu rolando): não está mais indo ao fim.
@@ -260,11 +276,20 @@ function marcarAberta () {
 // o trecho dela já vem do servidor (HX-Preloaded: o GET não a marca como lida). O clique usa o que
 // veio, sem esperar a rede, e marca como lida (POST …/lida). Vale por PRE_CARGA_VALIDADE; sem ela,
 // o clique segue o hx-boost da lista. Se a pré-carga falhou (ex.: a sessão expirou), a página
-// inteira abre a conversa.
+// inteira abre a conversa. O aviso de que a conversa mudou (e a reconexão) descarta a pré-carga
+// dela; a guardada há mais de PRE_CARGA_VALIDADE sai ao guardar outra, e no máximo
+// PRE_CARGA_MAXIMO ficam guardadas (o Map, na ordem em que entraram).
 const PRE_CARGA_ESPERA = 80 // ms
 const PRE_CARGA_VALIDADE = 10000 // ms
+const PRE_CARGA_MAXIMO = 20
 const preCargas = new Map() // endereço → { quando, html (promessa; null na falha) }
 let preCargaAgendada = null
+
+function descartarPreCargas (conversas) {
+  for (const url of preCargas.keys()) {
+    if (conversas.includes('*') || conversas.includes(url.split('?')[0].split('/').pop())) preCargas.delete(url)
+  }
+}
 
 function linkDaLista (alvo) {
   return alvo.closest?.('#lista-conversas a[href^="/whatsapp/conversa/"]')
@@ -283,6 +308,11 @@ function preCarregar (link) {
   })
     .then((r) => (r.status === 200 && !r.headers.has('HX-Redirect') ? r.text() : null))
     .catch(() => null)
+  preCargas.delete(url)
+  for (const [antiga, carga] of preCargas) {
+    if (preCargas.size < PRE_CARGA_MAXIMO && performance.now() - carga.quando < PRE_CARGA_VALIDADE) break
+    preCargas.delete(antiga)
+  }
   preCargas.set(url, { quando: performance.now(), html })
 }
 
@@ -302,17 +332,37 @@ document.addEventListener('mousedown', (e) => {
 })
 
 // Na captura, antes do hx-boost: com a pré-carga, a troca é feita aqui, como o hx-boost faria (o
-// #conversa, com a busca, as abas e o painel por fora, e o endereço no histórico).
+// #conversa, com a busca, as abas e o painel por fora, e o endereço no histórico), e o pedido do
+// hx-boost para no htmx:confirm (o clique continua subindo: o app.js fecha os menus abertos).
+// Depois, as mensagens se atualizam (o que mudou entre o aviso e o clique; 204 sem mudança). Só
+// a última conversa clicada entra (trocaDeConversa): a resposta da anterior que chega depois,
+// pré-carregada ou do hx-boost, não a cobre.
+let trocaDeConversa = 0
+let cliqueComPreCarga = null
+
+document.addEventListener('htmx:confirm', (e) => {
+  if (e.detail.triggeringEvent === cliqueComPreCarga) e.preventDefault()
+})
+document.addEventListener('htmx:beforeRequest', (e) => {
+  if (linkDaLista(e.detail.elt)) e.detail.xhr.trocaDeConversa = trocaDeConversa
+})
+document.addEventListener('htmx:beforeSwap', (e) => {
+  const vez = e.detail.xhr?.trocaDeConversa
+  if (vez !== undefined && vez !== trocaDeConversa) e.detail.shouldSwap = false
+})
+
 document.addEventListener('click', (e) => {
   const link = linkDaLista(e.target)
   if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  const vez = ++trocaDeConversa
   const url = link.getAttribute('href')
   const carga = preCargaValida(url)
   if (!carga) return
   e.preventDefault()
-  e.stopPropagation()
+  cliqueComPreCarga = e
   preCargas.delete(url)
   carga.html.then((html) => {
+    if (vez !== trocaDeConversa) return
     if (html === null) {
       location.assign(url)
       return
@@ -323,7 +373,8 @@ document.addEventListener('click', (e) => {
     if (lista) rolagem.lista = lista.scrollTop
     htmx.swap('#conversa', html, { swapStyle: 'outerHTML', settleDelay: 20 }, {
       select: '#conversa',
-      selectOOB: '#busca-whatsapp,#filtros-whatsapp,#painel'
+      selectOOB: '#busca-whatsapp,#filtros-whatsapp,#painel',
+      afterSettleCallback: () => htmx.trigger(document.body, 'whatsapp-mensagens')
     })
     const csrf = document.getElementById('lista-conversas')?.dataset.csrf
     htmx.ajax('POST', `${new URL(url, location.href).pathname}/lida`, { swap: 'none', values: { csrf_token: csrf } })
@@ -558,11 +609,14 @@ document.addEventListener('dragend', () => {
 })
 
 // Enquanto arrasta uma fixada ou com o menu de uma conversa aberto, a lista não se atualiza
-// (a troca desfaria o arraste ou fecharia o menu). Com o menu de uma mensagem aberto, as
-// mensagens também esperam.
+// (a troca desfaria o arraste ou fecharia o menu): fica para quando o menu fechar (o fim do
+// arraste já atualiza). Com o menu de uma mensagem aberto, as mensagens também esperam.
+let listaAdiada = false
 document.addEventListener('htmx:beforeRequest', (e) => {
   if (e.detail.elt?.id === 'conversas') {
-    if (fixadaArrastada || document.querySelector('#conversas details[data-menu][open]')) e.preventDefault()
+    listaAdiada = Boolean(fixadaArrastada || document.querySelector('#conversas details[data-menu][open]'))
+    if (listaAdiada) e.preventDefault()
+    else ultimaLista = performance.now()
   } else if (e.detail.elt?.closest?.('#mensagens') && e.detail.requestConfig?.verb === 'get') {
     if (document.querySelector('#mensagens details[data-menu][open]')) e.preventDefault()
   }

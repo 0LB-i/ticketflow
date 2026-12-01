@@ -6,6 +6,7 @@ Acesso: os membros do grupo do número veem e respondem todas as conversas dele.
 """
 
 import asyncio
+import hashlib
 import mimetypes
 import re
 import secrets
@@ -309,7 +310,7 @@ async def list_state(
             WhatsAppChat.unread,
             WhatsAppChat.display_name,
             WhatsAppChat.name,
-            WhatsAppChat.avatar_checked_at,
+            WhatsAppChat.avatar_hash,
             WhatsAppChat.avatar_path,
             last.c.id,
             last.c.status,
@@ -1847,14 +1848,27 @@ async def _ingest_edit(db: AsyncSession, channel: WhatsAppChannel, event: dict[s
         message.edited_at = datetime.now(UTC)
 
 
-async def _ingest_avatar(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
-    """A ponte olhou a foto da conversa: o caminho na pasta media, ou nulo sem foto."""
+def _avatar_hash(media: Path, relative: str | None) -> str | None:
+    """Do conteúdo da foto (a ponte a regrava no mesmo caminho); nulo sem ela."""
+    try:
+        return hashlib.sha256(inside_media(media, relative).read_bytes()).hexdigest()[:16]
+    except HTTPException:  # sem foto, ou o arquivo não está lá
+        return None
+
+
+async def _ingest_avatar(
+    db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any], media: Path
+) -> None:
+    """A ponte olhou a foto da conversa: o caminho na pasta media, ou nulo sem foto. A mesma foto
+    olhada de novo só muda `avatar_checked_at`, que não avisa a tela (migração 0072)."""
     if event.get("jid"):
+        path = str(event["path"]) if event.get("path") else None
         await db.execute(
             update(WhatsAppChat)
             .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid == str(event["jid"]))
             .values(
-                avatar_path=str(event["path"]) if event.get("path") else None,
+                avatar_path=path,
+                avatar_hash=_avatar_hash(media, path),
                 avatar_checked_at=func.now(),
             )
         )
@@ -1947,8 +1961,9 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
     await db.flush()
 
 
-async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
-    """Grava um lote de eventos da ponte (numa transação: a ponte só apaga depois do commit)."""
+async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]], media: Path) -> None:
+    """Grava um lote de eventos da ponte (numa transação: a ponte só apaga depois do commit).
+    `media`: a pasta dividida com a ponte (a foto da conversa)."""
     channels: dict[str, WhatsAppChannel | None] = {}
     chats: Chats = {}
     for event in events:
@@ -1971,7 +1986,7 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
         elif kind == "names":
             await _ingest_names(db, channel, event.get("names") or [], chats)
         elif kind == "avatar":
-            await _ingest_avatar(db, channel, event)
+            await _ingest_avatar(db, channel, event, media)
         elif kind == "lids":
             await _ingest_lids(db, channel, event.get("lids") or [])
             chats.clear()

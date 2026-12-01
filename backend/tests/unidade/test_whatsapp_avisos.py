@@ -78,3 +78,28 @@ def test_parar_o_processo_encerra_os_streams() -> None:
     finally:
         for sig, tratador in antes.items():
             signal.signal(sig, tratador)
+
+
+def test_o_stream_termina_quando_muda_o_acesso_da_pessoa() -> None:
+    """Os números da pessoa são lidos ao conectar: mudou o acesso dela (ou o de todos, "*"), o
+    stream termina, e o navegador reconecta com os números de agora."""
+
+    async def ler(pessoa: int, aviso: dict[str, Any]) -> list[str] | str:
+        hub = push.Hub("postgresql+psycopg://ninguem@127.0.0.1:1/nada")
+        stream = push.stream(hub, {1}, pessoa)
+        await anext(stream)
+        hub.publish(aviso)
+        hub.publish({"canal": 1, "conversa": "a"})
+        try:
+            return await asyncio.wait_for(anext(stream), 1)
+        except StopAsyncIteration:
+            return []
+        finally:
+            await hub.close()
+
+    def resultado(pessoa: int, aviso: dict[str, Any]) -> list[str] | str:
+        return asyncio.run(ler(pessoa, aviso))
+
+    assert resultado(7, {"acesso": [7, 8]}) == []
+    assert resultado(7, {"acesso": "*"}) == []
+    assert resultado(9, {"acesso": [7, 8]}) == "event: whatsapp\ndata: a\n\n"
