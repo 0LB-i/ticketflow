@@ -347,8 +347,8 @@ async def search_messages(
     db: AsyncSession, channel: WhatsAppChannel, search: str
 ) -> list[tuple[WhatsAppMessage, WhatsAppChat]]:
     """As mensagens do número com o texto (sem diferença de acentos), das mais novas para trás,
-    cada uma com a conversa. Sem índice: percorre as mensagens do número (cabe enquanto são
-    poucas; com muitas, um índice trigram numa unaccent imutável)."""
+    cada uma com a conversa. Pelo índice trigram do texto sem acentos (migração 0071): a mesma
+    `immutable_unaccent` dos dois lados."""
     term = contains_pattern(search)
     rows = await db.execute(
         select(WhatsAppMessage, WhatsAppChat)
@@ -356,7 +356,9 @@ async def search_messages(
         .where(
             WhatsAppChat.channel_id == channel.id,
             WhatsAppChat.blocked_at.is_(None),
-            func.unaccent(WhatsAppMessage.body).ilike(func.unaccent(term), escape=LIKE_ESCAPE),
+            func.immutable_unaccent(WhatsAppMessage.body).ilike(
+                func.immutable_unaccent(term), escape=LIKE_ESCAPE
+            ),
         )
         .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
         .limit(FOUND)
