@@ -217,6 +217,80 @@ function marcarAberta () {
   })
 }
 
+// Pré-carga: com o mouse parado sobre uma conversa da lista (PRE_CARGA_ESPERA) ou o botão apertado,
+// o trecho dela já vem do servidor (HX-Preloaded: o GET não a marca como lida). O clique usa o que
+// veio, sem esperar a rede, e marca como lida (POST …/lida). Vale por PRE_CARGA_VALIDADE; sem ela,
+// o clique segue o hx-boost da lista. Se a pré-carga falhou (ex.: a sessão expirou), a página
+// inteira abre a conversa.
+const PRE_CARGA_ESPERA = 80 // ms
+const PRE_CARGA_VALIDADE = 10000 // ms
+const preCargas = new Map() // endereço → { quando, html (promessa; null na falha) }
+let preCargaAgendada = null
+
+function linkDaLista (alvo) {
+  return alvo.closest?.('#lista-conversas a[href^="/whatsapp/conversa/"]')
+}
+
+function preCargaValida (url) {
+  const carga = preCargas.get(url)
+  return carga && performance.now() - carga.quando < PRE_CARGA_VALIDADE ? carga : null
+}
+
+function preCarregar (link) {
+  const url = link.getAttribute('href')
+  if (link.hasAttribute('aria-current') || preCargaValida(url)) return
+  const html = fetch(url, {
+    headers: { 'HX-Request': 'true', 'HX-Target': 'conversa', 'HX-Current-URL': location.href, 'HX-Preloaded': 'true' }
+  })
+    .then((r) => (r.status === 200 && !r.headers.has('HX-Redirect') ? r.text() : null))
+    .catch(() => null)
+  preCargas.set(url, { quando: performance.now(), html })
+}
+
+document.addEventListener('mouseover', (e) => {
+  const link = linkDaLista(e.target)
+  if (!link || link.contains(e.relatedTarget)) return
+  clearTimeout(preCargaAgendada)
+  preCargaAgendada = setTimeout(() => preCarregar(link), PRE_CARGA_ESPERA)
+})
+document.addEventListener('mouseout', (e) => {
+  const link = linkDaLista(e.target)
+  if (link && !link.contains(e.relatedTarget)) clearTimeout(preCargaAgendada)
+})
+document.addEventListener('mousedown', (e) => {
+  const link = linkDaLista(e.target)
+  if (link && e.button === 0) preCarregar(link)
+})
+
+// Na captura, antes do hx-boost: com a pré-carga, a troca é feita aqui, como o hx-boost faria (o
+// #conversa, com a busca, as abas e o painel por fora, e o endereço no histórico).
+document.addEventListener('click', (e) => {
+  const link = linkDaLista(e.target)
+  if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  const url = link.getAttribute('href')
+  const carga = preCargaValida(url)
+  if (!carga) return
+  e.preventDefault()
+  e.stopPropagation()
+  preCargas.delete(url)
+  carga.html.then((html) => {
+    if (html === null) {
+      location.assign(url)
+      return
+    }
+    history.pushState({ htmx: true }, '', url)
+    // O htmx:afterSwap devolve a lista a rolagem.lista, que o htmx.swap não guarda (sem beforeSwap).
+    const lista = document.querySelector('[data-mantem-rolagem]')
+    if (lista) rolagem.lista = lista.scrollTop
+    htmx.swap('#conversa', html, { swapStyle: 'outerHTML', settleDelay: 20 }, {
+      select: '#conversa',
+      selectOOB: '#busca-whatsapp,#filtros-whatsapp,#painel'
+    })
+    const csrf = document.getElementById('lista-conversas')?.dataset.csrf
+    htmx.ajax('POST', `${new URL(url, location.href).pathname}/lida`, { swap: 'none', values: { csrf_token: csrf } })
+  })
+}, true)
+
 // A tela da conversa pronta: na abertura e depois de trocar de conversa sem recarregar a página
 // (os links da lista trocam só o #conversa; no chat interno, o #whatsapp, com o #conversa dentro):
 // iniciar() roda de novo no #conversa novo.

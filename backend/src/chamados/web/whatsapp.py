@@ -196,6 +196,8 @@ def list_version(
 # fora): abrir uma conversa pela lista e o que troca as mensagens (a atualização a cada 3 s, enviar,
 # apagar). A lista fica na tela, sem ser montada de novo no servidor nem no navegador.
 CONVERSATION_TARGETS = {"conversa", "mensagens"}
+# A conversa pedida antes do clique (whatsapp.js, ao parar o mouse sobre ela na lista).
+PRELOADED = "HX-Preloaded"
 
 
 async def _render(
@@ -222,13 +224,16 @@ async def _render(
         channel = next((c for c in channels if c.public_id == channel_id), channels[0])
     only_chat = not only_list and page.request.headers.get("HX-Target") in CONVERSATION_TARGETS
     # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas. Sem a lista na
-    # resposta, ela se atualiza na hora (o número de não lidas dela e o da aba WhatsApp).
+    # resposta, ela se atualiza na hora (o número de não lidas dela e o da aba WhatsApp). A
+    # pré-carga (o mouse parado sobre a conversa na lista, PRELOADED) não marca: quem a usa, ao
+    # clicar, marca por POST …/lida.
     list_changed = False
     if chat is not None and not only_list:
         if messages is None:
             messages = await service.list_messages(db, chat)
-        list_changed = only_chat and chat.unread > 0
-        await service.mark_read(db, chat)
+        if page.request.headers.get(PRELOADED) != "true":
+            list_changed = only_chat and chat.unread > 0
+            await service.mark_read(db, chat)
     messages = messages or []
     # Os endereços da tela: os links da lista e das abas levam o filtro, a ordem e a busca; as
     # ações voltam para `here` (onde a tela está).
@@ -413,6 +418,17 @@ async def chat_list(
 
 # A lista se atualiza na hora (o #conversas escuta este evento, além dos 5 s).
 LIST_CHANGED = {"HX-Trigger": "whatsapp-lista"}
+
+
+@router.post(URL + "/conversa/{chat_id}/lida")
+async def read(chat_id: str, page: LoggedPageDep, db: DB, csrf_token: Field = "") -> Response:
+    """Marca como lida a conversa aberta com a pré-carga (o GET dela não marca); havendo não
+    lidas, a lista se atualiza."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    had_unread = chat.unread > 0
+    await service.mark_read(db, chat)
+    return Response(status_code=204, headers=LIST_CHANGED if had_unread else None)
 
 
 @router.post(URL + "/conversa/{chat_id}/fixar")

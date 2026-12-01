@@ -909,6 +909,37 @@ def test_abrir_pela_lista_troca_so_a_conversa(
         assert client.get(f"/whatsapp/conversa/{maria.public_id}/{lista}").status_code == 403
 
 
+def test_a_pre_carga_nao_marca_como_lida(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "M2", "Tudo bem?"))
+    chat = _conversa(db)
+    assert chat.unread == 2
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}"
+    # O mouse parado sobre a conversa: o trecho vem, mas ela continua não lida (e a lista, igual).
+    hx = {"HX-Request": "true", "HX-Target": "conversa", "HX-Preloaded": "true"}
+    r = client.get(url, headers=hx)
+    assert r.status_code == 200 and "Tudo bem?" in r.text and "HX-Trigger" not in r.headers
+    db.expire_all()
+    assert chat.unread == 2
+    # O clique usa a pré-carga e marca como lida; a lista se atualiza.
+    r = client.post(f"{url}/lida", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-lista"
+    db.expire_all()
+    assert chat.unread == 0
+    # Já lida, a lista não precisa; sem o CSRF, nada; quem não é do grupo do número, não.
+    r = client.post(f"{url}/lida", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 204 and "HX-Trigger" not in r.headers
+    assert client.post(f"{url}/lida").status_code == 403
+    client.post("/api/v1/auth/logout")
+    criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
+    entrar(client, "rui@x.com")
+    assert client.post(f"{url}/lida", data={"csrf_token": token_csrf(client)}).status_code == 403
+
+
 def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
