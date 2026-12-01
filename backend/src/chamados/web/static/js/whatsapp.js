@@ -400,7 +400,7 @@ document.addEventListener('click', (e) => {
 }, true)
 
 // A tela da conversa pronta: na abertura e depois de trocar de conversa sem recarregar a página
-// (os links da lista trocam só o #conversa; no chat interno, o #whatsapp, com o #conversa dentro):
+// (os links da lista trocam só o #conversa, nas duas abas):
 // iniciar() roda de novo no #conversa novo.
 function iniciar () {
   if (gravacao && !gravacao.form.isConnected) pararGravacao(false)
@@ -580,7 +580,7 @@ document.addEventListener('click', (e) => {
 
 // As fixadas trocam de lugar arrastando (li[data-fixada] da #lista-conversas): o item anda com o
 // mouse e, ao soltar, a nova ordem vai para o servidor. Enquanto arrasta, a lista não se atualiza
-// (a atualização a cada 5 s desfaria a troca).
+// (a atualização da lista desfaria a troca).
 let fixadaArrastada = null
 let ordemAntes = ''
 

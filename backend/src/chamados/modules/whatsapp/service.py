@@ -147,7 +147,8 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
 
 
 def unread_count(actor: Actor) -> Select[int]:
-    """A consulta de unread_chats (as telas a juntam à da lista delas)."""
+    """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
+    as bloqueadas não contam. As telas a juntam à consulta da lista delas (`list_state`)."""
     return (
         select(func.count())
         .select_from(WhatsAppChat)
@@ -158,12 +159,6 @@ def unread_count(actor: Actor) -> Select[int]:
             WhatsAppChat.blocked_at.is_(None),
         )
     )
-
-
-async def unread_chats(db: AsyncSession, actor: Actor) -> int:
-    """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
-    as bloqueadas não contam."""
-    return await db.scalar(unread_count(actor)) or 0
 
 
 @dataclass
@@ -363,7 +358,7 @@ async def search_messages(
     `immutable_unaccent` dos dois lados), numa passada só: as que têm o texto primeiro (CTE
     MATERIALIZED), depois as do número. Junto com o filtro do número, o PostgreSQL usava o índice
     uma vez por conversa: com 300 conversas e 90 mil mensagens, 1,4 s num texto raro e 8 s num
-    comum, contra 8 ms e 0,6 s assim (sem o índice, 0,5 s em qualquer um)."""
+    comum, contra 6 ms e 0,6 s assim (sem o índice, 0,5 s em qualquer um)."""
     term = contains_pattern(search)
     found = (
         select(WhatsAppMessage.id, WhatsAppMessage.chat_id, WhatsAppMessage.sent_at)
@@ -410,8 +405,8 @@ async def list_messages(
 
 def version(messages: Sequence[WhatsAppMessage]) -> str:
     """O que a conversa aberta mostra: muda com mensagem nova, com os ticks, com o arquivo que
-    terminou de baixar, com a apagada e com a editada. A atualização a cada 3 s só troca a tela
-    quando muda (current_version, a mesma conta no banco)."""
+    terminou de baixar, com a apagada e com a editada. A atualização da conversa aberta só troca a
+    tela quando muda (current_version, a mesma conta no banco)."""
     last = messages[-1].id if messages else 0
     ticks = sum(RANK.get(m.status, 0) for m in messages if m.from_me)
     files = sum(1 for m in messages if m.media_path)

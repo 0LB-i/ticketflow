@@ -4,8 +4,9 @@ conversas fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a
 tela, aqui só no WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos
 contatos e dos grupos, o envio de texto, de arquivos (respondendo a uma mensagem), de contatos e
 da localização, encaminhar para outras conversas do número, apagar para todos, editar e os ticks. A
-conversa aberta pergunta a cada 3 s se mudou algo (`versao`: 204 sem mudança) e a lista, a cada
-5 s; a fase 2 troca isso por SSE. As regras ficam em `modules/whatsapp/service`.
+conversa aberta e a lista se atualizam pelos avisos do banco (SSE, `GET /whatsapp/eventos`,
+`modules/whatsapp/push`), com uma reserva a cada 60 s: a conversa pela `versao` e a lista pela
+impressão (`lista`), 204 sem mudança. As regras ficam em `modules/whatsapp/service`.
 """
 
 import hashlib
@@ -213,8 +214,9 @@ def list_version(
 
 
 # Os alvos que só precisam da conversa (o #conversa, com a busca do topo, as abas e o painel por
-# fora): abrir uma conversa pela lista e o que troca as mensagens (a atualização a cada 3 s, enviar,
-# apagar). A lista fica na tela, sem ser montada de novo no servidor nem no navegador.
+# fora): abrir uma conversa pela lista e o que troca as mensagens (a atualização da conversa aberta,
+# enviar, apagar, editar). A lista fica na tela, sem ser montada de novo no servidor nem no
+# navegador.
 CONVERSATION_TARGETS = {"conversa", "mensagens"}
 # A conversa pedida antes do clique (whatsapp.js, ao parar o mouse sobre ela na lista).
 PRELOADED = "HX-Preloaded"
@@ -432,7 +434,8 @@ async def chat_page(
     q: str = "",
 ) -> Response:
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
-    # A atualização a cada 3 s: a versão numa consulta, sem carregar as mensagens.
+    # A atualização da conversa aberta (o aviso do SSE ou a reserva de 60 s): a versão numa
+    # consulta, sem carregar as mensagens.
     if versao is not None and versao == await service.current_version(db, chat):
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
     return await _render(
@@ -488,7 +491,7 @@ async def chat_list(
     )
 
 
-# A lista se atualiza na hora (o #conversas escuta este evento, além dos 5 s).
+# A lista se atualiza na hora (o #conversas escuta este evento, além dos avisos do SSE).
 LIST_CHANGED = {"HX-Trigger": "whatsapp-lista"}
 
 

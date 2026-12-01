@@ -379,7 +379,8 @@ async def current_version(db: AsyncSession, me: int, other: int) -> str:
 
 
 def unread_count(me: int) -> Select[int]:
-    """A consulta de unread_chats (a tela do WhatsApp a junta à da lista dela)."""
+    """Quantas conversas têm mensagem não lida (o número na aba Interno). As telas a juntam à
+    consulta da lista delas (`list_state`)."""
     return (
         select(func.count(func.distinct(InternalMessage.chat_id)))
         .join(
@@ -393,11 +394,6 @@ def unread_count(me: int) -> Select[int]:
             InternalMessage.deleted_at.is_(None),
         )
     )
-
-
-async def unread_chats(db: AsyncSession, me: int) -> int:
-    """Quantas conversas têm mensagem não lida (o número na aba Interno)."""
-    return await db.scalar(unread_count(me)) or 0
 
 
 def _newest(chat_id: object) -> object:
