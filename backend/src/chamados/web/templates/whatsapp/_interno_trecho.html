@@ -1,0 +1,7 @@
+{#- Só a conversa do chat interno, sem a página e sem a lista (web/internal_chat.py): trocar de
+    conversa pela lista (o HTMX troca o #conversa e, por hx-select-oob, a busca do topo e as abas)
+    e o que troca as mensagens (#mensagens). O <title> no topo o HTMX põe na aba. -#}
+<title>{{ person.display_name }} · {{ t("app.nome") }}</title>
+{% include "whatsapp/_interno_busca.html" %}
+{% include "whatsapp/_interno_filtros.html" %}
+{% include "whatsapp/_interno_conversa.html" %}

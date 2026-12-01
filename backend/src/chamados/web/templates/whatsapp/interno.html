@@ -6,21 +6,12 @@
     para não perder o que está sendo digitado. Os ids são os da tela do WhatsApp: o mesmo
     static/js/whatsapp.js serve às duas. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import attach_menu, attachment, end_button, message_menu, message_menu_button, photo_viewer, contact_dialog, emoji_picker, emoji_template, location_form, quick_replies_dialog, quick_reply_suggestions, person_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import interno_snippet as snippet, person_avatar, sources, ticks with context %}
 
 {% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
 
 {% block main_class %}flex min-h-0 min-w-0 flex-1{% endblock %}
-
-{#- O texto curto de uma mensagem: na lista, na resposta e na busca. #}
-{% macro snippet(m) -%}
-{%- if m.deleted_at %}{{ t("interno.apagada") }}
-{%- elif m.kind == "text" %}{{ m.body }}
-{%- else %}{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.body %} · {{ m.body }}{% endif %}
-{%- endif %}
-{%- endmacro %}
 
 {% block head %}
 {#- Enter envia, os arquivos escolhidos, o progresso do envio, a rolagem, responder e encaminhar
@@ -30,52 +21,29 @@
 
 {#- A busca do topo, nesta tela, é do chat interno: pessoas pelo nome e mensagens pelo texto. #}
 {% block busca %}
-{%- set busca_url = ('/whatsapp/interno/' ~ person.public_id) if person else '/whatsapp/interno' %}
-<form id="busca-whatsapp" role="search" method="get" action="{{ busca_url }}" class="hidden max-w-md flex-1 md:mr-auto md:flex">
-  <input type="hidden" name="filtro" value="{{ filtro }}">
-  <input type="hidden" name="ordem" value="{{ ordem }}">
-  <label class="relative flex-1">
-    <span class="sr-only">{{ t("whatsapp.buscar") }}</span>
-    {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
-    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('whatsapp.buscar') }}" autocomplete="off"
-      hx-get="{{ busca_url }}" hx-trigger="input changed delay:500ms, search" hx-sync="this:replace" hx-include="closest form" hx-target="#conversas" hx-select="#conversas" hx-swap="outerHTML" hx-push-url="true"
-      class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
-  </label>
-</form>
+{% include "whatsapp/_interno_busca.html" %}
 {% endblock %}
 
 {% block content %}
-{%- set busca = ("&q=" ~ (q | urlencode)) if q else "" -%}
-{%- set suffix = "?filtro=" ~ filtro ~ "&ordem=" ~ ordem ~ busca -%}
-{#- Onde a tela está: encaminhar e apagar voltam para cá. #}
-{%- set here = ("/whatsapp/interno/" ~ person.public_id ~ suffix) if person else ("/whatsapp/interno" ~ suffix) -%}
 <div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
   {#- Pessoas #}
+  {#- A atualização da lista leva a pessoa aberta do #conversa (#conversa-aberta): trocar de
+      conversa não troca a lista. #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
-    hx-get="{{ ('/whatsapp/interno/' ~ person.public_id ~ '/lista') if person else '/whatsapp/interno' }}{{ suffix }}&lista={{ lista }}" hx-trigger="every 5s, whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML">
+    hx-get="/whatsapp/interno/lista{{ suffix }}&lista={{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="every 5s, whatsapp-lista from:body" hx-select="#conversas" hx-swap="outerHTML">
     <h1 id="conversas-titulo" class="sr-only">{{ t("interno.titulo") }}</h1>
     {%- if has_whatsapp %}{{ sources("interno", interno_nao_lidas, whatsapp_nao_lidas) }}{% endif %}
-    <nav aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
-      {%- for key in ("todas", "nao_lidas") %}
-      {%- set current = filtro == key %}
-      {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}
-      {%- set next_order = ("antigas" if ordem == "recentes" else "recentes") if current else ordem %}
-      {%- set query = "?filtro=" ~ key ~ "&ordem=" ~ next_order ~ busca %}
-      <a href="{{ ('/whatsapp/interno/' ~ person.public_id) if person else '/whatsapp/interno' }}{{ query }}" class="inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if current else 'bg-surface-raised text-muted hover:text-fg' }}"
-        {%- if current %} aria-current="page" title="{{ t('whatsapp.ordem.' ~ ordem) }}"{% endif %}>
-        {{- t("whatsapp.filtro." ~ key) -}}
-        {%- if current %}{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4") }}<span class="sr-only">{{ t("whatsapp.ordem." ~ ordem) }}</span>{% endif -%}
-      </a>
-      {%- endfor %}
-    </nav>
+    {% include "whatsapp/_interno_filtros.html" %}
 
     {%- if q and not rows and not found %}
     <p class="p-4 text-muted">{{ t("whatsapp.nadaEncontrado", q=q) }}</p>
     {%- elif not rows and not found %}
     <p class="p-4 text-muted">{{ t("interno.semPessoas") if filtro == "todas" else t("whatsapp.nenhumaNoFiltro") }}</p>
     {%- else %}
-    {#- Abrir uma conversa troca só a tela (#whatsapp), sem recarregar a página. #}
-    <div class="flex-1 overflow-y-auto" data-mantem-rolagem hx-boost="true" hx-target="#whatsapp" hx-select="#whatsapp" hx-swap="outerHTML" hx-select-oob="#busca-whatsapp">
+    {#- Abrir uma conversa troca só a conversa (#conversa; o servidor manda só ela,
+        whatsapp/_interno_trecho.html), com a busca do topo e as abas (os endereços delas levam a
+        conversa aberta); o whatsapp.js marca a aberta na lista. #}
+    <div class="flex-1 overflow-y-auto" data-mantem-rolagem hx-boost="true" hx-target="#conversa" hx-select="#conversa" hx-swap="outerHTML" hx-select-oob="#busca-whatsapp,#filtros-whatsapp">
     {%- if q and rows %}
     <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("interno.resultadoPessoas") }}</h2>
     {%- endif %}
@@ -146,157 +114,6 @@
     {%- endif %}
   </section>
 
-  {#- Conversa aberta #}
-  <section id="conversa" aria-labelledby="conversa-titulo" class="flex min-w-0 flex-1 flex-col">
-    {%- if person %}
-    <div class="flex h-16 shrink-0 items-center gap-3 border-b border-border px-4">
-      {{ person_avatar(person) }}
-      <span class="flex min-w-0 flex-col">
-        <span id="conversa-titulo" class="truncate font-semibold">{{ person.display_name }}</span>
-        {%- if person.job_title %}<span class="truncate text-sm text-muted">{{ person.job_title }}</span>{% endif %}
-      </span>
-    </div>
-
-    {#- Arrastar arquivos sobre as mensagens: o aviso cobre a área e, ao soltar, os arquivos entram
-        como os escolhidos pelo clipe (static/js/whatsapp.js). #}
-    <div id="area-mensagens" class="relative flex min-h-0 flex-1 flex-col">
-    {{ end_button() }}
-    <div id="soltar" class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 border-4 border-dashed border-primary bg-primary-subtle/90 text-primary" hidden>
-      {{ icon("paperclip", "size-10") }}
-      <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
-    </div>
-    <div id="mensagens" class="flex flex-1 flex-col gap-0.5 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
-      <div hx-get="/whatsapp/interno/{{ person.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
-      {%- if not bubbles %}
-      <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-sm text-muted shadow-sm">{{ t("interno.semMensagens", nome=person.display_name) }}</p>
-      {%- endif %}
-      {%- for b in bubbles %}
-      {%- set m = b.message %}
-      {%- if b.day %}
-      <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ b.day }}</p>
-      {%- endif %}
-      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if b.mine else 'self-start bg-surface' }}{{ ' mt-1.5' if b.first and not b.day }}{{ (' rounded-tr-none cauda-direita' if b.mine else ' rounded-tl-none cauda-esquerda') if b.first }}">
-        {%- if m.deleted_at %}
-        <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
-        {%- else %}
-        {#- O menu da mensagem: nas da pessoa, editar (o texto, até 15 minutos) e apagar para todos. #}
-        {{ message_menu_button(
-          m.id, t("whatsapp.voce") if b.mine else person.display_name, snippet(m),
-          copiar=(("+" ~ m.contact_phone) if m.contact_phone else m.body) if m.body or m.contact_phone else None,
-          encaminhar="/whatsapp/interno/mensagem/" ~ m.id ~ "/encaminhar",
-          baixar="/whatsapp/interno/mensagem/" ~ m.id ~ "/arquivo?baixar=1" if m.media_path else None,
-          editar=m.body if can_edit(m) else None,
-          apagar="/whatsapp/interno/mensagem/" ~ m.id ~ "/apagar" if b.mine else None,
-        ) }}
-        {%- if m.forwarded %}
-        <p class="flex items-center gap-1 pr-6 text-xs text-muted italic">{{ icon("forward", "size-3.5") }}{{ t("interno.encaminhadaRotulo") }}</p>
-        {%- endif %}
-        {%- if m.reply_to %}
-        {%- set r = m.reply_to %}
-        <a href="#m-{{ r.id }}" class="block rounded-md border-l-4 border-primary bg-bg/60 px-2 py-1 pr-6 text-sm hover:bg-bg">
-          <span class="block font-semibold text-primary">{{ t("whatsapp.voce") if r.author_id != person.id else person.display_name }}</span>
-          <span class="line-clamp-2 text-muted {{ 'italic' if r.deleted_at }}">{{ snippet(r) }}</span>
-        </a>
-        {%- endif %}
-        {%- if m.kind != "text" %}{{ attachment(m, "/whatsapp/interno/mensagem/" ~ m.id ~ "/arquivo") }}{% endif %}
-        {%- if m.body and m.kind not in ("location", "contact") %}
-        <p class="texto-whatsapp pr-6 break-words whitespace-pre-wrap">{{ m.body | whatsapp }}</p>
-        {%- endif %}
-        {%- endif %}
-        <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">
-          {%- if m.edited_at and not m.deleted_at %}<span class="italic">{{ t("whatsapp.editada") }}</span>{% endif %}
-          {{ b.time }}{% if b.status %}{{ ticks(b.status) }}{% endif %}
-        </p>
-      </div>
-      {%- endfor %}
-      {%- if error %}<div class="mt-2">{{ alert(error) }}</div>{% endif %}
-    </div>
-    </div>
-
-    <form id="escrever" method="post" action="/whatsapp/interno/{{ person.public_id }}/enviar" enctype="multipart/form-data" hx-post="/whatsapp/interno/{{ person.public_id }}/enviar" hx-encoding="multipart/form-data" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="flex shrink-0 flex-col gap-2 border-t border-border bg-surface p-3">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="filtro" value="{{ filtro }}">
-      <input type="hidden" name="ordem" value="{{ ordem }}">
-      {#- Respondendo: a mensagem escolhida no menu, com o X para desistir (static/js/whatsapp.js). #}
-      <input type="hidden" name="responde" value="" data-responde>
-      {#- Editando: a mensagem escolhida no menu; o texto dela vai para o campo e o envio edita
-          (o X ou o Esc desistem e limpam o campo, static/js/whatsapp.js). #}
-      <input type="hidden" name="edita" value="" data-edita>
-      <div id="editando" class="flex items-center gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
-        {{ icon("pencil", "size-4 shrink-0 text-primary") }}
-        <span class="flex-1 font-semibold text-primary">{{ t("whatsapp.editando") }}</span>
-        <button type="button" data-cancela-edicao-msg class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg" aria-label="{{ t('whatsapp.cancelarEdicao') }}" title="{{ t('whatsapp.cancelarEdicao') }}">{{ icon("x", "size-4") }}</button>
-      </div>
-      <div id="respondendo" class="flex items-start gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="font-semibold text-primary" data-responde-nome></span>
-          <span class="line-clamp-2 text-muted" data-responde-texto></span>
-        </span>
-        <button type="button" data-cancela-resposta class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg" aria-label="{{ t('interno.cancelarResposta') }}" title="{{ t('interno.cancelarResposta') }}">{{ icon("x", "size-4") }}</button>
-      </div>
-      {#- Os arquivos escolhidos, em miniatura, e o progresso do envio. #}
-      <template id="icone-arquivo">{{ icon("file-text", "size-8") }}</template>
-      <ul id="anexos" class="flex flex-wrap gap-3 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
-      <p id="progresso" class="text-sm text-muted" role="status" hidden></p>
-      <div class="relative flex items-end gap-2">
-        {{ quick_reply_suggestions() }}
-        {{ attach_menu() }}
-        <input type="file" id="arquivos" name="arquivos" multiple class="sr-only" data-anexos-entrada data-tirar="{{ t('whatsapp.tirar') }}">
-        {{ emoji_picker() }}
-        <label for="texto" class="sr-only">{{ t("whatsapp.mensagem") }}</label>
-        <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter aria-controls="sugestoes-rapidas" class="max-h-40 min-h-10 flex-1 resize-none rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ draft }}</textarea>
-        <button type="submit" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
-      </div>
-    </form>
-
-    {#- Anexar um contato, a localização atual e as mensagens rápidas (o menu do clipe). #}
-    {{ quick_replies_dialog() }}
-    {%- call contact_dialog("/whatsapp/interno/" ~ person.public_id ~ "/contato", filtro, ordem, t("interno.semTelefone")) %}
-      {%- for p in everyone if p.phone %}
-      <li data-nome="{{ p.display_name }} {{ p.phone }}">
-        <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
-          <input type="radio" name="contato" value="{{ p.public_id }}" class="size-4 accent-primary">
-          {{ person_avatar(p, "size-8") }}
-          <span class="flex min-w-0 flex-col"><span class="truncate">{{ p.display_name }}</span><span class="text-xs text-muted">{{ p.phone }}</span></span>
-        </label>
-      </li>
-      {%- endfor %}
-    {%- endcall %}
-    {{ location_form("/whatsapp/interno/" ~ person.public_id ~ "/localizacao", filtro, ordem) }}
-    {{ photo_viewer() }}
-    {{ emoji_template() }}
-    {{ message_menu({"volta": here}, confirmar=t("interno.confirmarApagar")) }}
-
-    {#- Encaminhar: a janela com as pessoas (o menu da mensagem abre e aponta o formulário para
-        ela, static/js/whatsapp.js). #}
-    <dialog id="encaminhar" aria-labelledby="encaminhar-titulo" class="m-auto w-full max-w-md rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
-      <form method="post" action="" data-encaminhar-form class="flex max-h-[80dvh] flex-col">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="volta" value="{{ here }}">
-        <h2 id="encaminhar-titulo" class="border-b border-border px-4 py-3 font-semibold">{{ t("interno.encaminharPara") }}</h2>
-        <ul class="flex-1 overflow-y-auto py-1">
-          {%- for p in everyone %}
-          <li>
-            <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
-              <input type="checkbox" name="para" value="{{ p.public_id }}" class="size-4 accent-primary">
-              {{ person_avatar(p, "size-8") }}
-              <span class="truncate">{{ p.display_name }}</span>
-            </label>
-          </li>
-          {%- endfor %}
-        </ul>
-        <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
-          <button type="button" data-fecha-dialogo class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised">{{ t("interno.cancelar") }}</button>
-          <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("interno.encaminhar") }}</button>
-        </div>
-      </form>
-    </dialog>
-    {%- else %}
-    <div class="flex flex-1 flex-col items-center justify-center gap-2 bg-bg p-6 text-center text-muted">
-      {{ icon("message-circle", "size-10") }}
-      <p>{{ t("interno.escolhaPessoa") }}</p>
-    </div>
-    {%- endif %}
-  </section>
+  {% include "whatsapp/_interno_conversa.html" %}
 </div>
 {% endblock %}

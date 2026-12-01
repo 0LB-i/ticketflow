@@ -105,11 +105,38 @@ def test_a_conversa_e_a_lista_so_voltam_quando_mudam(client: TestClient, db: Ses
     versao = html.split("?versao=", 1)[1].split("&", 1)[0]
     assert client.get(f"{URL}/{bia.public_id}?versao={versao}").status_code == 204
     lista = html.split("&lista=", 1)[1].split('"', 1)[0]
-    assert client.get(f"{URL}?lista={lista}").status_code == 204
+    assert client.get(f"{URL}/lista?lista={lista}").status_code == 204
+
+    # A atualização da lista leva a pessoa aberta (do #conversa-aberta, por hx-include).
+    assert 'hx-include="#conversa-aberta"' in html
+    assert f'id="conversa-aberta" name="aberta" value="{bia.public_id}"' in html
+    aberta = client.get(f"{URL}/lista?lista={lista}&aberta={bia.public_id}")
+    assert aberta.status_code == 204
 
     _enviar(client, bia, "Segunda")
     assert client.get(f"{URL}/{bia.public_id}?versao={versao}").status_code == 200
-    assert client.get(f"{URL}?lista={lista}").status_code == 200
+    r = client.get(f"{URL}/lista?lista={lista}&aberta={bia.public_id}")
+    assert r.status_code == 200 and 'aria-current="page"' in r.text  # a aberta, marcada
+
+
+def test_abrir_pela_lista_troca_so_a_conversa(client: TestClient, db: Session) -> None:
+    _, bia, caio = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Oi, Bia")
+    html = client.get(f"{URL}/{bia.public_id}").text
+    assert 'hx-boost="true" hx-target="#conversa"' in html
+    hx = {"HX-Request": "true", "HX-Target": "conversa"}
+    r = client.get(f"{URL}/{caio.public_id}?filtro=todas&ordem=recentes", headers=hx)
+    trecho = r.text
+    # Só a conversa (com a busca do topo, as abas e o título), sem a página e a lista.
+    assert r.status_code == 200 and trecho.startswith("<title>Caio")
+    assert "<html" not in trecho and 'id="conversas"' not in trecho
+    assert f'data-conversa="{caio.public_id}"' in trecho and 'id="mensagens"' in trecho
+    assert 'id="busca-whatsapp"' in trecho and 'id="filtros-whatsapp"' in trecho
+    assert f'action="{URL}/{caio.public_id}"' in trecho  # a busca, nesta conversa
+    # A atualização das mensagens também volta só com a conversa.
+    r = client.get(f"{URL}/{bia.public_id}", headers={**hx, "HX-Target": "mensagens"})
+    assert "Oi, Bia" in r.text and 'id="conversas"' not in r.text
 
 
 def test_arquivos_so_para_as_duas_pessoas(
@@ -342,10 +369,10 @@ def test_as_abas_mostram_as_conversas_nao_lidas_do_whatsapp_e_do_interno(
     # A lista do chat interno se atualiza quando muda o número do WhatsApp.
     html = client.get(URL).text
     lista = html.split("&lista=", 1)[1].split('"', 1)[0]
-    assert client.get(f"{URL}?lista={lista}").status_code == 204
+    assert client.get(f"{URL}/lista?lista={lista}").status_code == 204
     db.execute(update(WhatsAppChat).values(unread=0))
     db.commit()
-    r = client.get(f"{URL}?lista={lista}")
+    r = client.get(f"{URL}/lista?lista={lista}")
     assert r.status_code == 200 and "Conversas não lidas" not in _abas(r.text)["whatsapp"]
 
     # Lida a conversa do chat interno, o número some da aba.

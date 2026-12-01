@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
@@ -25,7 +26,7 @@ from chamados.modules.internal_chat.models import InternalChatMember, InternalMe
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
-from chamados.web.whatsapp import Labels, _filter, _order, _uuid
+from chamados.web.whatsapp import CONVERSATION_TARGETS, Labels, _filter, _order, _uuid
 
 router = APIRouter()
 
@@ -78,43 +79,21 @@ def _bubbles(
     return bubbles
 
 
-def version(messages: list[InternalMessage], other: InternalChatMember | None) -> str:
-    """O que a conversa aberta mostra: muda com mensagem nova, com a apagada, com a editada e com
-    os ticks."""
-    last = messages[-1].id if messages else 0
-    deleted = sum(1 for m in messages if m.deleted_at is not None)
-    edited = max((m.edited_at.timestamp() for m in messages if m.edited_at), default=0)
-    read = other.last_read_id if other else 0
-    delivered = other.last_delivered_id if other else 0
-    return f"{last}-{deleted}-{edited:.0f}-{read}-{delivered}"
-
-
 def list_version(
-    rows: list[service.PersonRow],
-    found: list[tuple[InternalMessage, User]],
-    today: date,
-    whatsapp_unread: int = 0,
+    state: service.ListState, found: list[tuple[InternalMessage, User]], today: date
 ) -> str:
-    """O que a lista mostra: as pessoas (nome e foto), a última mensagem, o tick, as não lidas, as
-    fixadas, o dia (a hora vira "Ontem") e as conversas não lidas do WhatsApp (o número na aba).
-    Sem mudança, a atualização a cada 5 s volta 204."""
-    parts: list[object] = [today, whatsapp_unread]
-    for row in rows:
-        last = row.last
-        parts.append(
-            (
-                row.person.id,
-                row.person.display_name,
-                row.person.avatar_hash,
-                row.unread,
-                row.pinned,
-                row.status,
-                last.id if last else None,
-                last.deleted_at if last else None,
-                last.edited_at if last else None,
-            )
-        )
-    parts.extend(m.id for m, _ in found)
+    """O que a lista mostra: as pessoas (a impressão delas, service.list_state: nome, foto, a
+    última mensagem, o tick, as não lidas, as fixadas), o dia (a hora vira "Ontem"), as mensagens
+    achadas pela busca e as abas (o WhatsApp e as não lidas). Sem mudança, a atualização a cada
+    5 s volta 204."""
+    parts = [
+        today,
+        state.rows,
+        state.has_whatsapp,
+        state.whatsapp_unread,
+        state.internal_unread,
+        *(m.id for m, _ in found),
+    ]
     return hashlib.sha1(repr(parts).encode(), usedforsecurity=False).hexdigest()[:16]
 
 
@@ -135,51 +114,93 @@ async def _render(
     me = page.auth.actor.user_id
     # Abrir a tela do chat interno: o que chegou à pessoa vira ✓✓ para quem mandou.
     await service.mark_delivered(db, me)
-    chat = await service.find_chat(db, me, person.id) if person else None
-    messages: list[InternalMessage] = []
-    if chat is not None and not only_list:
-        # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas.
-        await service.mark_read(db, chat, me)
-        messages = await service.list_messages(db, chat)
-    other = await service.member(db, chat, person.id) if chat and person else None
+    only_chat = (
+        person is not None
+        and not only_list
+        and page.request.headers.get("HX-Target") in CONVERSATION_TARGETS
+    )
+    # Os endereços da tela: os links da lista e das abas levam o filtro, a ordem e a busca;
+    # encaminhar e apagar voltam para `here` (onde a tela está).
+    busca = f"&q={quote(q)}" if q else ""
+    suffix = f"?filtro={filtro}&ordem={ordem}{busca}"
+    here = f"{URL}/{person.public_id}{suffix}" if person else URL + suffix
+    labels = Labels(page)
+    screen = {
+        "person": person,
+        "filtro": filtro,
+        "ordem": ordem,
+        "q": q,
+        "busca": busca,
+        "suffix": suffix,
+        "here": here,
+        "when": labels.when,
+    }
+    # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas.
+    conversation = (
+        await _conversation(page, db, person, draft, error, empty=only_list) if person else {}
+    )
+    if only_chat:
+        return page.render(
+            "whatsapp/_interno_trecho.html", status_code=status_code, **screen, **conversation
+        )
+    # Primeiro a impressão da lista (uma consulta): sem mudança, 204 sem montá-la.
+    state = await service.list_state(
+        db, page.auth.actor, unread=filtro == "nao_lidas", search=q or None
+    )
+    found = await service.search_messages(db, me, q) if q else []
+    lista = list_version(state, found, labels.today)
+    if known_list is not None and known_list == lista:
+        return Response(status_code=204)  # a atualização da lista: nada mudou
     rows = await service.list_people(
         db, me, unread=filtro == "nao_lidas", oldest_first=ordem == "antigas", search=q or None
     )
-    found = await service.search_messages(db, me, q) if q else []
-    has_whatsapp = bool(await whatsapp.visible_channels(db, page.auth.actor))
-    # O número na aba WhatsApp: muda também enquanto a pessoa está no chat interno.
-    whatsapp_nao_lidas = await whatsapp.unread_chats(db, page.auth.actor) if has_whatsapp else 0
-    labels = Labels(page)
-    lista = list_version(rows, found, labels.today, whatsapp_nao_lidas)
-    if known_list is not None and known_list == lista:
-        return Response(status_code=204)  # a atualização da lista: nada mudou
     return page.render(
         "whatsapp/interno.html",
         status_code=status_code,
-        person=person,
-        chat=chat,
+        **screen,
+        **conversation,
         rows=rows,
-        filtro=filtro,
-        ordem=ordem,
-        q=q,
         found=found,
-        bubbles=_bubbles(page, messages, other),
-        version=version(messages, other),
         lista=lista,
-        # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
-        everyone=await service.everyone(db, me, but=person.id) if person else [],
-        # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
-        quick_replies=await quick_replies.list_for(db, me) if person else [],
-        # Editar: só o texto que a pessoa mandou, até 15 minutos depois do envio.
-        can_edit=lambda m: service.can_edit(m, me),
-        has_whatsapp=has_whatsapp,
-        interno_nao_lidas=await service.unread_chats(db, me),
-        whatsapp_nao_lidas=whatsapp_nao_lidas,
-        when=labels.when,
-        inline=whatsapp.inline_mime,
-        draft=draft,
-        error=error,
+        has_whatsapp=state.has_whatsapp,
+        interno_nao_lidas=state.internal_unread,
+        # O número na aba WhatsApp: muda também enquanto a pessoa está no chat interno.
+        whatsapp_nao_lidas=state.whatsapp_unread,
     )
+
+
+async def _conversation(
+    page: LoggedPage,
+    db: DB,
+    person: User,
+    draft: str,
+    error: str | None,
+    *,
+    empty: bool = False,
+) -> dict[str, object]:
+    """O que a conversa aberta (whatsapp/_interno_conversa.html) mostra; abri-la a marca como
+    lida. `empty`: na atualização da lista, que só usa o #conversas, sem as consultas."""
+    me = page.auth.actor.user_id
+    chat = None if empty else await service.find_chat(db, me, person.id)
+    messages: list[InternalMessage] = []
+    if chat is not None:
+        await service.mark_read(db, chat, me)
+        messages = await service.list_messages(db, chat)
+    other = await service.member(db, chat, person.id) if chat else None
+    return {
+        "chat": chat,
+        "bubbles": _bubbles(page, messages, other),
+        "version": service.version(messages, other),
+        # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
+        "everyone": [] if empty else await service.everyone(db, me, but=person.id),
+        # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
+        "quick_replies": [] if empty else await quick_replies.list_for(db, me),
+        # Editar: só o texto que a pessoa mandou, até 15 minutos depois do envio.
+        "can_edit": lambda m: service.can_edit(m, me),
+        "inline": whatsapp.inline_mime,
+        "draft": draft,
+        "error": error,
+    }
 
 
 async def _person(page: LoggedPage, db: DB, person_id: str) -> User:
@@ -193,11 +214,8 @@ async def internal_page(
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
-    lista: str | None = None,
 ) -> Response:
-    return await _render(
-        page, db, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip(), known_list=lista
-    )
+    return await _render(page, db, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip())
 
 
 @router.post(URL + "/fixadas/ordem")
@@ -289,6 +307,32 @@ async def forward(
     return response
 
 
+# Antes da /{person_id}: "lista" não é uma pessoa.
+@router.get(URL + "/lista")
+async def chat_list(
+    page: LoggedPageDep,
+    db: DB,
+    aberta: str | None = None,
+    filtro: str | None = None,
+    ordem: str | None = None,
+    q: str = "",
+    lista: str | None = None,
+) -> Response:
+    """A lista de pessoas (a atualização a cada 5 s; 204 quando nada mudou desde `lista`), com a
+    conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista)."""
+    person = await _person(page, db, aberta) if aberta else None
+    return await _render(
+        page,
+        db,
+        person=person,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        q=q.strip(),
+        only_list=True,
+        known_list=lista,
+    )
+
+
 @router.get(URL + "/{person_id}")
 async def chat_page(
     person_id: str,
@@ -300,39 +344,14 @@ async def chat_page(
     q: str = "",
 ) -> Response:
     person = await _person(page, db, person_id)
-    if versao is not None:
-        # A atualização a cada 3 s: 204 quando nada mudou (o HTMX não troca nada).
-        chat = await service.find_chat(db, page.auth.actor.user_id, person.id)
-        other = await service.member(db, chat, person.id) if chat else None
-        messages = await service.list_messages(db, chat) if chat else []
-        if versao == version(messages, other):
-            return Response(status_code=204)
+    # A atualização a cada 3 s: a versão numa consulta, sem carregar as mensagens; 204 quando nada
+    # mudou (o HTMX não troca nada).
+    if versao is not None and versao == await service.current_version(
+        db, page.auth.actor.user_id, person.id
+    ):
+        return Response(status_code=204)
     return await _render(
         page, db, person=person, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
-    )
-
-
-@router.get(URL + "/{person_id}/lista")
-async def chat_list(
-    person_id: str,
-    page: LoggedPageDep,
-    db: DB,
-    filtro: str | None = None,
-    ordem: str | None = None,
-    q: str = "",
-    lista: str | None = None,
-) -> Response:
-    """A lista de pessoas, com a conversa aberta marcada (a atualização a cada 5 s)."""
-    person = await _person(page, db, person_id)
-    return await _render(
-        page,
-        db,
-        person=person,
-        filtro=_filter(filtro),
-        ordem=_order(ordem),
-        q=q.strip(),
-        only_list=True,
-        known_list=lista,
     )
 
 

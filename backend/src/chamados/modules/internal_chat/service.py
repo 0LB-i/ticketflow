@@ -13,20 +13,23 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import Select, case, func, select, true, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import Select, Text, case, cast, func, select, true, update
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
 
-from chamados.core.permissions import CLIENT_ROLE
+from chamados.core.permissions import CLIENT_ROLE, Actor
 from chamados.core.text import LIKE_ESCAPE, contains_pattern
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.organization.models import Role
+from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.service import (
+    EPOCH,
     MAX_TEXT,
     Upload,
     _copy,
@@ -126,18 +129,19 @@ class PersonRow:
     status: str | None  # os ticks da última mensagem, quando é da própria pessoa
 
 
-async def list_people(
-    db: AsyncSession,
-    me: int,
-    *,
-    unread: bool = False,
-    oldest_first: bool = False,
-    search: str | None = None,
-) -> list[PersonRow]:
-    """Todas as pessoas do chat, menos a própria: as fixadas no topo (na ordem dela), depois as
-    conversas da mais recente para trás (ou da mais antiga, `oldest_first`) e, por último, quem
-    ainda não conversou, pelo nome. Cada uma com a última mensagem e as não lidas. `unread`: só
-    as com mensagem não lida; `search`: pelo nome (sem diferença de acentos)."""
+@dataclass
+class _People:
+    """A consulta das pessoas da lista (sem a ordem) e as partes dela que a lista mostra."""
+
+    query: Select[User]
+    chat: Any
+    message: Any
+    mine: Any
+    theirs: Any
+    not_read: Any
+
+
+def _people(me: int, unread: bool, search: str | None) -> _People:
     mine = aliased(InternalChatMember)
     theirs = aliased(InternalChatMember)
     last = (
@@ -159,12 +163,8 @@ async def list_people(
         )
         .scalar_subquery()
     )
-    recent = (
-        InternalChat.last_message_at.asc() if oldest_first else InternalChat.last_message_at.desc()
-    )
     query = (
         _staff()
-        .add_columns(InternalChat, message, mine.pin_position, not_read, theirs)
         .outerjoin(
             InternalChat,
             (InternalChat.user_a_id == func.least(me, User.id))
@@ -175,7 +175,6 @@ async def list_people(
         .outerjoin(last, true())
         .outerjoin(message, message.id == last.c.id)
         .where(User.id != me)
-        .order_by(mine.pin_position.asc().nulls_last(), recent.nulls_last(), User.display_name)
     )
     if unread:
         query = query.where(not_read > 0)
@@ -185,6 +184,28 @@ async def list_people(
             func.unaccent(User.display_name).ilike(term, escape=LIKE_ESCAPE)
             | func.unaccent(User.full_name).ilike(term, escape=LIKE_ESCAPE)
         )
+    return _People(query, InternalChat, message, mine, theirs, not_read)
+
+
+async def list_people(
+    db: AsyncSession,
+    me: int,
+    *,
+    unread: bool = False,
+    oldest_first: bool = False,
+    search: str | None = None,
+) -> list[PersonRow]:
+    """Todas as pessoas do chat, menos a própria: as fixadas no topo (na ordem dela), depois as
+    conversas da mais recente para trás (ou da mais antiga, `oldest_first`) e, por último, quem
+    ainda não conversou, pelo nome. Cada uma com a última mensagem e as não lidas. `unread`: só
+    as com mensagem não lida; `search`: pelo nome (sem diferença de acentos)."""
+    p = _people(me, unread, search)
+    recent = (
+        InternalChat.last_message_at.asc() if oldest_first else InternalChat.last_message_at.desc()
+    )
+    query = p.query.add_columns(
+        InternalChat, p.message, p.mine.pin_position, p.not_read, p.theirs
+    ).order_by(p.mine.pin_position.asc().nulls_last(), recent.nulls_last(), User.display_name)
     rows = await db.execute(query)
     return [
         PersonRow(
@@ -201,6 +222,62 @@ async def list_people(
         )
         for user, chat, last_message, position, count, other in rows
     ]
+
+
+@dataclass
+class ListState:
+    """O que muda a lista: `rows`, a impressão das pessoas (as de list_people, com o que a lista
+    mostra de cada uma, da conversa e da última mensagem), e o resto do que ela mostra (a aba
+    WhatsApp, com as não lidas dela, e as não lidas do chat interno)."""
+
+    rows: str | None
+    has_whatsapp: bool
+    whatsapp_unread: int
+    internal_unread: int
+
+
+async def list_state(
+    db: AsyncSession,
+    actor: Actor,
+    *,
+    unread: bool = False,
+    search: str | None = None,
+) -> ListState:
+    """Numa consulta só, sem montar a lista: a atualização dela (a cada 5 s) compara a impressão e
+    responde 204. A ordem não entra: ela vem do que entra (as fixadas e a última conversa)."""
+    me = actor.user_id
+    p = _people(me, unread, search)
+    each = p.query.with_only_columns(
+        User.id.label("id"),
+        func.json_build_array(
+            User.id,
+            User.display_name,
+            User.avatar_hash,
+            User.job_title,
+            p.chat.last_message_at,
+            p.not_read,
+            p.mine.pin_position,
+            p.message.id,
+            p.message.deleted_at,
+            p.message.edited_at,
+            p.theirs.last_read_id,
+            p.theirs.last_delivered_id,
+        ).label("row"),
+    ).subquery()
+    rows = select(
+        func.md5(cast(func.json_agg(aggregate_order_by(each.c.row, each.c.id)), Text))
+    ).scalar_subquery()
+    row = (
+        await db.execute(
+            select(
+                rows,
+                whatsapp.visible(actor).exists(),
+                whatsapp.unread_count(actor).scalar_subquery(),
+                unread_count(me).scalar_subquery(),
+            )
+        )
+    ).one()
+    return ListState(row[0], bool(row[1]), row[2] or 0, row[3] or 0)
 
 
 async def everyone(db: AsyncSession, me: int, *, but: int | None = None) -> Sequence[User]:
@@ -246,6 +323,59 @@ async def list_messages(db: AsyncSession, chat: InternalChat) -> list[InternalMe
         )
     ).all()
     return list(reversed(rows))
+
+
+def version(messages: Sequence[InternalMessage], other: InternalChatMember | None) -> str:
+    """O que a conversa aberta mostra: muda com mensagem nova, com a apagada, com a editada (em
+    microssegundos, como o banco conta) e com os ticks. A atualização a cada 3 s só troca a tela
+    quando muda (current_version, a mesma conta no banco)."""
+    last = messages[-1].id if messages else 0
+    deleted = sum(1 for m in messages if m.deleted_at is not None)
+    edited = max(
+        ((m.edited_at - EPOCH) // timedelta(microseconds=1) for m in messages if m.edited_at),
+        default=0,
+    )
+    read = other.last_read_id if other else 0
+    delivered = other.last_delivered_id if other else 0
+    return f"{last}-{deleted}-{edited}-{read}-{delivered}"
+
+
+async def current_version(db: AsyncSession, me: int, other: int) -> str:
+    """A version() da conversa com `other` (as últimas `PAGE` mensagens e o que ela leu e
+    recebeu), numa consulta só, sem carregar as mensagens."""
+    a, b = _pair(me, other)
+    chat = (
+        select(InternalChat.id)
+        .where(InternalChat.user_a_id == a, InternalChat.user_b_id == b)
+        .scalar_subquery()
+    )
+    shown = (
+        select(InternalMessage.id, InternalMessage.deleted_at, InternalMessage.edited_at)
+        .where(InternalMessage.chat_id == chat)
+        .order_by(InternalMessage.id.desc())
+        .limit(PAGE)
+        .subquery()
+    )
+
+    def theirs(column: Any) -> Any:
+        return (
+            select(column)
+            .where(InternalChatMember.chat_id == chat, InternalChatMember.user_id == other)
+            .scalar_subquery()
+        )
+
+    last, deleted, edited, read, delivered = (
+        await db.execute(
+            select(
+                func.max(shown.c.id),
+                func.count(shown.c.deleted_at),
+                func.floor(func.extract("epoch", func.max(shown.c.edited_at)) * 1_000_000),
+                theirs(InternalChatMember.last_read_id),
+                theirs(InternalChatMember.last_delivered_id),
+            )
+        )
+    ).one()
+    return f"{last or 0}-{deleted}-{int(edited or 0)}-{read or 0}-{delivered or 0}"
 
 
 def unread_count(me: int) -> Select[int]:

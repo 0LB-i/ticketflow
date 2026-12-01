@@ -1,0 +1,15 @@
+{#- A busca do topo do chat interno (o bloco `busca` do interno.html; volta no
+    _interno_trecho.html, porque o endereço dela muda com a conversa aberta). -#}
+{%- from "_icons.html" import icon %}
+{%- set busca_url = ('/whatsapp/interno/' ~ person.public_id) if person else '/whatsapp/interno' %}
+<form id="busca-whatsapp" role="search" method="get" action="{{ busca_url }}" class="hidden max-w-md flex-1 md:mr-auto md:flex">
+  <input type="hidden" name="filtro" value="{{ filtro }}">
+  <input type="hidden" name="ordem" value="{{ ordem }}">
+  <label class="relative flex-1">
+    <span class="sr-only">{{ t("whatsapp.buscar") }}</span>
+    {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('whatsapp.buscar') }}" autocomplete="off"
+      hx-get="{{ busca_url }}" hx-trigger="input changed delay:500ms, search" hx-sync="this:replace" hx-include="closest form" hx-target="#conversas" hx-select="#conversas" hx-swap="outerHTML" hx-push-url="true"
+      class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+  </label>
+</form>

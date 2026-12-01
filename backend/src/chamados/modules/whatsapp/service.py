@@ -113,12 +113,13 @@ EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 # Acesso -----------------------------------------------------------------------------------------
 
 
-def _visible(actor: Actor) -> Select[WhatsAppChannel]:
+def visible(actor: Actor) -> Select[WhatsAppChannel]:
+    """Os números dos grupos da pessoa (o chat interno também pergunta se ela tem algum)."""
     return select(WhatsAppChannel).where(WhatsAppChannel.team_id.in_(actor.teams))
 
 
 async def visible_channels(db: AsyncSession, actor: Actor) -> Sequence[WhatsAppChannel]:
-    return (await db.scalars(_visible(actor).order_by(WhatsAppChannel.name))).all()
+    return (await db.scalars(visible(actor).order_by(WhatsAppChannel.name))).all()
 
 
 async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsAppChat:
@@ -142,7 +143,8 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
 # Leitura ----------------------------------------------------------------------------------------
 
 
-def _unread_count(actor: Actor) -> Select[int]:
+def unread_count(actor: Actor) -> Select[int]:
+    """A consulta de unread_chats (as telas a juntam à da lista delas)."""
     return (
         select(func.count())
         .select_from(WhatsAppChat)
@@ -158,7 +160,7 @@ def _unread_count(actor: Actor) -> Select[int]:
 async def unread_chats(db: AsyncSession, actor: Actor) -> int:
     """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
     as bloqueadas não contam."""
-    return await db.scalar(_unread_count(actor)) or 0
+    return await db.scalar(unread_count(actor)) or 0
 
 
 @dataclass
@@ -332,7 +334,7 @@ async def list_state(
             select(
                 rows,
                 manager,
-                _unread_count(actor).scalar_subquery(),
+                unread_count(actor).scalar_subquery(),
                 internal_unread.scalar_subquery(),
             )
         )

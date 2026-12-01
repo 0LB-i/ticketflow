@@ -243,12 +243,12 @@ function mostrarAnexos (entrada) {
 }
 
 // Trocar de conversa pela lista troca só o #conversa (a lista fica): a aberta passa a ser a marcada
-// aqui. O chat interno troca a tela inteira e não tem data-conversa.
+// aqui. data-conversa: a conversa (WhatsApp) ou a pessoa (chat interno) do endereço do link.
 function marcarAberta () {
   const aberta = document.getElementById('conversa')?.dataset.conversa
   if (!aberta) return
   document.querySelectorAll('#lista-conversas > li > a').forEach((link) => {
-    const atual = link.pathname === `/whatsapp/conversa/${aberta}`
+    const atual = link.pathname.endsWith(`/${aberta}`)
     link.classList.toggle('bg-primary-subtle', atual)
     link.classList.toggle('hover:bg-surface-raised', !atual)
     if (atual) link.setAttribute('aria-current', 'page')

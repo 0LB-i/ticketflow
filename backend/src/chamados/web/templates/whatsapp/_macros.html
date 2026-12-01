@@ -204,6 +204,14 @@
 </template>
 {%- endmacro %}
 
+{#- O texto curto de uma mensagem do chat interno: na lista, na resposta e na busca. #}
+{% macro interno_snippet(m) -%}
+{%- if m.deleted_at %}{{ t("interno.apagada") }}
+{%- elif m.kind == "text" %}{{ m.body }}
+{%- else %}{{ t("whatsapp.tipos." ~ m.kind) }}{% if m.body %} · {{ m.body }}{% endif %}
+{%- endif %}
+{%- endmacro %}
+
 {#- Os ticks das nossas mensagens, como no WhatsApp. #}
 {% macro ticks(status) -%}
 {%- set label = t("whatsapp.situacao." ~ status) -%}
