@@ -407,7 +407,7 @@ def test_a_conversa_aberta_so_atualiza_quando_algo_muda(
     assert arquivo.headers["content-type"] == "image/jpeg"
     assert arquivo.headers["content-disposition"].startswith("inline")
     # O Baixar (no menu da mensagem e sobre a foto) baixa até a foto.
-    assert f'href="{url}/arquivo/{foto.id}?baixar=1" download' in r.text
+    assert f'data-msg-baixar="{url}/arquivo/{foto.id}?baixar=1"' in r.text
     baixada = client.get(f"{url}/arquivo/{foto.id}", params={"baixar": 1})
     assert baixada.content == b"\xff\xd8foto"
     assert baixada.headers["content-disposition"].startswith("attachment")
@@ -1190,7 +1190,7 @@ def test_responder_cita_a_mensagem_aqui_e_no_whatsapp(
     entrar(client, "ana@x.com")
     url = f"/whatsapp/conversa/{chat.public_id}/enviar"
     html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
-    assert f'data-responder="{pergunta.id}"' in html and 'data-copiar="Qual o prazo?"' in html
+    assert f'data-msg="{pergunta.id}"' in html and 'data-msg-copiar="Qual o prazo?"' in html
     assert 'data-emoji="👍"' in html  # o seletor de emojis do campo de escrever
 
     r = client.post(
@@ -1368,7 +1368,7 @@ def test_anexar_contato_e_localizacao(
     )
     html = client.get(base).text
     assert "+55 (21) 96666-5555" in html and "https://www.google.com/maps?q=-22.9,-43.2" in html
-    assert 'data-copiar="+5521966665555"' in html
+    assert 'data-msg-copiar="+5521966665555"' in html
 
     # A localização encaminha com as coordenadas.
     loja = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "L1"))
@@ -1405,7 +1405,7 @@ def test_apagar_para_todos_so_a_propria_e_no_prazo(
     assert errada is not None and do_cliente is not None and errada.status == "sent"
     apagar = f"{base}/mensagem/{errada.id}/apagar"
     html = client.get(base).text
-    assert f'action="{apagar}"' in html and f"/mensagem/{do_cliente.id}/apagar" not in html
+    assert f'data-msg-apagar="{apagar}"' in html and f"/mensagem/{do_cliente.id}/apagar" not in html
 
     # Outra pessoa do grupo não apaga a da Ana (nem vê a opção).
     bia = outra_sessao(client)
@@ -1461,10 +1461,8 @@ def test_editar_so_o_proprio_texto_e_no_prazo(
     minha = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.body == "Amanah"))
     assert minha is not None
     html = client.get(base).text
-    assert (
-        f'data-editar="{minha.id}" data-editar-texto="Amanah"' in html and 'id="editando"' in html
-    )
-    assert html.count("data-editar=") == 1  # a do cliente não edita
+    assert 'data-msg-editar="Amanah"' in html and 'id="editando"' in html
+    assert html.count("data-msg-editar=") == 1  # a do cliente não edita
 
     # Editar: muda aqui e no WhatsApp (com a assinatura de novo), sem mandar outra.
     dados = {"csrf_token": token_csrf(client), "texto": " Amanhã ", "edita": str(minha.id)}
@@ -1497,7 +1495,7 @@ def test_editar_so_o_proprio_texto_e_no_prazo(
     # Depois dos 15 minutos do WhatsApp, não.
     minha.sent_at = datetime.now(UTC) - timedelta(minutes=16)
     db.commit()
-    assert "data-editar=" not in client.get(base).text
+    assert "data-msg-editar=" not in client.get(base).text
     r = client.post(f"{base}/enviar", data={**dados, "texto": "Tarde"})
     assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
 

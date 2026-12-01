@@ -7,7 +7,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import attach_menu, attachment, end_button, photo_viewer, contact_dialog, emoji_picker, location_form, quick_replies_dialog, quick_reply_suggestions, chat_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import attach_menu, attachment, end_button, message_menu, message_menu_button, photo_viewer, contact_dialog, emoji_picker, location_form, quick_replies_dialog, quick_reply_suggestions, chat_avatar, sources, ticks with context %}
 
 {% block title %}{{ chat and chat_label(chat) or t("whatsapp.titulo") }}{% endblock %}
 
@@ -227,37 +227,17 @@
         {%- endif %}
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if m.from_me and m.author_id == page.auth.actor.user_id else "interno.apagada") }}</p>
         {%- else %}
-        {#- O menu da mensagem (a seta, ao passar o mouse): responder, copiar o texto, encaminhar
-            para outra conversa do número (o texto, ou o arquivo já baixado) e, nas que a pessoa
-            mandou, apagar para todos (no prazo do WhatsApp). #}
-        <details data-menu class="group/menu absolute top-1 right-1 z-10">
-          <summary class="inline-flex size-6 cursor-pointer list-none items-center justify-center rounded-md bg-inherit text-muted opacity-0 group-hover/msg:opacity-100 group-open/menu:opacity-100 hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
-            {{- icon("chevron-down", "size-4") -}}
-          </summary>
-          <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
-            <button type="button" role="menuitem" data-responder="{{ m.id }}" data-responder-nome="{{ b.who or chat_label(chat) }}" data-responder-texto="{{ snippet(m) }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
-            {%- if m.body or m.contact_phone %}
-            <button type="button" role="menuitem" data-copiar="{{ ('+' ~ m.contact_phone) if m.contact_phone else m.body }}" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
-            {%- endif %}
-            {%- if forwardable(m) and targets %}
-            <button type="button" role="menuitem" data-encaminhar="/whatsapp/conversa/{{ chat.public_id }}/mensagem/{{ m.id }}/encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
-            {%- endif %}
-            {%- if m.media_path %}
-            <a href="/whatsapp/conversa/{{ chat.public_id }}/arquivo/{{ m.id }}?baixar=1" download role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("download", "size-4") }}{{ t("whatsapp.baixar") }}</a>
-            {%- endif %}
-            {%- if can_edit(m) %}
-            <button type="button" role="menuitem" data-editar="{{ m.id }}" data-editar-texto="{{ m.body }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
-            {%- endif %}
-            {%- if can_delete(m) %}
-            <form method="post" action="/whatsapp/conversa/{{ chat.public_id }}/mensagem/{{ m.id }}/apagar" hx-post="/whatsapp/conversa/{{ chat.public_id }}/mensagem/{{ m.id }}/apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="filtro" value="{{ filtro }}">
-              <input type="hidden" name="ordem" value="{{ ordem }}">
-              <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-danger hover:bg-surface-raised">{{ icon("trash", "size-4") }}{{ t("interno.apagar") }}</button>
-            </form>
-            {%- endif %}
-          </div>
-        </details>
+        {#- O menu da mensagem: encaminhar para outra conversa do número (o texto, ou o arquivo
+            já baixado) e, nas que a pessoa mandou, apagar para todos (no prazo do WhatsApp). #}
+        {%- set base = "/whatsapp/conversa/" ~ chat.public_id %}
+        {{ message_menu_button(
+          m.id, b.who or chat_label(chat), snippet(m),
+          copiar=(("+" ~ m.contact_phone) if m.contact_phone else m.body) if m.body or m.contact_phone else None,
+          encaminhar=base ~ "/mensagem/" ~ m.id ~ "/encaminhar" if forwardable(m) and targets else None,
+          baixar=base ~ "/arquivo/" ~ m.id ~ "?baixar=1" if m.media_path else None,
+          editar=m.body if can_edit(m) else None,
+          apagar=base ~ "/mensagem/" ~ m.id ~ "/apagar" if can_delete(m) else None,
+        ) }}
         {%- if b.who and b.first %}
         <p class="pr-6 text-sm font-semibold {{ 'text-primary' if m.from_me else 'text-teal-fg' }}">{{ b.who }}</p>
         {%- elif b.who %}
@@ -341,6 +321,7 @@
     {%- endcall %}
     {{ location_form("/whatsapp/conversa/" ~ chat.public_id ~ "/localizacao", filtro, ordem) }}
     {{ photo_viewer() }}
+    {{ message_menu({"filtro": filtro, "ordem": ordem}) }}
 
     {#- Encaminhar: a janela com as outras conversas do número e o campo que filtra pelo nome (o
         menu da mensagem abre e aponta o formulário para ela, static/js/whatsapp.js). #}

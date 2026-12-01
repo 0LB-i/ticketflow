@@ -166,6 +166,44 @@
 </button>
 {%- endmacro %}
 
+{#- A seta do menu de uma mensagem (aparece ao passar o mouse). O menu não vem pronto: o
+    whatsapp.js o copia do message_menu() no primeiro clique, com o que estes data-msg-* dizem
+    (60 menus prontos na conversa deixavam a troca de conversa lenta). Sem `copiar`, `encaminhar`,
+    `baixar`, `editar` (o texto) ou `apagar` (o endereço), a opção não aparece. #}
+{% macro message_menu_button(id, nome, texto, copiar=None, encaminhar=None, baixar=None, editar=None, apagar=None) -%}
+<details data-menu data-msg="{{ id }}" data-msg-nome="{{ nome }}" data-msg-texto="{{ texto }}"
+  {%- if copiar is not none %} data-msg-copiar="{{ copiar }}"{% endif %}
+  {%- if encaminhar is not none %} data-msg-encaminhar="{{ encaminhar }}"{% endif %}
+  {%- if baixar is not none %} data-msg-baixar="{{ baixar }}"{% endif %}
+  {%- if editar is not none %} data-msg-editar="{{ editar }}"{% endif %}
+  {%- if apagar is not none %} data-msg-apagar="{{ apagar }}"{% endif %} class="group/menu absolute top-1 right-1 z-10">
+  <summary class="inline-flex size-6 cursor-pointer list-none items-center justify-center rounded-md bg-inherit text-muted opacity-0 group-hover/msg:opacity-100 group-open/menu:opacity-100 hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
+    {{- icon("chevron-down", "size-4") -}}
+  </summary>
+</details>
+{%- endmacro %}
+
+{#- O menu das mensagens, um só na tela: responder, copiar o texto, encaminhar, baixar o arquivo,
+    editar e apagar para todos. `campos`: os campos escondidos do Apagar, além do CSRF. #}
+{% macro message_menu(campos, confirmar=None) -%}
+<template id="menu-mensagem">
+  <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
+    <button type="button" role="menuitem" data-item="responder" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
+    <button type="button" role="menuitem" data-item="copiar" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
+    <button type="button" role="menuitem" data-item="encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
+    <a download role="menuitem" data-item="baixar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("download", "size-4") }}{{ t("whatsapp.baixar") }}</a>
+    <button type="button" role="menuitem" data-item="editar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
+    <form method="post" data-item="apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML"{% if confirmar %} hx-confirm="{{ confirmar }}"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {%- for nome, valor in campos.items() %}
+      <input type="hidden" name="{{ nome }}" value="{{ valor }}">
+      {%- endfor %}
+      <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-danger hover:bg-surface-raised">{{ icon("trash", "size-4") }}{{ t("interno.apagar") }}</button>
+    </form>
+  </div>
+</template>
+{%- endmacro %}
+
 {#- Os ticks das nossas mensagens, como no WhatsApp. #}
 {% macro ticks(status) -%}
 {%- set label = t("whatsapp.situacao." ~ status) -%}

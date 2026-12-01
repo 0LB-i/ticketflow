@@ -78,7 +78,7 @@ def test_envio_nao_lidas_e_os_ticks(client: TestClient, db: Session) -> None:
     (m,) = _mensagens(db)
     assert m.body == "Oi, Bia!" and m.author_id == ana.id
     html = client.get(f"{URL}/{bia.public_id}").text
-    assert 'title="Enviada"' in html and 'data-copiar="Oi, Bia!"' in html
+    assert 'title="Enviada"' in html and 'data-msg-copiar="Oi, Bia!"' in html
     assert 'data-emoji="👍"' in html  # o seletor de emojis do campo de escrever
 
     # Bia abre o chat interno: chegou (✓✓) e aparece como não lida, com o número na lista.
@@ -136,7 +136,7 @@ def test_arquivos_so_para_as_duas_pessoas(
     r = client.get(f"{URL}/mensagem/{foto.id}/arquivo", params={"baixar": 1})
     assert r.headers["content-disposition"].startswith("attachment")  # o Baixar da mensagem
     tela = client.get(f"{URL}/{bia.public_id}")
-    assert f'href="{URL}/mensagem/{foto.id}/arquivo?baixar=1" download' in tela.text
+    assert f'data-msg-baixar="{URL}/mensagem/{foto.id}/arquivo?baixar=1"' in tela.text
     r = _navegador(client, "bia@x.com").get(f"{URL}/mensagem/{pdf.id}/arquivo")
     assert r.content == b"%PDF-1.7"
     assert r.headers["content-type"] == "application/octet-stream"  # PDF só baixa
@@ -401,7 +401,7 @@ def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -
     (minha,) = _mensagens(db)
     base = f"{URL}/{bia.public_id}"
     html = client.get(base).text
-    assert f'data-editar="{minha.id}" data-editar-texto="Reuniao as 3"' in html
+    assert html.count('data-msg-editar="Reuniao as 3"') == 1
 
     # Editar: o texto novo, com "Editada", sem mandar outra; a Bia vê o novo.
     r = _enviar(client, bia, " Reunião às 3 ", edita=str(minha.id))
@@ -410,7 +410,7 @@ def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -
     assert minha.body == "Reunião às 3" and minha.edited_at is not None
     bia_nav = _navegador(client, "bia@x.com")
     html = bia_nav.get(f"{URL}/{ana.public_id}").text
-    assert "Reunião às 3" in html and "data-editar=" not in html
+    assert "Reunião às 3" in html and "data-msg-editar=" not in html
 
     # A Bia não edita a da Ana; vazio não vai.
     r = _enviar(bia_nav, ana, "x", edita=str(minha.id))
@@ -424,7 +424,7 @@ def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -
         .values(sent_at=datetime.now(UTC) - timedelta(minutes=16))
     )
     db.commit()
-    assert "data-editar=" not in client.get(base).text
+    assert "data-msg-editar=" not in client.get(base).text
     r = _enviar(client, bia, "Tarde", edita=str(minha.id))
     assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
     assert [m.body for m in _mensagens(db)] == ["Reunião às 3"]

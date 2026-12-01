@@ -376,6 +376,40 @@ function limparEdicao ({ limparCampo = false } = {}) {
   }
 }
 
+// O menu de uma mensagem: copiado do <template id="menu-mensagem"> no primeiro clique na seta,
+// com o que o data-msg-* da mensagem diz (sem ele, a opção sai). Na captura, antes do <details>
+// abrir. Os itens ganham os data-responder, data-copiar... que os cliques abaixo leem.
+function montarMenu (menu) {
+  const d = menu.dataset
+  const conteudo = document.getElementById('menu-mensagem').content.firstElementChild.cloneNode(true)
+  const item = (nome, valor) => {
+    const el = conteudo.querySelector(`[data-item="${nome}"]`)
+    if (valor === undefined) el.remove()
+    return valor === undefined ? null : el
+  }
+  Object.assign(item('responder', d.msg).dataset, { responder: d.msg, responderNome: d.msgNome, responderTexto: d.msgTexto })
+  const copiar = item('copiar', d.msgCopiar)
+  if (copiar) copiar.dataset.copiar = d.msgCopiar
+  const encaminhar = item('encaminhar', d.msgEncaminhar)
+  if (encaminhar) encaminhar.dataset.encaminhar = d.msgEncaminhar
+  const baixar = item('baixar', d.msgBaixar)
+  if (baixar) baixar.href = d.msgBaixar
+  const editar = item('editar', d.msgEditar)
+  if (editar) Object.assign(editar.dataset, { editar: d.msg, editarTexto: d.msgEditar })
+  const apagar = item('apagar', d.msgApagar)
+  if (apagar) {
+    apagar.action = d.msgApagar
+    apagar.setAttribute('hx-post', d.msgApagar)
+  }
+  menu.append(conteudo)
+  if (apagar) htmx.process(apagar)
+}
+
+document.addEventListener('click', (e) => {
+  const menu = e.target.closest?.('summary')?.parentElement
+  if (menu?.matches('details[data-msg]') && !menu.querySelector('[role="menu"]')) montarMenu(menu)
+}, true)
+
 document.addEventListener('click', (e) => {
   const editar = e.target.closest?.('[data-editar]')
   if (editar) {
