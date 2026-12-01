@@ -53,10 +53,14 @@ function atualizarTela (lista, mensagens) {
 
 // O navegador reconecta sozinho quando a conexão cai, mas desiste depois de uma resposta que não
 // é 200 (o 502 do nginx durante um reinício, o 303 da sessão expirada): aí abre outra, esperando
-// RECONEXAO_INICIAL, o dobro a cada falha seguida, até RECONEXAO_MAXIMA.
+// RECONEXAO_INICIAL, o dobro a cada falha seguida, até RECONEXAO_MAXIMA. Depois de
+// RECONEXAO_TENTATIVAS falhas seguidas (~4 min: não é um reinício, a sessão expirou), para: a
+// próxima ação da pessoa já leva ao login, e a reserva de 60 s continua.
 const RECONEXAO_INICIAL = 2000 // ms
 const RECONEXAO_MAXIMA = 60000 // ms
+const RECONEXAO_TENTATIVAS = 8
 let reconexao = RECONEXAO_INICIAL
+let falhas = 0
 
 function ouvirAvisos () {
   const endereco = document.getElementById('whatsapp')?.dataset.avisos
@@ -64,11 +68,12 @@ function ouvirAvisos () {
   const avisos = new EventSource(endereco)
   avisos.addEventListener('open', () => {
     reconexao = RECONEXAO_INICIAL
+    falhas = 0
     preCargas.clear()
     atualizarTela(true, true)
   })
   avisos.addEventListener('error', () => {
-    if (avisos.readyState !== EventSource.CLOSED) return
+    if (avisos.readyState !== EventSource.CLOSED || ++falhas > RECONEXAO_TENTATIVAS) return
     setTimeout(ouvirAvisos, reconexao)
     reconexao = Math.min(reconexao * 2, RECONEXAO_MAXIMA)
   })
