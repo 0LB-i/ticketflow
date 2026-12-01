@@ -14,7 +14,7 @@ from chamados.config import Settings
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat
-from tests.conftest import criar_usuario, entrar, grupo, outra_sessao, token_csrf
+from tests.conftest import consultas, criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
 URL = "/whatsapp/interno"
 
@@ -134,9 +134,16 @@ def test_abrir_pela_lista_troca_so_a_conversa(client: TestClient, db: Session) -
     assert f'data-conversa="{caio.public_id}"' in trecho and 'id="mensagens"' in trecho
     assert 'id="busca-whatsapp"' in trecho and 'id="filtros-whatsapp"' in trecho
     assert f'action="{URL}/{caio.public_id}"' in trecho  # a busca, nesta conversa
-    # A atualização das mensagens também volta só com a conversa.
-    r = client.get(f"{URL}/{bia.public_id}", headers={**hx, "HX-Target": "mensagens"})
+    # A atualização das mensagens também volta só com a conversa, e sem consultar o que fica fora
+    # do #mensagens (as pessoas das janelas Contato e Encaminhar, as mensagens rápidas).
+    with consultas(client) as sql:
+        client.get(f"{URL}/{bia.public_id}", headers=hx)
+    with consultas(client) as so_mensagens:
+        r = client.get(f"{URL}/{bia.public_id}", headers={**hx, "HX-Target": "mensagens"})
     assert "Oi, Bia" in r.text and 'id="conversas"' not in r.text
+    assert len(so_mensagens) == len(sql) - 2
+    assert not any("FROM quick_replies" in s for s in so_mensagens)
+    assert "/encaminhar" in r.text  # o menu de cada mensagem
 
 
 def test_arquivos_so_para_as_duas_pessoas(

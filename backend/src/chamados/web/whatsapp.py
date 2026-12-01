@@ -375,7 +375,9 @@ async def _conversation(
     empty: bool = False,
 ) -> dict[str, object]:
     """O que a conversa aberta (whatsapp/_conversa.html) mostra. `empty`: na atualização da lista,
-    que só usa o #conversas, sem as consultas."""
+    que só usa o #conversas, sem as consultas. Trocando só o #mensagens (a atualização da conversa
+    aberta, enviar, apagar, editar: `hx-select`), sem o que fica fora dele."""
+    outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     replies = await service.replied(db, chat, messages)
     return {
         "bubbles": _bubbles(page, chat, messages, replies),
@@ -387,7 +389,9 @@ async def _conversation(
         # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
         "can_edit": lambda m: service.can_edit(m, page.auth.actor.user_id),
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
-        "quick_replies": [] if empty else await quick_replies.list_for(db, page.auth.actor.user_id),
+        "quick_replies": (
+            await quick_replies.list_for(db, page.auth.actor.user_id) if outside else []
+        ),
         "version": service.version(messages),
         "inline": service.inline_mime,
         "draft": draft,

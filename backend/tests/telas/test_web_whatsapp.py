@@ -36,7 +36,7 @@ from chamados.modules.whatsapp.models import (
 )
 from chamados.web.whatsapp import bridge_dep
 from tests.apoio import rodar
-from tests.conftest import criar_usuario, entrar, grupo, outra_sessao, token_csrf
+from tests.conftest import consultas, criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
 CLIENTE = "5511999990000@s.whatsapp.net"
 GRUPO_WA = "120363000000000000@g.us"
@@ -967,9 +967,20 @@ def test_abrir_pela_lista_troca_so_a_conversa(
     assert r.headers.get("HX-Trigger") == "whatsapp-lista"
     r = client.get(f"/whatsapp/conversa/{joao.public_id}", headers=hx)
     assert "HX-Trigger" not in r.headers
-    # A atualização das mensagens também volta só com a conversa.
-    r = client.get(f"/whatsapp/conversa/{joao.public_id}", headers={**hx, "HX-Target": "mensagens"})
+    # A atualização das mensagens também volta só com a conversa, e sem consultar o que fica fora
+    # do #mensagens (as mensagens rápidas, do campo e da janela). O Encaminhar do menu de cada
+    # mensagem (can_forward) continua.
+    with consultas(client) as sql:
+        client.get(f"/whatsapp/conversa/{joao.public_id}", headers=hx)
+    with consultas(client) as so_mensagens:
+        r = client.get(
+            f"/whatsapp/conversa/{joao.public_id}", headers={**hx, "HX-Target": "mensagens"}
+        )
     assert 'id="mensagens"' in r.text and 'id="conversas"' not in r.text
+    assert any("FROM quick_replies" in s for s in sql)
+    assert len(so_mensagens) == len(sql) - 1
+    assert not any("FROM quick_replies" in s for s in so_mensagens)
+    assert "/encaminhar" in r.text
     # As listas das janelas passam pelo acesso da conversa.
     client.post("/api/v1/auth/logout")
     criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})

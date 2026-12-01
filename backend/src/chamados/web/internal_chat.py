@@ -179,8 +179,11 @@ async def _conversation(
     empty: bool = False,
 ) -> dict[str, object]:
     """O que a conversa aberta (whatsapp/_interno_conversa.html) mostra; abri-la a marca como
-    lida. `empty`: na atualização da lista, que só usa o #conversas, sem as consultas."""
+    lida. `empty`: na atualização da lista, que só usa o #conversas, sem as consultas. Trocando só
+    o #mensagens (a atualização da conversa aberta, enviar, apagar, editar: `hx-select`), sem o que
+    fica fora dele (as janelas Contato e Encaminhar, as mensagens rápidas)."""
     me = page.auth.actor.user_id
+    outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     chat = None if empty else await service.find_chat(db, me, person.id)
     messages: list[InternalMessage] = []
     if chat is not None:
@@ -192,9 +195,9 @@ async def _conversation(
         "bubbles": _bubbles(page, messages, other),
         "version": service.version(messages, other),
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
-        "everyone": [] if empty else await service.everyone(db, me, but=person.id),
+        "everyone": await service.everyone(db, me, but=person.id) if outside else [],
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
-        "quick_replies": [] if empty else await quick_replies.list_for(db, me),
+        "quick_replies": await quick_replies.list_for(db, me) if outside else [],
         # Editar: só o texto que a pessoa mandou, até 15 minutos depois do envio.
         "can_edit": lambda m: service.can_edit(m, me),
         "inline": whatsapp.inline_mime,
