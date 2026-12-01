@@ -1,0 +1,8 @@
+{#- Só a conversa, sem a página e sem a lista (web/whatsapp.py, CONVERSATION_TARGETS): abrir uma
+    conversa pela lista (o HTMX troca o #conversa e, por hx-select-oob, a busca do topo, as abas e
+    o painel) e o que troca as mensagens (#mensagens). O <title> no topo o HTMX põe na aba. -#}
+<title>{{ chat_label(chat) }} · {{ t("app.nome") }}</title>
+{% include "whatsapp/_busca.html" %}
+{% include "whatsapp/_filtros.html" %}
+{% include "whatsapp/_conversa.html" %}
+<div id="painel" hidden></div>

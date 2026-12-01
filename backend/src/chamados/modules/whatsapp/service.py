@@ -347,22 +347,30 @@ def typed_contact(name: str, phone: str) -> tuple[str, str]:
     return name, digits
 
 
+def _forward_query(chat: WhatsAppChat) -> Select[WhatsAppChat]:
+    return select(WhatsAppChat).where(
+        WhatsAppChat.channel_id == chat.channel_id,
+        WhatsAppChat.id != chat.id,
+        WhatsAppChat.last_message_at.is_not(None),
+        WhatsAppChat.blocked_at.is_(None),
+    )
+
+
 async def forward_targets(db: AsyncSession, chat: WhatsAppChat) -> Sequence[WhatsAppChat]:
     """Para onde encaminhar: as outras conversas do número (sem as bloqueadas), da mais recente
     para trás."""
     return (
         await db.scalars(
-            select(WhatsAppChat)
-            .where(
-                WhatsAppChat.channel_id == chat.channel_id,
-                WhatsAppChat.id != chat.id,
-                WhatsAppChat.last_message_at.is_not(None),
-                WhatsAppChat.blocked_at.is_(None),
-            )
+            _forward_query(chat)
             .order_by(WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
             .limit(CHATS)
         )
     ).all()
+
+
+async def can_forward(db: AsyncSession, chat: WhatsAppChat) -> bool:
+    """Há para onde encaminhar (o Encaminhar do menu da mensagem), sem carregar a lista."""
+    return bool(await db.scalar(select(_forward_query(chat).exists())))
 
 
 # Painel lateral: dados, nome de exibição e o grupo ----------------------------------------------

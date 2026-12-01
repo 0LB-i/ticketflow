@@ -8,7 +8,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import attach_menu, attachment, end_button, message_menu, message_menu_button, photo_viewer, contact_dialog, emoji_picker, location_form, quick_replies_dialog, quick_reply_suggestions, person_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import attach_menu, attachment, end_button, message_menu, message_menu_button, photo_viewer, contact_dialog, emoji_picker, emoji_template, location_form, quick_replies_dialog, quick_reply_suggestions, person_avatar, sources, ticks with context %}
 
 {% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
 
@@ -264,6 +264,7 @@
     {%- endcall %}
     {{ location_form("/whatsapp/interno/" ~ person.public_id ~ "/localizacao", filtro, ordem) }}
     {{ photo_viewer() }}
+    {{ emoji_template() }}
     {{ message_menu({"volta": here}, confirmar=t("interno.confirmarApagar")) }}
 
     {#- Encaminhar: a janela com as pessoas (o menu da mensagem abre e aponta o formulário para

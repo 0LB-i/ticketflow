@@ -1,0 +1,19 @@
+{#- As abas Todas e Não lidas da lista (no index.html; voltam no _trecho.html, porque o endereço
+    delas leva a conversa aberta). -#}
+{%- from "_icons.html" import icon %}
+    {%- if channel %}
+    <nav id="filtros-whatsapp" aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
+      {%- for key in ("todas", "nao_lidas") %}
+      {%- set current = filtro == key %}
+      {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}
+      {%- set next_order = ("antigas" if ordem == "recentes" else "recentes") if current else ordem %}
+      {%- set query = "?filtro=" ~ key ~ "&ordem=" ~ next_order ~ busca %}
+      {%- set url = ("/whatsapp/conversa/" ~ chat.public_id ~ query) if chat else ("/whatsapp" ~ query ~ "&numero=" ~ channel.public_id) %}
+      <a href="{{ url }}" class="inline-flex flex-1 items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if current else 'bg-surface-raised text-muted hover:text-fg' }}"
+        {%- if current %} aria-current="page" title="{{ t('whatsapp.ordem.' ~ ordem) }}"{% endif %}>
+        {{- t("whatsapp.filtro." ~ key) -}}
+        {%- if current %}{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4") }}<span class="sr-only">{{ t("whatsapp.ordem." ~ ordem) }}</span>{% endif -%}
+      </a>
+      {%- endfor %}
+    </nav>
+    {%- endif %}

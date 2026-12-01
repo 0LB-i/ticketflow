@@ -846,23 +846,64 @@ def test_a_lista_so_volta_quando_muda(client: TestClient, db: Session, settings:
     maria = _conversa(db)
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{maria.public_id}").text
-    # A conversa abre sem recarregar a página: os links da lista trocam só o #whatsapp.
-    assert 'id="whatsapp"' in html and 'hx-boost="true" hx-target="#whatsapp"' in html
-    atualizar = re.search(r'hx-get="([^"]+/lista[^"]+)"', html)
+    # A conversa abre sem recarregar a página: os links da lista trocam só o #conversa.
+    assert 'id="whatsapp"' in html and 'hx-boost="true" hx-target="#conversa"' in html
+    atualizar = re.search(r'hx-get="(/whatsapp/lista[^"]+)" hx-include="#conversa-aberta"', html)
     assert atualizar is not None
-    url = atualizar.group(1).replace("&amp;", "&")
+    # A conversa aberta vai junto, do #conversa-aberta (o hx-include).
+    aberta = f"&aberta={maria.public_id}"
+    assert f'id="conversa-aberta" name="aberta" value="{maria.public_id}"' in html
+    url = atualizar.group(1).replace("&amp;", "&") + aberta
     assert client.get(url).status_code == 204  # nada mudou
     _chega(settings, _msg(canal, "M2", "Mais uma"))
     r = client.get(url)
     assert r.status_code == 200 and "Mais uma" in r.text
     # O nome de exibição também muda a lista.
-    novo = re.search(r'hx-get="([^"]+/lista[^"]+)"', r.text)
+    assert 'aria-current="page"' in r.text  # a aberta, marcada
+    novo = re.search(r'hx-get="(/whatsapp/lista[^"]+)"', r.text)
     assert novo is not None
-    url = novo.group(1).replace("&amp;", "&")
+    url = novo.group(1).replace("&amp;", "&") + aberta
     assert client.get(url).status_code == 204
     dados = {"csrf_token": token_csrf(client), "nome": "Maria F."}
     client.post(f"/whatsapp/conversa/{maria.public_id}/nome-exibicao", data=dados)
     assert client.get(url).status_code == 200
+
+
+def test_abrir_pela_lista_troca_so_a_conversa(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    outro = "5511888880000@s.whatsapp.net"
+    _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "O1", "Olá", jid=outro, sender=outro))
+    maria, joao = _conversa(db), _conversa(db, outro)
+    entrar(client, "ana@x.com")
+    pagina = client.get(f"/whatsapp/conversa/{maria.public_id}").text
+    # Os emojis vêm uma vez, fora do #conversa (o whatsapp.js os copia ao abrir a carinha).
+    assert pagina.count('<template id="emojis">') == 1 and 'data-emoji="👍"' in pagina
+    hx = {"HX-Request": "true", "HX-Target": "conversa"}
+    r = client.get(f"/whatsapp/conversa/{joao.public_id}?filtro=todas&ordem=recentes", headers=hx)
+    trecho = r.text
+    # Só a conversa (com a busca do topo, as abas, o painel e o título), sem a página e a lista.
+    assert r.status_code == 200 and "<html" not in trecho and 'id="conversas"' not in trecho
+    assert f'data-conversa="{joao.public_id}"' in trecho and 'id="mensagens"' in trecho
+    assert 'id="busca-whatsapp"' in trecho and 'id="filtros-whatsapp"' in trecho
+    assert f'action="/whatsapp/conversa/{joao.public_id}"' in trecho  # a busca, nesta conversa
+    assert '<div id="painel" hidden></div>' in trecho and trecho.startswith("<title>")
+    assert "Olá" in trecho and "data-emoji=" not in trecho
+    # Lida: a lista se atualiza na hora (ela não veio); aberta de novo, não precisa.
+    assert r.headers.get("HX-Trigger") == "whatsapp-lista"
+    r = client.get(f"/whatsapp/conversa/{joao.public_id}", headers=hx)
+    assert "HX-Trigger" not in r.headers
+    # A atualização das mensagens também volta só com a conversa.
+    r = client.get(f"/whatsapp/conversa/{joao.public_id}", headers={**hx, "HX-Target": "mensagens"})
+    assert 'id="mensagens"' in r.text and 'id="conversas"' not in r.text
+    # As listas das janelas passam pelo acesso da conversa.
+    client.post("/api/v1/auth/logout")
+    criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
+    entrar(client, "rui@x.com")
+    for lista in ("contatos", "destinos"):
+        assert client.get(f"/whatsapp/conversa/{maria.public_id}/{lista}").status_code == 403
 
 
 def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
@@ -1254,9 +1295,13 @@ def test_encaminhar_para_outras_conversas_do_numero(
     assert texto is not None and foto is not None
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
-    # A janela lista as outras conversas; a foto ainda não baixada não encaminha.
+    # A janela lista as outras conversas quando abre (não vêm com a conversa); a foto ainda não
+    # baixada não encaminha.
     para = 'name="para" value="{}"'
-    assert para.format(destino.public_id) in html and para.format(chat.public_id) not in html
+    destinos = f"/whatsapp/conversa/{chat.public_id}/destinos"
+    assert f'hx-get="{destinos}"' in html and 'name="para"' not in html
+    lista = client.get(destinos).text
+    assert para.format(destino.public_id) in lista and para.format(chat.public_id) not in lista
     assert f"/mensagem/{texto.id}/encaminhar" in html
     assert f"/mensagem/{foto.id}/encaminhar" not in html
 
@@ -1324,10 +1369,11 @@ def test_anexar_contato_e_localizacao(
     entrar(client, "ana@x.com")
     base = f"/whatsapp/conversa/{chat.public_id}"
     html = client.get(base).text
-    # O menu Anexar e, na janela do contato, os contatos do número.
+    # O menu Anexar e, na janela do contato, os contatos do número (quando ela abre).
     assert "Localização atual" in html and 'data-abre-dialogo="contato"' in html
     assert 'data-abre-dialogo="rapidas"' in html and 'id="sugestoes-rapidas"' in html
-    assert f'name="contato" value="{joao.public_id}"' in html
+    assert f'hx-get="{base}/contatos"' in html and 'name="contato"' not in html
+    assert f'name="contato" value="{joao.public_id}"' in client.get(f"{base}/contatos").text
 
     # A localização atual: as coordenadas do navegador.
     dados = {"csrf_token": token_csrf(client), "latitude": "-23.55", "longitude": "-46.63"}

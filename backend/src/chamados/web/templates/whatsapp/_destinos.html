@@ -1,0 +1,13 @@
+{#- As conversas da janela Encaminhar, quando ela abre (GET …/destinos): as outras do número. -#}
+{%- from "whatsapp/_macros.html" import chat_avatar with context %}
+<ul class="flex-1 overflow-y-auto py-1">
+  {%- for item in targets %}
+  <li data-nome="{{ chat_label(item) }} {{ contact_label(item.jid) }} {{ item.jid.split('@')[0] }}">
+    <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
+      <input type="checkbox" name="para" value="{{ item.public_id }}" class="size-4 accent-primary">
+      {{ chat_avatar(item, "size-8", "size-4") }}
+      <span class="truncate">{{ chat_label(item) }}</span>
+    </label>
+  </li>
+  {%- endfor %}
+</ul>

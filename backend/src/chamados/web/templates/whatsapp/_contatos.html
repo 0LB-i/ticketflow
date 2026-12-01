@@ -1,0 +1,16 @@
+{#- Os contatos da janela Contato (o menu Anexar), quando ela abre (GET …/contatos): as conversas
+    individuais do número com o telefone à vista. -#}
+{%- from "whatsapp/_macros.html" import chat_avatar, contact_list with context %}
+{%- set lista %}
+{%- for item in contacts %}
+{%- set phone = phone_of(item) %}
+<li data-nome="{{ chat_label(item) }} {{ phone }}">
+  <label class="flex cursor-pointer items-center gap-3 px-4 py-2 hover:bg-surface-raised">
+    <input type="radio" name="contato" value="{{ item.public_id }}" class="size-4 accent-primary">
+    {{ chat_avatar(item, "size-8", "size-4") }}
+    <span class="flex min-w-0 flex-col"><span class="truncate">{{ chat_label(item) }}</span><span class="text-xs text-muted">{{ phone | telefone }}</span></span>
+  </label>
+</li>
+{%- endfor %}
+{%- endset %}
+{{ contact_list(lista, t("whatsapp.contato.nenhum")) }}

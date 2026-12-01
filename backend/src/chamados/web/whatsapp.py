@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
@@ -219,6 +220,12 @@ def list_version(
     return hashlib.sha1(repr(parts).encode(), usedforsecurity=False).hexdigest()[:16]
 
 
+# Os alvos que só precisam da conversa (o #conversa, com a busca do topo, as abas e o painel por
+# fora): abrir uma conversa pela lista e o que troca as mensagens (a atualização a cada 3 s, enviar,
+# apagar). A lista fica na tela, sem ser montada de novo no servidor nem no navegador.
+CONVERSATION_TARGETS = {"conversa", "mensagens"}
+
+
 async def _render(
     page: LoggedPage,
     db: DB,
@@ -241,12 +248,48 @@ async def _render(
         channel = next((c for c in channels if c.id == chat.channel_id), None)
     elif channels:
         channel = next((c for c in channels if c.public_id == channel_id), channels[0])
-    # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas.
+    only_chat = not only_list and page.request.headers.get("HX-Target") in CONVERSATION_TARGETS
+    # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas. Sem a lista na
+    # resposta, ela se atualiza na hora (o número de não lidas dela e o da aba WhatsApp).
+    list_changed = False
     if chat is not None and not only_list:
         if messages is None:
             messages = await service.list_messages(db, chat)
+        list_changed = only_chat and chat.unread > 0
         await service.mark_read(db, chat)
     messages = messages or []
+    # Os endereços da tela: os links da lista e das abas levam o filtro, a ordem e a busca; as
+    # ações voltam para `here` (onde a tela está).
+    busca = f"&q={quote(q)}" if q else ""
+    suffix = f"?filtro={filtro}&ordem={ordem}{busca}"
+    if chat is not None:
+        here = f"{URL}/conversa/{chat.public_id}{suffix}"
+    else:
+        here = URL + suffix + (f"&numero={channel.public_id}" if channel else "")
+    labels = Labels(page)
+    screen = {
+        "channel": channel,
+        "chat": chat,
+        "filtro": filtro,
+        "ordem": ordem,
+        "q": q,
+        "busca": busca,
+        "suffix": suffix,
+        "here": here,
+        "when": labels.when,
+        "contact_label": contact_label,
+        "chat_label": chat_label,
+    }
+    if chat is not None and only_chat:
+        response = page.render(
+            "whatsapp/_trecho.html",
+            status_code=status_code,
+            **screen,
+            **await _conversation(page, db, chat, messages, draft, error),
+        )
+        if list_changed:
+            response.headers.update(LIST_CHANGED)
+        return response
     rows = (
         await service.list_chats(
             db,
@@ -260,7 +303,6 @@ async def _render(
         else []
     )
     found = await service.search_messages(db, channel, q) if channel and q else []
-    labels = Labels(page)
     manager = channel is not None and await service.is_manager(
         db, page.auth.actor.user_id, channel.id
     )
@@ -269,48 +311,55 @@ async def _render(
     lista = list_version(rows, found, labels.today, manager, interno_nao_lidas, whatsapp_nao_lidas)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
-    replies = await service.replied(db, chat, messages) if chat else {}
     return page.render(
         "whatsapp/index.html",
         status_code=status_code,
-        channels=channels,
-        channel=channel,
-        rows=rows,
-        chat=chat,
-        filtro=filtro,
-        ordem=ordem,
-        q=q,
-        found=found,
-        bubbles=_bubbles(page, chat, messages, replies) if chat else [],
-        # Para onde encaminhar: as outras conversas do número.
-        targets=await service.forward_targets(db, chat) if chat and not only_list else [],
-        forwardable=service.forwardable,
-        # Apagar para todos: só as que a pessoa mandou, no prazo do WhatsApp.
-        can_delete=lambda m: service.can_delete(m, page.auth.actor.user_id),
-        # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
-        can_edit=lambda m: service.can_edit(m, page.auth.actor.user_id),
-        # O contato para mandar: os do número (as conversas individuais com o telefone).
-        contacts=await service.contacts(db, chat) if chat and not only_list else [],
-        phone_of=service.phone_of,
-        # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
-        quick_replies=(
-            await quick_replies.list_for(db, page.auth.actor.user_id)
-            if chat and not only_list
-            else []
+        **screen,
+        **(
+            await _conversation(page, db, chat, messages, draft, error, empty=only_list)
+            if chat
+            else {}
         ),
-        version=version(messages),
+        channels=channels,
+        rows=rows,
+        found=found,
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
         manager=manager,
         interno_nao_lidas=interno_nao_lidas,
         whatsapp_nao_lidas=whatsapp_nao_lidas,
-        when=labels.when,
-        contact_label=contact_label,
-        chat_label=chat_label,
-        inline=service.inline_mime,
-        draft=draft,
-        error=error,
     )
+
+
+async def _conversation(
+    page: LoggedPage,
+    db: DB,
+    chat: WhatsAppChat,
+    messages: list[WhatsAppMessage],
+    draft: str,
+    error: str | None,
+    *,
+    empty: bool = False,
+) -> dict[str, object]:
+    """O que a conversa aberta (whatsapp/_conversa.html) mostra. `empty`: na atualização da lista,
+    que só usa o #conversas, sem as consultas."""
+    replies = await service.replied(db, chat, messages)
+    return {
+        "bubbles": _bubbles(page, chat, messages, replies),
+        # Encaminhar só aparece com outra conversa no número (a lista vem ao abrir a janela).
+        "can_forward": not empty and await service.can_forward(db, chat),
+        "forwardable": service.forwardable,
+        # Apagar para todos: só as que a pessoa mandou, no prazo do WhatsApp.
+        "can_delete": lambda m: service.can_delete(m, page.auth.actor.user_id),
+        # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
+        "can_edit": lambda m: service.can_edit(m, page.auth.actor.user_id),
+        # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
+        "quick_replies": [] if empty else await quick_replies.list_for(db, page.auth.actor.user_id),
+        "version": version(messages),
+        "inline": service.inline_mime,
+        "draft": draft,
+        "error": error,
+    }
 
 
 @router.get(URL)
@@ -321,7 +370,6 @@ async def whatsapp_page(
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
-    lista: str | None = None,
 ) -> Response:
     # Sem número do WhatsApp nos grupos da pessoa, a tela abre no chat interno.
     if not await service.visible_channels(db, page.auth.actor):
@@ -333,7 +381,6 @@ async def whatsapp_page(
         filtro=_filter(filtro),
         ordem=_order(ordem),
         q=q.strip(),
-        known_list=lista,
     )
 
 
@@ -362,22 +409,27 @@ async def chat_page(
     )
 
 
-@router.get(URL + "/conversa/{chat_id}/lista")
+@router.get(URL + "/lista")
 async def chat_list(
-    chat_id: str,
     page: LoggedPageDep,
     db: DB,
+    numero: str | None = None,
+    aberta: str | None = None,
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
     lista: str | None = None,
 ) -> Response:
-    """A lista de conversas, com a conversa aberta marcada (a atualização a cada 5 s; 204 quando
-    nada mudou desde `lista`)."""
-    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    """A lista de conversas (a atualização a cada 5 s; 204 quando nada mudou desde `lista`), com a
+    conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista, e o
+    endereço dela não muda)."""
+    chat = None
+    if aberta:
+        chat = await service.get_chat(db, page.auth.actor, _uuid(aberta) or uuid.UUID(int=0))
     return await _render(
         page,
         db,
+        channel_id=_uuid(numero),
         chat=chat,
         filtro=_filter(filtro),
         ordem=_order(ordem),
@@ -474,6 +526,30 @@ async def _chat(page: LoggedPage, db: DB, chat_id: str) -> WhatsAppChat:
 @router.get(URL + "/conversa/{chat_id}/dados")
 async def panel(chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep) -> HTMLResponse:
     return await _panel(page, db, bridge, await _chat(page, db, chat_id))
+
+
+@router.get(URL + "/conversa/{chat_id}/contatos")
+async def contact_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResponse:
+    """Os contatos da janela Contato (o menu Anexar), quando ela abre: não vêm com a conversa."""
+    chat = await _chat(page, db, chat_id)
+    return page.render(
+        "whatsapp/_contatos.html",
+        contacts=await service.contacts(db, chat),
+        phone_of=service.phone_of,
+        chat_label=chat_label,
+    )
+
+
+@router.get(URL + "/conversa/{chat_id}/destinos")
+async def forward_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResponse:
+    """As conversas da janela Encaminhar, quando ela abre: não vêm com a conversa."""
+    chat = await _chat(page, db, chat_id)
+    return page.render(
+        "whatsapp/_destinos.html",
+        targets=await service.forward_targets(db, chat),
+        chat_label=chat_label,
+        contact_label=contact_label,
+    )
 
 
 @router.post(URL + "/conversa/{chat_id}/nome-exibicao")

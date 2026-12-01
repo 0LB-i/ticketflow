@@ -203,12 +203,28 @@ function mostrarAnexos (entrada) {
   lista.hidden = arquivos.length === 0
 }
 
+// Trocar de conversa pela lista troca só o #conversa (a lista fica): a aberta passa a ser a marcada
+// aqui. O chat interno troca a tela inteira e não tem data-conversa.
+function marcarAberta () {
+  const aberta = document.getElementById('conversa')?.dataset.conversa
+  if (!aberta) return
+  document.querySelectorAll('#lista-conversas > li > a').forEach((link) => {
+    const atual = link.pathname === `/whatsapp/conversa/${aberta}`
+    link.classList.toggle('bg-primary-subtle', atual)
+    link.classList.toggle('hover:bg-surface-raised', !atual)
+    if (atual) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
+  })
+}
+
 // A tela da conversa pronta: na abertura e depois de trocar de conversa sem recarregar a página
-// (os links da lista trocam só o #whatsapp, iniciar() roda de novo no #whatsapp novo).
+// (os links da lista trocam só o #conversa; no chat interno, o #whatsapp, com o #conversa dentro):
+// iniciar() roda de novo no #conversa novo.
 function iniciar () {
-  const tela = document.getElementById('whatsapp')
+  const tela = document.getElementById('conversa')
   if (!tela || tela.dataset.iniciada) return
   tela.dataset.iniciada = '1'
+  marcarAberta()
   // A conversa abre no fim: o que está nela já foi visto, e as fotos que carregam depois a
   // mantêm no fim (enquanto a pessoa não subir).
   rolarAteOFim()
@@ -408,7 +424,20 @@ function montarMenu (menu) {
 document.addEventListener('click', (e) => {
   const menu = e.target.closest?.('summary')?.parentElement
   if (menu?.matches('details[data-msg]') && !menu.querySelector('[role="menu"]')) montarMenu(menu)
+  // Os emojis: copiados do <template id="emojis"> (um só na tela) no primeiro clique na carinha.
+  const emojis = menu?.querySelector(':scope > [data-emojis]')
+  if (emojis && !emojis.childElementCount) emojis.append(document.getElementById('emojis').content.cloneNode(true))
 }, true)
+
+// As listas das janelas Contato e Encaminhar (data-carrega-ao-abrir) vêm do servidor quando elas
+// abrem pela primeira vez, não junto com a conversa.
+function carregarAoAbrir (janela) {
+  janela?.querySelectorAll('[data-carrega-ao-abrir]').forEach((lista) => htmx.trigger(lista, 'abrir'))
+}
+document.addEventListener('click', (e) => {
+  const abre = e.target.closest?.('[data-abre-dialogo]')
+  if (abre) carregarAoAbrir(document.getElementById(abre.dataset.abreDialogo))
+})
 
 document.addEventListener('click', (e) => {
   const editar = e.target.closest?.('[data-editar]')
@@ -447,6 +476,7 @@ document.addEventListener('click', (e) => {
       filtrarConversas(filtro)
     }
     janela.showModal()
+    carregarAoAbrir(janela)
   }
   const copiar = e.target.closest?.('[data-copiar]')
   if (copiar) copiarTexto(copiar.dataset.copiar, copiar.dataset.copiado)
@@ -661,7 +691,8 @@ document.addEventListener('submit', (e) => {
 }, true)
 document.addEventListener('htmx:afterRequest', (e) => {
   const form = e.detail.elt
-  if (form?.id !== 'form-contato') return
+  // Só o envio: a lista de contatos que vem ao abrir a janela (GET) também passa por aqui.
+  if (form?.id !== 'form-contato' || e.detail.requestConfig?.verb !== 'post') return
   form.closest('dialog')?.close()
   if (e.detail.successful) form.reset()
 })
