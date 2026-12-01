@@ -17,14 +17,20 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 
 from chamados.core.i18n import translate
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.internal_chat import service as internal_chat
 from chamados.modules.quick_replies import service as quick_replies
-from chamados.modules.whatsapp import service
+from chamados.modules.whatsapp import push, service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from chamados.web.formatting import format_date, format_international_phone
@@ -383,6 +389,21 @@ async def chat_page(
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
     return await _render(
         page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
+    )
+
+
+@router.get(URL + "/eventos")
+async def events(request: Request, page: LoggedPageDep, db: DB) -> Response:
+    """Os avisos para a tela aberta (SSE, modules/whatsapp/push.py): as conversas que mudaram nos
+    números da pessoa e o chat interno dela. O whatsapp.js atualiza a lista e a conversa aberta."""
+    channels = {c.id for c in await service.visible_channels(db, page.auth.actor)}
+    # O stream fica aberto: a conexão do banco volta ao pool antes.
+    await db.close()
+    return StreamingResponse(
+        push.stream(request.app.state.whatsapp_push, channels, page.auth.actor.user_id),
+        media_type="text/event-stream",
+        # Sem o buffer do nginx: cada aviso sai na hora.
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
 
 

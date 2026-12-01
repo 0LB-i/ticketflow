@@ -42,7 +42,7 @@
       <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
     </div>
     <div id="mensagens" class="flex flex-1 flex-col gap-0.5 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
-      <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="every 3s" data-so-visivel hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
+      <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="whatsapp-mensagens from:body, every 60s" data-so-visivel hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
       {%- for b in bubbles %}
       {%- set m = b.message %}
       {%- if b.day %}

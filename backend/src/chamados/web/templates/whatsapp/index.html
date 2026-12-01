@@ -26,13 +26,15 @@
 {% endblock %}
 
 {% block content %}
-<div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
+{#- data-avisos: o SSE que avisa quando a lista ou a conversa aberta mudam (static/js/whatsapp.js);
+    as atualizações de 60 s ficam de reserva. #}
+<div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface"{% if channel %} data-avisos="/whatsapp/eventos"{% endif %}>
   {#- Conversas #}
   {#- A atualização da lista leva a conversa aberta do #conversa (#conversa-aberta): trocar de
       conversa troca só o #conversa, e o endereço daqui não muda. Só ela: os links da lista não
       levam (hx-disinherit). #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
-    {%- if channel %} hx-get="/whatsapp/lista{{ suffix }}&numero={{ channel.public_id }}&lista={{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="every 5s, whatsapp-lista from:body" data-so-visivel hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
+    {%- if channel %} hx-get="/whatsapp/lista{{ suffix }}&numero={{ channel.public_id }}&lista={{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="whatsapp-lista from:body, every 60s" data-so-visivel hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
     <h1 id="conversas-titulo" class="sr-only">{{ t("whatsapp.titulo") }}</h1>
     {{ sources("whatsapp", interno_nao_lidas, whatsapp_nao_lidas) }}
     {%- if channels | length > 1 %}

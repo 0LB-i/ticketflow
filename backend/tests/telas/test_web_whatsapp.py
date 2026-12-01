@@ -1,23 +1,28 @@
 """Chat do WhatsApp: os números na administração (/admin/whatsapp), as conversas (/whatsapp), o
 envio com o nome de quem respondeu e o que chega da ponte. A ponte é falsa (PonteFalsa)."""
 
+import json
 import re
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.jobs.models import Job
-from chamados.modules.whatsapp import service
+from chamados.modules.whatsapp import push, service
 from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError
 from chamados.modules.whatsapp.models import (
     WhatsAppBroadcast,
@@ -938,6 +943,85 @@ def test_a_pre_carga_nao_marca_como_lida(
     criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
     entrar(client, "rui@x.com")
     assert client.post(f"{url}/lida", data={"csrf_token": token_csrf(client)}).status_code == 403
+
+
+def _escuta(database_url: str) -> psycopg.Connection[Any]:
+    url = make_url(database_url).set(drivername="postgresql")
+    conn = psycopg.connect(url.render_as_string(hide_password=False), autocommit=True)
+    conn.execute("LISTEN whatsapp")
+    return conn
+
+
+def _avisos(escuta: psycopg.Connection[Any]) -> list[Any]:
+    return [json.loads(n.payload) for n in escuta.notifies(timeout=0.5)]
+
+
+def test_o_banco_avisa_as_telas_no_commit(
+    client: TestClient, db: Session, settings: Settings, database_url: str
+) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    bia = criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    with _escuta(database_url) as escuta:
+        # A conversa nova e as duas mensagens, numa transação: um aviso só, com o número.
+        _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "M2", "Tudo bem?"))
+        chat = _conversa(db)
+        aviso = {"canal": canal.id, "conversa": str(chat.public_id)}
+        assert _avisos(escuta) == [aviso]
+        # Marcar como lida (a tela) e o tick (o worker) também avisam.
+        entrar(client, "ana@x.com")
+        client.post(
+            f"/whatsapp/conversa/{chat.public_id}/lida", data={"csrf_token": token_csrf(client)}
+        )
+        assert _avisos(escuta) == [aviso]
+        # O chat interno avisa as pessoas da conversa (o número na aba Interno): a mensagem, as
+        # duas; a leitura de quem mandou, só ela.
+        client.post(
+            f"/whatsapp/interno/{bia.public_id}/enviar",
+            data={"csrf_token": token_csrf(client), "texto": "Oi, Bia"},
+        )
+        avisos = _avisos(escuta)
+        assert {"interno": [ana.id, bia.id]} in avisos or {"interno": [bia.id, ana.id]} in avisos
+        assert all(set(a["interno"]) <= {ana.id, bia.id} for a in avisos)
+
+
+def test_a_tela_recebe_os_avisos_pelo_sse(
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    # Sem sessão, não.
+    assert client.get("/whatsapp/eventos", follow_redirects=False).status_code == 303
+    monkeypatch.setattr(push, "LIFETIME", 1.5)
+    monkeypatch.setattr(push, "KEEPALIVE", 0.3)
+    ana, rui = client, outra_sessao(client)
+    entrar(ana, "ana@x.com")
+    entrar(rui, "rui@x.com")
+    respostas: dict[str, Any] = {}
+
+    def ouvir(nome: str, c: TestClient) -> None:
+        respostas[nome] = c.get("/whatsapp/eventos")
+
+    ouvintes = [threading.Thread(target=ouvir, args=a) for a in (("ana", ana), ("rui", rui))]
+    for ouvinte in ouvintes:
+        ouvinte.start()
+    time.sleep(0.6)  # a escuta do banco começa com a primeira tela
+    _chega(settings, _msg(canal, "M2", "Chegou agora"))
+    for ouvinte in ouvintes:
+        ouvinte.join(5)
+    r = respostas["ana"]
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    assert r.headers["x-accel-buffering"] == "no"
+    assert r.text.startswith("retry: 2000\n\n") and ": ping\n\n" in r.text
+    assert f"event: whatsapp\ndata: {chat.public_id}\n\n" in r.text
+    # Quem não atende o número não fica sabendo.
+    assert "event: whatsapp" not in respostas["rui"].text
 
 
 def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(

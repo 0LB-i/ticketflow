@@ -12,11 +12,50 @@ const PERTO_DO_FIM = 80 // px
 
 // As atualizações automáticas marcadas com data-so-visivel (a lista e a conversa aberta) não rodam
 // com a aba escondida: a conversa aberta seria marcada como lida para todos que atendem o número,
-// sem ninguém olhando. Ao voltar à aba, a próxima volta (até 3 s) atualiza. Não pelo filtro [...]
+// sem ninguém olhando. Ao voltar à aba, as duas se atualizam (abaixo). Não pelo filtro [...]
 // do hx-trigger: o htmx o monta com Function(), que o CSP da produção bloqueia (sem 'unsafe-eval'),
 // e o filtro some sem aviso.
 document.addEventListener('htmx:confirm', (evento) => {
   if (document.hidden && evento.target.hasAttribute('data-so-visivel')) evento.preventDefault()
+})
+
+// Os avisos do servidor (SSE, o data-avisos do #whatsapp; modules/whatsapp/push.py), no lugar de
+// perguntar a cada 3 e 5 s: a lista se atualiza quando muda algo nos números da pessoa ou nas não
+// lidas do chat interno, e a conversa aberta quando é ela que muda ("*": todas). Os que chegam
+// juntos (AVISOS_JUNTA) viram uma atualização só. Ao conectar (também entre a página montada e
+// a conexão pode ter mudado algo), ao reconectar (o servidor fecha a cada 5 min, ou a conexão
+// caiu) e ao voltar à aba, as duas se atualizam: o que mudou nesse meio tempo. O chat interno não
+// tem data-avisos (pergunta a cada 3 e 5 s).
+const AVISOS_JUNTA = 150 // ms
+const pendentes = { lista: false, mensagens: false }
+let avisosAgendados = null
+
+function atualizarTela (lista, mensagens) {
+  pendentes.lista ||= lista
+  pendentes.mensagens ||= mensagens
+  clearTimeout(avisosAgendados)
+  avisosAgendados = setTimeout(() => {
+    if (pendentes.lista) htmx.trigger(document.body, 'whatsapp-lista')
+    if (pendentes.mensagens) htmx.trigger(document.body, 'whatsapp-mensagens')
+    pendentes.lista = pendentes.mensagens = false
+  }, AVISOS_JUNTA)
+}
+
+function ouvirAvisos () {
+  const endereco = document.getElementById('whatsapp')?.dataset.avisos
+  if (!endereco || !window.EventSource) return
+  const avisos = new EventSource(endereco)
+  avisos.addEventListener('open', () => atualizarTela(true, true))
+  avisos.addEventListener('whatsapp', (e) => {
+    const aberta = document.getElementById('conversa')?.dataset.conversa
+    const conversas = e.data.split(',')
+    atualizarTela(true, conversas.includes('*') || conversas.includes(aberta))
+  })
+  avisos.addEventListener('interno', () => atualizarTela(true, false))
+}
+document.addEventListener('DOMContentLoaded', ouvirAvisos)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && document.getElementById('whatsapp')?.dataset.avisos) atualizarTela(true, true)
 })
 
 function rolarAteOFim () {

@@ -31,6 +31,7 @@ from chamados.modules.organization.router import router as organization_router
 from chamados.modules.reports.router import router as reports_router
 from chamados.modules.system.router import router as system_router
 from chamados.modules.tickets.router import router as tickets_router
+from chamados.modules.whatsapp import push
 from chamados.web.errors import register_web_error_handlers
 from chamados.web.page import Redirect, redirect_response
 from chamados.web.templating import STATIC_DIR, CachedStaticFiles
@@ -44,6 +45,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = create_engine(settings.database_url)
         app.state.sessionmaker = make_sessionmaker(app.state.engine)
+        # Os avisos do banco para as telas do chat (SSE, modules/whatsapp/push.py).
+        app.state.whatsapp_push = push.Hub(settings.database_url)
+        app.state.whatsapp_push.stop_on_signals()
         async with mcp_server.running(app):
             # Tira da varredura do coletor os ~400 mil objetos da subida, que vivem até o fim
             # (SQLAlchemy, Pydantic, Jinja, catálogos): cada coleta completa levava ~60 ms e caía
@@ -53,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             gc.collect()
             gc.freeze()
             yield
+        await app.state.whatsapp_push.close()
         await app.state.engine.dispose()
 
     # Sem a documentação interativa (Swagger): ela carrega scripts de uma CDN na mesma origem das

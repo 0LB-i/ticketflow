@@ -1,0 +1,80 @@
+"""Os avisos do chat para as telas (modules/whatsapp/push.py): o que é de cada pessoa e o stream."""
+
+import asyncio
+import os
+import signal
+from typing import Any
+
+from chamados.modules.whatsapp import push
+
+
+def test_cada_pessoa_recebe_so_os_avisos_dela() -> None:
+    avisos: list[dict[str, Any]] = [
+        {"canal": 1, "conversa": "a"},
+        {"canal": 1, "conversa": "a"},
+        {"canal": 2, "conversa": "b"},  # de um número que ela não atende
+        {"interno": [7, 8]},
+    ]
+    assert push.relevant(avisos, {1}, 7) == ({"a"}, True)
+    assert push.relevant(avisos, {1, 2}, 9) == ({"a", "b"}, False)
+    assert push.relevant([{"interno": [8]}], {1}, 7) == (set(), False)
+    # A escuta caiu ou a fila encheu: tudo pode ter mudado.
+    assert push.relevant([push.EVERYTHING], set(), 7) == ({"*"}, True)
+
+
+def test_o_stream_avisa_responde_e_termina_ao_parar(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(push, "KEEPALIVE", 0.05)
+
+    async def ler() -> list[str]:
+        # Sem banco: a escuta não conecta (e tenta de novo); os avisos entram por publish.
+        hub = push.Hub("postgresql+psycopg://ninguem@127.0.0.1:1/nada")
+        stream = push.stream(hub, {1}, 7)
+        partes = [await anext(stream)]
+        hub.publish({"canal": 1, "conversa": "b"})
+        hub.publish({"canal": 1, "conversa": "a"})
+        hub.publish({"interno": [7]})
+        partes.append(await anext(stream))
+        partes.append(await anext(stream))
+        partes.append(await anext(stream))  # nada em KEEPALIVE: o comentário
+        hub.stopping.set()  # o processo vai parar: o stream termina
+        partes.extend([parte async for parte in stream])
+        await hub.close()
+        return partes
+
+    partes = asyncio.run(ler())
+    assert partes[:4] == [
+        "retry: 2000\n\n",
+        "event: whatsapp\ndata: a,b\n\n",  # os que vieram juntos, numa mensagem só
+        "event: interno\ndata: \n\n",
+        ": ping\n\n",
+    ]
+    assert set(partes[4:]) <= {": ping\n\n"}
+
+
+def test_parar_o_processo_encerra_os_streams() -> None:
+    """O uvicorn espera as conexões abertas antes de sair (o --reload, o restart): no SIGTERM, os
+    streams terminam, e o tratador dele (aqui, `uvicorn`) continua sendo chamado."""
+    recebidos: list[int] = []
+    antes = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+
+    def uvicorn(sig: int, frame: object) -> None:
+        recebidos.append(sig)
+
+    signal.signal(signal.SIGTERM, uvicorn)
+    try:
+
+        async def ler() -> list[str]:
+            hub = push.Hub("postgresql+psycopg://ninguem@127.0.0.1:1/nada")
+            hub.stop_on_signals()
+            stream = push.stream(hub, {1}, 7)
+            assert await anext(stream) == "retry: 2000\n\n"
+            os.kill(os.getpid(), signal.SIGTERM)
+            resto = [parte async for parte in stream]  # termina, sem esperar LIFETIME
+            await hub.close()
+            return resto
+
+        assert asyncio.run(asyncio.wait_for(ler(), 5)) in ([], [": ping\n\n"])
+        assert recebidos == [signal.SIGTERM]
+    finally:
+        for sig, tratador in antes.items():
+            signal.signal(sig, tratador)
