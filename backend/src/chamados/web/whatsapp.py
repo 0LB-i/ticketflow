@@ -222,13 +222,19 @@ async def _render(
     error: str | None = None,
     status_code: int = 200,
 ) -> Response:
-    channels = list(await service.visible_channels(db, page.auth.actor))
-    channel: WhatsAppChannel | None = None
-    if chat is not None:
-        channel = next((c for c in channels if c.id == chat.channel_id), None)
-    elif channels:
-        channel = next((c for c in channels if c.public_id == channel_id), channels[0])
     only_chat = not only_list and page.request.headers.get("HX-Target") in CONVERSATION_TARGETS
+    channels: list[WhatsAppChannel] = []
+    channel: WhatsAppChannel | None = None
+    if chat is not None and only_chat:
+        # Só a conversa: o número veio com ela (get_chat), na sessão; em geral, sem consulta.
+        channel = await db.get(WhatsAppChannel, chat.channel_id)
+    else:
+        # A página inteira: os números (o seletor) e o da tela.
+        channels = list(await service.visible_channels(db, page.auth.actor))
+        if chat is not None:
+            channel = next((c for c in channels if c.id == chat.channel_id), None)
+        elif channels:
+            channel = next((c for c in channels if c.public_id == channel_id), channels[0])
     # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas. Sem a lista na
     # resposta, ela se atualiza na hora (o número de não lidas dela e o da aba WhatsApp). A
     # pré-carga (o mouse parado sobre a conversa na lista, PRELOADED) não marca: quem a usa, ao

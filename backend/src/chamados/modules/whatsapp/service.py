@@ -122,11 +122,19 @@ async def visible_channels(db: AsyncSession, actor: Actor) -> Sequence[WhatsAppC
 
 
 async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsAppChat:
-    chat = await db.scalar(select(WhatsAppChat).where(WhatsAppChat.public_id == chat_id))
-    if chat is None:
+    """A conversa, com o acesso conferido. O número vem na mesma consulta e fica na sessão: o
+    `db.get` dele depois não consulta de novo."""
+    row = (
+        await db.execute(
+            select(WhatsAppChat, WhatsAppChannel)
+            .join(WhatsAppChannel, WhatsAppChannel.id == WhatsAppChat.channel_id)
+            .where(WhatsAppChat.public_id == chat_id)
+        )
+    ).first()
+    if row is None:
         raise HTTPException(404, NOT_FOUND)
-    channel = await db.get(WhatsAppChannel, chat.channel_id)
-    if channel is None or channel.team_id not in actor.teams:
+    chat, channel = row
+    if channel.team_id not in actor.teams:
         raise HTTPException(403, NO_ACCESS)
     return chat
 
@@ -424,17 +432,18 @@ async def current_version(db: AsyncSession, chat: WhatsAppChat) -> str:
 async def replied(
     db: AsyncSession, chat: WhatsAppChat, messages: Sequence[WhatsAppMessage]
 ) -> dict[str, WhatsAppMessage]:
-    """As mensagens respondidas pelas da tela, pelo id do WhatsApp (numa consulta só: a respondida
-    pode ser mais antiga que as da tela). A que não está guardada fica de fora."""
+    """As mensagens respondidas pelas da tela, pelo id do WhatsApp. As que estão na tela vêm
+    dela; as mais antigas, numa consulta só. A que não está guardada fica de fora."""
     ids = {m.reply_to_wa_id for m in messages if m.reply_to_wa_id}
-    if not ids:
-        return {}
-    rows = await db.scalars(
-        select(WhatsAppMessage).where(
-            WhatsAppMessage.chat_id == chat.id, WhatsAppMessage.wa_id.in_(ids)
+    shown = {m.wa_id: m for m in messages if m.wa_id in ids}
+    if missing := ids - shown.keys():
+        rows = await db.scalars(
+            select(WhatsAppMessage).where(
+                WhatsAppMessage.chat_id == chat.id, WhatsAppMessage.wa_id.in_(missing)
+            )
         )
-    )
-    return {m.wa_id: m for m in rows}
+        shown.update((m.wa_id, m) for m in rows)
+    return shown
 
 
 def poll_question(body: str | None) -> str:
