@@ -1113,7 +1113,14 @@
     },
     "bloquear": "Block",
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
-    "bloqueada": "Chat blocked."
+    "bloqueada": "Chat blocked.",
+    "gravacao": {
+      "cancelar": "Discard the audio",
+      "enviar": "Send the audio",
+      "erro": "Couldn't use the microphone. It only works over HTTPS and with the browser's permission.",
+      "gravando": "Recording audio",
+      "gravar": "Record audio"
+    }
   },
   "interno": {
     "titulo": "Internal chat",

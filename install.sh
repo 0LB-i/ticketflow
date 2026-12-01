@@ -54,6 +54,8 @@ export DEBIAN_FRONTEND=noninteractive
 etapa "pacotes básicos"
 apt-get update -q
 apt-get install -y -q --no-upgrade git curl ca-certificates gnupg nginx openssl
+# ffmpeg: o áudio gravado no chat vira mensagem de voz do WhatsApp (OGG/Opus).
+apt-get install -y -q --no-upgrade --no-install-recommends ffmpeg
 
 etapa "fuso horário"
 # Telas, relatórios e rotinas usam o fuso da máquina (core/timezone.py); um fuso já escolhido

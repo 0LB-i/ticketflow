@@ -51,6 +51,8 @@ como_dev() {
 etapa "pacotes básicos"
 apt-get update -q
 apt-get install -y -q --no-upgrade git curl ca-certificates gnupg rsync build-essential
+# ffmpeg: o áudio gravado no chat vira mensagem de voz do WhatsApp (OGG/Opus).
+apt-get install -y -q --no-upgrade --no-install-recommends ffmpeg
 
 etapa "PostgreSQL 17 e 16 (repositório oficial do PostgreSQL)"
 if [[ ! -f /etc/apt/sources.list.d/pgdg.sources && ! -f /etc/apt/sources.list.d/pgdg.list ]]; then

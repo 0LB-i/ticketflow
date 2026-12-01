@@ -274,6 +274,26 @@
 </template>
 {%- endmacro %}
 
+{#- Os botões à direita do campo de escrever, como no WhatsApp: o de enviar e, com o campo vazio,
+    sem arquivos e sem editar, o microfone no lugar dele (input.css). O áudio gravado vai no
+    `gravacao`, escondido (static/js/whatsapp.js). Vale para o WhatsApp e para o chat interno. #}
+{% macro send_buttons() -%}
+<input type="file" name="gravacao" data-gravacao hidden>
+<button type="submit" data-enviar class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
+<button type="button" data-gravar data-erro="{{ t('whatsapp.gravacao.erro') }}" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.gravar') }}" title="{{ t('whatsapp.gravacao.gravar') }}">{{ icon("mic", "size-5") }}</button>
+{%- endmacro %}
+
+{#- Gravando: no lugar da linha do campo de escrever, a lixeira (desiste), o tempo e o enviar. #}
+{% macro recording_bar() -%}
+<div id="gravando" class="flex items-center justify-end gap-3" hidden>
+  <button type="button" data-grava-cancela class="inline-flex size-10 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.gravacao.cancelar') }}" title="{{ t('whatsapp.gravacao.cancelar') }}">{{ icon("trash", "size-5") }}</button>
+  <span class="size-2.5 animate-pulse rounded-full bg-danger" aria-hidden="true"></span>
+  <span class="sr-only">{{ t("whatsapp.gravacao.gravando") }}</span>
+  <span data-grava-tempo class="min-w-10 text-sm tabular-nums text-muted">0:00</span>
+  <button type="button" data-grava-envia class="inline-flex size-10 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.enviar') }}" title="{{ t('whatsapp.gravacao.enviar') }}">{{ icon("send", "size-5") }}</button>
+</div>
+{%- endmacro %}
+
 {#- O menu Anexar do campo de escrever (o clipe): arquivos (o seletor do navegador), um contato (a
     janela #contato), a localização atual (o navegador dá as coordenadas, static/js/whatsapp.js) e
     as mensagens rápidas da pessoa (a janela #rapidas).

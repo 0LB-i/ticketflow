@@ -38,7 +38,8 @@ export function avatarPath(channel, jid) {
 }
 
 // O conteúdo do sendMessage da Baileys para cada tipo. O GIF e o SVG vão como documento (o
-// WhatsApp não mostra GIF como foto), e o áudio não leva legenda.
+// WhatsApp não mostra GIF como foto), o áudio não leva legenda e a voz (gravada na tela, ou uma
+// recebida e encaminhada) vai como mensagem de voz, a do microfone no WhatsApp.
 export function mediaContent({ file, kind, mime, fileName, caption }) {
   const media = { url: file };
   const text = caption || undefined;
@@ -47,6 +48,7 @@ export function mediaContent({ file, kind, mime, fileName, caption }) {
   }
   if (kind === 'video') return { video: media, mimetype: mime, caption: text };
   if (kind === 'audio') return { audio: media, mimetype: mime };
+  if (kind === 'voice') return { audio: media, mimetype: mime, ptt: true };
   return { document: media, mimetype: mime || 'application/octet-stream', fileName, caption: text };
 }
 

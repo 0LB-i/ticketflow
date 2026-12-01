@@ -869,9 +869,10 @@ async def send(
     responde: Field = "",
     edita: Field = "",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
+    gravacao: Annotated[UploadFile | None, File()] = None,
 ) -> Response:
-    """Envia o texto ou os arquivos; com `edita` (a mensagem escolhida no menu), edita o texto
-    dela em vez de enviar outra."""
+    """Envia o texto, os arquivos ou o áudio gravado (`gravacao`, como mensagem de voz); com
+    `edita` (a mensagem escolhida no menu), edita o texto dela em vez de enviar outra."""
     check_csrf(page, csrf_token)
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
     chosen = [f for f in arquivos or [] if f.filename]
@@ -879,6 +880,10 @@ async def send(
     try:
         if edita.isdigit():
             await service.edit_message(db, bridge, page.auth, chat, int(edita), texto)
+        elif gravacao is not None and gravacao.filename:
+            recorded = service.Upload(gravacao.filename, gravacao.content_type, gravacao.file)
+            media = media_dir(request.app.state.settings)
+            await service.send_voice(db, media, page.auth, chat, recorded, reply_to)
         elif chosen:
             uploads = [service.Upload(f.filename or "", f.content_type, f.file) for f in chosen]
             media = media_dir(request.app.state.settings)

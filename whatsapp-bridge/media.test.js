@@ -37,6 +37,11 @@ test('o conteúdo de envio de cada tipo', () => {
     audio: { url: '/m/a' },
     mimetype: 'audio/mpeg',
   });
+  assert.deepEqual(mediaContent({ ...base, kind: 'voice', mime: 'audio/ogg; codecs=opus' }), {
+    audio: { url: '/m/a' },
+    mimetype: 'audio/ogg; codecs=opus',
+    ptt: true,
+  });
   const doc = mediaContent({ ...base, kind: 'document', mime: null, fileName: 'nota.pdf' });
   assert.equal(doc.fileName, 'nota.pdf');
   assert.equal(doc.mimetype, 'application/octet-stream');

@@ -1113,7 +1113,14 @@
     },
     "bloquear": "Bloquear",
     "confirmarBloqueio": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
-    "bloqueada": "Conversa bloqueada."
+    "bloqueada": "Conversa bloqueada.",
+    "gravacao": {
+      "cancelar": "Descartar o áudio",
+      "enviar": "Enviar o áudio",
+      "erro": "Não foi possível usar o microfone. Ele só funciona com HTTPS e com a permissão do navegador.",
+      "gravando": "Gravando áudio",
+      "gravar": "Gravar áudio"
+    }
   },
   "interno": {
     "titulo": "Chat interno",

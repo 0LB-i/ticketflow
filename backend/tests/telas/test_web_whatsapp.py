@@ -3,6 +3,7 @@ envio com o nome de quem respondeu e o que chega da ponte. A ponte é falsa (Pon
 
 import json
 import re
+import subprocess
 import threading
 import time
 import uuid
@@ -1285,6 +1286,57 @@ def test_envio_de_arquivos_vai_pela_fila_com_a_legenda_assinada(
     caio.portal = client.portal
     entrar(caio, "caio@x.com")
     assert caio.get(f"/whatsapp/conversa/{chat.public_id}/arquivo/{foto.id}").status_code == 403
+
+
+def _gravado_no_chrome(pasta: Path) -> bytes:
+    """Um segundo de áudio em WebM com Opus, como o Chrome grava."""
+    arquivo = pasta / "gravado.webm"
+    comando = ["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1"]
+    subprocess.run([*comando, "-c:a", "libopus", str(arquivo)], check=True)  # noqa: S603
+    return arquivo.read_bytes()
+
+
+def test_audio_gravado_vai_como_mensagem_de_voz_em_ogg(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa, tmp_path: Path
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    pergunta = db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1")).one()
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}/enviar"
+    r = client.post(
+        url,
+        data={"csrf_token": token_csrf(client), "texto": "", "responde": str(pergunta.id)},
+        files={"gravacao": ("audio.webm", _gravado_no_chrome(tmp_path), "audio/webm;codecs=opus")},
+    )
+    assert r.status_code == 200
+    voz = db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.from_me)).one()
+    assert (voz.kind, voz.mime_type, voz.body) == ("voice", "audio/ogg; codecs=opus", None)
+    assert voz.reply_to_wa_id == "M1" and voz.status == "pending"
+    salvo = settings.whatsapp_dir / "media" / str(voz.media_path)
+    assert salvo.read_bytes()[:4] == b"OggS" and voz.file_size == salvo.stat().st_size
+    assert [p.name for p in salvo.parent.iterdir()] == [salvo.name]  # a gravação não fica
+    assert db.scalar(select(Job.args).where(Job.task == "whatsapp.send")) == {"message_id": voz.id}
+
+    async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await service.retry_send(s, ponte, voz.id)
+
+    rodar(settings, enviar)
+    enviada = ponte.midias[-1]
+    assert (enviada["kind"], enviada["caption"]) == ("voice", None)  # sem a assinatura
+
+    # O que o ffmpeg não lê: o erro na conversa, sem mensagem e sem arquivo.
+    r = client.post(
+        url,
+        data={"csrf_token": token_csrf(client), "texto": ""},
+        files={"gravacao": ("audio.webm", b"nada de audio", "audio/webm")},
+    )
+    assert r.status_code == 422 and "Não foi possível preparar o áudio gravado." in r.text
+    assert db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.from_me)).all() == [voz]
+    assert [p.name for p in salvo.parent.iterdir()] == [salvo.name]
 
 
 def test_disco_quase_cheio_recusa_o_arquivo(

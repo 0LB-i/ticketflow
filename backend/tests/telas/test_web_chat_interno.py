@@ -173,6 +173,20 @@ def test_arquivos_so_para_as_duas_pessoas(
     )
 
 
+def test_audio_gravado_fica_como_veio(client: TestClient, db: Session) -> None:
+    _ana, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    r = client.post(
+        f"{URL}/{bia.public_id}/enviar",
+        data={"csrf_token": token_csrf(client), "texto": ""},
+        files={"gravacao": ("audio.webm", b"webm", "audio/webm;codecs=opus")},
+    )
+    assert r.status_code == 200
+    (audio,) = _mensagens(db)
+    assert (audio.kind, audio.file_name) == ("audio", "audio.webm")
+    assert f"{URL}/mensagem/{audio.id}/arquivo" in r.text
+
+
 def test_responder_mostra_a_mensagem_respondida(client: TestClient, db: Session) -> None:
     ana, bia, caio = _pessoas(db)
     entrar(client, "ana@x.com")

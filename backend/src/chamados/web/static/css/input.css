@@ -315,6 +315,17 @@
   }
 }
 
+/* O microfone no lugar do botão de enviar enquanto não há o que enviar, como no WhatsApp: o campo
+   vazio (o placeholder à vista), sem arquivos escolhidos e sem editar (whatsapp/_macros.html,
+   send_buttons). No CSS, e não no whatsapp.js: o campo muda por vários caminhos (emojis, mensagens
+   rápidas, editar, o envio) e nenhum precisa lembrar de trocar os botões. */
+#escrever:has(#texto:placeholder-shown):has(#anexos[hidden]):not(:has(#editando:not([hidden])))
+  [data-enviar],
+#escrever:not(:has(#texto:placeholder-shown):has(#anexos[hidden]):not(:has(#editando:not([hidden]))))
+  [data-gravar] {
+  display: none;
+}
+
 /* O texto das mensagens do chat com a formatação do WhatsApp (web/whatsapp_text.py): o negrito,
    o itálico e o riscado são as tags comuns; aqui os links, o `código` e o bloco ```. */
 @layer components {

@@ -462,14 +462,16 @@ async def send(
     filtro: Field = "todas",
     ordem: Field = "recentes",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
+    gravacao: Annotated[UploadFile | None, File()] = None,
 ) -> Response:
-    """Envia o texto ou os arquivos; com `edita` (a mensagem escolhida no menu), edita o texto
+    """Envia o texto, os arquivos ou o áudio gravado (`gravacao`, guardado como veio do navegador:
+    a outra pessoa ouve no TicketFlow); com `edita` (a mensagem escolhida no menu), edita o texto
     dela em vez de enviar outra."""
     check_csrf(page, csrf_token)
     person = await _person(page, db, person_id)
     uploads = [
         whatsapp.Upload(f.filename or "", f.content_type, f.file)
-        for f in arquivos or []
+        for f in [*(arquivos or []), *([gravacao] if gravacao else [])]
         if f.filename
     ]
     try:

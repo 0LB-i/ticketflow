@@ -287,6 +287,7 @@ EN: dict[str, str] = {
     ),
     "Envio não encontrado.": "Send not found.",
     "Escolha uma foto, um vídeo ou um áudio.": "Choose a photo, a video or an audio file.",
+    "Não foi possível preparar o áudio gravado.": "The recorded audio could not be prepared.",
     "Este envio já saiu ou foi cancelado.": "This send has already gone out or was canceled.",
     "A mensagem ainda não foi enviada ao WhatsApp.": (
         "The message hasn't been sent to WhatsApp yet."

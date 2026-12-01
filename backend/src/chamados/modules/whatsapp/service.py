@@ -5,6 +5,7 @@ Acesso: os membros do grupo do número veem e respondem todas as conversas dele.
 (`whatsapp_channel_managers`) vão decidir o acesso a cada conversa (fase 2).
 """
 
+import asyncio
 import mimetypes
 import re
 import secrets
@@ -101,6 +102,7 @@ NO_GROUPS = "Este número ainda não tem grupos para receber a mensagem."
 BROADCAST_NOT_FOUND = "Envio não encontrado."
 BROADCAST_DONE = "Este envio já saiu ou foi cancelado."
 NOT_MEDIA = "Escolha uma foto, um vídeo ou um áudio."
+VOICE_FAILED = "Não foi possível preparar o áudio gravado."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
 # cheio derruba o PostgreSQL, e os chamados param junto.
@@ -1033,7 +1035,7 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
             mime=message.mime_type,
             file_name=message.file_name,
             # O áudio não leva legenda: vai sem a assinatura.
-            caption=None if message.kind == "audio" else (text or None),
+            caption=None if message.kind in ("audio", "voice") else (text or None),
             wa_id=message.wa_id,
             quoted=quoted,
             forwarded=message.forwarded,
@@ -1245,6 +1247,85 @@ async def send_files(
         jobs.enqueue(db, "whatsapp.send", message_id=message.id)
     await db.commit()
     return messages
+
+
+# A mensagem de voz do WhatsApp é OGG com Opus: outro formato (o WebM que o Chrome grava) pode não
+# tocar no celular de quem recebe, no iPhone principalmente.
+VOICE_MIME = "audio/ogg; codecs=opus"
+VOICE_TIMEOUT = 120  # s
+
+
+async def to_voice(source: Path, target: Path) -> bool:
+    """Converte a gravação do navegador para OGG/Opus com o ffmpeg: mono, 32 kbit/s, como as
+    mensagens de voz do celular."""
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *("ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(source), "-vn"),
+            *("-map_metadata", "-1", "-ac", "1", "-c:a", "libopus", "-b:a", "32k"),
+            *("-application", "voip", "-f", "ogg", str(target)),
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as exc:  # sem o ffmpeg instalado
+        log.error("whatsapp.voice_failed", error=str(exc))
+        return False
+    try:
+        _, stderr = await asyncio.wait_for(process.communicate(), VOICE_TIMEOUT)
+    except TimeoutError:
+        process.kill()
+        await process.wait()
+        log.error("whatsapp.voice_failed", error="timeout")
+        return False
+    if process.returncode:
+        log.error("whatsapp.voice_failed", error=stderr.decode(errors="replace")[-500:])
+        return False
+    return True
+
+
+async def send_voice(
+    db: AsyncSession,
+    media: Path,
+    auth: Auth,
+    chat: WhatsAppChat,
+    upload: Upload,
+    reply_to: int | None = None,
+) -> WhatsAppMessage:
+    """O áudio gravado na tela: vai como mensagem de voz (o microfone no WhatsApp), convertido para
+    OGG/Opus, pela fila como os arquivos."""
+    if not disk_ok(media):
+        raise HTTPException(507, DISK_FULL)
+    reply_wa_id = await _reply_to(db, chat, reply_to)
+    relative = Path("out") / str(chat.public_id) / f"{uuid.uuid4().hex}.ogg"
+    target = media / relative
+    recorded = target.with_suffix(".part")
+    await run_in_threadpool(_copy, upload.file, recorded)
+    try:
+        converted = await to_voice(recorded, target)
+    finally:
+        recorded.unlink(missing_ok=True)
+    if not converted:
+        target.unlink(missing_ok=True)
+        raise HTTPException(422, VOICE_FAILED)
+    now = datetime.now(UTC)
+    message = WhatsAppMessage(
+        chat_id=chat.id,
+        wa_id=new_wa_id(),
+        from_me=True,
+        author_id=auth.user.id,
+        kind="voice",
+        reply_to_wa_id=reply_wa_id,
+        media_path=str(relative),
+        mime_type=VOICE_MIME,
+        file_size=target.stat().st_size,
+        status="pending",
+        sent_at=now,
+    )
+    db.add(message)
+    chat.last_message_at = now
+    await db.flush()
+    jobs.enqueue(db, "whatsapp.send", message_id=message.id)
+    await db.commit()
+    return message
 
 
 async def forward(

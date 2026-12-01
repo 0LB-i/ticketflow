@@ -1,8 +1,8 @@
 // Chat do WhatsApp (web/templates/whatsapp/index.html): Enter envia (Shift+Enter quebra a linha), o
-// campo cresce com o texto, os arquivos escolhidos (pelo clipe ou arrastados sobre as mensagens)
-// aparecem acima do campo em miniatura (com o X para tirar), o
-// envio mostra o progresso, a conversa abre no fim e continua no fim quando chega mensagem (se a
-// pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
+// campo cresce com o texto, os arquivos escolhidos (pelo clipe, arrastados sobre as mensagens ou
+// colados no campo) aparecem acima do campo em miniatura (com o X para tirar), o microfone grava
+// um áudio, o envio mostra o progresso, a conversa abre no fim e continua no fim quando chega
+// mensagem (se a pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
 // trocam de lugar arrastando, e o X fecha o painel lateral. Nas duas abas (WhatsApp e Interno), o
 // menu de cada mensagem responde (a mensagem aparece acima do campo), copia o texto e encaminha
 // (abre a janela), o botão da carinha põe emojis no campo e o clipe abre o menu Anexar (arquivo,
@@ -334,6 +334,7 @@ document.addEventListener('click', (e) => {
 // (os links da lista trocam só o #conversa; no chat interno, o #whatsapp, com o #conversa dentro):
 // iniciar() roda de novo no #conversa novo.
 function iniciar () {
+  if (gravacao && !gravacao.form.isConnected) pararGravacao(false)
   const tela = document.getElementById('conversa')
   if (!tela || tela.dataset.iniciada) return
   tela.dataset.iniciada = '1'
@@ -410,13 +411,103 @@ function prepararArrastar () {
     e.preventDefault()
     arrastos = 0
     aviso.hidden = true
-    const juntos = new DataTransfer()
-    for (const arquivo of [...entrada.files, ...e.dataTransfer.files]) juntos.items.add(arquivo)
-    entrada.files = juntos.files
-    mostrarAnexos(entrada)
-    document.querySelector('[data-envia-com-enter]')?.focus()
+    juntarArquivos(entrada, e.dataTransfer.files)
   })
 }
+
+function juntarArquivos (entrada, novos) {
+  const juntos = new DataTransfer()
+  for (const arquivo of [...entrada.files, ...novos]) juntos.items.add(arquivo)
+  entrada.files = juntos.files
+  mostrarAnexos(entrada)
+  document.querySelector('[data-envia-com-enter]')?.focus()
+}
+
+// Colar (Ctrl+V) no campo de escrever: a imagem copiada (um print da tela, o "Copiar imagem" do
+// navegador) ou os arquivos copiados se juntam aos escolhidos, como ao arrastar. Com texto junto,
+// cola o texto: as células copiadas do Excel ou do Word também vêm como imagem.
+document.addEventListener('paste', (e) => {
+  const entrada = e.target.closest?.('[data-envia-com-enter]')?.form.querySelector('[data-anexos-entrada]')
+  const copiado = e.clipboardData
+  if (!entrada || !copiado?.files.length || copiado.types.includes('text/plain')) return
+  e.preventDefault()
+  juntarArquivos(entrada, copiado.files)
+})
+
+// Gravar um áudio (o microfone, no lugar do enviar com o campo vazio; whatsapp/_macros.html,
+// send_buttons): a linha do campo dá lugar à faixa #gravando, com o tempo; a lixeira desiste e o
+// enviar manda o áudio pelo formulário, no campo escondido `gravacao` (o WhatsApp o converte em
+// mensagem de voz; o chat interno guarda como veio). O navegador só dá o microfone com HTTPS (ou
+// no localhost) e com a permissão da pessoa. Trocar de conversa no meio desiste (iniciar()).
+let gravacao = null // { form, gravador, enviar }
+
+function mostrarGravando (form, gravando) {
+  form.querySelector('[data-linha-escrever]').hidden = gravando
+  form.querySelector('#gravando').hidden = !gravando
+}
+
+function pararGravacao (enviar) {
+  if (!gravacao?.gravador) return
+  gravacao.enviar = enviar
+  gravacao.gravador.stop()
+}
+
+function gravar (botao) {
+  const form = botao.form
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    aviso(botao.dataset.erro, 5000)
+    return
+  }
+  gravacao = { form, gravador: null, enviar: false }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then((microfone) => {
+    // Trocou de conversa enquanto o navegador pedia a permissão.
+    if (!form.isConnected) {
+      microfone.getTracks().forEach((faixa) => faixa.stop())
+      gravacao = null
+      return
+    }
+    const gravador = new MediaRecorder(microfone)
+    const pedacos = []
+    const inicio = Date.now()
+    const tempo = form.querySelector('[data-grava-tempo]')
+    const relogio = setInterval(() => {
+      const s = Math.floor((Date.now() - inicio) / 1000)
+      tempo.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+    }, 250)
+    gravador.addEventListener('dataavailable', (e) => { if (e.data.size) pedacos.push(e.data) })
+    gravador.addEventListener('stop', () => {
+      clearInterval(relogio)
+      microfone.getTracks().forEach((faixa) => faixa.stop())
+      const enviar = gravacao.enviar
+      gravacao = null
+      if (!form.isConnected) return
+      mostrarGravando(form, false)
+      form.querySelector('[data-envia-com-enter]')?.focus()
+      if (!enviar || !pedacos.length) return
+      // O Chrome grava em WebM, o Firefox em OGG.
+      const tipo = gravador.mimeType || pedacos[0].type
+      const extensao = tipo.match(/^\w+\/(\w+)/)?.[1] || 'webm'
+      const audio = new DataTransfer()
+      audio.items.add(new File(pedacos, `audio.${extensao}`, { type: tipo }))
+      form.querySelector('[data-gravacao]').files = audio.files
+      form.requestSubmit()
+    })
+    gravacao.gravador = gravador
+    tempo.textContent = '0:00'
+    gravador.start()
+    mostrarGravando(form, true)
+  }, () => {
+    gravacao = null
+    aviso(botao.dataset.erro, 5000)
+  })
+}
+
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest?.('[data-gravar]')
+  if (botao && !gravacao) gravar(botao)
+  if (e.target.closest?.('[data-grava-cancela]')) pararGravacao(false)
+  if (e.target.closest?.('[data-grava-envia]')) pararGravacao(true)
+})
 
 // As fixadas trocam de lugar arrastando (li[data-fixada] da #lista-conversas): o item anda com o
 // mouse e, ao soltar, a nova ordem vai para o servidor. Enquanto arrasta, a lista não se atualiza
@@ -994,13 +1085,14 @@ document.addEventListener('change', (e) => {
   lista.value = ''
 })
 
-// Sem texto e sem arquivo, não envia.
+// Sem texto, sem arquivo e sem áudio gravado, não envia.
 document.addEventListener('submit', (e) => {
   const form = e.target
   if (form.id !== 'escrever') return
   const texto = form.querySelector('[data-envia-com-enter]')
   const arquivos = form.querySelector('[data-anexos-entrada]')
-  if (!texto?.value.trim() && !arquivos?.files.length) e.preventDefault()
+  const gravado = form.querySelector('[data-gravacao]')
+  if (!texto?.value.trim() && !arquivos?.files.length && !gravado?.files.length) e.preventDefault()
 }, true)
 
 // O progresso do envio dos arquivos.
@@ -1055,6 +1147,10 @@ document.addEventListener('htmx:afterRequest', (e) => {
   if (form?.id !== 'escrever') return
   const progresso = document.getElementById('progresso')
   if (progresso) progresso.hidden = true
+  // O áudio gravado sai do formulário também no erro (que aparece na conversa): senão iria de
+  // novo com o próximo texto.
+  const gravado = form.querySelector('[data-gravacao]')
+  if (gravado) gravado.value = ''
   if (!e.detail.successful) return
   form.reset()
   limparResposta()
