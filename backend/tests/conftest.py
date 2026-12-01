@@ -60,6 +60,15 @@ def _argon2_rapido() -> None:
     passwords._DUMMY = passwords._hasher.hash("referencia")
 
 
+@pytest.fixture(autouse=True)
+def _marca_sem_cache() -> None:
+    """A marca fica na memória do processo (system/router.py): cada teste começa com o banco vazio
+    e não pode ver a do teste anterior."""
+    from chamados.modules.system.router import forget_branding
+
+    forget_branding()
+
+
 def _tabelas() -> list[str]:
     """As tabelas que cada teste começa vazias, das filhas para as mães (a ordem das FKs)."""
     import chamados.db.models  # noqa: F401  (registra todos os modelos)

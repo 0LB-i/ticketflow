@@ -18,10 +18,24 @@ from typing import Any, BinaryIO, NamedTuple
 
 import structlog
 from fastapi import HTTPException, Request
-from sqlalchemy import Select, Text, column, delete, false, func, select, true, update, values
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import (
+    Select,
+    Text,
+    case,
+    cast,
+    column,
+    delete,
+    false,
+    func,
+    null,
+    select,
+    true,
+    update,
+    values,
+)
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 from starlette.concurrency import run_in_threadpool
 
@@ -93,6 +107,7 @@ NOT_MEDIA = "Escolha uma foto, um vídeo ou um áudio."
 MIN_FREE = 0.1
 # A ordem dos ticks: um estado só avança (o "entregue" atrasado não apaga o "lida").
 RANK = {"pending": 0, "sent": 1, "delivered": 2, "read": 3}
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 # Acesso -----------------------------------------------------------------------------------------
@@ -119,10 +134,8 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
 # Leitura ----------------------------------------------------------------------------------------
 
 
-async def unread_chats(db: AsyncSession, actor: Actor) -> int:
-    """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
-    as bloqueadas não contam."""
-    count = await db.scalar(
+def _unread_count(actor: Actor) -> Select[int]:
+    return (
         select(func.count())
         .select_from(WhatsAppChat)
         .join(WhatsAppChannel, WhatsAppChannel.id == WhatsAppChat.channel_id)
@@ -132,7 +145,12 @@ async def unread_chats(db: AsyncSession, actor: Actor) -> int:
             WhatsAppChat.blocked_at.is_(None),
         )
     )
-    return count or 0
+
+
+async def unread_chats(db: AsyncSession, actor: Actor) -> int:
+    """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
+    as bloqueadas não contam."""
+    return await db.scalar(_unread_count(actor)) or 0
 
 
 @dataclass
@@ -140,6 +158,67 @@ class ChatRow:
     chat: WhatsAppChat
     last: WhatsAppMessage | None
     pinned: bool = False
+
+
+def _list_order(position: Any, last_at: Any, chat_id: Any, oldest_first: bool) -> tuple[Any, ...]:
+    recent = (last_at.asc(), chat_id.asc()) if oldest_first else (last_at.desc(), chat_id.desc())
+    return (position.asc().nulls_last(), *recent)
+
+
+def _list_page(
+    channel: WhatsAppChannel,
+    user_id: int | None,
+    unread: bool,
+    oldest_first: bool,
+    search: str | None,
+) -> Any:
+    """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas."""
+    page = (
+        select(WhatsAppChat.id, WhatsAppChat.last_message_at, WhatsAppPin.position)
+        .outerjoin(
+            WhatsAppPin,
+            (WhatsAppPin.chat_id == WhatsAppChat.id) & (WhatsAppPin.user_id == user_id),
+        )
+        .where(
+            WhatsAppChat.channel_id == channel.id,
+            WhatsAppChat.last_message_at.is_not(None),
+            WhatsAppChat.blocked_at.is_(None),
+        )
+        .order_by(
+            *_list_order(
+                WhatsAppPin.position, WhatsAppChat.last_message_at, WhatsAppChat.id, oldest_first
+            )
+        )
+        .limit(CHATS)
+    )
+    if unread:
+        page = page.where(WhatsAppChat.unread > 0)
+    if search:
+        term = contains_pattern(search)
+        page = page.where(
+            func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
+            | func.unaccent(WhatsAppChat.display_name).ilike(
+                func.unaccent(term), escape=LIKE_ESCAPE
+            )
+            | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
+            | (
+                WhatsAppChat.jid.ilike(contains_pattern(digits), escape=LIKE_ESCAPE)
+                if (digits := phone_digits(search))
+                else false()
+            )
+        )
+    return page.subquery()
+
+
+def _last_message(chat_id: Any, *columns: Any) -> Any:
+    """A última mensagem de cada conversa (LATERAL: uma leitura do índice por conversa)."""
+    return (
+        select(*columns)
+        .where(WhatsAppMessage.chat_id == chat_id)
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .limit(1)
+        .lateral()
+    )
 
 
 async def list_chats(
@@ -160,51 +239,8 @@ async def list_chats(
     de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
     buscada para todas as conversas do número antes do LIMIT: a ordem começa pelas fixadas e não
     sai do índice."""
-
-    def order(position: Any, last_at: Any, chat_id: Any) -> tuple[Any, ...]:
-        recent = (
-            (last_at.asc(), chat_id.asc()) if oldest_first else (last_at.desc(), chat_id.desc())
-        )
-        return (position.asc().nulls_last(), *recent)
-
-    page = (
-        select(WhatsAppChat.id, WhatsAppChat.last_message_at, WhatsAppPin.position)
-        .outerjoin(
-            WhatsAppPin,
-            (WhatsAppPin.chat_id == WhatsAppChat.id) & (WhatsAppPin.user_id == user_id),
-        )
-        .where(
-            WhatsAppChat.channel_id == channel.id,
-            WhatsAppChat.last_message_at.is_not(None),
-            WhatsAppChat.blocked_at.is_(None),
-        )
-        .order_by(*order(WhatsAppPin.position, WhatsAppChat.last_message_at, WhatsAppChat.id))
-        .limit(CHATS)
-    )
-    if unread:
-        page = page.where(WhatsAppChat.unread > 0)
-    if search:
-        term = contains_pattern(search)
-        page = page.where(
-            func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
-            | func.unaccent(WhatsAppChat.display_name).ilike(
-                func.unaccent(term), escape=LIKE_ESCAPE
-            )
-            | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
-            | (
-                WhatsAppChat.jid.ilike(contains_pattern(digits), escape=LIKE_ESCAPE)
-                if (digits := phone_digits(search))
-                else false()
-            )
-        )
-    top = page.subquery()
-    last = (
-        select(WhatsAppMessage.id)
-        .where(WhatsAppMessage.chat_id == top.c.id)
-        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
-        .limit(1)
-        .lateral()
-    )
+    top = _list_page(channel, user_id, unread, oldest_first, search)
+    last = _last_message(top.c.id, WhatsAppMessage.id)
     message = aliased(WhatsAppMessage)
     query = (
         select(WhatsAppChat, message, top.c.position)
@@ -212,10 +248,88 @@ async def list_chats(
         .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
         .outerjoin(last, true())
         .outerjoin(message, message.id == last.c.id)
-        .order_by(*order(top.c.position, top.c.last_message_at, top.c.id))
+        .order_by(*_list_order(top.c.position, top.c.last_message_at, top.c.id, oldest_first))
     )
     rows = await db.execute(query)
     return [ChatRow(chat, msg, position is not None) for chat, msg, position in rows]
+
+
+@dataclass
+class ListState:
+    """O que muda a lista: `rows`, a impressão das conversas da página (as de list_chats, com o
+    que a lista mostra de cada uma e da última mensagem), e o resto do que ela mostra (se a pessoa
+    é responsável pelo número e os números das abas)."""
+
+    rows: str | None
+    manager: bool
+    whatsapp_unread: int
+    internal_unread: int
+
+
+async def list_state(
+    db: AsyncSession,
+    actor: Actor,
+    channel: WhatsAppChannel | None,
+    internal_unread: Select[int],
+    *,
+    unread: bool = False,
+    oldest_first: bool = False,
+    search: str | None = None,
+) -> ListState:
+    """Numa consulta só, sem montar as conversas: a atualização da lista (a cada 5 s) compara a
+    impressão e responde 204. `internal_unread`: as não lidas do chat interno (a aba Interno), que
+    o módulo dele monta."""
+    rows: Any = null()
+    manager: Any = false()
+    if channel is not None:
+        top = _list_page(channel, actor.user_id, unread, oldest_first, search)
+        last = _last_message(
+            top.c.id,
+            WhatsAppMessage.id,
+            WhatsAppMessage.status,
+            WhatsAppMessage.deleted_at,
+            WhatsAppMessage.edited_at,
+        )
+        each = func.json_build_array(
+            top.c.id,
+            top.c.position,
+            WhatsAppChat.last_message_at,
+            WhatsAppChat.unread,
+            WhatsAppChat.display_name,
+            WhatsAppChat.name,
+            WhatsAppChat.avatar_checked_at,
+            WhatsAppChat.avatar_path,
+            last.c.id,
+            last.c.status,
+            last.c.deleted_at,
+            last.c.edited_at,
+        )
+        rows = (
+            select(func.md5(cast(func.json_agg(aggregate_order_by(each, top.c.id)), Text)))
+            .select_from(top)
+            .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
+            .outerjoin(last, true())
+            .scalar_subquery()
+        )
+        manager = (
+            select(WhatsAppChannelManager.user_id)
+            .where(
+                WhatsAppChannelManager.channel_id == channel.id,
+                WhatsAppChannelManager.user_id == actor.user_id,
+            )
+            .exists()
+        )
+    row = (
+        await db.execute(
+            select(
+                rows,
+                manager,
+                _unread_count(actor).scalar_subquery(),
+                internal_unread.scalar_subquery(),
+            )
+        )
+    ).one()
+    return ListState(row[0], bool(row[1]), row[2] or 0, row[3] or 0)
 
 
 FOUND = 50  # mensagens achadas pela busca
@@ -256,6 +370,55 @@ async def list_messages(
         )
     ).all()
     return list(reversed(rows))
+
+
+def version(messages: Sequence[WhatsAppMessage]) -> str:
+    """O que a conversa aberta mostra: muda com mensagem nova, com os ticks, com o arquivo que
+    terminou de baixar, com a apagada e com a editada. A atualização a cada 3 s só troca a tela
+    quando muda (current_version, a mesma conta no banco)."""
+    last = messages[-1].id if messages else 0
+    ticks = sum(RANK.get(m.status, 0) for m in messages if m.from_me)
+    files = sum(1 for m in messages if m.media_path)
+    deleted = sum(1 for m in messages if m.deleted_at)
+    # A última edição em microssegundos (inteiros, como o banco conta): duas no mesmo segundo
+    # também mudam.
+    edited = max(
+        ((m.edited_at - EPOCH) // timedelta(microseconds=1) for m in messages if m.edited_at),
+        default=0,
+    )
+    return f"{last}-{ticks}-{files}-{deleted}-{edited}"
+
+
+async def current_version(db: AsyncSession, chat: WhatsAppChat) -> str:
+    """A version() das mensagens que a conversa mostra (as últimas `PAGE`), numa consulta só, sem
+    carregá-las."""
+    shown = (
+        select(WhatsAppMessage)
+        .where(WhatsAppMessage.chat_id == chat.id)
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .limit(PAGE)
+        .subquery()
+    )
+    rank = case(*((shown.c.status == status, n) for status, n in RANK.items()), else_=0)
+    newest = (
+        select(shown.c.id)
+        .order_by(shown.c.sent_at.desc(), shown.c.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    row = (
+        await db.execute(
+            select(
+                newest,
+                func.sum(case((shown.c.from_me, rank), else_=0)),
+                func.count(shown.c.media_path),
+                func.count(shown.c.deleted_at),
+                func.floor(func.extract("epoch", func.max(shown.c.edited_at)) * 1_000_000),
+            )
+        )
+    ).one()
+    last, ticks, files, deleted, edited = row
+    return f"{last or 0}-{int(ticks or 0)}-{files}-{deleted}-{int(edited or 0)}"
 
 
 async def replied(
@@ -1725,11 +1888,21 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]]) -> None:
 
 
 async def all_channels(db: AsyncSession) -> Sequence[WhatsAppChannel]:
-    return (await db.scalars(select(WhatsAppChannel).order_by(WhatsAppChannel.name))).all()
+    return (
+        await db.scalars(
+            select(WhatsAppChannel)
+            .options(selectinload(WhatsAppChannel.managers))
+            .order_by(WhatsAppChannel.name)
+        )
+    ).all()
 
 
 async def channel_by_id(db: AsyncSession, public_id: uuid.UUID) -> WhatsAppChannel:
-    channel = await db.scalar(select(WhatsAppChannel).where(WhatsAppChannel.public_id == public_id))
+    channel = await db.scalar(
+        select(WhatsAppChannel)
+        .options(selectinload(WhatsAppChannel.managers))
+        .where(WhatsAppChannel.public_id == public_id)
+    )
     if channel is None:
         raise HTTPException(404, CHANNEL_NOT_FOUND)
     return channel

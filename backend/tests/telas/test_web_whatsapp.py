@@ -204,7 +204,10 @@ def test_admin_cadastra_o_numero_escolhe_os_responsaveis_e_conecta(
     assert r.status_code == 200
     db.expire_all()
     assert canal.name == "Suporte 2" and canal.sign_messages is False  # sem o campo marcado
-    assert [m.user_id for m in canal.managers] == [ana.id]
+    responsaveis = select(WhatsAppChannelManager.user_id).where(
+        WhatsAppChannelManager.channel_id == canal.id
+    )
+    assert db.scalars(responsaveis).all() == [ana.id]
     # Salvar de novo com a mesma pessoa não troca nada (nem viola a chave).
     client.post(url, data={**dados, "responsaveis": [str(ana.public_id)], "assinar": "1"})
     db.expire_all()
@@ -1482,12 +1485,16 @@ def test_apagar_para_todos_so_a_propria_e_no_prazo(
     r = client.post(f"{base}/mensagem/{antiga.id}/apagar", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 422 and "até 2 dias depois do envio" in r.text
 
-    # O cliente apaga a dele no WhatsApp: aparece como apagada.
+    # O cliente apaga a dele no WhatsApp: aparece como apagada (a conversa aberta se atualiza).
+    versao = _versao(client.get(base).text)
     _chega(
         settings, {"type": "revoke", "channel": str(canal.public_id), "id": "M1", "jid": CLIENTE}
     )
     db.expire_all()
     assert do_cliente.deleted_at is not None and do_cliente.body is None
+    r = client.get(base, params={"versao": versao})
+    assert r.status_code == 200
+    assert client.get(base, params={"versao": _versao(r.text)}).status_code == 204
     html = client.get(base).text
     # No balão (com o ícone) e, por ser a última da conversa, na prévia da lista.
     assert html.count("</svg>Mensagem apagada</p>") == 1 and ">Oi<" not in html
@@ -1545,8 +1552,13 @@ def test_editar_so_o_proprio_texto_e_no_prazo(
     r = client.post(f"{base}/enviar", data={**dados, "texto": "Tarde"})
     assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
 
-    # O cliente edita a dele no WhatsApp: o texto novo, com "Editada".
+    # O cliente edita a dele no WhatsApp: o texto novo, com "Editada" (a conversa aberta se
+    # atualiza).
+    versao = _versao(client.get(base).text)
     _chega(settings, {**evento, "id": "M1", "jid": CLIENTE, "text": "Oi, tudo bem?"})
+    r = client.get(base, params={"versao": versao})
+    assert r.status_code == 200
+    assert client.get(base, params={"versao": _versao(r.text)}).status_code == 204
     html = client.get(base).text
     assert "Oi, tudo bem?" in html and html.count(">Editada<") == 2
 

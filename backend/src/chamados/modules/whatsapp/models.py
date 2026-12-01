@@ -85,8 +85,10 @@ class WhatsAppChannel(Base):
     )
 
     team: Mapped[Team] = relationship(lazy="joined")
+    # Só a administração do número usa (service.all_channels e channel_by_id carregam): a tela do
+    # chat lê o número a cada atualização e não precisa dos responsáveis.
     managers: Mapped[list["WhatsAppChannelManager"]] = relationship(
-        lazy="selectin", cascade="all, delete-orphan"
+        lazy="raise", cascade="all, delete-orphan"
     )
 
 

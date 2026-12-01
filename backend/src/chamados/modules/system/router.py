@@ -10,6 +10,7 @@ Alterar exige admin.settings, e toda mudança vai para a auditoria (docs/08 §8.
 import base64
 import binascii
 import hashlib
+import time
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
@@ -103,8 +104,24 @@ def _logo_url(key: str, sha: str | None) -> str | None:
     return f"/api/v1/branding/{LOGOS[key]}?v={sha[:12]}" if sha else None
 
 
-async def load_branding(db: AsyncSession) -> Branding:
-    # Toda tela lê a marca: uma consulta só. Dos logotipos vem só o hash, não a imagem.
+# Toda tela lê a marca (web/page.py): ela fica na memória do processo por BRANDING_TTL segundos.
+# Quem a muda (as rotas abaixo) lê de novo na hora; os outros workers do uvicorn, em até
+# BRANDING_TTL.
+BRANDING_TTL = 10.0
+_branding: dict[str, tuple[float, "Branding"]] = {}
+
+
+def forget_branding() -> None:
+    """Esquece a marca guardada (os testes: cada um começa com o banco vazio)."""
+    _branding.clear()
+
+
+async def load_branding(db: AsyncSession, *, fresh: bool = False) -> Branding:
+    now = time.monotonic()
+    cached = _branding.get("marca")
+    if cached is not None and not fresh and now - cached[0] < BRANDING_TTL:
+        return cached[1]
+    # Uma consulta só. Dos logotipos vem só o hash, não a imagem.
     rows = await db.execute(
         select(
             SystemSetting.key,
@@ -115,12 +132,14 @@ async def load_branding(db: AsyncSession) -> Branding:
         ).where(SystemSetting.key.in_(("locale", "colors", *LOGOS)))
     )
     values: dict[str, Any] = {key: value for key, value in rows}
-    return Branding(
+    branding = Branding(
         default_locale=values.get("locale") or "pt-BR",
         colors=values.get("colors"),
         logo_url=_logo_url("logo", values.get("logo")),
         report_logo_url=_logo_url("report_logo", values.get("report_logo")),
     )
+    _branding["marca"] = (now, branding)
+    return branding
 
 
 @router.get("/branding", response_model=Branding)
@@ -180,7 +199,7 @@ async def update_settings(data: SettingsUpdate, auth: Admin, request: Request, d
             after=after,
         )
     await db.commit()
-    return await load_branding(db)
+    return await load_branding(db, fresh=True)
 
 
 async def _save_logo(
@@ -208,7 +227,7 @@ async def _save_logo(
         after={"content_type": content_type, "bytes": len(raw), "sha256": sha},
     )
     await db.commit()
-    return await load_branding(db)
+    return await load_branding(db, fresh=True)
 
 
 async def _remove_logo(key: str, auth: Auth, request: Request, db: AsyncSession) -> Branding:
@@ -225,7 +244,7 @@ async def _remove_logo(key: str, auth: Auth, request: Request, db: AsyncSession)
         before={"sha256": logo["sha256"]},
     )
     await db.commit()
-    return await load_branding(db)
+    return await load_branding(db, fresh=True)
 
 
 @router.put("/admin/settings/logo", response_model=Branding)

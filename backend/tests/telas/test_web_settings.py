@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from chamados.modules.catalog.models import TicketStatus
 from chamados.modules.system.models import SystemSetting, WorkSchedule
+from chamados.modules.system.router import forget_branding
 from chamados.modules.system.work_hours import TZ
 from tests.conftest import consultas, criar_usuario, entrar, token_csrf
 
@@ -199,7 +200,8 @@ def test_expediente(client: TestClient, db: Session) -> None:
 
 
 def test_marca_lida_numa_consulta(client: TestClient, db: Session) -> None:
-    """Toda tela lê o idioma, as cores e o logotipo: numa consulta só, sem a imagem."""
+    """Toda tela lê o idioma, as cores e o logotipo: da memória (salvar lê de novo na hora) ou
+    numa consulta só, sem a imagem."""
     _admin(client, db)
     cores = {"brand": "#2563EB", "neutral": "#64748B", "background": "#FFFFFF"}
     client.post(URL, data=_form(client, default_locale="pt-BR", **cores))
@@ -207,9 +209,15 @@ def test_marca_lida_numa_consulta(client: TestClient, db: Session) -> None:
     client.post("/admin/empresa/logo", data=_form(client), files=arquivo)
     with consultas(client) as sql:
         r = client.get("/chamados")
-    settings = [q for q in sql if "FROM settings" in q]
-    # A marca numa só; a outra é a da lista de chamados (quantos por página).
-    assert len([q for q in settings if q.startswith("SELECT settings.key")]) == 1
-    assert len(settings) == 2
+    # Da memória, já com o que acabou de ser salvo; a consulta é a da lista de chamados (quantos
+    # por página).
+    assert [q for q in sql if q.startswith("SELECT settings.key")] == []
     assert "/api/v1/branding/logo?v=" in r.text
     assert "--tf-primary:" in r.text  # a folha das cores personalizadas
+    forget_branding()
+    with consultas(client) as sql:
+        r = client.get("/chamados")
+    settings = [q for q in sql if "FROM settings" in q]
+    assert len([q for q in settings if q.startswith("SELECT settings.key")]) == 1
+    assert len(settings) == 2
+    assert "/api/v1/branding/logo?v=" in r.text and "--tf-primary:" in r.text

@@ -66,14 +66,16 @@ def clear_cookies(response: Response, settings: Settings) -> None:
 
 async def load_session(db: AsyncSession, token: str, settings: Settings) -> UserSession | None:
     """Sessão válida: não revogada, dentro do prazo, ativa nas últimas horas e de usuário ativo."""
-    session = await db.scalar(
+    # Os grupos (com nome, para o de clientes) já vêm aqui, na mesma consulta (toda requisição
+    # passa por aqui): get_auth monta o Actor com eles.
+    rows = await db.execute(
         select(UserSession)
         .where(UserSession.token_hash == sha256(token))
-        # Os grupos (com nome, para o de clientes) já vêm aqui: get_auth monta o Actor com eles.
         .options(
-            joinedload(UserSession.user).selectinload(User.memberships).joinedload(TeamMember.team)
+            joinedload(UserSession.user).joinedload(User.memberships).joinedload(TeamMember.team)
         )
     )
+    session = rows.unique().scalar_one_or_none()
     t = now()
     if (
         session is None

@@ -27,7 +27,6 @@ from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
-from chamados.modules.whatsapp.service import RANK
 from chamados.web.formatting import format_date, format_international_phone
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 
@@ -174,49 +173,22 @@ def _order(value: str | None) -> str:
     return value if value in ORDERS else "recentes"
 
 
-def version(messages: list[WhatsAppMessage]) -> str:
-    """O que a conversa aberta mostra: muda com mensagem nova, com os ticks e com o arquivo que
-    terminou de baixar. A atualização a cada 3 s só troca a tela quando muda."""
-    last = messages[-1].id if messages else 0
-    ticks = sum(RANK.get(m.status, 0) for m in messages if m.from_me)
-    files = sum(1 for m in messages if m.media_path)
-    deleted = sum(1 for m in messages if m.deleted_at)
-    edited = max((m.edited_at.timestamp() for m in messages if m.edited_at), default=0)
-    return f"{last}-{ticks}-{files}-{deleted}-{edited:.0f}"
-
-
 def list_version(
-    rows: list[service.ChatRow],
-    found: list[tuple[WhatsAppMessage, WhatsAppChat]],
-    today: date,
-    manager: bool,
-    internal_unread: int = 0,
-    whatsapp_unread: int = 0,
+    state: service.ListState, found: list[tuple[WhatsAppMessage, WhatsAppChat]], today: date
 ) -> str:
-    """O que a lista mostra: muda com mensagem nova, os ticks, as não lidas, as fixadas, os nomes,
-    as fotos, o dia (a hora vira "Ontem") e as conversas não lidas do WhatsApp e do chat
-    interno (os números nas abas). A atualização a cada 5 s só troca a lista quando muda (204 sem
-    mudança): menos dados pela rede e a tela não se redesenha à toa."""
-    parts: list[object] = [today, manager, internal_unread, whatsapp_unread]
-    for row in rows:
-        c, last = row.chat, row.last
-        parts.append(
-            (
-                c.id,
-                c.last_message_at,
-                c.unread,
-                row.pinned,
-                c.display_name,
-                c.name,
-                c.avatar_checked_at,
-                c.avatar_path,
-                last.id if last else None,
-                last.status if last else None,
-                last.deleted_at if last else None,
-                last.edited_at if last else None,
-            )
-        )
-    parts.extend(m.id for m, _ in found)
+    """O que a lista mostra: as conversas (a impressão delas, service.list_state: mensagem nova, os
+    ticks, as não lidas, as fixadas, os nomes, as fotos), o dia (a hora vira "Ontem"), as
+    mensagens achadas pela busca e os números nas abas (as conversas não lidas do WhatsApp e do
+    chat interno). A atualização a cada 5 s só troca a lista quando muda (204 sem mudança): menos
+    dados pela rede e a tela não se redesenha à toa."""
+    parts = [
+        today,
+        state.rows,
+        state.manager,
+        state.internal_unread,
+        state.whatsapp_unread,
+        *(m.id for m, _ in found),
+    ]
     return hashlib.sha1(repr(parts).encode(), usedforsecurity=False).hexdigest()[:16]
 
 
@@ -290,27 +262,33 @@ async def _render(
         if list_changed:
             response.headers.update(LIST_CHANGED)
         return response
+    # Primeiro a impressão da lista (uma consulta): sem mudança, 204 sem montá-la.
+    unread, oldest_first, search = filtro == "nao_lidas", ordem == "antigas", q or None
+    state = await service.list_state(
+        db,
+        page.auth.actor,
+        channel,
+        internal_chat.unread_count(page.auth.actor.user_id),
+        unread=unread,
+        oldest_first=oldest_first,
+        search=search,
+    )
+    found = await service.search_messages(db, channel, q) if channel and q else []
+    lista = list_version(state, found, labels.today)
+    if known_list is not None and known_list == lista:
+        return Response(status_code=204)  # a atualização da lista: nada mudou
     rows = (
         await service.list_chats(
             db,
             channel,
             user_id=page.auth.actor.user_id,
-            unread=filtro == "nao_lidas",
-            oldest_first=ordem == "antigas",
-            search=q or None,
+            unread=unread,
+            oldest_first=oldest_first,
+            search=search,
         )
         if channel
         else []
     )
-    found = await service.search_messages(db, channel, q) if channel and q else []
-    manager = channel is not None and await service.is_manager(
-        db, page.auth.actor.user_id, channel.id
-    )
-    interno_nao_lidas = await internal_chat.unread_chats(db, page.auth.actor.user_id)
-    whatsapp_nao_lidas = await service.unread_chats(db, page.auth.actor)
-    lista = list_version(rows, found, labels.today, manager, interno_nao_lidas, whatsapp_nao_lidas)
-    if known_list is not None and known_list == lista:
-        return Response(status_code=204)  # a atualização da lista: nada mudou
     return page.render(
         "whatsapp/index.html",
         status_code=status_code,
@@ -325,9 +303,9 @@ async def _render(
         found=found,
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
-        manager=manager,
-        interno_nao_lidas=interno_nao_lidas,
-        whatsapp_nao_lidas=whatsapp_nao_lidas,
+        manager=state.manager,
+        interno_nao_lidas=state.internal_unread,
+        whatsapp_nao_lidas=state.whatsapp_unread,
     )
 
 
@@ -355,7 +333,7 @@ async def _conversation(
         "can_edit": lambda m: service.can_edit(m, page.auth.actor.user_id),
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
         "quick_replies": [] if empty else await quick_replies.list_for(db, page.auth.actor.user_id),
-        "version": version(messages),
+        "version": service.version(messages),
         "inline": service.inline_mime,
         "draft": draft,
         "error": error,
@@ -395,17 +373,11 @@ async def chat_page(
     q: str = "",
 ) -> Response:
     chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
-    messages = await service.list_messages(db, chat)
-    if versao is not None and versao == version(messages):
+    # A atualização a cada 3 s: a versão numa consulta, sem carregar as mensagens.
+    if versao is not None and versao == await service.current_version(db, chat):
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
     return await _render(
-        page,
-        db,
-        chat=chat,
-        filtro=_filter(filtro),
-        ordem=_order(ordem),
-        q=q.strip(),
-        messages=messages,
+        page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
     )
 
 
