@@ -33,6 +33,7 @@ import { pipeline } from 'node:stream/promises';
 import makeWASocket, {
   DisconnectReason,
   downloadMediaMessage,
+  fetchLatestWaWebVersion,
   jidNormalizedUser,
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
@@ -328,6 +329,24 @@ async function groupReceipt(channelId, channel, receipt) {
 // abrindo dois sockets na mesma sessão.
 const starting = new Map(); // id → a promessa do start em andamento
 
+// A versão do WhatsApp Web que a ponte diz ser. A da Baileys vem fixa no pacote e envelhece: velha,
+// o WhatsApp recusa a conexão (405), e nem a sessão volta nem o pareamento gera o QR code. A ponte
+// pergunta a atual ao WhatsApp Web e guarda; um 405 apaga, e a próxima conexão pergunta de novo.
+// Sem resposta, vai a da Baileys (e pergunta de novo na próxima).
+let webVersion = null;
+
+async function waVersion() {
+  if (webVersion) return webVersion;
+  const latest = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(10_000) });
+  if (!latest.isLatest) {
+    log('erro_na_versao', { error: String(latest.error?.message || latest.error) });
+    return latest.version;
+  }
+  webVersion = latest.version;
+  log('versao_do_whatsapp_web', { version: webVersion.join('.') });
+  return webVersion;
+}
+
 function start(id) {
   if (!starting.has(id)) starting.set(id, open(id).finally(() => starting.delete(id)));
   return starting.get(id);
@@ -341,6 +360,8 @@ async function open(id) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const { state, saveCreds } = await useMultiFileAuthState(dir);
   const channel = existing ?? { state: 'connecting', qr: null, phone: null, name: null, retries: 0 };
+  // O Conectar da tela no meio de uma queda: a reconexão marcada não abre outro socket depois.
+  clearTimeout(channel.retry);
   // groupFetching: as perguntas do socket anterior (morto) não servem a este.
   Object.assign(channel, { state: 'connecting', qr: null, stopping: false, groupFetching: new Map() });
   // Pareamento novo (sessão sem o número): os LIDs da sessão nova vão todos de novo.
@@ -350,6 +371,7 @@ async function open(id) {
   const sock = makeWASocket({
     auth: state,
     logger,
+    version: await waVersion(),
     browser: ['TicketFlow', 'Chrome', '120.0'],
     // O histórico vem uma vez só, no pareamento: pede tudo o que o celular mandar.
     syncFullHistory: true,
@@ -432,12 +454,15 @@ async function open(id) {
         log('desconectado_pelo_celular', { channel: id });
         return;
       }
+      // 405: o WhatsApp recusou a versão; a próxima conexão pergunta a atual.
+      if (code === 405) webVersion = null;
       channel.state = 'disconnected';
       channel.retries += 1;
       // 515: o WhatsApp pede para reconectar logo depois do pareamento.
       const delay = code === 515 ? 1000 : Math.min(60_000, 2000 * 2 ** Math.min(channel.retries, 5));
       log('reconectando', { channel: id, code, delay });
-      setTimeout(() => {
+      clearTimeout(channel.retry);
+      channel.retry = setTimeout(() => {
         if (channel.stopping || channel.sock) return;
         start(id).catch((error) => log('erro_ao_reconectar', { channel: id, error: String(error) }));
       }, delay);
