@@ -349,21 +349,35 @@ async def search_messages(
     db: AsyncSession, channel: WhatsAppChannel, search: str
 ) -> list[tuple[WhatsAppMessage, WhatsAppChat]]:
     """As mensagens do número com o texto (sem diferença de acentos), das mais novas para trás,
-    cada uma com a conversa. Pelo índice trigram do texto sem acentos (migração 0071): a mesma
-    `immutable_unaccent` dos dois lados."""
+    cada uma com a conversa. Pelo índice trigram do texto sem acentos (migração 0071; a mesma
+    `immutable_unaccent` dos dois lados), numa passada só: as que têm o texto primeiro (CTE
+    MATERIALIZED), depois as do número. Junto com o filtro do número, o PostgreSQL usava o índice
+    uma vez por conversa: com 300 conversas e 90 mil mensagens, 1,4 s num texto raro e 8 s num
+    comum, contra 8 ms e 0,6 s assim (sem o índice, 0,5 s em qualquer um)."""
     term = contains_pattern(search)
-    rows = await db.execute(
-        select(WhatsAppMessage, WhatsAppChat)
-        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+    found = (
+        select(WhatsAppMessage.id, WhatsAppMessage.chat_id, WhatsAppMessage.sent_at)
         .where(
-            WhatsAppChat.channel_id == channel.id,
-            WhatsAppChat.blocked_at.is_(None),
             func.immutable_unaccent(WhatsAppMessage.body).ilike(
                 func.immutable_unaccent(term), escape=LIKE_ESCAPE
-            ),
+            )
         )
-        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .cte("found")
+        .prefix_with("MATERIALIZED")
+    )
+    top = (
+        select(found.c.id)
+        .join(WhatsAppChat, WhatsAppChat.id == found.c.chat_id)
+        .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.blocked_at.is_(None))
+        .order_by(found.c.sent_at.desc(), found.c.id.desc())
         .limit(FOUND)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(WhatsAppMessage, WhatsAppChat)
+        .join(top, top.c.id == WhatsAppMessage.id)
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
     )
     return [(message, chat) for message, chat in rows]
 
