@@ -12,7 +12,7 @@ import re
 import secrets
 import shutil
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -242,11 +242,12 @@ async def list_chats(
     unread: bool = False,
     oldest_first: bool = False,
     search: str | None = None,
+    only: Collection[int] | None = None,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
     a última mensagem. As fixadas por `user_id` vêm antes, na ordem dela. `unread`: só as não
     lidas (as fixadas também); `search`: só as que têm o texto no nome (o de exibição também) ou no
-    número (sem diferença de acentos).
+    número (sem diferença de acentos); `only`: dessas, só estas (as linhas que mudaram).
 
     Primeiro as `CHATS` conversas da página (só a tabela das conversas), depois a última mensagem
     de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
@@ -263,17 +264,19 @@ async def list_chats(
         .outerjoin(message, message.id == last.c.id)
         .order_by(*_list_order(top.c.position, top.c.last_message_at, top.c.id, oldest_first))
     )
+    if only is not None:
+        query = query.where(top.c.id.in_(only))
     rows = await db.execute(query)
     return [ChatRow(chat, msg, position is not None) for chat, msg, position in rows]
 
 
 @dataclass
 class ListState:
-    """O que muda a lista: `rows`, a impressão das conversas da página (as de list_chats, com o
-    que a lista mostra de cada uma e da última mensagem), e o resto do que ela mostra (se a pessoa
-    é responsável pelo número e os números das abas)."""
+    """O que muda a lista: `rows`, a impressão de cada conversa da página, na ordem da lista (as de
+    list_chats: o id e um md5 do que a lista mostra dela e da última mensagem), e o resto do que
+    ela mostra (se a pessoa é responsável pelo número e os números das abas)."""
 
-    rows: str | None
+    rows: list[tuple[int, str]]
     manager: bool
     whatsapp_unread: int
     internal_unread: int
@@ -289,9 +292,9 @@ async def list_state(
     oldest_first: bool = False,
     search: str | None = None,
 ) -> ListState:
-    """Numa consulta só, sem montar as conversas: a atualização da lista (a cada 5 s) compara a
-    impressão e responde 204. `internal_unread`: as não lidas do chat interno (a aba Interno), que
-    o módulo dele monta."""
+    """Numa consulta só, sem montar as conversas: a atualização da lista compara as impressões e
+    responde 204, ou só as linhas que mudaram. `internal_unread`: as não lidas do chat interno (a
+    aba Interno), que o módulo dele monta."""
     rows: Any = null()
     manager: Any = false()
     if channel is not None:
@@ -303,13 +306,14 @@ async def list_state(
             WhatsAppMessage.deleted_at,
             WhatsAppMessage.edited_at,
         )
-        each = func.json_build_array(
-            top.c.id,
+        shown = func.json_build_array(
             top.c.position,
             WhatsAppChat.last_message_at,
             WhatsAppChat.unread,
             WhatsAppChat.display_name,
             WhatsAppChat.name,
+            WhatsAppChat.jid,
+            WhatsAppChat.is_group,
             WhatsAppChat.avatar_hash,
             WhatsAppChat.avatar_path,
             last.c.id,
@@ -317,8 +321,10 @@ async def list_state(
             last.c.deleted_at,
             last.c.edited_at,
         )
+        each = func.json_build_array(top.c.id, func.md5(cast(shown, Text)))
+        order = _list_order(top.c.position, top.c.last_message_at, top.c.id, oldest_first)
         rows = (
-            select(func.md5(cast(func.json_agg(aggregate_order_by(each, top.c.id)), Text)))
+            select(func.json_agg(aggregate_order_by(each, *order)))
             .select_from(top)
             .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
             .outerjoin(last, true())
@@ -342,7 +348,8 @@ async def list_state(
             )
         )
     ).one()
-    return ListState(row[0], bool(row[1]), row[2] or 0, row[3] or 0)
+    chats = [(int(chat_id), md5) for chat_id, md5 in row[0] or ()]
+    return ListState(chats, bool(row[1]), row[2] or 0, row[3] or 0)
 
 
 FOUND = 50  # mensagens achadas pela busca

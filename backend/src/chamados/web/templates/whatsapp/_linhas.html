@@ -1,0 +1,10 @@
+{#- A atualização da lista com as linhas que a tela tem (web/whatsapp.py, `linhas`): só as que
+    mudaram, a ordem de todas (`data-ordem`, as chaves) e as abas com as não lidas. O whatsapp.js
+    encaixa as linhas na lista que está na tela. -#}
+{%- from "whatsapp/_macros.html" import chat_row, sources with context %}
+{{ sources("whatsapp", interno_nao_lidas, whatsapp_nao_lidas) }}
+<ul id="lista-conversas" data-lista="{{ lista }}" data-ordem="{{ keys.values() | join('.') }}">
+  {%- for row in rows %}
+  {{ chat_row(row) }}
+  {%- endfor %}
+</ul>

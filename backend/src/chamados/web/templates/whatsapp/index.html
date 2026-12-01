@@ -6,7 +6,7 @@
     delas, para não perder o que está sendo digitado. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import chat_avatar, emoji_template, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import chat_avatar, chat_row, emoji_template, sources with context %}
 
 {% block title %}{{ chat and chat_label(chat) or t("whatsapp.titulo") }}{% endblock %}
 
@@ -34,7 +34,7 @@
       conversa troca só o #conversa, e o endereço daqui não muda. Só ela: os links da lista não
       levam (hx-disinherit). #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
-    {%- if channel %} hx-get="/whatsapp/lista{{ suffix }}&numero={{ channel.public_id }}&lista={{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="whatsapp-lista from:body, every 60s" data-so-visivel hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
+    {%- if channel %} hx-get="/whatsapp/lista{{ suffix }}&numero={{ channel.public_id }}" data-lista="{{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="whatsapp-lista from:body, every 60s" data-so-visivel hx-select="#conversas" hx-swap="outerHTML"{% endif %}>
     <h1 id="conversas-titulo" class="sr-only">{{ t("whatsapp.titulo") }}</h1>
     {{ sources("whatsapp", interno_nao_lidas, whatsapp_nao_lidas) }}
     {%- if channels | length > 1 %}
@@ -69,64 +69,7 @@
     {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
     <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/fixadas/ordem" data-csrf="{{ csrf_token }}">
       {%- for row in rows %}
-      {%- set item = row.chat %}
-      {%- set current = chat and chat.id == item.id %}
-      {#- Com o menu aberto, o item sobe acima dos de baixo: senão o seguinte cobre o menu e o clique abre a outra conversa. #}
-      <li class="group relative has-open:z-30"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
-        <a href="/whatsapp/conversa/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border py-3 pl-4 {{ 'pr-20' if manager else 'pr-11' }} {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }}"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
-          {{ chat_avatar(item) }}
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="flex items-baseline gap-2">
-              <span class="truncate font-medium">{{ chat_label(item) }}</span>
-              <span class="ml-auto shrink-0 text-xs {{ 'font-semibold text-primary' if item.unread else 'text-muted' }}">{{ when(item.last_message_at) }}</span>
-            </span>
-            <span class="flex items-center gap-1">
-              {%- if row.last and row.last.from_me and not row.last.deleted_at %}<span class="shrink-0 text-muted">{{ ticks(row.last.status) }}</span>{% endif %}
-              <span class="texto-whatsapp truncate text-sm text-muted">
-                {%- if row.last and row.last.deleted_at %}
-                {{ t("interno.apagada") }}
-                {%- elif row.last %}
-                {{ row.last.body | whatsapp(inline=True) if row.last.kind == "text" else t("whatsapp.tipos." ~ row.last.kind) }}
-                {%- endif -%}
-              </span>
-              {%- if item.unread %}
-              <span class="ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary">
-                <span class="sr-only">{{ t("whatsapp.naoLidas", n=item.unread) }}</span><span aria-hidden="true">{{ item.unread }}</span>
-              </span>
-              {%- endif %}
-            </span>
-          </span>
-        </a>
-        <div class="absolute top-1/2 right-2 flex -translate-y-1/2 items-center">
-        {#- O menu da conversa (a seta, ao passar o mouse): as opções que a pessoa pode usar. Hoje,
-            bloquear, só para os responsáveis pelo número; sem opção, a seta não aparece. #}
-        {%- if manager %}
-        <details data-menu class="group/menu relative">
-          <summary class="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-muted opacity-0 group-hover:opacity-100 group-open/menu:opacity-100 hover:bg-border hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
-            {{- icon("chevron-down", "size-4") -}}
-          </summary>
-          <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-40 rounded-md border border-border bg-surface p-1 shadow-lg">
-            {#- Volta para onde a tela está (#volta-whatsapp, no #conversa: a lista não muda ao trocar de conversa). #}
-            <form method="post" action="/whatsapp/conversa/{{ item.public_id }}/bloquear" hx-post="/whatsapp/conversa/{{ item.public_id }}/bloquear" hx-include="#volta-whatsapp" hx-swap="none" hx-confirm="{{ t('whatsapp.confirmarBloqueio') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button type="submit" role="menuitem" class="flex w-full items-center rounded px-3 py-2 text-left text-sm text-danger hover:bg-surface-raised">{{ t("whatsapp.bloquear") }}</button>
-            </form>
-          </div>
-        </details>
-        {%- endif %}
-        {#- Fixar e desafixar: o alfinete fica à vista nas fixadas; nas outras, ao passar o mouse. #}
-        <form method="post" action="/whatsapp/conversa/{{ item.public_id }}/fixar" hx-post="/whatsapp/conversa/{{ item.public_id }}/fixar" hx-swap="none">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="fixar" value="{{ '0' if row.pinned else '1' }}">
-          {%- set label = t("whatsapp.desafixar" if row.pinned else "whatsapp.fixar") %}
-          <button type="submit" class="group/alfinete inline-flex size-8 items-center justify-center rounded-md text-primary hover:bg-border focus-visible:opacity-100 {{ '' if row.pinned else 'opacity-0 group-hover:opacity-100' }}" title="{{ label }}" aria-label="{{ label }}">
-            {%- if row.pinned %}
-            <span class="group-hover/alfinete:hidden">{{ icon("pin", "size-4") }}</span><span class="hidden group-hover/alfinete:inline">{{ icon("pin-off", "size-4") }}</span>
-            {%- else %}{{ icon("pin", "size-4") }}{% endif -%}
-          </button>
-        </form>
-        </div>
-      </li>
+      {{ chat_row(row) }}
       {%- endfor %}
     </ul>
     {#- Na busca, as mensagens com o texto, das mais novas para trás; abrem a conversa. #}

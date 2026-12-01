@@ -849,6 +849,19 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert client.get(f"{url}/dados").status_code == 403
 
 
+def _atualizar_lista(html: str) -> str:
+    """O endereço da atualização da lista: o hx-get do #conversas, com a versão (o data-lista,
+    que o whatsapp.js manda)."""
+    achado = re.search(r'hx-get="(/whatsapp/lista[^"]+)" data-lista="(\w+)"', html)
+    assert achado is not None
+    return f"{achado.group(1).replace('&amp;', '&')}&lista={achado.group(2)}"
+
+
+def _linhas(html: str) -> list[str]:
+    """As chaves das linhas da lista (o data-v de cada <li>), na ordem."""
+    return re.findall(r'<li data-v="(\w+)"', html)
+
+
 def test_a_lista_so_volta_quando_muda(client: TestClient, db: Session, settings: Settings) -> None:
     criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
@@ -858,25 +871,74 @@ def test_a_lista_so_volta_quando_muda(client: TestClient, db: Session, settings:
     html = client.get(f"/whatsapp/conversa/{maria.public_id}").text
     # A conversa abre sem recarregar a página: os links da lista trocam só o #conversa.
     assert 'id="whatsapp"' in html and 'hx-boost="true" hx-target="#conversa"' in html
-    atualizar = re.search(r'hx-get="(/whatsapp/lista[^"]+)" hx-include="#conversa-aberta"', html)
-    assert atualizar is not None
+    assert re.search(
+        r'hx-get="/whatsapp/lista[^"]+" data-lista="\w+" hx-include="#conversa-aberta"', html
+    )
     # A conversa aberta vai junto, do #conversa-aberta (o hx-include).
     aberta = f"&aberta={maria.public_id}"
     assert f'id="conversa-aberta" name="aberta" value="{maria.public_id}"' in html
-    url = atualizar.group(1).replace("&amp;", "&") + aberta
+    url = _atualizar_lista(html) + aberta
     assert client.get(url).status_code == 204  # nada mudou
     _chega(settings, _msg(canal, "M2", "Mais uma"))
     r = client.get(url)
     assert r.status_code == 200 and "Mais uma" in r.text
     # O nome de exibição também muda a lista.
     assert 'aria-current="page"' in r.text  # a aberta, marcada
-    novo = re.search(r'hx-get="(/whatsapp/lista[^"]+)"', r.text)
-    assert novo is not None
-    url = novo.group(1).replace("&amp;", "&") + aberta
+    url = _atualizar_lista(r.text) + aberta
     assert client.get(url).status_code == 204
     dados = {"csrf_token": token_csrf(client), "nome": "Maria F."}
     client.post(f"/whatsapp/conversa/{maria.public_id}/nome-exibicao", data=dados)
     assert client.get(url).status_code == 200
+
+
+def test_a_atualizacao_da_lista_traz_so_as_linhas_que_mudaram(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    """Com 300 conversas, trocar a lista inteira custava ~700 ms no navegador: a tela manda as
+    linhas que tem (`linhas`) e recebe só as que mudaram, a ordem de todas e as abas."""
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    for i in range(3):
+        _chega(
+            settings, {**_msg(canal, f"M{i}", f"Oi {i}"), "jid": f"55119000000{i}@s.whatsapp.net"}
+        )
+    entrar(client, "ana@x.com")
+    html = client.get("/whatsapp").text
+    linhas = _linhas(html)
+    assert len(linhas) == 3
+    url = _atualizar_lista(html) + "&linhas=" + ".".join(linhas)
+    assert client.get(url).status_code == 204  # nada mudou
+    # Chegou mensagem na de baixo: só ela volta, e sobe.
+    _chega(
+        settings,
+        {
+            **_msg(canal, "M9", "Chegou agora"),
+            "jid": "551190000000@s.whatsapp.net",
+            "ts": int(datetime(2026, 11, 18, 14, 0, tzinfo=UTC).timestamp()),
+        },
+    )
+    r = client.get(url)
+    assert r.status_code == 200 and r.headers["HX-Lista"] == "linhas"
+    voltou = _linhas(r.text)
+    assert len(voltou) == 1 and "Chegou agora" in r.text
+    ordem = re.search(r'data-ordem="([\w.]+)"', r.text)
+    assert ordem is not None and ordem.group(1).split(".") == [voltou[0], linhas[0], linhas[1]]
+    assert 'id="abas-origem"' in r.text and 'id="conversas"' not in r.text
+    # A versão nova: com as linhas de agora, nada mudou.
+    agora = [voltou[0], linhas[0], linhas[1]]
+    lista = re.search(r'data-lista="(\w+)"', r.text)
+    assert lista is not None
+    url = re.sub(r"&lista=\w+", f"&lista={lista.group(1)}", url).split("&linhas=")[0]
+    assert client.get(url + "&linhas=" + ".".join(agora)).status_code == 204
+    # Virou responsável: o menu muda em todas as linhas.
+    db.add(WhatsAppChannelManager(channel_id=canal.id, user_id=ana.id))
+    db.commit()
+    r = client.get(url + "&linhas=" + ".".join(agora))
+    assert len(_linhas(r.text)) == 3 and "/bloquear" in r.text
+    # Sem as linhas (a primeira atualização) e na busca: a lista inteira.
+    assert 'id="conversas"' in client.get(url).text
+    r = client.get(url + "&q=Oi&linhas=" + ".".join(agora))
+    assert "HX-Lista" not in r.headers and 'id="conversas"' in r.text
 
 
 def test_abrir_pela_lista_troca_so_a_conversa(
@@ -1013,9 +1075,8 @@ def test_a_foto_so_avisa_e_muda_a_lista_quando_muda(
         """O ?v= da foto e a atualização da lista (com a impressão)."""
         html = client.get("/whatsapp").text
         v = re.search(rf"/whatsapp/conversa/{maria.public_id}/foto\?v=(\w+)", html)
-        lista = re.search(r'hx-get="(/whatsapp/lista[^"]+)"', html)
-        assert v is not None and lista is not None
-        return v.group(1), lista.group(1).replace("&amp;", "&")
+        assert v is not None
+        return v.group(1), _atualizar_lista(html)
 
     with _escuta(database_url) as escuta:
         _chega(settings, evento)

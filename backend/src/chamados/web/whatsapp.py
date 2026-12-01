@@ -28,6 +28,7 @@ from fastapi.responses import (
 from chamados.core.i18n import translate
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
+from chamados.modules.identity.sessions import cookie_names
 from chamados.modules.internal_chat import service as internal_chat
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import push, service
@@ -179,17 +180,30 @@ def _order(value: str | None) -> str:
     return value if value in ORDERS else "recentes"
 
 
+def row_keys(rows: list[tuple[int, str]], context: str) -> dict[int, str]:
+    """A chave de cada linha da lista (o `data-v` do <li>), na ordem: a impressão da conversa
+    (service.list_state: mensagem nova, os ticks, as não lidas, a fixada, os nomes, a foto) e o
+    que muda todas as linhas (`context`: o dia, que vira a hora em "Ontem"; se a pessoa é
+    responsável, o menu; os filtros nos links; o token dos formulários)."""
+    return {
+        chat_id: hashlib.sha1(f"{md5}|{context}".encode(), usedforsecurity=False).hexdigest()[:10]
+        for chat_id, md5 in rows
+    }
+
+
 def list_version(
-    state: service.ListState, found: list[tuple[WhatsAppMessage, WhatsAppChat]], today: date
+    state: service.ListState,
+    keys: dict[int, str],
+    found: list[tuple[WhatsAppMessage, WhatsAppChat]],
+    today: date,
 ) -> str:
-    """O que a lista mostra: as conversas (a impressão delas, service.list_state: mensagem nova, os
-    ticks, as não lidas, as fixadas, os nomes, as fotos), o dia (a hora vira "Ontem"), as
-    mensagens achadas pela busca e os números nas abas (as conversas não lidas do WhatsApp e do
-    chat interno). A atualização a cada 5 s só troca a lista quando muda (204 sem mudança): menos
-    dados pela rede e a tela não se redesenha à toa."""
+    """O que a lista mostra: as linhas (`keys`, na ordem), o dia, as mensagens achadas pela busca e
+    os números nas abas (as conversas não lidas do WhatsApp e do chat interno). A atualização da
+    lista só volta quando muda (204 sem mudança): menos dados pela rede e a tela não se redesenha
+    à toa."""
     parts = [
         today,
-        state.rows,
+        list(keys.values()),
         state.manager,
         state.internal_unread,
         state.whatsapp_unread,
@@ -217,6 +231,7 @@ async def _render(
     q: str = "",
     only_list: bool = False,
     known_list: str | None = None,
+    known_rows: str | None = None,
     messages: list[WhatsAppMessage] | None = None,
     draft: str = "",
     error: str | None = None,
@@ -291,9 +306,16 @@ async def _render(
         search=search,
     )
     found = await service.search_messages(db, channel, q) if channel and q else []
-    lista = list_version(state, found, labels.today)
+    csrf = page.request.cookies.get(cookie_names(page.request.app.state.settings).csrf, "")
+    keys = row_keys(state.rows, f"{labels.today}|{state.manager}|{suffix}|{csrf}")
+    lista = list_version(state, keys, found, labels.today)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
+    # A atualização da lista, com as linhas que a tela tem (`known_rows`): só as que mudaram
+    # (whatsapp/_linhas.html; o whatsapp.js as encaixa e põe todas na ordem). Na busca e sem
+    # conversas, a lista inteira.
+    known = set(known_rows.split(".")) if only_list and known_rows and keys and not q else None
+    changed = None if known is None else [i for i, key in keys.items() if key not in known]
     rows = (
         await service.list_chats(
             db,
@@ -302,10 +324,25 @@ async def _render(
             unread=unread,
             oldest_first=oldest_first,
             search=search,
+            only=changed,
         )
-        if channel
+        if channel and changed != []
         else []
     )
+    if known is not None:
+        response = page.render(
+            "whatsapp/_linhas.html",
+            status_code=status_code,
+            **screen,
+            rows=rows,
+            keys=keys,
+            lista=lista,
+            manager=state.manager,
+            interno_nao_lidas=state.internal_unread,
+            whatsapp_nao_lidas=state.whatsapp_unread,
+        )
+        response.headers["HX-Lista"] = "linhas"
+        return response
     return page.render(
         "whatsapp/index.html",
         status_code=status_code,
@@ -318,6 +355,7 @@ async def _render(
         channels=channels,
         rows=rows,
         found=found,
+        keys=keys,
         lista=lista,
         # As opções do menu de cada conversa (hoje, bloquear) dependem disto.
         manager=state.manager,
@@ -423,9 +461,11 @@ async def chat_list(
     ordem: str | None = None,
     q: str = "",
     lista: str | None = None,
+    linhas: str | None = None,
 ) -> Response:
-    """A lista de conversas (a atualização a cada 5 s; 204 quando nada mudou desde `lista`), com a
-    conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista, e o
+    """A atualização da lista de conversas: 204 quando nada mudou desde `lista`; com `linhas` (as
+    chaves das linhas que a tela tem, separadas por ponto), só as que mudaram e a ordem. A conversa
+    aberta vem marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista, e o
     endereço dela não muda)."""
     chat = None
     if aberta:
@@ -440,6 +480,7 @@ async def chat_list(
         q=q.strip(),
         only_list=True,
         known_list=lista,
+        known_rows=linhas,
     )
 
 

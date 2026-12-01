@@ -622,6 +622,51 @@ document.addEventListener('htmx:beforeRequest', (e) => {
   }
 })
 
+// A atualização da lista leva a versão dela (data-lista do #conversas) e as linhas que a tela tem
+// (o data-v de cada uma): sem mudança, 204; senão, só as linhas que mudaram, a ordem de todas e as
+// abas (whatsapp/_linhas.html, HX-Lista: linhas). Elas entram na lista que está na tela: as que
+// ficaram só mudam de lugar, sem montar 300 linhas de novo (~700 ms) nem perder a rolagem. Na
+// busca e sem conversas, a lista inteira, como antes. Faltando uma linha (não deveria), pede a
+// lista inteira.
+let listaInteira = false
+document.addEventListener('htmx:configRequest', (e) => {
+  const conversas = e.detail.elt
+  if (conversas?.id !== 'conversas') return
+  e.detail.parameters.lista = conversas.dataset.lista
+  const linhas = [...document.querySelectorAll('#lista-conversas > li[data-v]')].map((li) => li.dataset.v)
+  if (linhas.length && !listaInteira) e.detail.parameters.linhas = linhas.join('.')
+  listaInteira = false
+})
+document.addEventListener('htmx:beforeSwap', (e) => {
+  if (e.detail.target?.id !== 'conversas' || e.detail.xhr.getResponseHeader('HX-Lista') !== 'linhas') return
+  e.detail.shouldSwap = false
+  aplicarLinhas(e.detail.target, e.detail.xhr.responseText)
+})
+
+function aplicarLinhas (conversas, html) {
+  const resposta = document.createElement('template')
+  resposta.innerHTML = html
+  const ul = document.getElementById('lista-conversas')
+  const nova = resposta.content.getElementById('lista-conversas')
+  const novas = [...nova.children]
+  const linhas = new Map([...ul.children, ...novas].map((li) => [li.dataset.v, li]))
+  const ordem = nova.dataset.ordem.split('.')
+  if (!ordem.every((v) => linhas.has(v))) {
+    listaInteira = true
+    htmx.trigger(document.body, 'whatsapp-lista')
+    return
+  }
+  ordem.forEach((v, i) => {
+    const li = linhas.get(v)
+    if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] || null)
+  })
+  while (ul.children.length > ordem.length) ul.lastElementChild.remove()
+  novas.forEach((li) => htmx.process(li))
+  document.getElementById('abas-origem')?.replaceWith(resposta.content.getElementById('abas-origem'))
+  conversas.dataset.lista = nova.dataset.lista
+  marcarAberta()
+}
+
 // Responder: a mensagem escolhida aparece acima do campo e vai junto no envio (responde); o X
 // desiste.
 function limparResposta () {
