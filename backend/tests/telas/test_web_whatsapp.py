@@ -1195,6 +1195,31 @@ def test_a_tela_recebe_os_avisos_pelo_sse(
     assert "event: whatsapp" not in respostas["rui"].text
 
 
+def test_conversa_bloqueada_nao_abre_nem_pelo_endereco(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """Bloqueada pelo responsável, a conversa não existe para quem atende: nem pelo endereço
+    direto. A tela aberta nela volta para a lista."""
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    url = f"/whatsapp/conversa/{chat.public_id}"
+    entrar(client, "bia@x.com")
+    assert client.get(url).status_code == 200
+    chat.blocked_at = datetime.now(UTC)
+    db.commit()
+    assert client.get(url).status_code == 404
+    assert client.get(f"{url}/arquivo/1").status_code == 404
+    r = client.get(url, params={"versao": "x"}, headers={"HX-Request": "true"})
+    assert r.status_code == 404 and r.headers["HX-Redirect"] == "/whatsapp"
+    r = client.post(f"{url}/enviar", data={"csrf_token": token_csrf(client), "texto": "x"})
+    assert r.status_code == 404 and not ponte.enviadas
+    # A atualização da lista com ela aberta continua (sem ela).
+    r = client.get("/whatsapp/lista", params={"aberta": str(chat.public_id)})
+    assert r.status_code == 200 and "Maria Cliente" not in r.text
+
+
 def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
@@ -1837,6 +1862,121 @@ def test_apagar_para_todos_so_a_propria_e_no_prazo(
     assert html.count("</svg>Mensagem apagada</p>") == 1 and ">Oi<" not in html
 
 
+def test_aviso_de_apagar_ou_editar_so_vale_de_quem_escreveu(
+    db: Session, settings: Settings
+) -> None:
+    """O aviso traz o id da mensagem, que quem manda escolhe: um contato não reescreve a nossa
+    nem apaga a de outra conversa, e no grupo um participante não mexe na de outro."""
+    canal = _numero(db)
+    joao, ana, bia = (
+        "5511888880000@s.whatsapp.net",
+        "5511777770000@s.whatsapp.net",
+        "5511666660000@s.whatsapp.net",
+    )
+    _chega(
+        settings,
+        _msg(canal, "NOSSA", "O reembolso foi negado.", from_me=True, sender=None),
+        _msg(canal, "M1", "Segue o comprovante"),
+        _msg(canal, "J1", "Oi", jid=joao, sender=joao),
+        _msg(canal, "G1", "Pix: chave 1", jid=GRUPO_WA, sender=ana, chat_name="Grupo"),
+    )
+    aviso = {"channel": str(canal.public_id), "from_me": False}
+    _chega(
+        settings,
+        # O João, pela conversa dele, com os ids da conversa da Maria.
+        {**aviso, "type": "edit", "jid": joao, "sender": joao, "id": "NOSSA", "text": "Aprovado"},
+        {**aviso, "type": "revoke", "jid": joao, "sender": joao, "id": "M1"},
+        # A Maria, na conversa dela, com o id da nossa mensagem.
+        {
+            **aviso,
+            "type": "edit",
+            "jid": CLIENTE,
+            "sender": CLIENTE,
+            "id": "NOSSA",
+            "text": "Aprovado",
+        },
+        {**aviso, "type": "revoke", "jid": CLIENTE, "sender": CLIENTE, "id": "NOSSA"},
+        # No grupo, a Bia com o id da mensagem da Ana.
+        {
+            **aviso,
+            "type": "edit",
+            "jid": GRUPO_WA,
+            "sender": bia,
+            "id": "G1",
+            "text": "Pix: chave 2",
+        },
+        {**aviso, "type": "revoke", "jid": GRUPO_WA, "sender": bia, "id": "G1"},
+    )
+
+    def mensagem(wa_id: str) -> WhatsAppMessage:
+        db.expire_all()
+        found = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == wa_id))
+        assert found is not None
+        return found
+
+    assert (
+        mensagem("NOSSA").body == "O reembolso foi negado." and mensagem("NOSSA").deleted_at is None
+    )
+    assert mensagem("M1").deleted_at is None
+    assert mensagem("G1").body == "Pix: chave 1" and mensagem("G1").deleted_at is None
+    # Quem escreveu edita e apaga: a Ana no grupo, a Maria a dela e nós (pelo celular) a nossa.
+    _chega(
+        settings,
+        {
+            **aviso,
+            "type": "edit",
+            "jid": GRUPO_WA,
+            "sender": ana,
+            "id": "G1",
+            "text": "Pix: chave 3",
+        },
+        {**aviso, "type": "revoke", "jid": CLIENTE, "sender": CLIENTE, "id": "M1"},
+        {
+            **aviso,
+            "type": "edit",
+            "jid": CLIENTE,
+            "from_me": True,
+            "sender": None,
+            "id": "NOSSA",
+            "text": "Negado.",
+        },
+    )
+    assert mensagem("G1").body == "Pix: chave 3"
+    assert mensagem("M1").deleted_at is not None
+    assert mensagem("NOSSA").body == "Negado."
+
+
+def test_arquivo_baixado_so_entra_na_mensagem_de_quem_mandou(
+    db: Session, settings: Settings
+) -> None:
+    """O id é escolhido por quem manda: o arquivo de outra pessoa com o mesmo id não entra no lugar
+    do da mensagem, e o primeiro arquivo fica."""
+    canal = _numero(db)
+    ana, bia = "5511777770000@s.whatsapp.net", "5511666660000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "G1", None, jid=GRUPO_WA, sender=ana, kind="document", mime="application/pdf"),
+    )
+    arquivo = {
+        "type": "media",
+        "channel": str(canal.public_id),
+        "jid": GRUPO_WA,
+        "id": "G1",
+        "from_me": False,
+    }
+    _chega(settings, {**arquivo, "sender": bia, "path": "in/c/bia/G1", "mime": "application/pdf"})
+
+    def caminho() -> str | None:
+        db.expire_all()
+        return db.scalar(select(WhatsAppMessage.media_path).where(WhatsAppMessage.wa_id == "G1"))
+
+    assert caminho() is None
+    _chega(settings, {**arquivo, "sender": ana, "path": "in/c/ana/G1", "mime": "application/pdf"})
+    assert caminho() == "in/c/ana/G1"
+    _chega(settings, {**arquivo, "sender": ana, "path": "in/c/ana/outro", "mime": "text/html"})
+    assert caminho() == "in/c/ana/G1"
+
+
 def test_editar_so_o_proprio_texto_e_no_prazo(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
@@ -1864,7 +2004,7 @@ def test_editar_so_o_proprio_texto_e_no_prazo(
     assert minha.body == "Amanhã" and minha.edited_at is not None
     # A cópia da edição que o WhatsApp devolve (com a assinatura) não muda nada.
     evento = {"type": "edit", "channel": str(canal.public_id), "id": minha.wa_id}
-    _chega(settings, {**evento, "jid": CLIENTE, "text": "*Ana:*\nAmanhã"})
+    _chega(settings, {**evento, "jid": CLIENTE, "from_me": True, "text": "*Ana:*\nAmanhã"})
     db.expire_all()
     assert minha.body == "Amanhã"
 

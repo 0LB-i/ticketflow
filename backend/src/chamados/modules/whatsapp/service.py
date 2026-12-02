@@ -140,6 +140,10 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
     chat, channel = row
     if channel.team_id not in actor.teams:
         raise HTTPException(403, NO_ACCESS)
+    # A bloqueada pelo responsável não existe para quem atende (nem pelo endereço direto); só a
+    # administração do número a vê, para desbloquear.
+    if chat.blocked_at is not None:
+        raise HTTPException(404, NOT_FOUND)
     return chat
 
 
@@ -1835,10 +1839,35 @@ async def _ingest_status(db: AsyncSession, channel: WhatsAppChannel, event: dict
         message.status = status
 
 
+async def _authored(
+    db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]
+) -> WhatsAppMessage | None:
+    """A mensagem de um aviso de apagar ou editar, ou do arquivo baixado: na conversa do aviso e
+    só se quem o mandou escreveu a mensagem (nós, `from_me`; no grupo, o mesmo participante; na
+    conversa individual, o contato é o único outro). O id vem de quem manda e não basta: qualquer
+    um pode mandar um aviso com o id de uma mensagem alheia, de outra conversa ou do grupo."""
+    jid = str(event.get("jid"))
+    from_me = event.get("from_me") is True
+    query = (
+        select(WhatsAppMessage)
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+        .where(
+            WhatsAppChat.channel_id == channel.id,
+            WhatsAppChat.jid == jid,
+            WhatsAppMessage.wa_id == str(event.get("id")),
+            WhatsAppMessage.from_me.is_(from_me),
+        )
+    )
+    if not from_me and jid.endswith("@g.us"):
+        query = query.where(WhatsAppMessage.sender_jid == str(event.get("sender")))
+    return await db.scalar(query)
+
+
 async def _ingest_media(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
-    """A ponte baixou o arquivo de uma mensagem que chegou."""
-    message = await _message_of(db, channel, event)
-    if message is not None and event.get("path"):
+    """A ponte baixou o arquivo de uma mensagem que chegou. O primeiro fica: o mesmo id mandado de
+    novo não troca o arquivo de uma mensagem já guardada."""
+    message = await _authored(db, channel, event)
+    if message is not None and message.media_path is None and event.get("path"):
         message.media_path = str(event["path"])
         message.mime_type = event.get("mime") or message.mime_type
         message.file_size = event.get("size") or message.file_size
@@ -1846,7 +1875,7 @@ async def _ingest_media(db: AsyncSession, channel: WhatsAppChannel, event: dict[
 
 async def _ingest_revoke(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
     """Apagada para todos no WhatsApp (pelo cliente, ou a nossa pelo celular ou por aqui)."""
-    message = await _message_of(db, channel, event)
+    message = await _authored(db, channel, event)
     if message is not None and message.deleted_at is None:
         _erase(message)
 
@@ -1854,7 +1883,7 @@ async def _ingest_revoke(db: AsyncSession, channel: WhatsAppChannel, event: dict
 async def _ingest_edit(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
     """Editada no WhatsApp (pelo cliente, ou a nossa pelo celular ou por aqui). A nossa, editada
     daqui, volta com a assinatura: o `body` fica sem ela, como no envio."""
-    message = await _message_of(db, channel, event)
+    message = await _authored(db, channel, event)
     text = str(event.get("text") or "")
     if message is None or message.deleted_at is not None or not text:
         return

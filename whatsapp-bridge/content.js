@@ -330,10 +330,17 @@ export function messageEvent(channel, msg, { history = false } = {}) {
   if (!key?.remoteJid || !key.id || ignoredJid(key.remoteJid)) return null;
   const content = normalizeMessageContent(msg.message);
   if (!content) return null;
-  // Apagada para todos ou editada (por quem mandou): o aviso aponta a mensagem pelo id.
+  const jid = preferPhone(key.remoteJid, key.remoteJidAlt);
+  const group = jid.endsWith('@g.us');
+  const fromMe = Boolean(key.fromMe);
+  // Quem mandou no grupo; na conversa individual, o próprio contato (ou nós).
+  const sender = group ? preferPhone(key.participant, key.participantAlt) : fromMe ? null : jid;
+  // Apagada para todos ou editada: o aviso aponta a mensagem pelo id, com a conversa e quem o
+  // mandou. O id não basta: qualquer um pode mandar um aviso com o id de outra mensagem, e o
+  // TicketFlow só aplica o de quem escreveu a mensagem, na conversa dela.
   const protocol = content.protocolMessage;
   if (protocol?.key?.id) {
-    const target = { channel, id: protocol.key.id, jid: preferPhone(key.remoteJid, key.remoteJidAlt) };
+    const target = { channel, id: protocol.key.id, jid, from_me: fromMe, sender };
     if (Number(protocol.type) === 0) return { type: 'revoke', ...target };
     if (Number(protocol.type) === 14) {
       const edited = normalizeMessageContent(protocol.editedMessage);
@@ -343,9 +350,6 @@ export function messageEvent(channel, msg, { history = false } = {}) {
   }
   const described = describe(content);
   if (!described) return null;
-  const jid = preferPhone(key.remoteJid, key.remoteJidAlt);
-  const group = jid.endsWith('@g.us');
-  const fromMe = Boolean(key.fromMe);
   const context = contextOf(content);
   return {
     type: 'message',
@@ -353,8 +357,7 @@ export function messageEvent(channel, msg, { history = false } = {}) {
     id: key.id,
     jid,
     from_me: fromMe,
-    // Quem mandou no grupo; na conversa individual, o próprio contato (ou nós).
-    sender: group ? preferPhone(key.participant, key.participantAlt) : fromMe ? null : jid,
+    sender,
     push_name: msg.pushName || null,
     ts: timestamp(msg.messageTimestamp),
     history,

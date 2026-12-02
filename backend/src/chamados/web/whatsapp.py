@@ -433,7 +433,7 @@ async def chat_page(
     ordem: str | None = None,
     q: str = "",
 ) -> Response:
-    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    chat = await _chat(page, db, chat_id)
     # A atualização da conversa aberta (o aviso do SSE ou a reserva de 60 s): a versão numa
     # consulta, sem carregar as mensagens.
     if versao is not None and versao == await service.current_version(db, chat):
@@ -476,7 +476,12 @@ async def chat_list(
     endereço dela não muda)."""
     chat = None
     if aberta:
-        chat = await service.get_chat(db, page.auth.actor, _uuid(aberta) or uuid.UUID(int=0))
+        try:
+            chat = await service.get_chat(db, page.auth.actor, _uuid(aberta) or uuid.UUID(int=0))
+        except HTTPException as exc:
+            # A aberta acabou de ser bloqueada: a lista vem sem ela (a conversa volta à lista).
+            if exc.status_code != 404:
+                raise
     return await _render(
         page,
         db,
@@ -512,7 +517,7 @@ async def toggle_pin(
 ) -> Response:
     """Fixa (ou, com `fixar=0`, desafixa) a conversa no topo da lista de quem clicou."""
     check_csrf(page, csrf_token)
-    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    chat = await _chat(page, db, chat_id)
     if fixar == "0":
         await service.unpin(db, page.auth.actor.user_id, chat)
     else:
@@ -583,7 +588,14 @@ def _error(page: LoggedPage, exc: HTTPException | BridgeError) -> str:
 
 
 async def _chat(page: LoggedPage, db: DB, chat_id: str) -> WhatsAppChat:
-    return await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    """A conversa, com o acesso. A que sumiu com a tela aberta (bloqueada pelo responsável, ou
+    juntada à do número pelo LID) leva a tela de volta à lista, em vez de deixá-la parada."""
+    try:
+        return await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    except HTTPException as exc:
+        if exc.status_code == 404 and page.request.headers.get("HX-Request"):
+            exc.headers = {**(exc.headers or {}), "HX-Redirect": URL}
+        raise
 
 
 @router.get(URL + "/conversa/{chat_id}/dados")
@@ -870,7 +882,7 @@ async def forward(
 @router.get(URL + "/conversa/{chat_id}/foto")
 async def avatar(chat_id: str, request: Request, page: LoggedPageDep, db: DB) -> FileResponse:
     """A foto do contato ou do grupo (a URL leva `?v=` de quando foi olhada: muda com a foto)."""
-    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    chat = await _chat(page, db, chat_id)
     path = service.inside_media(media_dir(request.app.state.settings), chat.avatar_path)
     return FileResponse(
         path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"}
@@ -889,7 +901,7 @@ async def media(
     """O arquivo de uma mensagem, com o acesso da conversa. Foto, vídeo e áudio dos tipos que o
     navegador mostra abrem na tela; o resto (e todo o resto do cliente) só baixa. Com `baixar`
     (o Baixar da mensagem), até a foto baixa."""
-    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    chat = await _chat(page, db, chat_id)
     media = media_dir(request.app.state.settings)
     message, path = await service.chat_media(db, media, chat, message_id)
     show = service.inline_mime(message.mime_type)
@@ -922,7 +934,7 @@ async def send(
     """Envia o texto, os arquivos ou o áudio gravado (`gravacao`, como mensagem de voz); com
     `edita` (a mensagem escolhida no menu), edita o texto dela em vez de enviar outra."""
     check_csrf(page, csrf_token)
-    chat = await service.get_chat(db, page.auth.actor, _uuid(chat_id) or uuid.UUID(int=0))
+    chat = await _chat(page, db, chat_id)
     chosen = [f for f in arquivos or [] if f.filename]
     reply_to = int(responde) if responde.isdigit() else None
     try:

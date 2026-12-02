@@ -14,8 +14,19 @@ test('caminhos vindos do TicketFlow ficam dentro da pasta de mídia', () => {
   assert.equal(resolveInside('/m', 'out/../../x'), null);
 });
 
-test('o arquivo que chega leva o id, sem caracteres estranhos', () => {
-  assert.equal(incomingPath('c1', '3EB0/../X'), 'in/c1/3EB0____X');
+test('o arquivo que chega: a conversa, quem mandou e o id, sem caracteres estranhos', () => {
+  const jid = '5511999990000@s.whatsapp.net';
+  assert.equal(
+    incomingPath('c1', { jid, sender: jid, from_me: false, id: '3EB0/../X' }),
+    'in/c1/5511999990000_s_whatsapp_net/5511999990000_s_whatsapp_net/3EB0____X',
+  );
+  assert.equal(incomingPath('c1', { jid, sender: null, from_me: true, id: 'A' }), 'in/c1/5511999990000_s_whatsapp_net/me/A');
+  // O mesmo id mandado por outra pessoa (no grupo ou em outra conversa) não cai no mesmo arquivo.
+  const grupo = { jid: '1203@g.us', from_me: false, id: 'A' };
+  assert.notEqual(
+    incomingPath('c1', { ...grupo, sender: '5511888880000@s.whatsapp.net' }),
+    incomingPath('c1', { ...grupo, sender: '5511777770000@s.whatsapp.net' }),
+  );
 });
 
 test('reserva de disco: abaixo de 10% livre, não baixa', () => {

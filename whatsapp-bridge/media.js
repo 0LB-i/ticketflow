@@ -1,6 +1,6 @@
 // Arquivos do chat, na pasta `media` da ponte (WHATSAPP_DIR/media), que o TicketFlow também lê e
-// grava: `in/<canal>/<id>` o que chega, `out/<conversa>/…` o que os funcionários enviam. Os caminhos
-// trocados com o TicketFlow são relativos a ela.
+// grava: `in/<canal>/<conversa>/<remetente>/<id>` o que chega, `out/<conversa>/…` o que os
+// funcionários enviam. Os caminhos trocados com o TicketFlow são relativos a ela.
 
 import { statfsSync } from 'node:fs';
 import path from 'node:path';
@@ -27,9 +27,13 @@ export function resolveInside(root, relative) {
   return full.startsWith(path.resolve(root) + path.sep) ? full : null;
 }
 
-// O nome do arquivo de uma mensagem que chega: o id do WhatsApp, só com letras e números.
-export function incomingPath(channel, id) {
-  return path.join('in', channel, String(id).replace(/[^A-Za-z0-9]/g, '_'));
+// O arquivo de uma mensagem que chega: uma pasta por conversa e por quem mandou (`me`, as nossas),
+// e o id do WhatsApp, só com letras e números. O id é escolhido por quem manda: sem a conversa e o
+// remetente no caminho, outra pessoa mandaria um arquivo com o id de uma mensagem alheia e tomaria
+// o lugar do arquivo dela.
+export function incomingPath(channel, { jid, sender, from_me: fromMe, id }) {
+  const clean = (value) => String(value).replace(/[^A-Za-z0-9]/g, '_');
+  return path.join('in', channel, clean(jid), fromMe ? 'me' : clean(sender), clean(id));
 }
 
 // A foto de um contato ou grupo: uma por conversa, trocada quando muda.

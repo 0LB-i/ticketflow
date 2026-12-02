@@ -118,30 +118,35 @@ function download(id, channel, msg, event) {
       log('disco_quase_cheio', { channel: id });
       return;
     }
-    const relative = incomingPath(id, event.id);
+    const relative = incomingPath(id, event);
     const file = path.join(MEDIA, relative);
     mkdirSync(path.dirname(file), { recursive: true });
-    // Baixa ao lado e só troca no fim: o mesmo arquivo pode vir de novo (o histórico de um novo
-    // pareamento), e um download que falha não apaga nem corta o que já estava baixado.
-    const part = `${file}.part`;
-    const guard = idleGuard(DOWNLOAD_IDLE_MS);
-    try {
-      const stream = await guard.until(
-        downloadMediaMessage(msg, 'stream', {}, { logger, reuploadRequest: channel.sock?.updateMediaMessage }),
-      );
-      await pipeline(stream, guard.watch, createWriteStream(part), { signal: guard.signal });
-      renameSync(part, file);
-    } catch (error) {
-      rmSync(part, { force: true });
-      throw error;
-    } finally {
-      guard.done();
+    // O arquivo já baixado fica: o mesmo pode vir de novo (o histórico de um novo pareamento), e
+    // quem mandou não troca em silêncio o arquivo de uma mensagem antiga repetindo o id dela.
+    // Baixa ao lado e só troca no fim: um download que falha não deixa um arquivo cortado.
+    if (!existsSync(file)) {
+      const part = `${file}.part`;
+      const guard = idleGuard(DOWNLOAD_IDLE_MS);
+      try {
+        const stream = await guard.until(
+          downloadMediaMessage(msg, 'stream', {}, { logger, reuploadRequest: channel.sock?.updateMediaMessage }),
+        );
+        await pipeline(stream, guard.watch, createWriteStream(part), { signal: guard.signal });
+        renameSync(part, file);
+      } catch (error) {
+        rmSync(part, { force: true });
+        throw error;
+      } finally {
+        guard.done();
+      }
     }
     queue.push({
       type: 'media',
       channel: id,
       jid: event.jid,
       id: event.id,
+      from_me: event.from_me,
+      sender: event.sender,
       path: relative,
       mime: event.mime,
       size: statSync(file).size,
@@ -478,12 +483,13 @@ async function open(id) {
     for (const msg of messages || []) {
       const event = messageEvent(id, msg);
       if (!event) continue;
+      const pair = await withPhones(sock, msg, event);
+      if (pair) lids.push(pair);
+      // Apagada ou editada: só o aviso (a conversa e quem o mandou, pelo número, como a mensagem).
       if (event.type === 'revoke' || event.type === 'edit') {
         events.push(event);
         continue;
       }
-      const pair = await withPhones(sock, msg, event);
-      if (pair) lids.push(pair);
       if (isGroup(event.jid)) event.chat_name = await groupName(channel, event.jid);
       events.push(event);
       // O que enviamos daqui o TicketFlow já tem; o resto (inclusive o do celular), baixa.
@@ -524,12 +530,9 @@ async function open(id) {
     for (const msg of messages || []) {
       const event = messageEvent(id, msg, { history: true });
       if (!event) continue;
-      if (event.type === 'revoke' || event.type === 'edit') {
-        events.push(event);
-        continue;
-      }
       await withPhones(sock, msg, event);
       events.push(event);
+      if (event.type === 'revoke' || event.type === 'edit') continue;
       media.push([msg, event]);
     }
     queue.push(...events);

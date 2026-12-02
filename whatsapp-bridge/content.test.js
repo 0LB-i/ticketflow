@@ -199,7 +199,14 @@ test('apagada para todos: o aviso vira o evento com o id da mensagem', () => {
     key: key({ id: 'AVISO' }),
     message: { protocolMessage: { type: 0, key: { remoteJid: '5511999990000@s.whatsapp.net', id: 'M1' } } },
   });
-  assert.deepEqual(event, { type: 'revoke', channel: 'c1', id: 'M1', jid: '5511999990000@s.whatsapp.net' });
+  assert.deepEqual(event, {
+    type: 'revoke',
+    channel: 'c1',
+    id: 'M1',
+    jid: '5511999990000@s.whatsapp.net',
+    from_me: false,
+    sender: '5511999990000@s.whatsapp.net',
+  });
   // Outros avisos do protocolo continuam ignorados (a edição sem texto também).
   assert.equal(messageEvent('c1', { key: key(), message: { protocolMessage: { type: 3, key: { id: 'M1' } } } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: { protocolMessage: { type: 14, key: { id: 'M1' } } } }), null);
@@ -217,7 +224,31 @@ test('editada: o aviso vira o evento com o id e o texto novo', () => {
       },
     },
   });
-  assert.deepEqual(event, { type: 'edit', channel: 'c1', id: 'M1', jid: '5511999990000@s.whatsapp.net', text: 'Texto novo' });
+  assert.deepEqual(event, {
+    type: 'edit',
+    channel: 'c1',
+    id: 'M1',
+    jid: '5511999990000@s.whatsapp.net',
+    from_me: false,
+    sender: '5511999990000@s.whatsapp.net',
+    text: 'Texto novo',
+  });
+});
+
+test('apagada ou editada: o aviso leva quem o mandou (no grupo, o participante; o nosso, from_me)', () => {
+  const grupo = messageEvent('c1', {
+    key: key({ remoteJid: '1203@g.us', participant: '5511888880000@s.whatsapp.net' }),
+    message: { protocolMessage: { type: 0, key: { id: 'M1' } } },
+  });
+  assert.equal(grupo.jid, '1203@g.us');
+  assert.equal(grupo.from_me, false);
+  assert.equal(grupo.sender, '5511888880000@s.whatsapp.net');
+  const nosso = messageEvent('c1', {
+    key: key({ fromMe: true }),
+    message: { protocolMessage: { type: 14, key: { id: 'M1' }, editedMessage: { conversation: 'x' } } },
+  });
+  assert.equal(nosso.from_me, true);
+  assert.equal(nosso.sender, null);
 });
 
 test('mensagens de empresas (botões, lista, modelo, interativa) viram texto', () => {
