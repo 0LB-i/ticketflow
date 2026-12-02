@@ -49,8 +49,13 @@ sistemaEscuro.addEventListener('change', () => aplicarTema(temaSalvo()))
 aplicarTema(temaSalvo())
 
 // Fundo das mensagens do WhatsApp (menu do usuário). Como o tema, a escolha fica no navegador e o
-// tema.js a aplica antes da primeira pintura; o CSS do fundo está no input.css.
+// tema.js a aplica antes da primeira pintura; o CSS do fundo está no input.css. Sem escolha, segue
+// o tema (Grafite no escuro, Clara no claro); trocar o tema apaga a escolha e volta a segui-lo.
 const CHAVE_FUNDO = 'tf-fundo-whatsapp'
+
+function fundoDoTema() {
+  return document.documentElement.classList.contains('dark') ? 'grafite' : 'clara'
+}
 
 function aplicarFundo(fundo) {
   document.documentElement.dataset.fundoWhatsapp = fundo
@@ -69,7 +74,25 @@ document.addEventListener('click', (e) => {
   }
   aplicarFundo(opcao.dataset.fundo)
 })
-aplicarFundo(document.documentElement.dataset.fundoWhatsapp || 'clara')
+// Registrado depois do clique do tema: a classe .dark já está trocada.
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-tema]')) return
+  try {
+    localStorage.removeItem(CHAVE_FUNDO)
+  } catch {
+    // sem armazenamento, não há escolha salva
+  }
+  aplicarFundo(fundoDoTema())
+})
+sistemaEscuro.addEventListener('change', () => {
+  try {
+    if (localStorage.getItem(CHAVE_FUNDO)) return
+  } catch {
+    // sem armazenamento, segue o tema
+  }
+  aplicarFundo(fundoDoTema())
+})
+aplicarFundo(document.documentElement.dataset.fundoWhatsapp || fundoDoTema())
 
 // Menu lateral recolhido (só os ícones): o botão do cabeçalho alterna; a escolha fica no navegador
 // e o tema.js a aplica antes da primeira pintura.

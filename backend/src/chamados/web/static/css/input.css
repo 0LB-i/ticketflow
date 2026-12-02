@@ -368,7 +368,8 @@
    amostra do menu mostra a cor dela. Cada fundo é igual nos dois temas: um bloco de 960 px que se
    repete sem emenda (static/img/whatsapp/, gerados por um script de padrão doodle com ícones do
    Feather, MIT), mostrado a 480 px para os desenhos ficarem menores, com as bordas escurecidas.
-   Sem escolha (ou com um valor desconhecido no navegador), fica a Clara. */
+   Sem escolha, o tema.js põe a do tema (Grafite no escuro, Clara no claro); trocar o tema apaga a
+   escolha. Com um valor desconhecido no navegador, fica a Clara. */
 :root,
 [data-fundo-whatsapp='clara'] {
   --tf-conversa: #efe9e1;
