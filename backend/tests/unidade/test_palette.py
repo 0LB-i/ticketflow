@@ -91,7 +91,7 @@ def _tokens_do_css(css: str, seletor: str) -> dict[str, str]:
 def test_etiquetas_cumprem_os_contrastes() -> None:
     """As cores das etiquetas de status não mudam com a personalização: vivem só no input.css."""
     css = (Path(chamados.web.__file__).parent / "static/css/input.css").read_text()
-    claro = _tokens_do_css(css, ":root")
+    claro = _tokens_do_css(css, ".tema-claro")
     escuro = {**claro, **_tokens_do_css(css, ".dark")}
     for modo in (claro, escuro):
         for cor in ("blue", "violet", "teal", "green", "gray", "red"):
@@ -102,11 +102,11 @@ def test_cores_do_balao_cumprem_os_contrastes() -> None:
     """As cores do balão enviado de Meu perfil (input.css): o texto, a hora, o destaque, os tiques
     de lida e o erro legíveis em cada uma, nos dois temas."""
     css = (Path(chamados.web.__file__).parent / "static/css/input.css").read_text()
-    claro = _tokens_do_css(css, ":root")
+    claro = _tokens_do_css(css, ".tema-claro")
     escuro = {**claro, **_tokens_do_css(css, ".dark")}
     for cor in BUBBLES:
         for modo, seletor in (
-            (claro, f"[data-balao='{cor}']"),
+            (claro, f".tema-claro[data-balao='{cor}']"),
             (escuro, f".dark [data-balao='{cor}']"),
         ):
             balao = _tokens_do_css(css, seletor)
@@ -143,7 +143,7 @@ def test_folha_da_cor_personalizada_do_balao() -> None:
 def test_serie_do_periodo_anterior_no_css_e_a_da_paleta_original() -> None:
     css = (Path(chamados.web.__file__).parent / "static/css/input.css").read_text()
     for seletor, tokens in (
-        (":root", DEFAULT_PALETTE["light"]),
+        (".tema-claro", DEFAULT_PALETTE["light"]),
         (".dark", DEFAULT_PALETTE["dark"]),
     ):
         do_css = _tokens_do_css(css, seletor)
@@ -156,8 +156,8 @@ def test_cor_ja_legivel_fica_como_foi_escolhida() -> None:
 
 def test_folha_de_estilo_sobrepoe_os_dois_modos() -> None:
     css = stylesheet(PRESETS["azul"])
-    assert css.startswith("html:root{--tf-brand:#2563EB;")
-    assert "}@media screen{html.dark{--tf-brand:#2563EB;" in css  # a impressão sai no claro
+    assert css.startswith("html:root,.tema-claro{--tf-brand:#2563EB;")
+    assert "}@media screen{html.dark,.dark{--tf-brand:#2563EB;" in css  # a impressão sai no claro
 
 
 def test_folha_de_estilo_calculada_uma_vez_por_combinacao() -> None:

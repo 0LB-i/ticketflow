@@ -47,7 +47,10 @@
  * (bg-surface, text-muted, bg-primary…), nunca cores diretas como bg-orange-700.
  * Os valores são a escala orange/neutral do Tailwind até chegar o laranja oficial (questão 11).
  */
-:root {
+/* .tema-claro: a prévia do tema claro em Meu perfil, mesmo com a página no escuro (a do escuro
+   usa a própria classe .dark). */
+:root,
+.tema-claro {
   --tf-brand: #f97316;
   --tf-primary: #c2410c;
   --tf-primary-hover: #9a3412;
@@ -306,26 +309,6 @@
   --tf-balao: initial;
   --tf-balao-destaque: initial;
 }
-[data-balao='verde'] {
-  --tf-balao: #d9fdd3;
-  --tf-balao-destaque: #166534;
-}
-[data-balao='azul'] {
-  --tf-balao: #dbeafe;
-  --tf-balao-destaque: #1e40af;
-}
-[data-balao='roxo'] {
-  --tf-balao: #ede9fe;
-  --tf-balao-destaque: #5b21b6;
-}
-[data-balao='rosa'] {
-  --tf-balao: #fce7f3;
-  --tf-balao-destaque: #9d174d;
-}
-[data-balao='cinza'] {
-  --tf-balao: #e5e7eb;
-  --tf-balao-destaque: #1f2937;
-}
 @media screen {
   .dark[data-balao='verde'],
   .dark [data-balao='verde'] {
@@ -352,6 +335,33 @@
     --tf-balao: #262b33;
     --tf-balao-destaque: #d1d5db;
   }
+}
+/* Depois do escuro: na prévia do tema claro, .tema-claro vence o .dark [data-balao] da página
+   escura (mesma especificidade). */
+[data-balao='verde'],
+.tema-claro[data-balao='verde'] {
+  --tf-balao: #d9fdd3;
+  --tf-balao-destaque: #166534;
+}
+[data-balao='azul'],
+.tema-claro[data-balao='azul'] {
+  --tf-balao: #dbeafe;
+  --tf-balao-destaque: #1e40af;
+}
+[data-balao='roxo'],
+.tema-claro[data-balao='roxo'] {
+  --tf-balao: #ede9fe;
+  --tf-balao-destaque: #5b21b6;
+}
+[data-balao='rosa'],
+.tema-claro[data-balao='rosa'] {
+  --tf-balao: #fce7f3;
+  --tf-balao-destaque: #9d174d;
+}
+[data-balao='cinza'],
+.tema-claro[data-balao='cinza'] {
+  --tf-balao: #e5e7eb;
+  --tf-balao-destaque: #1f2937;
 }
 
 /* A pontinha do primeiro balão de uma sequência no chat (cauda-direita no enviado,
@@ -425,9 +435,11 @@
    a cor dela. Cada fundo é igual nos dois temas: um bloco de 960 px que se
    repete sem emenda (static/img/whatsapp/, gerados por um script de padrão doodle com ícones do
    Feather, MIT), mostrado a 480 px para os desenhos ficarem menores, com as bordas escurecidas.
-   Sem escolha, segue o tema: Grafite no escuro, Clara no claro. */
+   Sem escolha, segue o tema: Grafite no escuro, Clara no claro (também nas prévias de Meu perfil,
+   .dark e .tema-claro). */
 :root,
-[data-fundo-whatsapp='clara'] {
+[data-fundo-whatsapp='clara'],
+.tema-claro:not([data-fundo-whatsapp]) {
   --tf-conversa: #efe9e1;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.06)),
     url('/static/img/whatsapp/clara.svg');

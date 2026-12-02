@@ -48,13 +48,16 @@ document.addEventListener('click', (e) => {
 sistemaEscuro.addEventListener('change', () => aplicarTema(temaSalvo()))
 aplicarTema(temaSalvo())
 
-// Aparência do chat (Meu perfil): a cor do balão e o fundo escolhidos já aparecem na prévia, pelo
-// <html>, onde o servidor os põe depois de salvar (base.html). Sem salvar, recarregar desfaz.
+// Aparência do chat (Meu perfil): a cor do balão e o fundo escolhidos já aparecem nas prévias dos
+// dois temas ([data-previa]) e no <html>, onde o servidor os põe depois de salvar (base.html). Sem
+// salvar, recarregar desfaz.
 document.addEventListener('change', (e) => {
   const chave = e.target.dataset.aparencia // balao ou fundoWhatsapp
   if (!chave) return
-  if (e.target.value) document.documentElement.dataset[chave] = e.target.value
-  else delete document.documentElement.dataset[chave]
+  for (const alvo of [document.documentElement, ...document.querySelectorAll('[data-previa]')]) {
+    if (e.target.value) alvo.dataset[chave] = e.target.value
+    else delete alvo.dataset[chave]
+  }
 })
 // A cor personalizada: mexer no seletor marca a opção dela e troca a folha tf-balao pela da cor
 // (o servidor ajusta o texto para ela, palette.bubble_tokens), no máximo a cada 150 ms.

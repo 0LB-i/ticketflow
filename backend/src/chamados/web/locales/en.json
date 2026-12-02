@@ -98,7 +98,10 @@
     },
     "fundo": "Chat background",
     "fundoTema": "Follow the theme (Graphite when dark, Light when light)",
-    "previa": "Preview",
+    "previa": {
+      "claro": "Light theme",
+      "escuro": "Dark theme"
+    },
     "exemploContato": "Maria Souza",
     "exemploRecebida": "Good morning! Did you get yesterday's report?",
     "exemploEnviada": "Yes, we did. We're already looking into it.",
@@ -707,7 +710,10 @@
     "corFundo": "Background color",
     "corFundoDica": "Screen background in light mode.",
     "hexInvalido": "Use the #RRGGBB format.",
-    "previa": "Preview",
+    "previa": {
+      "claro": "Light theme",
+      "escuro": "Dark theme"
+    },
     "previaClaro": "Light mode",
     "previaEscuro": "Dark mode",
     "previaTitulo": "3rd floor printer",

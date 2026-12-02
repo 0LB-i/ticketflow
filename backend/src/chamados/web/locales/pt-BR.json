@@ -98,7 +98,10 @@
     },
     "fundo": "Fundo da conversa",
     "fundoTema": "Do tema (Grafite no escuro, Clara no claro)",
-    "previa": "Prévia",
+    "previa": {
+      "claro": "Tema claro",
+      "escuro": "Tema escuro"
+    },
     "exemploContato": "Maria Souza",
     "exemploRecebida": "Bom dia! Vocês receberam o relatório de ontem?",
     "exemploEnviada": "Recebemos, sim. Já estamos analisando.",
@@ -707,7 +710,10 @@
     "corFundo": "Cor de fundo",
     "corFundoDica": "Fundo das telas no modo claro.",
     "hexInvalido": "Use o formato #RRGGBB.",
-    "previa": "Prévia",
+    "previa": {
+      "claro": "Tema claro",
+      "escuro": "Tema escuro"
+    },
     "previaClaro": "Modo claro",
     "previaEscuro": "Modo escuro",
     "previaTitulo": "Impressora do 3º andar",

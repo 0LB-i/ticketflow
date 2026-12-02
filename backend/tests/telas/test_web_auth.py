@@ -76,7 +76,7 @@ def test_cores_personalizadas_no_html(client: TestClient, db: Session) -> None:
     db.add(SystemSetting(key="colors", value=cores))
     db.commit()
     r = client.get("/login")
-    assert '<style id="tf-cores">html:root{--tf-brand:#2563EB;' in r.text
+    assert '<style id="tf-cores">html:root,.tema-claro{--tf-brand:#2563EB;' in r.text
 
 
 def test_sair_exige_o_token_csrf(client: TestClient, db: Session) -> None:

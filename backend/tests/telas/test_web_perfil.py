@@ -168,6 +168,10 @@ def test_aparencia_do_chat(client: TestClient, db: Session) -> None:
     assert _aviso(html) == "Alterações salvas"
     assert re.search(r'name="balao" value="roxo"[^>]*checked', html)
     assert re.search(r'name="fundo" value="verde"[^>]*checked', html)
+    # As prévias dos dois temas, cada uma com a classe do tema e a escolha.
+    previas = re.findall(r'<div data-previa([^>]*) class="(tema-claro|dark) ', html)
+    escolha = ' data-balao="roxo" data-fundo-whatsapp="verde"'
+    assert previas == [(escolha, "tema-claro"), (escolha, "dark")]
     html = client.get("/chamados").text
     assert '<html lang="pt-BR" data-balao="roxo" data-fundo-whatsapp="verde">' in html
     client.post(f"{URL}/chat", data=_form(client, balao="", fundo="<b>"))
@@ -193,6 +197,7 @@ def test_cor_personalizada_do_balao(client: TestClient, db: Session) -> None:
     assert folha + "{--tf-balao:#1A2B3C;" in html
     html = client.get(URL).text
     assert re.search(r'name="balao" value="rgb"[^>]*checked', html)
+    assert html.count('<div data-previa data-balao="rgb" class=') == 2
     assert 'name="cor" value="#1a2b3c"' in html
     r = client.get(f"{URL}/balao", params={"cor": "#ffffff"})
     assert r.headers["content-type"].startswith("text/css") and "--tf-balao:#FFFFFF" in r.text

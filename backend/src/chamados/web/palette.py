@@ -281,8 +281,9 @@ def stylesheet(colors: Colors | None) -> str:
     """Folha que sobrepõe os tokens do input.css; vazia com as cores padrão.
 
     `html:root` e `html.dark` têm especificidade maior que `:root` e `.dark`, então valem em
-    qualquer ordem no <head>. O escuro, só na tela, como no input.css: a impressão sai sempre no
-    tema claro.
+    qualquer ordem no <head>; `.tema-claro` e `.dark` (as prévias do chat em Meu perfil) valem
+    porque a folha vem depois do app.css. O escuro, só na tela, como no input.css: a impressão sai
+    sempre no tema claro.
     """
     if not colors:
         return ""
@@ -301,7 +302,8 @@ def _stylesheet(brand: str, neutral: str, background: str) -> str:
     def rules(tokens: Tokens) -> str:
         return ";".join(f"--tf-{t}:{tokens[t]}" for t in TOKENS)
 
-    return f"html:root{{{rules(p['light'])}}}@media screen{{html.dark{{{rules(p['dark'])}}}}}"
+    light, dark = rules(p["light"]), rules(p["dark"])
+    return f"html:root,.tema-claro{{{light}}}@media screen{{html.dark,.dark{{{dark}}}}}"
 
 
 # --- cor personalizada do balão enviado (Meu perfil) ----------------------------------------

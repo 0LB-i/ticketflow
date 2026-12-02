@@ -106,51 +106,55 @@
       <form id="chat" method="post" action="/perfil/chat" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md md:p-6" aria-labelledby="chat-titulo">
         <h2 id="chat-titulo" class="font-semibold">{{ t("perfil.chat") }}</h2>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-          <div class="flex flex-col gap-4">
-            <fieldset class="flex flex-col gap-1">
-              <legend class="mb-1 font-medium">{{ t("perfil.balao") }}</legend>
-              {%- for value in [""] + bubbles | list %}
-              <label class="inline-flex items-center gap-2">
-                <input type="radio" name="balao" value="{{ value }}" data-aparencia="balao"{% if (user.chat_bubble or "") == value %} checked{% endif %} class="size-4 accent-(--tf-primary)">
-                <span data-balao="{{ value or 'padrao' }}" class="size-4 shrink-0 rounded-sm border border-border bg-balao-enviado" aria-hidden="true"></span>
-                {{ t("perfil.balaoCores." ~ value) if value else t("perfil.balaoPadrao") }}
-              </label>
-              {%- endfor %}
-              {#- Qualquer cor: o seletor do navegador; mexer nele já marca esta opção (app.js). #}
-              {%- set custom_checked = (user.chat_bubble or "").startswith("#") %}
-              <label class="inline-flex items-center gap-2">
-                <input type="radio" name="balao" value="rgb" data-aparencia="balao"{% if custom_checked %} checked{% endif %} class="size-4 accent-(--tf-primary)">
-                <input type="color" name="cor" value="{{ custom_color | lower }}" data-cor-balao class="h-5 w-8 shrink-0 cursor-pointer rounded-sm border border-border bg-surface p-0" aria-label="{{ t('perfil.balaoEscolherCor') }}">
-                {{ t("perfil.balaoPersonalizada") }}
-              </label>
-            </fieldset>
-            <fieldset class="flex flex-col gap-1">
-              <legend class="mb-1 font-medium">{{ t("perfil.fundo") }}</legend>
-              {%- for value in [""] + wallpapers | list %}
-              <label class="inline-flex items-center gap-2">
-                <input type="radio" name="fundo" value="{{ value }}" data-aparencia="fundoWhatsapp"{% if (user.chat_wallpaper or "") == value %} checked{% endif %} class="size-4 accent-(--tf-primary)">
-                {%- if value %}
-                <span data-fundo-whatsapp="{{ value }}" class="size-4 shrink-0 rounded-sm border border-border bg-conversa" aria-hidden="true"></span>
-                {{ t("fundoWhatsapp." ~ value) }}
-                {%- else %}
-                {#- Segue o tema: metade Clara, metade Grafite. #}
-                <span class="flex size-4 shrink-0 overflow-hidden rounded-sm border border-border" aria-hidden="true"><span data-fundo-whatsapp="clara" class="w-1/2 bg-conversa"></span><span data-fundo-whatsapp="grafite" class="w-1/2 bg-conversa"></span></span>
-                {{ t("perfil.fundoTema") }}
-                {%- endif %}
-              </label>
-              {%- endfor %}
-            </fieldset>
-          </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <fieldset class="flex flex-col gap-1">
+            <legend class="mb-1 font-medium">{{ t("perfil.balao") }}</legend>
+            {%- for value in [""] + bubbles | list %}
+            <label class="inline-flex items-center gap-2">
+              <input type="radio" name="balao" value="{{ value }}" data-aparencia="balao"{% if (user.chat_bubble or "") == value %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+              <span data-balao="{{ value or 'padrao' }}" class="size-4 shrink-0 rounded-sm border border-border bg-balao-enviado" aria-hidden="true"></span>
+              {{ t("perfil.balaoCores." ~ value) if value else t("perfil.balaoPadrao") }}
+            </label>
+            {%- endfor %}
+            {#- Qualquer cor: o seletor do navegador; mexer nele já marca esta opção (app.js). #}
+            {%- set custom_checked = (user.chat_bubble or "").startswith("#") %}
+            <label class="inline-flex items-center gap-2">
+              <input type="radio" name="balao" value="rgb" data-aparencia="balao"{% if custom_checked %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+              <input type="color" name="cor" value="{{ custom_color | lower }}" data-cor-balao class="h-5 w-8 shrink-0 cursor-pointer rounded-sm border border-border bg-surface p-0" aria-label="{{ t('perfil.balaoEscolherCor') }}">
+              {{ t("perfil.balaoPersonalizada") }}
+            </label>
+          </fieldset>
+          <fieldset class="flex flex-col gap-1">
+            <legend class="mb-1 font-medium">{{ t("perfil.fundo") }}</legend>
+            {%- for value in [""] + wallpapers | list %}
+            <label class="inline-flex items-center gap-2">
+              <input type="radio" name="fundo" value="{{ value }}" data-aparencia="fundoWhatsapp"{% if (user.chat_wallpaper or "") == value %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+              {%- if value %}
+              <span data-fundo-whatsapp="{{ value }}" class="size-4 shrink-0 rounded-sm border border-border bg-conversa" aria-hidden="true"></span>
+              {{ t("fundoWhatsapp." ~ value) }}
+              {%- else %}
+              {#- Segue o tema: metade Clara, metade Grafite. #}
+              <span class="flex size-4 shrink-0 overflow-hidden rounded-sm border border-border" aria-hidden="true"><span data-fundo-whatsapp="clara" class="w-1/2 bg-conversa"></span><span data-fundo-whatsapp="grafite" class="w-1/2 bg-conversa"></span></span>
+              {{ t("perfil.fundoTema") }}
+              {%- endif %}
+            </label>
+            {%- endfor %}
+          </fieldset>
+        </div>
+        {#- As prévias nos dois temas, cada uma com a própria classe (.tema-claro ou .dark, input.css)
+            e a escolha (data-previa: o app.js troca junto com o <html>). #}
+        {%- set preview_bubble = "rgb" if custom_checked else user.chat_bubble %}
+        <div class="grid gap-4 md:grid-cols-2">
+          {%- for theme, theme_class in (("claro", "tema-claro"), ("escuro", "dark")) %}
           <div class="flex flex-col gap-1">
-            <p class="font-medium" id="previa-titulo">{{ t("perfil.previa") }}</p>
-            <div class="flex min-h-64 flex-1 flex-col justify-end gap-0.5 overflow-hidden rounded-lg border border-border bg-conversa fundo-whatsapp px-6 py-4" role="img" aria-labelledby="previa-titulo">
+            <p class="font-medium" id="previa-{{ theme }}">{{ t("perfil.previa." ~ theme) }}</p>
+            <div data-previa{% if preview_bubble %} data-balao="{{ preview_bubble }}"{% endif %}{% if user.chat_wallpaper %} data-fundo-whatsapp="{{ user.chat_wallpaper }}"{% endif %} class="{{ theme_class }} flex min-h-64 flex-col justify-end gap-0.5 overflow-hidden rounded-lg border border-border bg-conversa fundo-whatsapp px-6 py-4 text-fg" role="img" aria-labelledby="previa-{{ theme }}">
               <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ t("whatsapp.hoje") }}</p>
-              <div class="relative flex max-w-[80%] flex-col gap-1 self-start rounded-lg rounded-tl-none bg-surface px-3 py-2 shadow-sm cauda-esquerda">
+              <div class="relative flex max-w-[85%] flex-col gap-1 self-start rounded-lg rounded-tl-none bg-surface px-3 py-2 shadow-sm cauda-esquerda">
                 <p class="text-sm">{{ t("perfil.exemploRecebida") }}</p>
                 <p class="self-end text-xs text-muted">09:41</p>
               </div>
-              <div class="relative mt-1.5 flex max-w-[80%] flex-col gap-1 self-end rounded-lg rounded-tr-none bg-balao-enviado px-3 py-2 shadow-sm cauda-direita">
+              <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-end rounded-lg rounded-tr-none bg-balao-enviado px-3 py-2 shadow-sm cauda-direita">
                 <span class="block rounded-md border-l-4 border-primary bg-bg/60 px-2 py-1 text-sm">
                   <span class="block font-semibold text-primary">{{ t("perfil.exemploContato") }}</span>
                   <span class="line-clamp-2 text-muted">{{ t("perfil.exemploRecebida") }}</span>
@@ -158,12 +162,13 @@
                 <p class="text-sm">{{ t("perfil.exemploEnviada") }}</p>
                 <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:42<span class="text-blue-fg">{{ icon("check-check", "size-4") }}</span></p>
               </div>
-              <div class="relative flex max-w-[80%] flex-col gap-1 self-end rounded-lg bg-balao-enviado px-3 py-2 shadow-sm">
+              <div class="relative flex max-w-[85%] flex-col gap-1 self-end rounded-lg bg-balao-enviado px-3 py-2 shadow-sm">
                 <p class="text-sm">{{ t("perfil.exemploEnviada2") }}</p>
                 <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:42<span>{{ icon("check-check", "size-4") }}</span></p>
               </div>
             </div>
           </div>
+          {%- endfor %}
         </div>
         <div>
           <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
