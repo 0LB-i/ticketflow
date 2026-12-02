@@ -6,6 +6,8 @@ try {
   var dark =
     t === 'escuro' || (t === 'automatico' && matchMedia('(prefers-color-scheme: dark)').matches)
   if (dark) document.documentElement.classList.add('dark')
+  // O menu lateral recolhido (só os ícones), escolhido no botão do cabeçalho (static/js/app.js).
+  if (localStorage.getItem('tf-menu') === 'recolhido') document.documentElement.dataset.menu = 'recolhido'
   // O fundo das mensagens do WhatsApp, escolhido no menu do usuário (static/js/app.js).
   var fundo = localStorage.getItem('tf-fundo-whatsapp')
   if (fundo) document.documentElement.dataset.fundoWhatsapp = fundo

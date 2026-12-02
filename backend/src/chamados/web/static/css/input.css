@@ -37,6 +37,11 @@
   }
 }
 
+/* Menu lateral recolhido (só os ícones): data-menu="recolhido" no <html>, posto pelo tema.js e
+   pelo botão do cabeçalho (app.js). Vale só dentro do #menu-lateral: a gaveta do celular usa o
+   mesmo side_nav() e continua com os nomes. */
+@custom-variant recolhido (&:where([data-menu='recolhido'] #menu-lateral, [data-menu='recolhido'] #menu-lateral *));
+
 /*
  * Tokens da identidade visual (docs/17 §17.2). Os componentes usam só estes nomes
  * (bg-surface, text-muted, bg-primary…), nunca cores diretas como bg-orange-700.

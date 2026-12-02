@@ -3,6 +3,7 @@
     "nome": "TicketFlow",
     "abrirMenu": "Abrir menu",
     "fecharMenu": "Fechar menu",
+    "recolherMenu": "Recolher ou expandir o menu",
     "pularParaConteudo": "Pular para o conteúdo",
     "buscar": "Buscar chamado (número ou texto)"
   },

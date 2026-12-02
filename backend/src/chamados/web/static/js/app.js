@@ -71,6 +71,24 @@ document.addEventListener('click', (e) => {
 })
 aplicarFundo(document.documentElement.dataset.fundoWhatsapp || 'clara')
 
+// Menu lateral recolhido (só os ícones): o botão do cabeçalho alterna; a escolha fica no navegador
+// e o tema.js a aplica antes da primeira pintura.
+const botaoMenu = document.querySelector('[data-recolhe-menu]')
+if (botaoMenu) {
+  const raiz = document.documentElement
+  const marcar = () => botaoMenu.setAttribute('aria-expanded', String(raiz.dataset.menu !== 'recolhido'))
+  marcar()
+  botaoMenu.addEventListener('click', () => {
+    if (raiz.dataset.menu === 'recolhido') delete raiz.dataset.menu
+    else raiz.dataset.menu = 'recolhido'
+    try {
+      if (raiz.dataset.menu) localStorage.setItem('tf-menu', 'recolhido')
+      else localStorage.removeItem('tf-menu')
+    } catch (e) {}
+    marcar()
+  })
+}
+
 // Diálogos nativos (<dialog>): o botão com data-abre-dialogo="id" abre; data-fecha-dialogo e o
 // clique fora (no fundo escurecido) fecham. Esc o navegador já trata.
 document.addEventListener('click', (e) => {

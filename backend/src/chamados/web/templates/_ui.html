@@ -49,11 +49,11 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {% macro logo() -%}
 <span class="inline-flex items-center gap-2 text-base font-bold text-fg">
   {%- if branding.logo_url %}
-  <img src="{{ branding.logo_url }}" alt="" class="h-7 max-w-24 shrink-0 object-contain">
+  <img src="{{ branding.logo_url }}" alt="" class="h-7 max-w-24 shrink-0 object-contain recolhido:max-w-10">
   {%- else %}
   <svg viewBox="0 0 32 32" class="size-7 shrink-0" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--tf-brand)"/><path d="M9 9h14v4h-5v12h-4V13H9z" fill="#fff"/></svg>
   {%- endif %}
-  {{ t("app.nome") }}
+  <span class="recolhido:sr-only">{{ t("app.nome") }}</span>
 </span>
 {%- endmacro %}
 
@@ -125,15 +125,16 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
   {%- set visible = namespace(items=[]) %}
   {%- for item in items if not item[3] or page.can(item[3]) %}{% set visible.items = visible.items + [item] %}{% endfor %}
   {%- if visible.items %}
-  <div class="flex flex-col gap-1">
+  <div class="flex flex-col gap-1 {{ 'recolhido:border-t recolhido:border-border recolhido:pt-4' if title }}">
     {%- if title %}
-    <p class="px-3 pb-1 text-xs font-semibold text-muted uppercase">{{ t(title) }}</p>
+    <p class="px-3 pb-1 text-xs font-semibold text-muted uppercase recolhido:sr-only">{{ t(title) }}</p>
     {%- endif %}
     {%- for to, label, name, _ in visible.items %}
     {%- set active = path == to or path.startswith(to ~ "/") %}
-    {#- A agenda não é pré-carregada: abri-la apaga o aviso. #}
-    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to != "/agenda" %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %}>
-      {{ icon(name) }} {{ t(label) }}
+    {#- A agenda não é pré-carregada: abri-la apaga o aviso. Recolhido, o nome vira dica (title) e
+        o aviso da agenda vai para o canto do ícone. #}
+    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to != "/agenda" %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
+      {{ icon(name, "size-5 shrink-0") }} <span class="truncate recolhido:sr-only">{{ t(label) }}</span>
       {%- if to == "/agenda" and alerts %}
       <span id="aviso-agenda" hx-get="/agenda/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
       {%- endif %}

@@ -8,14 +8,16 @@
 
 <div class="flex min-h-dvh">
   {#- Menu lateral fixo a partir de 768 px #}
-  <aside class="hidden w-60 shrink-0 border-r border-border bg-surface md:block">
-    <div class="flex h-14 items-center border-b border-border px-4">{{ logo() }}</div>
+  {#- Recolhido (botão do cabeçalho), mostra só os ícones (variante recolhido: no input.css). #}
+  <aside id="menu-lateral" class="hidden w-60 shrink-0 border-r border-border bg-surface md:block recolhido:w-16">
+    <div class="flex h-14 items-center border-b border-border px-4 recolhido:justify-center recolhido:px-0">{{ logo() }}</div>
     {{ side_nav(alerts=True) }}
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
     <header class="flex h-14 items-center gap-2 border-b border-border bg-surface px-4 md:justify-end">
       <button type="button" data-abre-dialogo="gaveta" class="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-raised md:hidden" aria-label="{{ t('app.abrirMenu') }}">{{ icon("menu") }}</button>
+      <button type="button" data-recolhe-menu aria-controls="menu-lateral" aria-expanded="true" title="{{ t('app.recolherMenu') }}" class="hidden size-10 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg md:inline-flex" aria-label="{{ t('app.recolherMenu') }}">{{ icon("panel-left") }}</button>
       {#- Gaveta com o menu no celular #}
       <dialog id="gaveta" aria-label="{{ t('menu.titulo') }}" class="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50 md:hidden">
         <div class="flex h-14 items-center justify-between border-b border-border px-4">

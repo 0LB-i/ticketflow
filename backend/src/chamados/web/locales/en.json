@@ -3,6 +3,7 @@
     "nome": "TicketFlow",
     "abrirMenu": "Open menu",
     "fecharMenu": "Close menu",
+    "recolherMenu": "Collapse or expand the menu",
     "pularParaConteudo": "Skip to content",
     "buscar": "Search tickets (number or text)"
   },
