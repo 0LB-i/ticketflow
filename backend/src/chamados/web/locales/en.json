@@ -924,7 +924,28 @@
     "comoUsar": "How to use",
     "comoUsarApi": "In the API, send the token in the Authorization header:",
     "comoUsarMcp": "For an AI assistant, through the MCP server: in Claude Code, run this in a terminal (with the token in place of tf_…):",
-    "mcpOutros": "In another MCP client, use the address {url} (Streamable HTTP) with the same Authorization header. Without the create and edit permissions on Tickets, the assistant can look things up but not change anything."
+    "mcpOutros": "In another MCP client, use the address {url} (Streamable HTTP) with the same Authorization header. Without the create and edit permissions on Tickets, the assistant can look things up but not change anything.",
+    "whatsapp": {
+      "titulo": "WhatsApp reach",
+      "ajuda": "The numbers and conversations the AI assistant reaches through MCP, within what the token owner already handles. With no number checked, none.",
+      "semNumeros": "No WhatsApp number registered.",
+      "numeros": "Numbers",
+      "conversas": "Conversations",
+      "tipos": {
+        "all": "All (individual and groups)",
+        "groups": "Groups only",
+        "selected": "Chosen groups only"
+      },
+      "gruposEscolhidos": "Chosen groups",
+      "filtrar": "Filter the groups",
+      "semGrupos": "No known group in the numbers.",
+      "resumo": "WhatsApp",
+      "tiposResumo": {
+        "all": "all conversations",
+        "groups": "groups only",
+        "selected": "chosen groups ({n})"
+      }
+    }
   },
   "tokensAdmin": {
     "titulo": "API tokens",
@@ -1035,6 +1056,11 @@
       "fotoTrocada": "Group photo changed. The new one shows up in a few seconds.",
       "nomeExibicao": "Display name",
       "nomeSalvo": "Display name saved.",
+      "cliente": "Client",
+      "clientePeloTelefone": "The one from the phone",
+      "semCliente": "None",
+      "clienteAjuda": "In this conversation, the AI assistant only mentions this client's tickets and contacts.",
+      "clienteSalvo": "Conversation client saved.",
       "salvar": "Save",
       "nomeGrupo": "Group name",
       "renomear": "Rename",

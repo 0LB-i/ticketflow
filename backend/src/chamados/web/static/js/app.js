@@ -228,6 +228,22 @@ document.addEventListener('change', (e) => {
   }
 })
 
+// Filtro de uma lista de caixas (data-filtra-lista="#id", os grupos do alcance no WhatsApp de um
+// token): esconde os itens [data-filtravel] sem o texto digitado, sem diferença de acentos. O
+// Enter no campo não envia o formulário.
+const semAcentos = (texto) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+document.addEventListener('input', (e) => {
+  const campo = e.target.closest?.('[data-filtra-lista]')
+  if (!campo) return
+  const termo = semAcentos(campo.value.trim())
+  for (const item of document.querySelectorAll(`${campo.dataset.filtraLista} [data-filtravel]`)) {
+    item.hidden = termo !== '' && !semAcentos(item.textContent).includes(termo)
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches?.('[data-filtra-lista]')) e.preventDefault()
+})
+
 // Painéis e janelas abertos pelo endereço (data-abre-ao-carregar): abrem quando a página ou o
 // trecho trocado pelo HTMX chega; ao fechar, o endereço volta ao da lista (data-volta).
 function abrirAoCarregar(raiz) {

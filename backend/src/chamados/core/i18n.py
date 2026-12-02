@@ -268,6 +268,17 @@ EN: dict[str, str] = {
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",
     "A ponte do WhatsApp recusou o pedido.": "The WhatsApp bridge refused the request.",
     "Conversa não encontrada.": "Conversation not found.",
+    "Só os responsáveis pelo número escolhem o cliente da conversa.": (
+        "Only the number's managers choose the conversation's client."
+    ),
+    "A mensagem não saiu: ela cita o que não é do cliente desta conversa. Tire e mande de novo:": (
+        "The message was not sent: it mentions what doesn't belong to this conversation's client. "
+        "Remove it and send again:"
+    ),
+    "Escolha ao menos um grupo do WhatsApp.": "Choose at least one WhatsApp group.",
+    "O grupo escolhido não é de um dos números do token.": (
+        "The chosen group isn't from one of the token's numbers."
+    ),
     "Muitas mensagens nesta conversa em pouco tempo. Espere um minuto.": (
         "Too many messages in this conversation in a short time. Wait a minute."
     ),

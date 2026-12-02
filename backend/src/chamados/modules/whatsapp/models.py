@@ -139,6 +139,8 @@ class WhatsAppChat(Base):
     # e as mensagens continuam chegando e sendo guardadas, sem contar como não lidas.
     blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     blocked_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # O cliente da conversa, escolhido pelos responsáveis do número (sem ele, o do telefone).
+    client_id: Mapped[int | None] = mapped_column(ForeignKey("clients.id", ondelete="SET NULL"))
     # A última resposta automática a esta conversa (a pausa conta a partir dela).
     auto_replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

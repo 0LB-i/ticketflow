@@ -60,6 +60,17 @@ def valid_phone(digits: str) -> bool:
     return bool(re.fullmatch(r"[1-9]{2}\d{8,9}", digits))
 
 
+def phone_variants(digits: str) -> set[str]:
+    """O celular com e sem o nono dígito (o WhatsApp guarda os números antigos sem ele): para
+    achar no cadastro o telefone de uma conversa."""
+    variants = {digits}
+    if len(digits) == 11 and digits[2] == "9":
+        variants.add(digits[:2] + digits[3:])
+    elif len(digits) == 10 and digits[2] in "6789":
+        variants.add(digits[:2] + "9" + digits[2:])
+    return variants
+
+
 # --- para exibir (como o documentos.ts da SPA; o banco guarda só os dígitos) ---------------
 
 

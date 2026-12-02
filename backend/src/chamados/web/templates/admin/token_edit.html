@@ -1,7 +1,7 @@
 {#- Permissões de um token de API (admin.users): o valor continua o mesmo. -#}
 {% extends "app.html" %}
 {% from "_ui.html" import alert, button_class with context %}
-{% from "admin/_token_permissoes.html" import permission_matrix with context %}
+{% from "admin/_token_permissoes.html" import permission_matrix, whatsapp_reach with context %}
 
 {% block title %}{{ t("tokens.editarTitulo", nome=token.name) }}{% endblock %}
 
@@ -18,6 +18,7 @@
     <form method="post" action="/admin/tokens/{{ token.id }}" class="flex flex-col gap-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {{ permission_matrix(areas, actions, selected) }}
+      {{ whatsapp_reach(channels, groups, reach) }}
       <div class="flex gap-2">
         <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
         <a href="/admin/tokens" class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</a>

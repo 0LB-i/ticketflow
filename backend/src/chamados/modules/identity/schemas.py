@@ -92,9 +92,26 @@ class MeUpdate(BaseModel):
         return value or None
 
 
+class WhatsAppReach(BaseModel):
+    """O que o token alcança no WhatsApp (as ferramentas do MCP), dentro do que o dono atende."""
+
+    channels: list[uuid.UUID] = Field(
+        default=[], description="os números do WhatsApp (vazio: nenhum)"
+    )
+    chats: Literal["all", "groups", "selected"] = Field(
+        default="all",
+        description="neles, as conversas: all (todas), groups (só os grupos) ou selected (só os "
+        "grupos de `groups`)",
+    )
+    groups: list[uuid.UUID] = Field(default=[], description="com chats=selected, os grupos")
+
+
 class ApiTokenPermissionsIn(BaseModel):
     permissions: list[str] = Field(
         description="o que o token pode fazer: `área.ação` (ex.: tickets.view, users.create)"
+    )
+    whatsapp: WhatsAppReach | None = Field(
+        default=None, description="o alcance no WhatsApp; sem ele, continua o que era"
     )
 
     @field_validator("permissions")
@@ -107,6 +124,9 @@ class ApiTokenPermissionsIn(BaseModel):
 
 class ApiTokenIn(ApiTokenPermissionsIn):
     name: str = Field(min_length=1, max_length=100, description="para que serve (ex.: Claude Code)")
+    whatsapp: WhatsAppReach | None = Field(
+        default=None, description="o alcance no WhatsApp; sem ele, nenhum número"
+    )
     days: int | None = Field(default=90, ge=1, le=365, description="validade em dias; null: sem")
 
 
@@ -114,6 +134,7 @@ class ApiTokenOut(BaseModel):
     id: uuid.UUID
     name: str
     permissions: list[str]
+    whatsapp: WhatsAppReach
     created_at: datetime
     expires_at: datetime | None
     last_used_at: datetime | None

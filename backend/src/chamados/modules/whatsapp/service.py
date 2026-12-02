@@ -23,13 +23,16 @@ from fastapi import HTTPException, Request
 from sqlalchemy import (
     Select,
     Text,
+    any_,
     case,
     cast,
     column,
     delete,
     false,
     func,
+    literal,
     null,
+    or_,
     select,
     true,
     update,
@@ -45,6 +48,8 @@ from chamados.core.permissions import Actor
 from chamados.core.text import LIKE_ESCAPE, contains_pattern
 from chamados.core.timezone import LOCAL_TZ
 from chamados.modules.audit.service import record
+from chamados.modules.clients import documents as doc
+from chamados.modules.clients.models import Client
 from chamados.modules.identity.deps import Auth
 from chamados.modules.identity.models import User
 from chamados.modules.jobs import service as jobs
@@ -84,6 +89,8 @@ GROUP_NAME_TOO_LONG = "O nome do grupo passou do limite de 100 caracteres."
 NO_PHONES = "Informe os números com o código do país e o DDD."
 NOT_AN_IMAGE = "Escolha uma foto (JPG, PNG ou WebP)."
 NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
+NOT_CLIENT_MANAGER = "Só os responsáveis pelo número escolhem o cliente da conversa."
+CLIENT_NOT_FOUND = "Cliente não encontrado."
 MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 NO_TARGET = "Escolha para quem encaminhar."
 NOT_FORWARDABLE = "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada."
@@ -183,6 +190,7 @@ def _list_page(
     unread: bool,
     oldest_first: bool,
     search: str | None,
+    where: Any = None,
 ) -> Any:
     """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas."""
     page = (
@@ -205,6 +213,8 @@ def _list_page(
     )
     if unread:
         page = page.where(WhatsAppChat.unread > 0)
+    if where is not None:
+        page = page.where(where)
     if search:
         term = contains_pattern(search)
         page = page.where(
@@ -242,17 +252,19 @@ async def list_chats(
     oldest_first: bool = False,
     search: str | None = None,
     only: Collection[int] | None = None,
+    where: Any = None,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
     a última mensagem. As fixadas por `user_id` vêm antes, na ordem dela. `unread`: só as não
     lidas (as fixadas também); `search`: só as que têm o texto no nome (o de exibição também) ou no
-    número (sem diferença de acentos); `only`: dessas, só estas (as linhas que mudaram).
+    número (sem diferença de acentos); `only`: dessas, só estas (as linhas que mudaram); `where`:
+    uma condição a mais sobre as conversas (o alcance de um token do MCP).
 
     Primeiro as `CHATS` conversas da página (só a tabela das conversas), depois a última mensagem
     de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
     buscada para todas as conversas do número antes do LIMIT: a ordem começa pelas fixadas e não
     sai do índice."""
-    top = _list_page(channel, user_id, unread, oldest_first, search)
+    top = _list_page(channel, user_id, unread, oldest_first, search, where)
     last = _last_message(top.c.id, WhatsAppMessage.id)
     message = aliased(WhatsAppMessage)
     query = (
@@ -355,7 +367,7 @@ FOUND = 50  # mensagens achadas pela busca
 
 
 async def search_messages(
-    db: AsyncSession, channel: WhatsAppChannel, search: str
+    db: AsyncSession, channel: WhatsAppChannel, search: str, where: Any = None
 ) -> list[tuple[WhatsAppMessage, WhatsAppChat]]:
     """As mensagens do número com o texto (sem diferença de acentos), das mais novas para trás,
     cada uma com a conversa. Pelo índice trigram do texto sem acentos (migração 0071; a mesma
@@ -377,7 +389,11 @@ async def search_messages(
     top = (
         select(found.c.id)
         .join(WhatsAppChat, WhatsAppChat.id == found.c.chat_id)
-        .where(WhatsAppChat.channel_id == channel.id, WhatsAppChat.blocked_at.is_(None))
+        .where(
+            WhatsAppChat.channel_id == channel.id,
+            WhatsAppChat.blocked_at.is_(None),
+            true() if where is None else where,
+        )
         .order_by(found.c.sent_at.desc(), found.c.id.desc())
         .limit(FOUND)
         .subquery()
@@ -812,6 +828,65 @@ async def set_group_picture(
         await bridge.group_picture(channel.public_id, chat.jid, str(relative))
     finally:
         (media / relative).unlink(missing_ok=True)
+
+
+# Cliente da conversa ---------------------------------------------------------------------------
+
+
+async def chat_clients(db: AsyncSession, chat: WhatsAppChat) -> list[Client]:
+    """O cliente da conversa: o escolhido no painel ou, sem ele, os do cadastro com o telefone da
+    conversa individual (com e sem o nono dígito; mais de um, se o telefone se repete). O grupo
+    sem escolha não tem cliente."""
+    if chat.client_id is not None:
+        client = await db.get(Client, chat.client_id)
+        return [client] if client is not None else []
+    phone = phone_of(chat)
+    if phone is None:
+        return []
+    variants = sorted(doc.phone_variants(doc.normalize_phone(phone)))
+    query = select(Client).where(or_(*(literal(v) == any_(Client.phones) for v in variants)))
+    query = query.order_by(Client.name, Client.id)
+    return list((await db.scalars(query)).all())
+
+
+async def active_clients(db: AsyncSession) -> Sequence[Client]:
+    """Os clientes que o painel oferece (os ativos, pelo nome)."""
+    return (
+        await db.scalars(select(Client).where(Client.is_active).order_by(Client.name, Client.id))
+    ).all()
+
+
+async def set_chat_client(
+    db: AsyncSession,
+    auth: Auth,
+    request: Request | None,
+    chat: WhatsAppChat,
+    client_id: uuid.UUID | None,
+) -> None:
+    """Escolhe o cliente da conversa (None: volta ao do telefone). Só os responsáveis pelo
+    número: é o que a assistente de IA pode citar ali (os chamados e os contatos dele)."""
+    if not await is_manager(db, auth.user.id, chat.channel_id):
+        raise HTTPException(403, NOT_CLIENT_MANAGER)
+    client = None
+    if client_id is not None:
+        client = await db.scalar(select(Client).where(Client.public_id == client_id))
+        if client is None:
+            raise HTTPException(404, CLIENT_NOT_FOUND)
+    if chat.client_id == (client.id if client else None):
+        return
+    before = await db.get(Client, chat.client_id) if chat.client_id else None
+    chat.client_id = client.id if client else None
+    record(
+        db,
+        "whatsapp_chat.client_linked",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_chat",
+        target_id=chat.public_id,
+        before={"client": str(before.public_id) if before else None},
+        after={"client": str(client.public_id) if client else None},
+    )
+    await db.commit()
 
 
 # Bloqueio --------------------------------------------------------------------------------------
@@ -2279,6 +2354,12 @@ def _groups(channel: WhatsAppChannel) -> Select[WhatsAppChat]:
         WhatsAppChat.blocked_at.is_(None),
         WhatsAppChat.last_message_at.is_not(None),
     )
+
+
+async def known_groups(db: AsyncSession, channel: WhatsAppChannel) -> Sequence[WhatsAppChat]:
+    """Os grupos do número que o TicketFlow conhece, pelo nome (o alcance de um token)."""
+    name = func.coalesce(WhatsAppChat.display_name, WhatsAppChat.name, WhatsAppChat.jid)
+    return (await db.scalars(_groups(channel).order_by(name, WhatsAppChat.id))).all()
 
 
 async def count_groups(db: AsyncSession, channel: WhatsAppChannel) -> int:

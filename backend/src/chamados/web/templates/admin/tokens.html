@@ -4,7 +4,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert, badge, button_class, field, select_field with context %}
 {% from "_icons.html" import icon %}
-{% from "admin/_token_permissoes.html" import permission_matrix, permission_summary with context %}
+{% from "admin/_token_permissoes.html" import permission_matrix, permission_summary, whatsapp_reach, whatsapp_summary with context %}
 
 {% block title %}{{ t("tokensAdmin.titulo") }}{% endblock %}
 
@@ -31,6 +31,7 @@
         <div class="w-40">{{ select_field("dias", t("tokens.validade"), days_options, form.dias) }}</div>
       </div>
       {{ permission_matrix(areas, actions, form.permissoes) }}
+      {{ whatsapp_reach(channels, groups, form.whatsapp) }}
       <div><button type="submit" class="{{ button_class() }}">{{ icon("plus", "size-4") }} {{ t("tokens.criar") }}</button></div>
     </form>
   </section>
@@ -64,7 +65,7 @@
               {%- if tk.user.email %}<span class="block text-muted">{{ tk.user.email }}</span>{% endif %}
             </td>
             <td class="px-3 py-2">{{ tk.name }}</td>
-            <td class="px-3 py-2">{{ permission_summary(areas, tk.permissions) }}</td>
+            <td class="px-3 py-2">{{ permission_summary(areas, tk.permissions) }}{{ whatsapp_summary(tk.whatsapp, channel_names) }}</td>
             <td class="hidden px-3 py-2 lg:table-cell">{{ datetime(tk.created_at) }}</td>
             <td class="px-3 py-2">
               {%- if tk.expires_at is none %}{{ t("tokens.semValidade") }}

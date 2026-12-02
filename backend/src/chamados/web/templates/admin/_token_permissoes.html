@@ -56,3 +56,57 @@
   {%- endfor %}
 </ul>
 {%- endmacro %}
+
+
+{#- O alcance no WhatsApp (as ferramentas do MCP): os números e, neles, as conversas (todas, só os
+    grupos ou só os grupos escolhidos). `reach`: {"channels", "chats", "groups"}, com os ids em
+    texto; `groups`: (número, grupos dele), só os números que têm grupos. -#}
+{% macro whatsapp_reach(channels, groups, reach) -%}
+<fieldset class="flex flex-col gap-3">
+  <legend class="font-medium">{{ t("tokens.whatsapp.titulo") }}</legend>
+  <p class="text-sm text-muted">{{ t("tokens.whatsapp.ajuda") }}</p>
+  {%- if not channels %}
+  <p class="text-muted">{{ t("tokens.whatsapp.semNumeros") }}</p>
+  {%- else %}
+  <div class="flex flex-col gap-1">
+    <p class="font-medium">{{ t("tokens.whatsapp.numeros") }}</p>
+    <div class="flex flex-wrap gap-x-6 gap-y-2">
+      {%- for c in channels %}
+      <label class="inline-flex items-center gap-2"><input type="checkbox" name="whatsapp_numeros" value="{{ c.public_id }}"{% if c.public_id | string in reach.channels %} checked{% endif %} class="size-4 accent-(--tf-primary)"> {{ c.name }}</label>
+      {%- endfor %}
+    </div>
+  </div>
+  <div class="flex flex-col gap-1">
+    <p class="font-medium">{{ t("tokens.whatsapp.conversas") }}</p>
+    {%- for value in ("all", "groups", "selected") %}
+    <label class="inline-flex items-center gap-2"><input type="radio" name="whatsapp_conversas" value="{{ value }}"{% if reach.chats == value %} checked{% endif %} class="size-4 accent-(--tf-primary)"> {{ t("tokens.whatsapp.tipos." ~ value) }}</label>
+    {%- endfor %}
+  </div>
+  <div class="flex flex-col gap-2">
+    <p class="font-medium">{{ t("tokens.whatsapp.gruposEscolhidos") }}</p>
+    {%- if groups %}
+    <input type="search" data-filtra-lista="#grupos-do-token" aria-label="{{ t('tokens.whatsapp.filtrar') }}" placeholder="{{ t('tokens.whatsapp.filtrar') }}" class="h-10 w-full max-w-sm rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+    <div id="grupos-do-token" class="flex max-h-72 max-w-2xl flex-col gap-3 overflow-y-auto rounded-md border border-border p-3">
+      {%- for channel, chats in groups %}
+      <div class="flex flex-col gap-1">
+        <p class="text-sm font-medium text-muted">{{ channel.name }}</p>
+        {%- for g in chats %}
+        <label data-filtravel class="inline-flex items-center gap-2"><input type="checkbox" name="whatsapp_grupos" value="{{ g.public_id }}"{% if g.public_id | string in reach.groups %} checked{% endif %} class="size-4 accent-(--tf-primary)"> {{ g.display_name or g.name or g.jid }}</label>
+        {%- endfor %}
+      </div>
+      {%- endfor %}
+    </div>
+    {%- else %}
+    <p class="text-muted">{{ t("tokens.whatsapp.semGrupos") }}</p>
+    {%- endif %}
+  </div>
+  {%- endif %}
+</fieldset>
+{%- endmacro %}
+
+{#- O resumo do alcance no WhatsApp na lista dos tokens (só quando alcança algum número). -#}
+{% macro whatsapp_summary(reach, channel_names) -%}
+{%- if reach.channels %}
+<p><span class="font-medium">{{ t("tokens.whatsapp.resumo") }}:</span> {% for c in reach.channels %}{{ channel_names.get(c | string, "?") }}{{ ", " if not loop.last }}{% endfor %} · {{ t("tokens.whatsapp.tiposResumo." ~ reach.chats, n=reach.groups | length) }}</p>
+{%- endif %}
+{%- endmacro %}

@@ -1,6 +1,7 @@
 """Tokens de API, só na administração: a tela /admin/tokens e as rotas /admin/api-tokens."""
 
 import re
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -9,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.identity.models import ApiToken, User
+from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat
 from tests.apoio import com_token, criar_token
-from tests.conftest import criar_usuario, entrar, outra_sessao, token_csrf
+from tests.conftest import criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
 TOKEN = re.compile(r'id="token-valor"[^>]*value="(tf_[^"]+)"')
 
@@ -268,3 +270,89 @@ def test_token_de_admin_nao_administra_tokens(client: TestClient, db: Session) -
         "/api/v1/admin/api-tokens", json={"name": "Outro", "permissions": ["users.view"]}
     )
     assert r.status_code == 403
+
+
+def test_alcance_no_whatsapp_ao_criar_e_ao_editar(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    entrar(client, "adm@x.com")
+    suporte = WhatsAppChannel(name="Suporte", team_id=grupo(db, "Suporte").id)
+    vendas = WhatsAppChannel(name="Vendas", team_id=grupo(db, "Vendas").id)
+    db.add_all([suporte, vendas])
+    db.commit()
+    agora = datetime.now(UTC)
+    acme = WhatsAppChat(
+        channel_id=suporte.id,
+        jid="120363000000000000@g.us",
+        is_group=True,
+        name="Clientes ACME",
+        last_message_at=agora,
+    )
+    time_de_vendas = WhatsAppChat(
+        channel_id=vendas.id,
+        jid="120363000000000001@g.us",
+        is_group=True,
+        name="Time de vendas",
+        last_message_at=agora,
+    )
+    db.add_all([acme, time_de_vendas])
+    db.commit()
+
+    html = client.get("/admin/tokens").text
+    assert f'name="whatsapp_numeros" value="{suporte.public_id}"' in html
+    assert "Clientes ACME" in html and "data-filtra-lista" in html
+
+    def criar(**alcance: Any) -> tuple[int, str]:
+        dados = {"csrf_token": token_csrf(client), "nome": "IA", "dias": "90"}
+        r = client.post("/admin/tokens", data={**dados, "permissoes": ["whatsapp.view"], **alcance})
+        return r.status_code, r.text
+
+    so_suporte = {"whatsapp_numeros": [str(suporte.public_id)], "whatsapp_conversas": "selected"}
+    status, texto = criar(**so_suporte, whatsapp_grupos=[str(time_de_vendas.public_id)])
+    assert status == 422 and "O grupo escolhido não é de um dos números do token." in texto
+    status, texto = criar(**so_suporte)
+    assert status == 422 and "Escolha ao menos um grupo do WhatsApp." in texto
+    status, texto = criar(**so_suporte, whatsapp_grupos=[str(acme.public_id)])
+    assert status == 201
+    assert "WhatsApp:</span> Suporte · grupos escolhidos (1)" in texto
+    token = _token_de(db, "adm@x.com")
+    assert (token.whatsapp_channels, token.whatsapp_chats, token.whatsapp_groups) == (
+        [suporte.public_id],
+        "selected",
+        [acme.public_id],
+    )
+
+    # Editar: só os grupos, nos dois números (os escolhidos não ficam guardados)
+    url = f"/admin/tokens/{token.public_id}"
+    assert f'value="{acme.public_id}" checked' in client.get(url).text
+    numeros = [str(suporte.public_id), str(vendas.public_id)]
+    dados = {"csrf_token": token_csrf(client), "permissoes": ["whatsapp.view"]}
+    r = client.post(
+        url,
+        data={**dados, "whatsapp_numeros": numeros, "whatsapp_conversas": "selected"},
+    )
+    assert r.status_code == 422 and "Escolha ao menos um grupo do WhatsApp." in r.text
+    r = client.post(
+        url,
+        data={
+            **dados,
+            "whatsapp_numeros": numeros,
+            "whatsapp_conversas": "groups",
+            "whatsapp_grupos": [str(acme.public_id)],
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    db.refresh(token)
+    assert set(token.whatsapp_channels) == {suporte.public_id, vendas.public_id}
+    assert (token.whatsapp_chats, token.whatsapp_groups) == ("groups", [])
+    log = db.scalar(
+        select(AuditLog)
+        .where(AuditLog.action == "api_token.updated")
+        .order_by(AuditLog.id.desc())
+        .limit(1)
+    )
+    assert log is not None and log.before is not None and log.after is not None
+    assert log.before["whatsapp"]["chats"] == "selected"
+    assert log.after["whatsapp"]["chats"] == "groups"
+    [item] = client.get("/api/v1/admin/api-tokens").json()["items"]
+    assert item["whatsapp"]["chats"] == "groups"

@@ -562,11 +562,19 @@ async def _panel(
     info = await service.chat_info(db, bridge, chat)
     if info.error:
         info.error = translate(info.error, page.locale)
+    clients = await service.chat_clients(db, chat)
+    manager = await service.is_manager(db, page.auth.user.id, chat.channel_id)
+    options = list(await service.active_clients(db)) if manager else []
+    # O escolhido que foi inativado continua na lista (senão, salvar o trocaria sem querer).
+    options += [c for c in clients if chat.client_id == c.id and c not in options]
     response = page.render(
         "whatsapp/_painel.html",
         status_code=status_code,
         chat=chat,
         info=info,
+        clients=clients,
+        manager=manager,
+        client_options=options,
         ok=ok,
         error=error,
         added=added or [],
@@ -644,6 +652,27 @@ async def display_name(
         return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
     ok = page.t("whatsapp.painel.nomeSalvo")
     return await _panel(page, db, bridge, chat, ok=ok, changed=True)
+
+
+@router.post(URL + "/conversa/{chat_id}/cliente")
+async def chat_client(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    cliente: Field = "",
+) -> HTMLResponse:
+    """O cliente da conversa (só os responsáveis pelo número): o que a assistente de IA pode
+    citar nela. Vazio volta ao do telefone."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    client = (_uuid(cliente) or uuid.UUID(int=0)) if cliente else None
+    try:
+        await service.set_chat_client(db, page.auth, page.request, chat, client)
+    except HTTPException as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    return await _panel(page, db, bridge, chat, ok=page.t("whatsapp.painel.clienteSalvo"))
 
 
 @router.post(URL + "/conversa/{chat_id}/grupo/nome")

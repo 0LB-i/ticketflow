@@ -48,6 +48,25 @@
       </div>
     </form>
 
+    {#- O cliente da conversa: o que a assistente de IA pode citar nela (os chamados e os
+        contatos dele). Os responsáveis pelo número escolhem; sem escolha, vale o do telefone. #}
+    {%- if manager %}
+    <form method="post" action="{{ base }}/cliente" hx-post="{{ base }}/cliente" {{ swap | safe }} class="flex flex-col gap-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="cliente-conversa" class="font-medium">{{ t("whatsapp.painel.cliente") }}</label>
+      <div class="flex gap-2">
+        <select id="cliente-conversa" name="cliente" aria-describedby="cliente-conversa-ajuda" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
+          <option value="">{{ t("whatsapp.painel.semCliente" if chat.is_group else "whatsapp.painel.clientePeloTelefone") }}</option>
+          {%- for c in client_options %}
+          <option value="{{ c.public_id }}"{% if chat.client_id == c.id %} selected{% endif %}>{{ c.trade_name or c.name }}</option>
+          {%- endfor %}
+        </select>
+        <button type="submit" class="{{ button_class('secondary') }}">{{ t("whatsapp.painel.salvar") }}</button>
+      </div>
+      <p id="cliente-conversa-ajuda" class="text-sm text-muted">{{ t("whatsapp.painel.clienteAjuda") }}</p>
+    </form>
+    {%- endif %}
+
     {%- if chat.is_group %}
     {#- O nome do grupo no WhatsApp: muda para todos os participantes. #}
     <form method="post" action="{{ base }}/grupo/nome" hx-post="{{ base }}/grupo/nome" {{ swap | safe }} class="flex flex-col gap-1">
@@ -70,6 +89,7 @@
       {%- if info.description %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.descricao") }}:</dt><dd class="min-w-0 break-words whitespace-pre-wrap">{{ info.description }}</dd></div>{% endif %}
       {%- if info.created %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.criado") }}:</dt><dd class="min-w-0">{{ day(info.created) }}</dd></div>{% endif %}
       {%- endif %}
+      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.cliente") }}:</dt><dd class="min-w-0">{% for c in clients %}{{ c.trade_name or c.name }}{{ ", " if not loop.last }}{% else %}{{ t("whatsapp.painel.semCliente") }}{% endfor %}</dd></div>
       {%- if info.first_at %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.desde") }}:</dt><dd class="min-w-0">{{ day(info.first_at) }}</dd></div>{% endif %}
       <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.mensagens") }}:</dt><dd class="min-w-0">{{ info.messages }}</dd></div>
     </dl>

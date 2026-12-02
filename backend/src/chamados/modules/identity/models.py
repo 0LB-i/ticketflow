@@ -117,6 +117,9 @@ class ApiToken(Base):
     só no que `permissions` deixa (`identity/token_access.py`). Aqui fica só o hash."""
 
     __tablename__ = "api_tokens"
+    __table_args__ = (
+        CheckConstraint("whatsapp_chats IN ('all', 'groups', 'selected')", name="whatsapp_chats"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     public_id: Mapped[uuid.UUID] = mapped_column(
@@ -125,6 +128,15 @@ class ApiToken(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(Text)
     permissions: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    # O alcance no WhatsApp (as ferramentas do MCP): os números (vazio: nenhum) e, neles, as
+    # conversas: all (todas), groups (só os grupos) ou selected (só `whatsapp_groups`).
+    whatsapp_channels: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID), server_default=text("'{}'")
+    )
+    whatsapp_chats: Mapped[str] = mapped_column(Text, server_default=text("'all'"))
+    whatsapp_groups: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID), server_default=text("'{}'")
+    )
     token_hash: Mapped[str] = mapped_column(Text, unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

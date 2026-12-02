@@ -19,12 +19,15 @@ from chamados.modules.identity.schemas import (
     ApiTokenIn,
     ApiTokenOut,
     ApiTokenPermissionsIn,
+    WhatsAppReach,
 )
 from chamados.modules.identity.tokens import (
     issue_api_token,
     revoke_api_token,
     set_api_token_permissions,
+    whatsapp_reach,
 )
+from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat
 
 router = APIRouter(prefix="/admin/api-tokens", tags=["usuários"])
 Admin = Annotated[Auth, Depends(require(P.ADMIN_USERS))]
@@ -43,6 +46,37 @@ class AdminApiTokenOut(ApiTokenOut):
 
 class AdminApiTokenList(BaseModel):
     items: list[AdminApiTokenOut]
+
+
+async def _checked_reach(db: DB, reach: WhatsAppReach) -> WhatsAppReach:
+    """O alcance no WhatsApp com números que existem e, em `selected`, ao menos um grupo, de um
+    dos números escolhidos (fora de `selected`, os grupos não ficam guardados)."""
+    channels = list(dict.fromkeys(reach.channels))
+    known = set(
+        await db.scalars(
+            select(WhatsAppChannel.public_id).where(WhatsAppChannel.public_id.in_(channels))
+        )
+    )
+    if known != set(channels):
+        raise HTTPException(422, "Número do WhatsApp não encontrado.")
+    groups = list(dict.fromkeys(reach.groups)) if reach.chats == "selected" else []
+    if reach.chats == "selected":
+        if not groups:
+            raise HTTPException(422, "Escolha ao menos um grupo do WhatsApp.")
+        found = set(
+            await db.scalars(
+                select(WhatsAppChat.public_id)
+                .join(WhatsAppChannel, WhatsAppChannel.id == WhatsAppChat.channel_id)
+                .where(
+                    WhatsAppChat.public_id.in_(groups),
+                    WhatsAppChat.is_group,
+                    WhatsAppChannel.public_id.in_(channels),
+                )
+            )
+        )
+        if found != set(groups):
+            raise HTTPException(422, "O grupo escolhido não é de um dos números do token.")
+    return WhatsAppReach(channels=channels, chats=reach.chats, groups=groups)
 
 
 @router.get("", response_model=AdminApiTokenList)
@@ -67,6 +101,7 @@ async def list_api_tokens(
                 id=t.public_id,
                 name=t.name,
                 permissions=t.permissions,
+                whatsapp=whatsapp_reach(t),
                 created_at=t.created_at,
                 expires_at=t.expires_at,
                 last_used_at=t.last_used_at,
@@ -92,6 +127,7 @@ async def create_api_token(
         raise HTTPException(422, "Dê um nome ao token.")
     if not data.permissions:
         raise HTTPException(422, "Marque ao menos uma permissão.")
+    reach = await _checked_reach(db, data.whatsapp or WhatsAppReach())
     raw, token = issue_api_token(
         db,
         auth.user,
@@ -100,6 +136,7 @@ async def create_api_token(
         data.days,
         actor_user_id=auth.user.id,
         request=request,
+        whatsapp=reach,
     )
     await db.commit()
     await db.refresh(token)
@@ -107,6 +144,7 @@ async def create_api_token(
         id=token.public_id,
         name=token.name,
         permissions=token.permissions,
+        whatsapp=whatsapp_reach(token),
         created_at=token.created_at,
         expires_at=token.expires_at,
         last_used_at=token.last_used_at,
@@ -127,13 +165,21 @@ async def _active(db: DB, token_id: uuid.UUID) -> ApiToken:
 async def update_api_token(
     token_id: uuid.UUID, data: ApiTokenPermissionsIn, auth: Admin, db: DB, request: Request
 ) -> None:
-    """Muda as permissões do token; o valor continua o mesmo."""
+    """Muda as permissões do token e, com `whatsapp`, o alcance no WhatsApp; o valor continua o
+    mesmo."""
     token = await _active(db, token_id)
     if not data.permissions:
         raise HTTPException(422, "Marque ao menos uma permissão.")
-    if data.permissions != token.permissions:
+    current = whatsapp_reach(token)
+    reach = await _checked_reach(db, data.whatsapp) if data.whatsapp else current
+    if data.permissions != token.permissions or reach != current:
         set_api_token_permissions(
-            db, token, data.permissions, actor_user_id=auth.user.id, request=request
+            db,
+            token,
+            data.permissions,
+            actor_user_id=auth.user.id,
+            request=request,
+            whatsapp=reach,
         )
         await db.commit()
 

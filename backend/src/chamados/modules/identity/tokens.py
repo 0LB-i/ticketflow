@@ -13,6 +13,7 @@ from sqlalchemy.orm import joinedload
 from chamados.core.permissions import CLIENT_ROLE
 from chamados.modules.audit.service import record
 from chamados.modules.identity.models import ApiToken, User
+from chamados.modules.identity.schemas import WhatsAppReach
 from chamados.modules.organization.models import TeamMember
 
 # Prefixo dos tokens de API: fácil de reconhecer num log ou num arquivo de configuração.
@@ -76,6 +77,20 @@ async def load_api_token(db: AsyncSession, raw: str) -> ApiToken | None:
     return token
 
 
+def whatsapp_reach(token: ApiToken) -> WhatsAppReach:
+    return WhatsAppReach(
+        channels=token.whatsapp_channels,
+        chats=token.whatsapp_chats,  # a constraint do banco garante os valores
+        groups=token.whatsapp_groups,
+    )
+
+
+def _set_reach(token: ApiToken, reach: WhatsAppReach) -> None:
+    token.whatsapp_channels = list(reach.channels)
+    token.whatsapp_chats = reach.chats
+    token.whatsapp_groups = list(reach.groups)
+
+
 def issue_api_token(
     db: AsyncSession,
     user: User,
@@ -86,16 +101,21 @@ def issue_api_token(
     actor_user_id: int | None,
     request: Request | None = None,
     via: str | None = None,
+    whatsapp: WhatsAppReach | None = None,
 ) -> tuple[str, ApiToken]:
-    """Cria o token (validade em dias; None, sem validade) e grava na auditoria; o commit fica com
-    quem chama. O valor só existe aqui: no banco fica o hash."""
+    """Cria o token (validade em dias; None, sem validade; `whatsapp`: o alcance, sem ele nenhum
+    número) e grava na auditoria; o commit fica com quem chama. O valor só existe aqui: no banco
+    fica o hash."""
     expires_at = datetime.now(UTC) + timedelta(days=days) if days else None
     raw, token = new_api_token(user, name, permissions, expires_at)
+    reach = whatsapp or WhatsAppReach()
+    _set_reach(token, reach)
     db.add(token)
     after = {
         "token": str(token.public_id),
         "name": name,
         "permissions": permissions,
+        "whatsapp": reach.model_dump(mode="json"),
         "expires_at": expires_at.isoformat() if expires_at else None,
     }
     record(
@@ -117,10 +137,18 @@ def set_api_token_permissions(
     *,
     actor_user_id: int | None,
     request: Request | None = None,
+    whatsapp: WhatsAppReach | None = None,
 ) -> None:
-    """Muda o que o token pode fazer (o valor continua o mesmo), com a auditoria."""
-    before = {"token": str(token.public_id), "permissions": token.permissions}
+    """Muda o que o token pode fazer e, com `whatsapp`, o alcance no WhatsApp (o valor continua o
+    mesmo), com a auditoria."""
+    reach = whatsapp or whatsapp_reach(token)
+    before = {
+        "token": str(token.public_id),
+        "permissions": token.permissions,
+        "whatsapp": whatsapp_reach(token).model_dump(mode="json"),
+    }
     token.permissions = permissions
+    _set_reach(token, reach)
     record(
         db,
         "api_token.updated",
@@ -129,7 +157,11 @@ def set_api_token_permissions(
         target_type="user",
         target_id=token.user.public_id,
         before=before,
-        after={"token": str(token.public_id), "permissions": permissions},
+        after={
+            "token": str(token.public_id),
+            "permissions": permissions,
+            "whatsapp": reach.model_dump(mode="json"),
+        },
     )
 
 

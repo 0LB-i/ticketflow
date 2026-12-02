@@ -924,7 +924,28 @@
     "comoUsar": "Como usar",
     "comoUsarApi": "Na API, mande o token no cabeçalho Authorization:",
     "comoUsarMcp": "Para um assistente de IA, pelo servidor MCP: no Claude Code, rode no terminal (com o token no lugar de tf_…):",
-    "mcpOutros": "Em outro cliente MCP, use o endereço {url} (Streamable HTTP) com o mesmo cabeçalho Authorization. Sem as permissões de criar e editar em Chamados, o assistente consulta, mas não altera nada."
+    "mcpOutros": "Em outro cliente MCP, use o endereço {url} (Streamable HTTP) com o mesmo cabeçalho Authorization. Sem as permissões de criar e editar em Chamados, o assistente consulta, mas não altera nada.",
+    "whatsapp": {
+      "titulo": "Alcance no WhatsApp",
+      "ajuda": "Os números e as conversas que a assistente de IA alcança pelo MCP, dentro do que a pessoa dona do token já atende. Sem número marcado, nenhum.",
+      "semNumeros": "Nenhum número do WhatsApp cadastrado.",
+      "numeros": "Números",
+      "conversas": "Conversas",
+      "tipos": {
+        "all": "Todas (individuais e grupos)",
+        "groups": "Só os grupos",
+        "selected": "Só os grupos escolhidos"
+      },
+      "gruposEscolhidos": "Grupos escolhidos",
+      "filtrar": "Filtrar os grupos",
+      "semGrupos": "Nenhum grupo conhecido nos números.",
+      "resumo": "WhatsApp",
+      "tiposResumo": {
+        "all": "todas as conversas",
+        "groups": "só os grupos",
+        "selected": "grupos escolhidos ({n})"
+      }
+    }
   },
   "tokensAdmin": {
     "titulo": "Tokens de API",
@@ -1035,6 +1056,11 @@
       "fotoTrocada": "Foto do grupo trocada. A nova aparece em alguns segundos.",
       "nomeExibicao": "Nome de exibição",
       "nomeSalvo": "Nome de exibição salvo.",
+      "cliente": "Cliente",
+      "clientePeloTelefone": "O do telefone",
+      "semCliente": "Nenhum",
+      "clienteAjuda": "A assistente de IA só cita nesta conversa os chamados e os contatos deste cliente.",
+      "clienteSalvo": "Cliente da conversa salvo.",
       "salvar": "Salvar",
       "nomeGrupo": "Nome do grupo",
       "renomear": "Renomear",
