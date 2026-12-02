@@ -268,6 +268,9 @@ EN: dict[str, str] = {
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",
     "A ponte do WhatsApp recusou o pedido.": "The WhatsApp bridge refused the request.",
     "Conversa não encontrada.": "Conversation not found.",
+    "Muitas mensagens nesta conversa em pouco tempo. Espere um minuto.": (
+        "Too many messages in this conversation in a short time. Wait a minute."
+    ),
     "Você não tem acesso a este número do WhatsApp.": (
         "You don't have access to this WhatsApp number."
     ),

@@ -177,7 +177,8 @@ def test_admin_muda_as_permissoes_e_o_valor_continua(client: TestClient, db: Ses
     assert (r.status_code, r.headers["location"]) == (303, "/admin/tokens")
     db.refresh(token)
     assert token.permissions == ["tickets.view", "tickets.edit"]
-    todas_de_ver = [f"{a}.view" for a in ("tickets", "clients", "users", "reports", "settings")]
+    areas_de_ver = ("tickets", "clients", "users", "reports", "settings", "whatsapp", "chat")
+    todas_de_ver = [f"{a}.view" for a in areas_de_ver]
     client.post(
         url, data={"csrf_token": token_csrf(client), "permissoes": [*todas_de_ver, "audit.view"]}
     )

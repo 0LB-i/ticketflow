@@ -1070,17 +1070,32 @@ async def send_text(
     chat: WhatsAppChat,
     text: str,
     reply_to: int | None = None,
+    wa_id: str | None = None,
 ) -> WhatsAppMessage:
-    """`reply_to`: a mensagem respondida (o id no TicketFlow), se for desta conversa."""
+    """`reply_to`: a mensagem respondida (o id no TicketFlow), se for desta conversa. `wa_id`:
+    o id já escolhido (o do `request_id` do MCP); se a mensagem já existe, volta ela, sem mandar
+    de novo ao cliente (a que ficou `pending`, porque o processo caiu antes da ponte, vai para a
+    fila; a tarefa não faz nada com a que já saiu)."""
     text = text.strip()
     if not text:
         raise HTTPException(422, EMPTY)
     if len(text) > MAX_TEXT:
         raise HTTPException(422, TOO_LONG)
+    if wa_id is not None:
+        sent = await db.scalar(
+            select(WhatsAppMessage).where(
+                WhatsAppMessage.chat_id == chat.id, WhatsAppMessage.wa_id == wa_id
+            )
+        )
+        if sent is not None:
+            if sent.status == "pending":
+                jobs.enqueue(db, "whatsapp.send", message_id=sent.id)
+                await db.commit()
+            return sent
     now = datetime.now(UTC)
     message = WhatsAppMessage(
         chat_id=chat.id,
-        wa_id=new_wa_id(),
+        wa_id=wa_id or new_wa_id(),
         from_me=True,
         author_id=auth.user.id,
         kind="text",

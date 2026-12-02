@@ -76,11 +76,19 @@ def test_ferramentas_anunciadas(
     leitura = {"list_tickets", "get_ticket", "get_ticket_history", "list_options", "search_clients"}
     escrita = {"create_ticket", "add_task", "change_status", "assign_ticket", "transfer_ticket"}
     escrita |= {"cancel_ticket", "update_ticket"}
+    leitura |= {"list_whatsapp_chats", "get_whatsapp_chat", "search_whatsapp_messages"}
+    leitura |= {"list_internal_chats", "get_internal_chat", "search_internal_messages"}
+    whatsapp = {"send_whatsapp_message", "edit_whatsapp_message", "delete_whatsapp_message"}
+    escrita |= whatsapp | {"mark_whatsapp_chat_read"}
+    escrita |= {"send_internal_message", "edit_internal_message", "mark_internal_chat_read"}
+    escrita |= {"delete_internal_message"}
     assert set(tools) == leitura | escrita
     assert all(tools[n]["annotations"]["readOnlyHint"] for n in leitura)
     assert not any(tools[n]["annotations"]["readOnlyHint"] for n in escrita)
     destrutivas = {n for n in escrita if tools[n]["annotations"]["destructiveHint"]}
-    assert destrutivas == {"cancel_ticket"}
+    assert destrutivas == {"cancel_ticket", "delete_whatsapp_message", "delete_internal_message"}
+    # O que chega ao cliente, fora do TicketFlow
+    assert {n for n in tools if tools[n]["annotations"]["openWorldHint"]} == whatsapp
 
 
 def test_leitura_com_a_visibilidade_da_pessoa(

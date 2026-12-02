@@ -193,7 +193,9 @@ def test_toda_rota_da_api_tem_a_permissao_do_token() -> None:
     for pede in ROUTES.values():
         if pede is not None and pede != ANY:
             usadas |= {pede} if isinstance(pede, str) else set(pede)
-    assert usadas == PERMISSIONS
+    # As áreas dos chats só valem no servidor MCP (test_mcp_chats.py), sem rotas da API.
+    so_no_mcp = {p for p in PERMISSIONS if p.startswith(("whatsapp.", "chat."))}
+    assert usadas == PERMISSIONS - so_no_mcp
 
 
 def _com_login(dependant: Dependant) -> bool:

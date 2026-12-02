@@ -903,7 +903,9 @@
       "catalog": "Categorias e status",
       "reports": "Relatórios",
       "settings": "Configurações",
-      "audit": "Auditoria"
+      "audit": "Auditoria",
+      "whatsapp": "WhatsApp",
+      "chat": "Chat interno"
     },
     "validade": "Validade",
     "dias": "{n} dias",

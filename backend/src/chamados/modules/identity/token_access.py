@@ -17,6 +17,9 @@ AREAS: dict[str, tuple[str, ...]] = {
     "reports": ("view",),
     "settings": ("view", "edit"),
     "audit": ("view",),
+    # Só no servidor MCP (não há rotas da API para os chats).
+    "whatsapp": ("view", "create", "edit", "delete"),
+    "chat": ("view", "create", "edit", "delete"),
 }
 ACTIONS = ("view", "create", "edit", "delete")
 PERMISSIONS = frozenset(f"{area}.{action}" for area, actions in AREAS.items() for action in actions)

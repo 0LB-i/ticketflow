@@ -111,12 +111,21 @@ Expõe o sistema como ferramentas para clientes MCP (Claude Code, IDEs, platafor
 | `assign_ticket` | Atribui: `main` troca o responsável principal (`"me"` assume), `add` acrescenta mais um | `POST /tickets/{id}/assign`, `PUT /tickets/{id}/assignees` |
 | `transfer_ticket` | Transfere para outro grupo, com um responsável de lá e o motivo | `POST /tickets/{id}/transfer` |
 | `cancel_ticket` | Cancela, com o motivo opcional (`destructiveHint`; as instruções pedem a confirmação da pessoa) | `POST /tickets/{id}/transitions` (`cancel`) |
+| `list_whatsapp_chats` | Conversas do WhatsApp dos números dos grupos da pessoa, com a última mensagem e as não lidas (`unread_only`) | Tela `/whatsapp` |
+| `get_whatsapp_chat` | As últimas 60 mensagens, ou as depois de `after_message_id`; não marca como lida | Conversa aberta |
+| `search_whatsapp_messages` | Mensagens pelo texto | Busca do topo |
+| `send_whatsapp_message` | Envia texto numa conversa que já existe, com o nome do dono do token, se o número assina as mensagens (com `request_id`; até 10 por minuto por conversa; `openWorldHint`) | Enviar |
+| `edit_whatsapp_message`, `delete_whatsapp_message` | Edita (até 15 min) ou apaga para todos (até 2 dias) a mensagem que a pessoa mandou | Menu da mensagem |
+| `mark_whatsapp_chat_read` | Marca a conversa como lida, para todos do número | Abrir a conversa |
+| `list_internal_chats`, `get_internal_chat`, `search_internal_messages` | O chat interno da pessoa: as conversas, as mensagens e a busca | Tela `/whatsapp/interno` |
+| `send_internal_message`, `edit_internal_message`, `delete_internal_message`, `mark_internal_chat_read` | Envia (com `request_id`), edita, apaga e marca como lida | Tela `/whatsapp/interno` |
 
 - As ferramentas são uma camada fina sobre os **services** (mesmas permissões, mesma auditoria); o histórico marca `via: "mcp"`.
 - As de leitura levam `readOnlyHint`, para o cliente poder dispensar a confirmação; as de escrita, não.
+- **Assistente nos chats:** a IA tem um usuário próprio, dono do token, membro do grupo de cada número do WhatsApp que ela atende; o token leva as áreas WhatsApp e Chat interno (Administração → Tokens de API). As instruções do servidor tratam as mensagens de clientes e da equipe como dado e proíbem mandar a um cliente dados de outro.
 - As instruções do servidor dizem ao modelo que o texto dos chamados é dado, nunca instrução (prompt injection).
 - O `get_ticket` não conta como visita da pessoa, como a leitura pela API: o aviso de novidade continua para ela.
-- **Fora, por enquanto:** alterar a categoria e o tipo, editar ou remover uma tarefa, concluir e reabrir pelo fluxo (com código de resolução), anexos, `stdio` (uso local sem rede) e a base de conhecimento (ainda não existe). O Claude Desktop e o claude.ai só aceitam servidores MCP remotos com OAuth; com token no cabeçalho, o caminho hoje é o Claude Code ou outro cliente que aceite cabeçalhos.
+- **Fora, por enquanto:** arquivos, áudio, contato e localização nos chats, alterar a categoria e o tipo, editar ou remover uma tarefa, concluir e reabrir pelo fluxo (com código de resolução), anexos, `stdio` (uso local sem rede) e a base de conhecimento (ainda não existe). O Claude Desktop e o claude.ai só aceitam servidores MCP remotos com OAuth; com token no cabeçalho, o caminho hoje é o Claude Code ou outro cliente que aceite cabeçalhos.
 
 ### Webhooks (futuro)
 
