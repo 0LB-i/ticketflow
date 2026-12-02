@@ -108,6 +108,8 @@ Notas de cada versão para quem administra uma instalação: migrações, novas 
 - Migrações: as 47 migrações (`0001` a `0047`) viram uma migração base, com o mesmo id `0047`, o mesmo schema e os mesmos dados iniciais; uma instalação nova roda só ela. Sem mudança visível.
   - **Servidor:** uma instalação que já está na `0047` não precisa fazer nada. Uma instalação numa versão anterior precisa primeiro atualizar até a `0047` com uma versão do código anterior a esta (o commit `4ee5ada`) e só depois seguir.
 - Clientes: renomear o grupo Administradores não tira mais o acesso aos clientes. O acesso vem de uma marca no grupo (`teams.manages_clients`), que a migração `0048` põe no grupo Administradores, aplicada pelo `update.sh`.
+- PostgreSQL da produção ajustado: o `install.sh` grava `/etc/postgresql/17/main/conf.d/ticketflow.conf` com os parâmetros calculados pela RAM da máquina (cache, memória das ordenações dos relatórios, SSD, WAL e compressão lz4, sem JIT) e liga o `pg_stat_statements` e o log das consultas de mais de 0,5 s, dos arquivos temporários e das esperas de trava ([docs/18 §18.3, passo 3](docs/18-manual-do-servidor.md#3-postgresql-17)). Antes, o PostgreSQL rodava com os valores de fábrica. Sem migração.
+  - **Servidor:** numa instalação existente, depois do `sudo /opt/ticketflow/update.sh`, rode `sudo bash /opt/ticketflow/install.sh` (ele também roda o `update.sh --force`: mudanças locais no código são descartadas) e, no fim, reinicie o PostgreSQL: `sudo systemctl restart postgresql` (o app e o worker reconectam sozinhos em poucos segundos; avise a equipe). Ajustes próprios vão num `conf.d/zz-local.conf`, que uma nova geração não apaga.
 
 ### Removido
 

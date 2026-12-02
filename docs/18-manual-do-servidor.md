@@ -44,7 +44,7 @@ sudo bash install.sh            # domínio padrão ticketflow.local; ou: sudo ba
 
 No lugar do passo 9, ele configura o nginx em HTTPS com um **certificado autoassinado** (`/etc/ticketflow/tls/ticketflow.crt`), sem o `Strict-Transport-Security`, que impediria seguir com ele. O domínio de verdade se ajusta depois: `server_name` e certificado em `/etc/nginx/sites-available/ticketflow` (ou `certbot --nginx -d DOMINIO`), `APP_BASE_URL` no `/etc/ticketflow/env`, e então `systemctl reload nginx` e `systemctl restart ticketflow`.
 
-Pode rodar de novo: mantém o `/etc/ticketflow/env`, o banco e o certificado, e não reinicia os serviços que já estão no ar. Do passo 1, ele só acerta o fuso (`America/Sao_Paulo`, ou o da variável `FUSO`), e só numa máquina ainda em UTC; as atualizações automáticas, o firewall e o SSH continuam com quem administra o servidor.
+Pode rodar de novo: mantém o `/etc/ticketflow/env`, o banco e o certificado, e não reinicia os serviços que já estão no ar; a configuração do PostgreSQL ele gera de novo (passo 3). Do passo 1, ele só acerta o fuso (`America/Sao_Paulo`, ou o da variável `FUSO`), e só numa máquina ainda em UTC; as atualizações automáticas, o firewall e o SSH continuam com quem administra o servidor.
 
 ### 1. Sistema operacional
 
@@ -78,7 +78,21 @@ sudo -u postgres createdb -O ticketflow chamados
 ```
 
 - O banco escuta só no socket local e em `localhost` (padrão do pacote). Não abrir a porta 5432 no firewall.
-- As extensões da v1.0 (`unaccent`, `pg_trgm`, `citext`) são *trusted*: a própria migração as cria, sem superusuário.
+- As extensões da v1.0 (`unaccent`, `pg_trgm`, `citext`) são *trusted*: a própria migração as cria, sem superusuário. O `pg_stat_statements` (18.6) não é: o `install.sh` o cria como `postgres` (`sudo -u postgres psql -d chamados -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'`).
+
+**Parâmetros do PostgreSQL.** Os valores de fábrica são para máquinas pequenas (128 MB de cache, 4 MB por ordenação). O `install.sh` grava `/etc/postgresql/17/main/conf.d/ticketflow.conf` com valores calculados pela RAM da máquina:
+
+| Grupo | Parâmetros | O que faz |
+|-------|------------|-----------|
+| Memória | `shared_buffers` (25% da RAM), `effective_cache_size` (2/3), `work_mem` (RAM ÷ 256, de 4 a 32 MB), `maintenance_work_mem` (RAM ÷ 16, de 64 a 512 MB) | O cache do PostgreSQL; quanto o sistema guarda do disco em cache (só orienta o planejador); a memória de cada ordenação ou agrupamento antes de ir para um arquivo temporário (os relatórios); a do `VACUUM` e da criação de índices. O `work_mem` vale por operação, e uma consulta pode ter várias: numa máquina pequena ele é menor, para 100 conexões não estourarem a RAM |
+| Disco SSD | `random_page_cost = 1.1`, `effective_io_concurrency = 200` | Ler fora de ordem custa quase o mesmo que ler em sequência: o planejador usa mais os índices |
+| WAL e compressão | `max_wal_size = 2GB`, `wal_compression = lz4`, `default_toast_compression = lz4` | Menos checkpoints nas escritas grandes (migrações, índices); WAL e textos longos (tarefas, mensagens) comprimidos com lz4, mais rápido que o pglz de fábrica. A compressão dos textos vale para o que for gravado depois |
+| Sem JIT | `jit = off` | O que o app já faz nas conexões dele ([ADR 0012](adr/0012-postgresql-sem-jit.md)), agora também no `psql` e em outros programas |
+| Observabilidade | `shared_preload_libraries = 'pg_stat_statements'`, `log_min_duration_statement = 500ms`, `log_temp_files = 0`, `log_lock_waits = on`, `track_io_timing = on` | A estatística de cada consulta; no log, as consultas de mais de 0,5 s, cada arquivo temporário (sinal de `work_mem` pequeno) e as esperas de trava de mais de 1 s; o tempo de disco no `EXPLAIN (ANALYZE, BUFFERS)` (18.6) |
+
+- **Reiniciar:** os parâmetros novos só valem depois de reiniciar o PostgreSQL. Numa instalação nova, o `install.sh` reinicia antes de subir o TicketFlow; com o TicketFlow no ar, ele só avisa no fim, e quem reinicia é o administrador: `sudo systemctl restart postgresql` (o app e o worker reconectam sozinhos em poucos segundos). Para conferir: `sudo -u postgres psql -c 'SHOW shared_buffers'`.
+- **Gerar de novo** (ex.: a máquina ganhou RAM): `sudo bash /opt/ticketflow/install.sh`, que grava o arquivo só se o conteúdo mudar, e então reiniciar o PostgreSQL. Rodar o `install.sh` também atualiza o código (`update.sh --force`, 18.4).
+- **Ajustes próprios** vão num arquivo à parte, que venha depois na ordem alfabética (ex.: `/etc/postgresql/17/main/conf.d/zz-local.conf`): ele vale por cima do `ticketflow.conf`, e uma nova geração não o apaga. Para pôr outra biblioteca em `shared_preload_libraries`, repita nele o `pg_stat_statements`.
 
 ### 4. Python (uv)
 
@@ -224,6 +238,20 @@ O TicketFlow não faz backup: quem administra o servidor cuida dele, com as ferr
 | Espaço em disco | `df -h /var/lib` | Mensal |
 | Certificado | O `certbot` renova sozinho; conferir com `sudo certbot certificates` | Mensal |
 | Atualizações do sistema | Automáticas (segurança); reiniciar o servidor quando `/var/run/reboot-required` existir | Mensal |
+| Consultas lentas | `pg_stat_statements` e o log do PostgreSQL (abaixo) | Mensal, ou quando uma tela ficar lenta |
+
+**Consultas lentas.** O `pg_stat_statements` soma o tempo de cada consulta desde a última vez que foi zerado (o reinício do PostgreSQL não zera):
+
+```bash
+sudo -u postgres psql -d chamados -c "SELECT calls, round(mean_exec_time) AS media_ms, round(total_exec_time) AS total_ms, left(query, 80) AS consulta FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10"
+sudo -u postgres psql -d chamados -c "SELECT pg_stat_statements_reset()"   # zera, para medir de novo
+```
+
+O log fica em `/var/log/postgresql/postgresql-17-main.log` (o Ubuntu o gira toda semana e guarda 10). Nele, `duration:` marca as consultas de mais de 0,5 s, `temporary file` as que não couberam no `work_mem` e `still waiting for` as esperas de trava:
+
+```bash
+sudo grep -E 'duration:|temporary file|still waiting for' /var/log/postgresql/postgresql-17-main.log | tail -50
+```
 
 ## 18.7 Problemas comuns
 

@@ -17,7 +17,7 @@
 # /opt/ticketflow continua um repositório git, e as atualizações seguem pelo update.sh (§18.4),
 # que respeita o mesmo filtro.
 # Pode rodar de novo: o que já existe (env, banco, certificado) é mantido; os serviços que já
-# estão no ar não são reiniciados.
+# estão no ar não são reiniciados. A configuração do PostgreSQL é gerada de novo, pela RAM.
 set -euo pipefail
 
 REPO=https://github.com/0LB-i/ticketflow.git
@@ -83,6 +83,65 @@ apt-get install -y -q --no-upgrade postgresql-17
   sudo -u postgres createuser "$SERVICO"
 [[ -n "$(sudo -u postgres psql -Atc "SELECT 1 FROM pg_database WHERE datname = 'chamados'")" ]] ||
   sudo -u postgres createdb -O "$SERVICO" chamados
+
+# Os parâmetros do PostgreSQL pela RAM da máquina, em GB (docs/18 §18.3, passo 3).
+config_postgresql() {
+  local ram=$(($1 * 1024)) # MB
+  local work_mem=$((ram / 256)) maintenance=$((ram / 16))
+  ((work_mem < 4)) && work_mem=4
+  ((work_mem > 32)) && work_mem=32
+  ((maintenance < 64)) && maintenance=64
+  ((maintenance > 512)) && maintenance=512
+  cat <<FIM
+# Gerado pelo install.sh do TicketFlow para $1 GB de RAM (docs/18 §18.3, passo 3). Rodar o
+# install.sh de novo gera este arquivo outra vez: não mude nada aqui. Ajustes próprios vão num
+# arquivo que venha depois na ordem alfabética (ex.: conf.d/zz-local.conf), que vale por cima
+# deste. Depois de mudar: sudo systemctl restart postgresql
+
+# Memória
+shared_buffers = $((ram / 4))MB
+effective_cache_size = $((ram * 2 / 3))MB
+work_mem = ${work_mem}MB
+maintenance_work_mem = ${maintenance}MB
+
+# Disco SSD
+random_page_cost = 1.1
+effective_io_concurrency = 200
+
+# WAL e compressão
+max_wal_size = 2GB
+wal_compression = lz4
+default_toast_compression = lz4
+
+# Sem JIT (ADR 0012)
+jit = off
+
+# Observabilidade
+shared_preload_libraries = 'pg_stat_statements'
+log_min_duration_statement = 500ms
+log_temp_files = 0
+log_lock_waits = on
+track_io_timing = on
+FIM
+}
+CONF_PG="$(dirname "$(sudo -u postgres psql -Atc 'SHOW config_file')")/conf.d/ticketflow.conf"
+RAM_GB=$((($(awk '/^MemTotal:/ {print $2}' /proc/meminfo) + 524288) / 1048576))
+REINICIAR_PG=false
+if [[ "$(cat "$CONF_PG" 2>/dev/null)" != "$(config_postgresql "$RAM_GB")" ]]; then
+  config_postgresql "$RAM_GB" >"$CONF_PG"
+  echo "gravado: $CONF_PG ($RAM_GB GB de RAM)"
+  # Os parâmetros novos só valem depois de reiniciar o PostgreSQL. Com o TicketFlow no ar, quem
+  # reinicia é o administrador (ADR 0010).
+  if systemctl is-active -q "$SERVICO"; then
+    REINICIAR_PG=true
+  else
+    systemctl restart postgresql
+  fi
+fi
+# As consultas mais demoradas do banco (docs/18 §18.6). A extensão não é "trusted": só o
+# superusuário a cria.
+sudo -u postgres psql -d chamados -q -c 'SET client_min_messages = warning' \
+  -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
 
 etapa "uv (Python)"
 if ! command -v uv >/dev/null; then
@@ -277,3 +336,9 @@ LOGO EM SEGUIDA entre com admin / admin e troque a senha: até lá, qualquer pes
 servidor entra como administrador (docs/18 §18.3, passo 10).
 O uvicorn sobe com 4 workers, para 8 núcleos; esta máquina tem $(nproc) (docs/18 §18.3, passo 8).
 FIM
+if $REINICIAR_PG; then
+  echo
+  echo "A configuração do PostgreSQL mudou ($CONF_PG). Para valer, reinicie-o (o app e o worker"
+  echo "reconectam sozinhos em poucos segundos; avise a equipe):"
+  echo "  sudo systemctl restart postgresql"
+fi
