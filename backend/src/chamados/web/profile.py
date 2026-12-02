@@ -1,6 +1,6 @@
-"""Meu perfil (menu do usuário, no canto de cima): nome de exibição, telefone, cargo, a foto e a
-troca da senha. Os dados e a senha passam pelas rotas da API (`PATCH /me`, `POST /me/password`);
-a foto, por `identity/profile.py`.
+"""Meu perfil (menu do usuário, no canto de cima): nome de exibição, telefone, cargo, a foto, a
+aparência do chat e a troca da senha. Os dados e a senha passam pelas rotas da API (`PATCH /me`,
+`POST /me/password`); a foto e a aparência do chat, por `identity/profile.py`.
 """
 
 from dataclasses import dataclass
@@ -71,6 +71,8 @@ async def _render(
         form=form,
         errors=errors or {},
         password_error=password_error,
+        bubbles=profile.CHAT_BUBBLES,
+        wallpapers=profile.CHAT_WALLPAPERS,
     )
 
 
@@ -144,6 +146,18 @@ async def remove_avatar(page: LoggedPageDep, db: DB, csrf_token: Field = "") -> 
     await profile.remove_avatar(db, page.auth.user)
     response = RedirectResponse(HOME, status_code=303)
     page.flash(response, ("success", page.t("perfil.fotoRemovida")))
+    return response
+
+
+@router.post("/perfil/chat")
+async def save_chat_look(
+    page: LoggedPageDep, db: DB, csrf_token: Field = "", balao: Field = "", fundo: Field = ""
+) -> Response:
+    """A cor do balão enviado e o fundo da conversa, no WhatsApp e no chat interno."""
+    check_csrf(page, csrf_token)
+    await profile.set_chat_look(db, page.auth.user, balao, fundo)
+    response = RedirectResponse(HOME + "#chat", status_code=303)
+    page.flash(response, ("success", page.t("comum.salvo")))
     return response
 
 

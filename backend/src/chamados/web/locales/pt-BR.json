@@ -54,7 +54,6 @@
     "nunca": "Nunca"
   },
   "fundoWhatsapp": {
-    "titulo": "Fundo do WhatsApp",
     "clara": "Clara",
     "escura": "Escura",
     "verde": "Verde",
@@ -84,7 +83,25 @@
     "senha": "Senha",
     "senhaAtual": "Senha atual",
     "senhaSessoes": "Ao trocar, as suas sessões em outros navegadores são encerradas.",
-    "trocarSenha": "Trocar senha"
+    "trocarSenha": "Trocar senha",
+    "chat": "Aparência do chat",
+    "chatDica": "Vale no WhatsApp e no chat interno.",
+    "balao": "Cor das suas mensagens",
+    "balaoPadrao": "Padrão (cor do sistema)",
+    "balaoCores": {
+      "verde": "Verde",
+      "azul": "Azul",
+      "roxo": "Roxo",
+      "rosa": "Rosa",
+      "cinza": "Cinza"
+    },
+    "fundo": "Fundo da conversa",
+    "fundoTema": "Do tema (Grafite no escuro, Clara no claro)",
+    "previa": "Prévia",
+    "exemploContato": "Maria Souza",
+    "exemploRecebida": "Bom dia! Vocês receberam o relatório de ontem?",
+    "exemploEnviada": "Recebemos, sim. Já estamos analisando.",
+    "exemploEnviada2": "Retorno ainda hoje."
   },
   "login": {
     "titulo": "Entrar",

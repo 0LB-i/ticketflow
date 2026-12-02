@@ -168,7 +168,7 @@
   --color-red-fg: var(--tf-red-fg);
   --color-red-bg: var(--tf-red-bg);
   --color-conversa: var(--tf-conversa);
-  --color-balao-enviado: var(--tf-balao-enviado);
+  --color-balao-enviado: var(--tf-balao, var(--tf-balao-enviado));
 }
 
 @layer base {
@@ -292,9 +292,66 @@
 }
 
 /* Dentro do balão enviado, o destaque (o nome, a citação respondida, os links) é o tom do hover:
-   o primary não tem contraste sobre a cor do balão (palette.py garante o do hover). */
+   o primary não tem contraste sobre a cor do balão (palette.py garante o do hover). Com uma cor
+   escolhida em Meu perfil, o destaque é o dela. */
 .bg-balao-enviado {
-  --tf-primary: var(--tf-primary-hover);
+  --tf-primary: var(--tf-balao-destaque, var(--tf-primary-hover));
+}
+
+/* A cor do balão enviado escolhida em Meu perfil (users.chat_bubble; data-balao no <html>, posto
+   pelo base.html; o mesmo atributo numa amostra mostra a cor dela). Sem escolha, ou com
+   data-balao="padrao" (a amostra do padrão), a cor da marca (--tf-balao-enviado, do palette.py).
+   O texto, a hora, o destaque, os tiques e o erro têm 4,5:1 sobre cada uma (test_palette.py). */
+[data-balao='padrao'] {
+  --tf-balao: initial;
+  --tf-balao-destaque: initial;
+}
+[data-balao='verde'] {
+  --tf-balao: #d9fdd3;
+  --tf-balao-destaque: #166534;
+}
+[data-balao='azul'] {
+  --tf-balao: #dbeafe;
+  --tf-balao-destaque: #1e40af;
+}
+[data-balao='roxo'] {
+  --tf-balao: #ede9fe;
+  --tf-balao-destaque: #5b21b6;
+}
+[data-balao='rosa'] {
+  --tf-balao: #fce7f3;
+  --tf-balao-destaque: #9d174d;
+}
+[data-balao='cinza'] {
+  --tf-balao: #e5e7eb;
+  --tf-balao-destaque: #1f2937;
+}
+@media screen {
+  .dark[data-balao='verde'],
+  .dark [data-balao='verde'] {
+    --tf-balao: #0b3b2e;
+    --tf-balao-destaque: #86efac;
+  }
+  .dark[data-balao='azul'],
+  .dark [data-balao='azul'] {
+    --tf-balao: #172554;
+    --tf-balao-destaque: #bfdbfe;
+  }
+  .dark[data-balao='roxo'],
+  .dark [data-balao='roxo'] {
+    --tf-balao: #2e1065;
+    --tf-balao-destaque: #c4b5fd;
+  }
+  .dark[data-balao='rosa'],
+  .dark [data-balao='rosa'] {
+    --tf-balao: #500724;
+    --tf-balao-destaque: #f9a8d4;
+  }
+  .dark[data-balao='cinza'],
+  .dark [data-balao='cinza'] {
+    --tf-balao: #262b33;
+    --tf-balao-destaque: #d1d5db;
+  }
 }
 
 /* A pontinha do primeiro balão de uma sequência no chat (cauda-direita no enviado,
@@ -362,14 +419,13 @@
 }
 
 
-/* Fundo das mensagens do WhatsApp (bg-conversa fundo-whatsapp), como no celular: a cor e os
-   desenhos de traço fino. A pessoa escolhe no menu do usuário; a escolha fica no navegador e o
-   tema.js a põe no <html> (data-fundo-whatsapp) antes da primeira pintura. O mesmo atributo numa
-   amostra do menu mostra a cor dela. Cada fundo é igual nos dois temas: um bloco de 960 px que se
+/* Fundo das mensagens do WhatsApp e do chat interno (bg-conversa fundo-whatsapp), como no
+   celular: a cor e os desenhos de traço fino. A pessoa escolhe em Meu perfil (users.chat_wallpaper)
+   e o base.html põe a escolha no <html> (data-fundo-whatsapp). O mesmo atributo numa amostra mostra
+   a cor dela. Cada fundo é igual nos dois temas: um bloco de 960 px que se
    repete sem emenda (static/img/whatsapp/, gerados por um script de padrão doodle com ícones do
    Feather, MIT), mostrado a 480 px para os desenhos ficarem menores, com as bordas escurecidas.
-   Sem escolha, o tema.js põe a do tema (Grafite no escuro, Clara no claro); trocar o tema apaga a
-   escolha. Com um valor desconhecido no navegador, fica a Clara. */
+   Sem escolha, segue o tema: Grafite no escuro, Clara no claro. */
 :root,
 [data-fundo-whatsapp='clara'] {
   --tf-conversa: #efe9e1;
@@ -401,7 +457,8 @@
     url('/static/img/whatsapp/laranja.svg');
   --tf-desenho-tamanho: 100% 100%, 480px;
 }
-[data-fundo-whatsapp='grafite'] {
+[data-fundo-whatsapp='grafite'],
+.dark:not([data-fundo-whatsapp]) {
   --tf-conversa: #151515;
   --tf-desenho: radial-gradient(ellipse at 50% 45%, transparent, rgb(0 0 0 / 0.35)),
     url('/static/img/whatsapp/grafite.svg');

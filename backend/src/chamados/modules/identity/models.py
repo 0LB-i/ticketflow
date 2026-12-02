@@ -45,6 +45,10 @@ class User(Base):
     # cada requisição; o hash diz se há foto e entra no endereço dela (cache do navegador).
     avatar: Mapped[bytes | None] = mapped_column(BYTEA, deferred=True)
     avatar_hash: Mapped[str | None] = mapped_column(Text)
+    # Aparência do chat (Meu perfil; identity/profile.py): a cor do balão enviado e o fundo da
+    # conversa. Nulos: o balão na cor da marca e o fundo que segue o tema.
+    chat_bubble: Mapped[str | None] = mapped_column(Text)
+    chat_wallpaper: Mapped[str | None] = mapped_column(Text)
     role_id: Mapped[int] = mapped_column(SmallInteger, ForeignKey("roles.id"))
     # A empresa (o cadastro de clientes) de quem tem o papel Cliente; nos outros papéis, nula.
     client_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("clients.id"), index=True)

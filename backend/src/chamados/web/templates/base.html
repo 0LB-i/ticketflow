@@ -1,5 +1,9 @@
 <!doctype html>
-<html lang="{{ locale }}">
+{#- A aparência do chat escolhida em Meu perfil (input.css): sem escolha, o balão na cor da marca e
+    o fundo do tema. #}
+<html lang="{{ locale }}"
+  {%- if page.auth and page.auth.user.chat_bubble %} data-balao="{{ page.auth.user.chat_bubble }}"{% endif %}
+  {%- if page.auth and page.auth.user.chat_wallpaper %} data-fundo-whatsapp="{{ page.auth.user.chat_wallpaper }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

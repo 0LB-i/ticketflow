@@ -1,4 +1,5 @@
-"""Meu perfil (/perfil): nome de exibição, cargo, telefone, a foto e a troca da senha."""
+"""Meu perfil (/perfil): nome de exibição, cargo, telefone, a foto, a aparência do chat e a troca
+da senha."""
 
 import io
 import re
@@ -148,8 +149,37 @@ def test_trocar_a_senha(client: TestClient, db: Session) -> None:
     entrar(outro, senha=nova)
 
 
+def test_aparencia_do_chat(client: TestClient, db: Session) -> None:
+    """A cor do balão e o fundo vão para o <html> de todas as telas; o padrão (ou um valor que não
+    existe) grava nulo, e o <html> fica sem o atributo: a cor da marca e o fundo do tema."""
+    criar_usuario(db)
+    entrar(client)
+    html = client.get(URL).text
+    assert 'action="/perfil/chat"' in html and "Aparência do chat" in html
+    assert '<html lang="pt-BR">' in html
+    assert re.search(r'name="balao" value=""[^>]*checked', html)
+    r = client.post(
+        f"{URL}/chat", data=_form(client, balao="roxo", fundo="verde"), follow_redirects=False
+    )
+    assert r.status_code == 303 and r.headers["location"] == f"{URL}#chat"
+    user = _usuario(db)
+    assert (user.chat_bubble, user.chat_wallpaper) == ("roxo", "verde")
+    html = client.get(URL).text
+    assert _aviso(html) == "Alterações salvas"
+    assert re.search(r'name="balao" value="roxo"[^>]*checked', html)
+    assert re.search(r'name="fundo" value="verde"[^>]*checked', html)
+    html = client.get("/chamados").text
+    assert '<html lang="pt-BR" data-balao="roxo" data-fundo-whatsapp="verde">' in html
+    client.post(f"{URL}/chat", data=_form(client, balao="", fundo="<b>"))
+    user = _usuario(db)
+    assert (user.chat_bubble, user.chat_wallpaper) == (None, None)
+    assert '<html lang="pt-BR">' in client.get("/chamados").text
+
+
 def test_papel_cliente_abre_o_perfil(client: TestClient, db: Session) -> None:
+    """Sem o chat, sem a aparência dele."""
     usuario_cliente(db, criar_cliente(db, "Padaria", "11222333000181"))
     entrar(client, "cli@x.com")
     r = client.get(URL, follow_redirects=False)
     assert r.status_code == 200 and "Meu perfil" in r.text
+    assert 'action="/perfil/chat"' not in r.text

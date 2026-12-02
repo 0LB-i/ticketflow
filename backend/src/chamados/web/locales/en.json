@@ -54,7 +54,6 @@
     "nunca": "Never"
   },
   "fundoWhatsapp": {
-    "titulo": "WhatsApp background",
     "clara": "Light",
     "escura": "Dark",
     "verde": "Green",
@@ -84,7 +83,25 @@
     "senha": "Password",
     "senhaAtual": "Current password",
     "senhaSessoes": "Changing it signs you out of your other browsers.",
-    "trocarSenha": "Change password"
+    "trocarSenha": "Change password",
+    "chat": "Chat appearance",
+    "chatDica": "Applies to WhatsApp and the internal chat.",
+    "balao": "Color of your messages",
+    "balaoPadrao": "Default (system color)",
+    "balaoCores": {
+      "verde": "Green",
+      "azul": "Blue",
+      "roxo": "Purple",
+      "rosa": "Pink",
+      "cinza": "Gray"
+    },
+    "fundo": "Chat background",
+    "fundoTema": "Follow the theme (Graphite when dark, Light when light)",
+    "previa": "Preview",
+    "exemploContato": "Maria Souza",
+    "exemploRecebida": "Good morning! Did you get yesterday's report?",
+    "exemploEnviada": "Yes, we did. We're already looking into it.",
+    "exemploEnviada2": "We'll get back to you today."
   },
   "login": {
     "titulo": "Sign in",

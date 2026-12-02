@@ -1,5 +1,6 @@
-"""Foto do perfil (tela Meu perfil). A imagem enviada vira um WebP 256×256, recortado no centro:
-a foto do celular serve sem a pessoa diminuir antes, e os metadados (local, câmera) não ficam.
+"""Foto do perfil e aparência do chat (tela Meu perfil). A imagem enviada vira um WebP 256×256,
+recortado no centro: a foto do celular serve sem a pessoa diminuir antes, e os metadados (local,
+câmera) não ficam.
 """
 
 import hashlib
@@ -18,6 +19,9 @@ AVATAR_SIZE = 256
 # Abrir a imagem só lê o cabeçalho; acima disso ela nem é decodificada (bomba de descompressão).
 MAX_PIXELS = 40_000_000
 INVALID_AVATAR = "Foto inválida: envie uma imagem PNG, JPEG ou WebP."
+# Aparência do chat: as cores do balão enviado e os fundos da conversa (static/css/input.css).
+CHAT_BUBBLES = ("verde", "azul", "roxo", "rosa", "cinza")
+CHAT_WALLPAPERS = ("clara", "escura", "verde", "verde-petroleo", "laranja", "grafite")
 
 
 def _webp(raw: bytes) -> bytes:
@@ -52,3 +56,10 @@ async def remove_avatar(db: AsyncSession, user: User) -> None:
 
 async def avatar(db: AsyncSession, user: User) -> bytes | None:
     return await db.scalar(select(User.avatar).where(User.id == user.id))
+
+
+async def set_chat_look(db: AsyncSession, user: User, bubble: str, wallpaper: str) -> None:
+    """Fora das listas (o padrão) grava nulo: o balão na cor da marca e o fundo do tema."""
+    user.chat_bubble = bubble if bubble in CHAT_BUBBLES else None
+    user.chat_wallpaper = wallpaper if wallpaper in CHAT_WALLPAPERS else None
+    await db.commit()

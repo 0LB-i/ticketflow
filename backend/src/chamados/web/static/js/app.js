@@ -48,51 +48,14 @@ document.addEventListener('click', (e) => {
 sistemaEscuro.addEventListener('change', () => aplicarTema(temaSalvo()))
 aplicarTema(temaSalvo())
 
-// Fundo das mensagens do WhatsApp (menu do usuário). Como o tema, a escolha fica no navegador e o
-// tema.js a aplica antes da primeira pintura; o CSS do fundo está no input.css. Sem escolha, segue
-// o tema (Grafite no escuro, Clara no claro); trocar o tema apaga a escolha e volta a segui-lo.
-const CHAVE_FUNDO = 'tf-fundo-whatsapp'
-
-function fundoDoTema() {
-  return document.documentElement.classList.contains('dark') ? 'grafite' : 'clara'
-}
-
-function aplicarFundo(fundo) {
-  document.documentElement.dataset.fundoWhatsapp = fundo
-  for (const opcao of document.querySelectorAll('[data-fundo]')) {
-    opcao.setAttribute('aria-checked', String(opcao.dataset.fundo === fundo))
-  }
-}
-
-document.addEventListener('click', (e) => {
-  const opcao = e.target.closest('[data-fundo]')
-  if (!opcao) return
-  try {
-    localStorage.setItem(CHAVE_FUNDO, opcao.dataset.fundo)
-  } catch {
-    // sem persistência: o fundo vale só nesta página
-  }
-  aplicarFundo(opcao.dataset.fundo)
+// Aparência do chat (Meu perfil): a cor do balão e o fundo escolhidos já aparecem na prévia, pelo
+// <html>, onde o servidor os põe depois de salvar (base.html). Sem salvar, recarregar desfaz.
+document.addEventListener('change', (e) => {
+  const chave = e.target.dataset.aparencia // balao ou fundoWhatsapp
+  if (!chave) return
+  if (e.target.value) document.documentElement.dataset[chave] = e.target.value
+  else delete document.documentElement.dataset[chave]
 })
-// Registrado depois do clique do tema: a classe .dark já está trocada.
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('[data-tema]')) return
-  try {
-    localStorage.removeItem(CHAVE_FUNDO)
-  } catch {
-    // sem armazenamento, não há escolha salva
-  }
-  aplicarFundo(fundoDoTema())
-})
-sistemaEscuro.addEventListener('change', () => {
-  try {
-    if (localStorage.getItem(CHAVE_FUNDO)) return
-  } catch {
-    // sem armazenamento, segue o tema
-  }
-  aplicarFundo(fundoDoTema())
-})
-aplicarFundo(document.documentElement.dataset.fundoWhatsapp || fundoDoTema())
 
 // Menu lateral recolhido (só os ícones): o botão do cabeçalho alterna; a escolha fica no navegador
 // e o tema.js a aplica antes da primeira pintura.

@@ -8,8 +8,4 @@ try {
   if (dark) document.documentElement.classList.add('dark')
   // O menu lateral recolhido (só os ícones), escolhido no botão do cabeçalho (static/js/app.js).
   if (localStorage.getItem('tf-menu') === 'recolhido') document.documentElement.dataset.menu = 'recolhido'
-  // O fundo das mensagens do WhatsApp, escolhido no menu do usuário (static/js/app.js); sem
-  // escolha, o do tema: Grafite no escuro, Clara no claro.
-  var fundo = localStorage.getItem('tf-fundo-whatsapp') || (dark ? 'grafite' : 'clara')
-  document.documentElement.dataset.fundoWhatsapp = fundo
 } catch (e) {}

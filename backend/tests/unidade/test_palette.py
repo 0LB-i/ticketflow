@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import chamados.web
+from chamados.modules.identity.profile import CHAT_BUBBLES as BUBBLES
 from chamados.web.palette import (
     DEFAULT_COLORS,
     DEFAULT_PALETTE,
@@ -93,6 +94,23 @@ def test_etiquetas_cumprem_os_contrastes() -> None:
     for modo in (claro, escuro):
         for cor in ("blue", "violet", "teal", "green", "gray", "red"):
             assert contrast(modo[f"{cor}-fg"], modo[f"{cor}-bg"]) >= 4.5, cor
+
+
+def test_cores_do_balao_cumprem_os_contrastes() -> None:
+    """As cores do balão enviado de Meu perfil (input.css): o texto, a hora, o destaque, os tiques
+    de lida e o erro legíveis em cada uma, nos dois temas."""
+    css = (Path(chamados.web.__file__).parent / "static/css/input.css").read_text()
+    claro = _tokens_do_css(css, ":root")
+    escuro = {**claro, **_tokens_do_css(css, ".dark")}
+    for cor in BUBBLES:
+        for modo, seletor in (
+            (claro, f"[data-balao='{cor}']"),
+            (escuro, f".dark [data-balao='{cor}']"),
+        ):
+            balao = _tokens_do_css(css, seletor)
+            for token in ("fg", "muted", "blue-fg", "red-fg"):
+                assert contrast(modo[token], balao["balao"]) >= 4.5, (cor, seletor, token)
+            assert contrast(balao["balao-destaque"], balao["balao"]) >= 4.5, (cor, seletor)
 
 
 def test_serie_do_periodo_anterior_no_css_e_a_da_paleta_original() -> None:
