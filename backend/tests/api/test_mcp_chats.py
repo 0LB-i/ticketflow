@@ -204,6 +204,45 @@ def test_whatsapp_limite_de_mensagens_por_minuto(
     assert db.scalar(saiu) == server.WHATSAPP_PER_MINUTE
 
 
+def test_whatsapp_limite_por_numero_so_conta_a_assistente(
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    ponte: PonteFalsa,
+    conversa: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(server, "WHATSAPP_PER_NUMBER", 3)
+    canal = db.scalar(select(WhatsAppChannel))
+    assert canal is not None
+    _grupos(settings, canal)
+    acme = str(_conversa(db, GRUPO_WA).public_id)
+    fornecedores = str(_conversa(db, OUTRO_GRUPO).public_id)
+    # O que os atendentes mandaram pelo número não conta para a assistente
+    bia = criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    db.add_all(
+        WhatsAppMessage(
+            chat_id=_conversa(db).id,
+            wa_id=f"BIA{i}",
+            from_me=True,
+            author_id=bia.id,
+            body="Oi",
+            status="sent",
+            sent_at=datetime.now(UTC),
+        )
+        for i in range(5)
+    )
+    db.commit()
+    ia = token_wa(db, "ia@x.com")
+    for chat in (conversa, conversa, acme):
+        ferramenta(client, ia, "send_whatsapp_message", chat_id=chat, text="Já vejo")
+    recusa = erro(client, ia, "send_whatsapp_message", chat_id=fornecedores, text="Já vejo")
+    assert (
+        recusa == "Muitas mensagens por este número do WhatsApp em pouco tempo. Espere um minuto."
+    )
+    assert len(ponte.enviadas) == 3
+
+
 def test_chat_interno_conversa_com_a_equipe(client: TestClient, db: Session) -> None:
     ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"TI": "member"})
     assistente = criar_usuario(db, "ia@x.com", nome="Assistente", grupos={"TI": "member"})

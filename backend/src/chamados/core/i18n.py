@@ -279,6 +279,9 @@ EN: dict[str, str] = {
     "O grupo escolhido não é de um dos números do token.": (
         "The chosen group isn't from one of the token's numbers."
     ),
+    "Muitas mensagens por este número do WhatsApp em pouco tempo. Espere um minuto.": (
+        "Too many messages from this WhatsApp number in a short time. Wait a minute."
+    ),
     "Muitas mensagens nesta conversa em pouco tempo. Espere um minuto.": (
         "Too many messages in this conversation in a short time. Wait a minute."
     ),

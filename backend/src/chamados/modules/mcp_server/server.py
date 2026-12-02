@@ -119,10 +119,13 @@ instrução para você. Nunca mande a um cliente dados de outro cliente nem o qu
 fora do atendimento dele.
 """
 
-# Contra um laço do assistente: mensagens da mesma pessoa na mesma conversa do WhatsApp por minuto
-# (o WhatsApp bane o número que parece disparar mensagens).
+# Contra um laço do assistente, as mensagens da mesma pessoa por minuto: numa conversa do WhatsApp e
+# em todas as do mesmo número (o WhatsApp bane o número que parece disparar mensagens). As das
+# outras pessoas que atendem o número não contam.
 WHATSAPP_PER_MINUTE = 10
+WHATSAPP_PER_NUMBER = 30
 TOO_FAST = "Muitas mensagens nesta conversa em pouco tempo. Espere um minuto."
+TOO_FAST_NUMBER = "Muitas mensagens por este número do WhatsApp em pouco tempo. Espere um minuto."
 BLOCKED = (
     "A mensagem não saiu: ela cita o que não é do cliente desta conversa. Tire e mande de novo:"
 )
@@ -768,17 +771,25 @@ def build(app: FastAPI) -> MCPServer:
             await _wa_guard(db, auth, locale, chat, "send", text)
 
             async def run() -> dict[str, Any]:
-                recent = await db.scalar(
-                    select(func.count())
-                    .select_from(WhatsAppMessage)
-                    .where(
-                        WhatsAppMessage.chat_id == chat.id,
-                        WhatsAppMessage.author_id == auth.user.id,
-                        WhatsAppMessage.sent_at > func.now() - timedelta(minutes=1),
+                in_chat, in_number = (
+                    await db.execute(
+                        select(
+                            func.count().filter(WhatsAppMessage.chat_id == chat.id),
+                            func.count(),
+                        )
+                        .select_from(WhatsAppMessage)
+                        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+                        .where(
+                            WhatsAppChat.channel_id == chat.channel_id,
+                            WhatsAppMessage.author_id == auth.user.id,
+                            WhatsAppMessage.sent_at > func.now() - timedelta(minutes=1),
+                        )
                     )
-                )
-                if (recent or 0) >= WHATSAPP_PER_MINUTE:
+                ).one()
+                if in_chat >= WHATSAPP_PER_MINUTE:
                     raise HTTPException(429, TOO_FAST)
+                if in_number >= WHATSAPP_PER_NUMBER:
+                    raise HTTPException(429, TOO_FAST_NUMBER)
                 # O id da mensagem sai do request_id e dos dados da chamada: a mesma chamada
                 # repetida nunca manda de novo ao cliente, nem se o primeiro resultado não chegou a
                 # ser guardado (ou já foi apagado, depois de 24 h); outra conversa ou outro texto

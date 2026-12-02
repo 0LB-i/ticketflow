@@ -114,7 +114,7 @@ Expõe o sistema como ferramentas para clientes MCP (Claude Code, IDEs, platafor
 | `list_whatsapp_chats` | Conversas do WhatsApp dos números dos grupos da pessoa, com a última mensagem e as não lidas (`unread_only`) | Tela `/whatsapp` |
 | `get_whatsapp_chat` | As últimas 60 mensagens, ou as depois de `after_message_id`; não marca como lida | Conversa aberta |
 | `search_whatsapp_messages` | Mensagens pelo texto | Busca do topo |
-| `send_whatsapp_message` | Envia texto numa conversa que já existe, com o nome do dono do token, se o número assina as mensagens (com `request_id`; até 10 por minuto por conversa; `openWorldHint`) | Enviar |
+| `send_whatsapp_message` | Envia texto numa conversa que já existe, com o nome do dono do token, se o número assina as mensagens (com `request_id`; até 10 por minuto por conversa e 30 por número; `openWorldHint`) | Enviar |
 | `edit_whatsapp_message`, `delete_whatsapp_message` | Edita (até 15 min) ou apaga para todos (até 2 dias) a mensagem que a pessoa mandou | Menu da mensagem |
 | `mark_whatsapp_chat_read` | Marca a conversa como lida, para todos do número | Abrir a conversa |
 | `list_internal_chats`, `get_internal_chat`, `search_internal_messages` | O chat interno da pessoa: as conversas, as mensagens e a busca | Tela `/whatsapp/interno` |
