@@ -1231,7 +1231,6 @@
     "responsaveisDica": "Membros do grupo que decidem quem tem acesso a cada conversa. Ao trocar o grupo, salve antes de escolher os responsáveis.",
     "grupoSemMembros": "O grupo não tem membros ativos.",
     "assinar": "Assinar as mensagens com o nome de quem respondeu",
-    "assinarDica": "O cliente vê o nome em negrito na primeira linha (ex.: *Ana:*).",
     "estados": {
       "new": "Não conectado",
       "pairing": "Aguardando o QR code",

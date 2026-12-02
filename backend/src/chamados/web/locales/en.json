@@ -1231,7 +1231,6 @@
     "responsaveisDica": "Group members who decide who can access each conversation. When changing the group, save before choosing the managers.",
     "grupoSemMembros": "The group has no active members.",
     "assinar": "Sign messages with the name of who replied",
-    "assinarDica": "The customer sees the name in bold on the first line (e.g. *Ana:*).",
     "estados": {
       "new": "Not connected",
       "pairing": "Waiting for the QR code",
