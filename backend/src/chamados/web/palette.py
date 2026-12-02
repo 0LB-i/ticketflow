@@ -302,3 +302,42 @@ def _stylesheet(brand: str, neutral: str, background: str) -> str:
         return ";".join(f"--tf-{t}:{tokens[t]}" for t in TOKENS)
 
     return f"html:root{{{rules(p['light'])}}}@media screen{{html.dark{{{rules(p['dark'])}}}}}"
+
+
+# --- cor personalizada do balão enviado (Meu perfil) ----------------------------------------
+# Os tiques de lida e o erro, como no input.css (--tf-blue-fg e --tf-red-fg, claro e escuro).
+_TICK = {"light": "#1D4ED8", "dark": "#93C5FD"}
+_ERROR = {"light": "#B91C1C", "dark": "#FCA5A5"}
+
+
+def bubble_tokens(color: str) -> dict[str, str]:
+    """A cor escolhida fica como está, nos dois temas; o que vai dentro do balão (o texto, a hora,
+    o destaque, os tiques e o erro) é escuro sobre a cor clara e claro sobre a escura, com 4,5:1.
+    O destaque é a própria cor, escurecida ou clareada até ser legível sobre ela."""
+    mode: Mode = "light" if _luminance(color) > 0.18 else "dark"
+    tokens = DEFAULT_PALETTE[mode]
+    return {
+        "balao": color,
+        "balao-destaque": _readable(color, [color], 4.5),
+        "fg": _readable(tokens["fg"], [color], 4.5),
+        "muted": _readable(tokens["muted"], [color], 4.5),
+        # O fundo da citação respondida (bg-bg/60), do lado da cor do texto.
+        "bg": tokens["surface"],
+        "blue-fg": _readable(_TICK[mode], [color], 4.5),
+        "red-fg": _readable(_ERROR[mode], [color], 4.5),
+    }
+
+
+def bubble_stylesheet(color: str | None) -> str:
+    """A folha da cor personalizada (users.chat_bubble com `#rrggbb`), embutida no <head>
+    (`<style id="tf-balao">`). Vale com `data-balao=rgb` no <html> e só nos balões: as amostras
+    de Meu perfil têm o próprio data-balao. Vazia sem cor personalizada."""
+    if not color or not color.startswith("#"):
+        return ""
+    return _bubble_stylesheet(color.upper())
+
+
+@lru_cache(maxsize=64)
+def _bubble_stylesheet(color: str) -> str:
+    rules = ";".join(f"--tf-{t}:{v}" for t, v in bubble_tokens(color).items())
+    return f"[data-balao=rgb] .bg-balao-enviado:not([data-balao]){{{rules}}}"

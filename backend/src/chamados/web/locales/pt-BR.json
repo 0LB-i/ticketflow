@@ -85,9 +85,10 @@
     "senhaSessoes": "Ao trocar, as suas sessões em outros navegadores são encerradas.",
     "trocarSenha": "Trocar senha",
     "chat": "Aparência do chat",
-    "chatDica": "Vale no WhatsApp e no chat interno.",
     "balao": "Cor das suas mensagens",
     "balaoPadrao": "Padrão (cor do sistema)",
+    "balaoPersonalizada": "Personalizada",
+    "balaoEscolherCor": "Escolher a cor",
     "balaoCores": {
       "verde": "Verde",
       "azul": "Azul",

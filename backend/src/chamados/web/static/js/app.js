@@ -56,6 +56,22 @@ document.addEventListener('change', (e) => {
   if (e.target.value) document.documentElement.dataset[chave] = e.target.value
   else delete document.documentElement.dataset[chave]
 })
+// A cor personalizada: mexer no seletor marca a opção dela e troca a folha tf-balao pela da cor
+// (o servidor ajusta o texto para ela, palette.bubble_tokens), no máximo a cada 150 ms.
+let esperaCorBalao
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('[data-cor-balao]')) return
+  const opcao = e.target.closest('label').querySelector('[data-aparencia]')
+  if (!opcao.checked) {
+    opcao.checked = true
+    opcao.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  clearTimeout(esperaCorBalao)
+  esperaCorBalao = setTimeout(async () => {
+    const resposta = await fetch(`/perfil/balao?cor=${encodeURIComponent(e.target.value)}`)
+    if (resposta.ok) document.getElementById('tf-balao').textContent = await resposta.text()
+  }, 150)
+})
 
 // Menu lateral recolhido (só os ícones): o botão do cabeçalho alterna; a escolha fica no navegador
 // e o tema.js a aplica antes da primeira pintura.

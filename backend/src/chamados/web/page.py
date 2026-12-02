@@ -22,7 +22,7 @@ from chamados.modules.identity.sessions import cookie_names, csrf_ok, load_sessi
 from chamados.modules.system.router import Branding, load_branding
 from chamados.web.formatting import format_ago, format_datetime, format_duration, format_size
 from chamados.web.i18n import translate
-from chamados.web.palette import stylesheet
+from chamados.web.palette import bubble_stylesheet, stylesheet
 from chamados.web.templating import templates
 
 HOME = "/chamados"
@@ -119,6 +119,8 @@ class Page:
                 "timezone": LOCAL_TZ.key,
                 "branding": self.branding,
                 "colors_css": stylesheet(colors.model_dump() if colors else None),
+                # A cor personalizada do balão (Meu perfil), se houver.
+                "bubble_css": bubble_stylesheet(self.auth.user.chat_bubble if self.auth else None),
                 "csrf_token": self.request.cookies.get(
                     cookie_names(self.request.app.state.settings).csrf, ""
                 ),

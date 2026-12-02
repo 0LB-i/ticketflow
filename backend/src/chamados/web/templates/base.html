@@ -1,8 +1,8 @@
 <!doctype html>
 {#- A aparência do chat escolhida em Meu perfil (input.css): sem escolha, o balão na cor da marca e
-    o fundo do tema. #}
+    o fundo do tema; com a cor personalizada, data-balao="rgb" e a folha tf-balao no <head>. #}
 <html lang="{{ locale }}"
-  {%- if page.auth and page.auth.user.chat_bubble %} data-balao="{{ page.auth.user.chat_bubble }}"{% endif %}
+  {%- if page.auth and page.auth.user.chat_bubble %} data-balao="{{ 'rgb' if page.auth.user.chat_bubble.startswith('#') else page.auth.user.chat_bubble }}"{% endif %}
   {%- if page.auth and page.auth.user.chat_wallpaper %} data-fundo-whatsapp="{{ page.auth.user.chat_wallpaper }}"{% endif %}>
 <head>
   <meta charset="utf-8">
@@ -25,6 +25,11 @@
   {%- if colors_css %}
   {#- Cores personalizadas (configurações), por cima dos tokens do input.css. #}
   <style id="tf-cores">{{ colors_css }}</style>
+  {%- endif %}
+  {%- if page.auth %}
+  {#- A cor personalizada do balão do chat (palette.bubble_stylesheet); a prévia de Meu perfil a
+      troca enquanto a cor é escolhida (app.js). #}
+  <style id="tf-balao">{{ bubble_css }}</style>
   {%- endif %}
   <script src="{{ static('js/vendor/htmx-2.0.11.min.js') }}" defer></script>
   <script src="{{ static('js/app.js') }}" defer></script>

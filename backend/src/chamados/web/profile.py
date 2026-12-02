@@ -17,6 +17,7 @@ from chamados.modules.identity import router as api
 from chamados.modules.identity.models import User
 from chamados.modules.identity.schemas import ChangePasswordIn, MeUpdate
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
+from chamados.web.palette import bubble_stylesheet
 
 router = APIRouter()
 
@@ -64,6 +65,8 @@ async def _render(
     password_error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
+    bubble = page.auth.user.chat_bubble or ""
+    custom = bubble if bubble.startswith("#") else profile.CUSTOM_DEFAULT
     return page.render(
         "profile.html",
         status_code=status_code,
@@ -73,6 +76,9 @@ async def _render(
         password_error=password_error,
         bubbles=profile.CHAT_BUBBLES,
         wallpapers=profile.CHAT_WALLPAPERS,
+        custom_color=custom,
+        # A folha da cor do seletor, mesmo sem ela escolhida: marcar Personalizada já a mostra.
+        bubble_css=bubble_stylesheet(custom),
     )
 
 
@@ -149,13 +155,26 @@ async def remove_avatar(page: LoggedPageDep, db: DB, csrf_token: Field = "") -> 
     return response
 
 
+@router.get("/perfil/balao")
+async def bubble_preview(page: LoggedPageDep, cor: str = "") -> Response:
+    """A folha de uma cor personalizada, para a prévia enquanto a cor é escolhida (app.js)."""
+    color = cor if profile.CUSTOM_COLOR.fullmatch(cor) else None
+    return Response(bubble_stylesheet(color), media_type="text/css")
+
+
 @router.post("/perfil/chat")
 async def save_chat_look(
-    page: LoggedPageDep, db: DB, csrf_token: Field = "", balao: Field = "", fundo: Field = ""
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    balao: Field = "",
+    cor: Field = "",
+    fundo: Field = "",
 ) -> Response:
-    """A cor do balão enviado e o fundo da conversa, no WhatsApp e no chat interno."""
+    """A cor do balão enviado (uma das prontas ou a personalizada, `balao=rgb` com a `cor`) e o
+    fundo da conversa, no WhatsApp e no chat interno."""
     check_csrf(page, csrf_token)
-    await profile.set_chat_look(db, page.auth.user, balao, fundo)
+    await profile.set_chat_look(db, page.auth.user, cor if balao == "rgb" else balao, fundo)
     response = RedirectResponse(HOME + "#chat", status_code=303)
     page.flash(response, ("success", page.t("comum.salvo")))
     return response

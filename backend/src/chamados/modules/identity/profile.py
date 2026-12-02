@@ -5,6 +5,7 @@ câmera) não ficam.
 
 import hashlib
 import io
+import re
 
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
@@ -22,6 +23,9 @@ INVALID_AVATAR = "Foto inválida: envie uma imagem PNG, JPEG ou WebP."
 # Aparência do chat: as cores do balão enviado e os fundos da conversa (static/css/input.css).
 CHAT_BUBBLES = ("verde", "azul", "roxo", "rosa", "cinza")
 CHAT_WALLPAPERS = ("clara", "escura", "verde", "verde-petroleo", "laranja", "grafite")
+# Ou uma cor personalizada (#rrggbb), com o texto ajustado em web/palette.py (bubble_tokens).
+CUSTOM_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+CUSTOM_DEFAULT = "#FFE4A0"
 
 
 def _webp(raw: bytes) -> bytes:
@@ -59,7 +63,9 @@ async def avatar(db: AsyncSession, user: User) -> bytes | None:
 
 
 async def set_chat_look(db: AsyncSession, user: User, bubble: str, wallpaper: str) -> None:
-    """Fora das listas (o padrão) grava nulo: o balão na cor da marca e o fundo do tema."""
-    user.chat_bubble = bubble if bubble in CHAT_BUBBLES else None
+    """O balão é uma das cores ou `#rrggbb`. Fora disso (o padrão) grava nulo: o balão na cor
+    da marca e o fundo do tema."""
+    custom = CUSTOM_COLOR.fullmatch(bubble)
+    user.chat_bubble = bubble.upper() if custom else bubble if bubble in CHAT_BUBBLES else None
     user.chat_wallpaper = wallpaper if wallpaper in CHAT_WALLPAPERS else None
     await db.commit()

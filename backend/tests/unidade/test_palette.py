@@ -13,6 +13,8 @@ from chamados.web.palette import (
     PRESETS,
     Colors,
     Tokens,
+    bubble_stylesheet,
+    bubble_tokens,
     contrast,
     palette,
     stylesheet,
@@ -111,6 +113,31 @@ def test_cores_do_balao_cumprem_os_contrastes() -> None:
             for token in ("fg", "muted", "blue-fg", "red-fg"):
                 assert contrast(modo[token], balao["balao"]) >= 4.5, (cor, seletor, token)
             assert contrast(balao["balao-destaque"], balao["balao"]) >= 4.5, (cor, seletor)
+
+
+def test_cor_personalizada_do_balao_cumpre_os_contrastes() -> None:
+    """Qualquer cor (216 da grade, de 51 em 51 por canal): o texto, a hora, o destaque, os tiques
+    e o erro com 4,5:1 sobre ela; a cor fica como foi escolhida."""
+    for r in range(0, 256, 51):
+        for g in range(0, 256, 51):
+            for b in range(0, 256, 51):
+                cor = f"#{r:02X}{g:02X}{b:02X}"
+                t = bubble_tokens(cor)
+                assert t["balao"] == cor
+                for token in ("fg", "muted", "balao-destaque", "blue-fg", "red-fg"):
+                    assert contrast(t[token], cor) >= 4.5, (cor, token)
+
+
+def test_folha_da_cor_personalizada_do_balao() -> None:
+    """Só nos balões (as amostras têm data-balao), com data-balao=rgb no <html>; sem aspas, que o
+    Jinja escaparia dentro do <style>."""
+    css = bubble_stylesheet("#ffe4a0")
+    assert css.startswith(
+        "[data-balao=rgb] .bg-balao-enviado:not([data-balao]){--tf-balao:#FFE4A0;"
+    )
+    assert "--tf-fg:#171717" in css and "'" not in css and '"' not in css
+    assert bubble_stylesheet("#0B141A").count("--tf-fg:#F5F5F5") == 1
+    assert bubble_stylesheet(None) == bubble_stylesheet("verde") == ""
 
 
 def test_serie_do_periodo_anterior_no_css_e_a_da_paleta_original() -> None:

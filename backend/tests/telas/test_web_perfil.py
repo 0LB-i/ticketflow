@@ -176,6 +176,34 @@ def test_aparencia_do_chat(client: TestClient, db: Session) -> None:
     assert '<html lang="pt-BR">' in client.get("/chamados").text
 
 
+def test_cor_personalizada_do_balao(client: TestClient, db: Session) -> None:
+    """A cor do seletor (`balao=rgb`) é gravada em maiúsculas; as telas levam data-balao="rgb" e
+    a folha da cor. Cor inválida grava o padrão. A prévia pede a folha de outra cor."""
+    criar_usuario(db)
+    entrar(client)
+    html = client.get(URL).text
+    assert 'name="cor" value="#ffe4a0"' in html  # sem escolha, a cor inicial do seletor
+    assert "--tf-balao:#FFE4A0" in html  # já na prévia, para marcar Personalizada
+    dados = {"balao": "rgb", "cor": "#1a2b3c", "fundo": ""}
+    client.post(f"{URL}/chat", data=_form(client, **dados))
+    assert _usuario(db).chat_bubble == "#1A2B3C"
+    html = client.get("/chamados").text
+    assert '<html lang="pt-BR" data-balao="rgb">' in html
+    folha = '<style id="tf-balao">[data-balao=rgb] .bg-balao-enviado:not([data-balao])'
+    assert folha + "{--tf-balao:#1A2B3C;" in html
+    html = client.get(URL).text
+    assert re.search(r'name="balao" value="rgb"[^>]*checked', html)
+    assert 'name="cor" value="#1a2b3c"' in html
+    r = client.get(f"{URL}/balao", params={"cor": "#ffffff"})
+    assert r.headers["content-type"].startswith("text/css") and "--tf-balao:#FFFFFF" in r.text
+    assert client.get(f"{URL}/balao", params={"cor": "red"}).text == ""
+    client.post(f"{URL}/chat", data=_form(client, **{**dados, "cor": "#12345"}))
+    assert _usuario(db).chat_bubble is None
+    # A cor do seletor só vale com a opção Personalizada marcada.
+    client.post(f"{URL}/chat", data=_form(client, **{**dados, "balao": "azul"}))
+    assert _usuario(db).chat_bubble == "azul"
+
+
 def test_papel_cliente_abre_o_perfil(client: TestClient, db: Session) -> None:
     """Sem o chat, sem a aparência dele."""
     usuario_cliente(db, criar_cliente(db, "Padaria", "11222333000181"))

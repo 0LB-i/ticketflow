@@ -85,9 +85,10 @@
     "senhaSessoes": "Changing it signs you out of your other browsers.",
     "trocarSenha": "Change password",
     "chat": "Chat appearance",
-    "chatDica": "Applies to WhatsApp and the internal chat.",
     "balao": "Color of your messages",
     "balaoPadrao": "Default (system color)",
+    "balaoPersonalizada": "Custom",
+    "balaoEscolherCor": "Pick the color",
     "balaoCores": {
       "verde": "Green",
       "azul": "Blue",
