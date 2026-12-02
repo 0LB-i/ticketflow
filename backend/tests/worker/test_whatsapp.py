@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
@@ -151,6 +151,45 @@ def test_falha_na_gravacao_nao_derruba_o_consumidor(
     # A ponte falsa entrega de novo depois da confirmação: a mensagem entra uma vez só.
     assert len(tentativas) >= 2 and ponte.confirmados[0] == 1
     assert list(db.scalars(select(WhatsAppMessage.wa_id))) == ["A"]
+
+
+def test_falhas_seguidas_esperam_cada_vez_mais() -> None:
+    """Um erro que se repete não regrava o lote a cada 5 s (cada tentativa desfeita incha os
+    índices): a espera dobra até 5 min."""
+    esperas = [consumer._backoff(n) for n in range(1, 9)]
+    assert esperas == [5, 10, 20, 40, 80, 160, 300, 300]
+
+
+@pytest.mark.parametrize("conhecida", [True, False])
+def test_banco_atrasado_espera_a_migracao_sem_gravar(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch, conhecida: bool
+) -> None:
+    """O código novo subiu antes do `chamados db upgrade`: o consumidor não tenta gravar (cada
+    tentativa desfeita incharia os índices) e os eventos ficam na ponte. Com o banco numa migração
+    que o código não conhece (mais nova), grava como sempre."""
+    canal = _canal(db)
+    ponte = PonteComEventos([_evento(canal, 1, "A")])
+    atual = db.scalar(text("SELECT version_num FROM alembic_version"))
+    monkeypatch.setattr(consumer, "_revisions", lambda: ({atual} if conhecida else set(), "nova"))
+    monkeypatch.setattr(consumer, "get_bridge", lambda _s: ponte)
+    monkeypatch.setattr(consumer, "RETRY_S", 0.05)
+
+    async def roda(sm: async_sessionmaker[AsyncSession]) -> None:
+        stop = asyncio.Event()
+        tarefa = asyncio.create_task(consumer.run(sm, settings, stop))
+        for _ in range(10):
+            if ponte.confirmados:
+                break
+            await asyncio.sleep(0.05)
+        stop.set()
+        await asyncio.wait_for(tarefa, 2)
+
+    rodar(settings, roda)
+    gravadas = list(db.scalars(select(WhatsAppMessage.wa_id)))
+    if conhecida:
+        assert ponte.confirmados == [] and gravadas == []
+    else:
+        assert ponte.confirmados[0] == 1 and gravadas == ["A"]
 
 
 def _pendente(db: Session, canal: WhatsAppChannel) -> WhatsAppMessage:
