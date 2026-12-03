@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { createCipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 
 import { proto } from '@whiskeysockets/baileys';
 
-import { messageEvent, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
+import { authorJids, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -247,6 +248,64 @@ test('editada: o aviso vira o evento com o id e o texto novo', () => {
     sender: '5511999990000@s.whatsapp.net',
     text: 'Texto novo',
   });
+});
+
+// A edição cifrada como o WhatsApp a manda (secretEncryptedMessage, MESSAGE_EDIT), com a chave
+// de quem escreveu (`original`) e de quem editou (`editor`).
+function secretEdit(secret, id, original, editor, message) {
+  const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), `${id}${original}${editor}Message Edit`, 32));
+  const encIv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, encIv);
+  const body = Buffer.concat([cipher.update(proto.Message.encode(message).finish()), cipher.final()]);
+  return { targetMessageKey: { id }, encPayload: Buffer.concat([body, cipher.getAuthTag()]), encIv, secretEncType: 2 };
+}
+
+test('editada cifrada (secretEncryptedMessage): abre com o messageSecret da original e vira a edição', () => {
+  const secret = randomBytes(32);
+  const original = { key: key({ id: 'M1' }), message: { conversation: 'Texto', messageContextInfo: { messageSecret: secret } } };
+  assert.deepEqual(messageSecretOf(original), secret);
+  // A original pelo LID, a edição pelo número: tenta os dois jeitos.
+  const jids = ['5511999990000@s.whatsapp.net', '182364311425240@lid'];
+  const encrypted = secretEdit(secret, 'M1', '182364311425240@lid', '5511999990000@s.whatsapp.net', { conversation: 'Texto novo' });
+  const event = messageEvent('c1', { key: key({ id: 'AVISO' }), message: { secretEncryptedMessage: encrypted } }, {
+    openEdit: (msg, enc) => openSecretEdit(enc, secret, jids),
+  });
+  assert.deepEqual(event, {
+    type: 'edit',
+    channel: 'c1',
+    id: 'M1',
+    jid: '5511999990000@s.whatsapp.net',
+    from_me: false,
+    sender: '5511999990000@s.whatsapp.net',
+    text: 'Texto novo',
+  });
+  // No grupo, o participante.
+  const grupo = secretEdit(secret, 'M2', '5511888880000@s.whatsapp.net', '5511888880000@s.whatsapp.net', { extendedTextMessage: { text: 'Corrigido' } });
+  const groupKey = key({ remoteJid: '1203@g.us', participant: '5511888880000@s.whatsapp.net' });
+  const evento = messageEvent('c1', { key: groupKey, message: { secretEncryptedMessage: grupo } }, {
+    openEdit: (msg, enc) => openSecretEdit(enc, secret, authorJids(msg.key)),
+  });
+  assert.equal(evento.type, 'edit');
+  assert.equal(evento.id, 'M2');
+  assert.equal(evento.sender, '5511888880000@s.whatsapp.net');
+  assert.equal(evento.text, 'Corrigido');
+});
+
+test('editada cifrada sem abrir, ou de evento e enquete: ignorada, não vira "não suportada"', () => {
+  const secret = randomBytes(32);
+  const encrypted = secretEdit(secret, 'M1', '5511999990000@s.whatsapp.net', '5511999990000@s.whatsapp.net', { conversation: 'x' });
+  const message = { secretEncryptedMessage: encrypted };
+  assert.equal(messageEvent('c1', { key: key(), message }), null);
+  assert.equal(openSecretEdit(encrypted, randomBytes(32), ['5511999990000@s.whatsapp.net']), null);
+  assert.equal(messageEvent('c1', { key: key(), message }, { openEdit: () => null }), null);
+  const evento = { secretEncryptedMessage: { ...encrypted, secretEncType: 1 } };
+  assert.equal(messageEvent('c1', { key: key(), message: evento }, { openEdit: () => assert.fail('não abre') }), null);
+});
+
+test('quem escreveu: o participante no grupo, o contato na individual, nós na nossa', () => {
+  assert.deepEqual(authorJids({ remoteJid: '5511999990000:3@s.whatsapp.net', remoteJidAlt: '1823@lid' }), ['5511999990000@s.whatsapp.net', '1823@lid']);
+  assert.deepEqual(authorJids({ remoteJid: '1203@g.us', participant: '1823@lid', participantAlt: '5511888880000@s.whatsapp.net' }), ['1823@lid', '5511888880000@s.whatsapp.net']);
+  assert.deepEqual(authorJids({ remoteJid: '1203@g.us', fromMe: true }, ['5511777770000@s.whatsapp.net']), ['5511777770000@s.whatsapp.net']);
 });
 
 test('apagada ou editada: o aviso leva quem o mandou (no grupo, o participante; o nosso, from_me)', () => {

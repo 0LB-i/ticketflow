@@ -1,7 +1,9 @@
 // Converte uma mensagem da Baileys no evento simples que o TicketFlow grava. Puro (sem socket),
 // para os testes (content.test.js).
 
-import { areJidsSameUser, jidNormalizedUser, normalizeMessageContent } from '@whiskeysockets/baileys';
+import { createDecipheriv, hkdfSync } from 'node:crypto';
+
+import { areJidsSameUser, jidNormalizedUser, normalizeMessageContent, proto } from '@whiskeysockets/baileys';
 
 // Conversas que não são de ninguém: status, canais e listas de transmissão.
 function ignoredJid(jid) {
@@ -334,7 +336,57 @@ function contextOf(content) {
   return inner && typeof inner === 'object' ? inner.contextInfo || null : null;
 }
 
-export function messageEvent(channel, msg, { history = false } = {}) {
+// O texto novo da mensagem editada; aceita também o aviso de edição inteiro (o protocolMessage).
+function editedText(message) {
+  const content = normalizeMessageContent(message);
+  const protocol = content?.protocolMessage;
+  if (protocol) return Number(protocol.type) === 14 ? editedText(protocol.editedMessage) : null;
+  return content ? describe(content)?.text || null : null;
+}
+
+const SECRET_MESSAGE_EDIT = 2; // proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT
+
+// O messageSecret da mensagem (a chave dela que abre a edição cifrada); null sem ele.
+export function messageSecretOf(msg) {
+  const value = msg?.message?.messageContextInfo?.messageSecret ?? normalizeMessageContent(msg?.message)?.messageContextInfo?.messageSecret;
+  if (!value?.length) return null;
+  return typeof value === 'string' ? Buffer.from(value, 'base64') : Buffer.from(value);
+}
+
+// Quem escreveu a mensagem, de todos os jeitos que ele pode aparecer (o número e o LID, sem o
+// aparelho): no grupo, o participante; na individual, o contato ou nós (`me`).
+export function authorJids(key, me = []) {
+  const jids = key?.fromMe ? me : key?.participant ? [key.participant, key.participantAlt] : [key?.remoteJid, key?.remoteJidAlt];
+  return [...new Set(jids.filter(Boolean).map((jid) => jidNormalizedUser(jid)))];
+}
+
+// Abre a edição cifrada (como a whatsmeow, msgsecret.go): a chave é o HKDF-SHA256 do messageSecret
+// da original com o id dela, quem a escreveu, quem editou e "Message Edit"; o conteúdo, AES-256-GCM
+// (o selo nos últimos 16 bytes). Quem escreveu e quem editou são a mesma pessoa, mas pode estar
+// pelo número ou pelo LID: tenta cada par (o selo do GCM só confere com o certo). Devolve a
+// mensagem com o texto novo, ou null.
+export function openSecretEdit(encrypted, secret, jids) {
+  const id = encrypted?.targetMessageKey?.id;
+  const iv = encrypted?.encIv;
+  const payload = Buffer.from(encrypted?.encPayload || []);
+  if (!id || !secret?.length || !iv?.length || payload.length <= 16) return null;
+  for (const original of jids) {
+    for (const editor of jids) {
+      const key = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), `${id}${original}${editor}Message Edit`, 32));
+      try {
+        const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv));
+        decipher.setAuthTag(payload.subarray(-16));
+        const plain = Buffer.concat([decipher.update(payload.subarray(0, -16)), decipher.final()]);
+        return proto.Message.decode(plain);
+      } catch {
+        // não é este par
+      }
+    }
+  }
+  return null;
+}
+
+export function messageEvent(channel, msg, { history = false, openEdit = null } = {}) {
   const key = msg?.key;
   if (!key?.remoteJid || !key.id || ignoredJid(key.remoteJid)) return null;
   const content = normalizeMessageContent(msg.message);
@@ -352,10 +404,20 @@ export function messageEvent(channel, msg, { history = false } = {}) {
     const target = { channel, id: protocol.key.id, jid, from_me: fromMe, sender };
     if (Number(protocol.type) === 0) return { type: 'revoke', ...target };
     if (Number(protocol.type) === 14) {
-      const edited = normalizeMessageContent(protocol.editedMessage);
-      const text = edited ? describe(edited)?.text : null;
+      const text = editedText(protocol.editedMessage);
       return text ? { type: 'edit', ...target, text } : null;
     }
+  }
+  // A edição cifrada (secretEncryptedMessage): o WhatsApp mais novo manda a edição assim, e a
+  // Baileys não a abre. Quem abre é a ponte (`openEdit`, com o messageSecret da original); sem
+  // conseguir, a edição se perde, mas não vira uma mensagem "não suportada". As outras (edição de
+  // evento e de enquete) são ignoradas.
+  const secret = content.secretEncryptedMessage;
+  if (secret) {
+    const id = secret.targetMessageKey?.id;
+    if (Number(secret.secretEncType) !== SECRET_MESSAGE_EDIT || !id) return null;
+    const text = editedText(openEdit?.(msg, secret));
+    return text ? { type: 'edit', channel, id, jid, from_me: fromMe, sender, text } : null;
   }
   const described = describe(content);
   if (!described) return null;

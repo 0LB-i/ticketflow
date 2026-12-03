@@ -41,7 +41,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { FORWARDED, isGroup, MEDIA_KINDS, messageEvent, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
+import { authorJids, FORWARDED, isGroup, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -70,6 +70,32 @@ function log(event, fields = {}) {
 function logUnsupported(id, msg, event) {
   if (event.kind !== 'other') return;
   log('mensagem_nao_suportada', { channel: id, id: event.id, tipos: Object.keys(normalizeMessageContent(msg.message) || {}) });
+}
+
+// O messageSecret de cada mensagem que chega, com quem a escreveu, para abrir a edição cifrada
+// (openSecretEdit). Só em memória: o WhatsApp deixa editar por 15 minutos, e uma ponte reiniciada
+// recebe a original e a edição juntas. As mais antigas saem quando passa do limite.
+const secrets = new Map(); // id → { secret, jids }
+const SECRETS_MAX = 50_000;
+
+function rememberSecret(msg, me) {
+  const secret = messageSecretOf(msg);
+  if (!secret || !msg.key?.id) return;
+  secrets.delete(msg.key.id);
+  secrets.set(msg.key.id, { secret, jids: authorJids(msg.key, me) });
+  if (secrets.size > SECRETS_MAX) secrets.delete(secrets.keys().next().value);
+}
+
+// Abre a edição cifrada com o messageSecret da original. Sem ele, ou sem conseguir abrir, a edição
+// se perde: fica o motivo no log.
+function openEditWith(id, me) {
+  return (msg, encrypted) => {
+    const original = secrets.get(encrypted.targetMessageKey.id);
+    const jids = [...new Set([...(original?.jids || []), ...authorJids(msg.key, me)])];
+    const opened = original ? openSecretEdit(encrypted, original.secret, jids) : null;
+    if (!opened) log('edicao_nao_aberta', { channel: id, id: encrypted.targetMessageKey.id, motivo: original ? 'chave_nao_confere' : 'sem_a_original' });
+    return opened;
+  };
 }
 
 function connectionEvent(id, channel) {
@@ -484,12 +510,18 @@ async function open(id) {
     }
   });
 
+  // Nós, pelo número e pelo LID (sem o aparelho).
+  const ownJids = () => [...new Set([sock.user?.id, sock.user?.lid, state.creds.me?.id, state.creds.me?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)))];
+
   sock.ev.on('messages.upsert', async ({ messages }) => {
     const events = [];
     const media = [];
     const lids = [];
+    const me = ownJids();
+    const openEdit = openEditWith(id, me);
     for (const msg of messages || []) {
-      const event = messageEvent(id, msg);
+      rememberSecret(msg, me);
+      const event = messageEvent(id, msg, { openEdit });
       if (!event) continue;
       const pair = await withPhones(sock, msg, event);
       if (pair) lids.push(pair);
@@ -536,8 +568,11 @@ async function open(id) {
     const events = [];
     const media = [];
     if (names.length) events.push({ type: 'names', channel: id, names });
+    const me = ownJids();
+    const openEdit = openEditWith(id, me);
     for (const msg of messages || []) {
-      const event = messageEvent(id, msg, { history: true });
+      rememberSecret(msg, me);
+      const event = messageEvent(id, msg, { history: true, openEdit });
       if (!event) continue;
       await withPhones(sock, msg, event);
       events.push(event);
