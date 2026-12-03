@@ -23,7 +23,7 @@
   <p class="text-sm">{{ t("whatsappAdmin.automaticas.anexo", nome=current) }}</p>
   {{ checkbox("tirar_arquivo", t("whatsappAdmin.automaticas.tirarArquivo")) }}
   {%- endif %}
-  <input id="{{ id }}" name="arquivo" type="file" accept="image/*,video/*,audio/*" class="text-sm text-fg file:mr-3 file:h-9 file:rounded-md file:border file:border-border-input file:bg-surface-raised file:px-3 file:text-fg">
+  <input id="{{ id }}" name="arquivo" type="file" accept="image/*,video/*,audio/*" class="text-sm text-fg file:mr-3 file:h-10 file:rounded-md file:border file:border-border-input file:bg-surface file:px-4 file:font-medium file:text-fg file:transition-colors hover:file:bg-surface-raised">
 </div>
 {%- endmacro %}
 
