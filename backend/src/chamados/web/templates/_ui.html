@@ -99,7 +99,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- endmacro %}
 
 {#- Menu lateral: os itens aparecem conforme a permissão (só esconde; a rota é que decide). O papel
-    Cliente só tem o painel da empresa. `alerts`: o aviso da agenda (só no menu fixo, não na gaveta). -#}
+    Cliente só tem o painel da empresa. `alerts`: os avisos da agenda e do WhatsApp (só no menu fixo, não na gaveta). -#}
 {% macro side_nav(alerts=False) -%}
 {%- set path = page.request.url.path -%}
 {%- set sections = [(None, [("/painel", "menu.painel", "chart-column", None)])] if page.is_client else [
@@ -132,11 +132,13 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     {%- for to, label, name, _ in visible.items %}
     {%- set active = path == to or path.startswith(to ~ "/") %}
     {#- A agenda não é pré-carregada: abri-la apaga o aviso. Recolhido, o nome vira dica (title) e
-        o aviso da agenda vai para o canto do ícone. #}
-    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to != "/agenda" %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
+        os avisos (agenda e WhatsApp) vão para o canto do ícone. #}
+    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to != "/agenda" %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
       {{ icon(name, "size-5 shrink-0") }} <span class="truncate recolhido:sr-only">{{ t(label) }}</span>
       {%- if to == "/agenda" and alerts %}
       <span id="aviso-agenda" hx-get="/agenda/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
+      {%- elif to == "/whatsapp" and alerts %}
+      <span id="aviso-chat" hx-get="/whatsapp/aviso" hx-trigger="load, every 60s, atualizar" hx-swap="outerHTML" class="ml-auto"></span>
       {%- endif %}
     </a>
     {%- endfor %}

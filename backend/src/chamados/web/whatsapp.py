@@ -36,7 +36,7 @@ from chamados.modules.whatsapp import push, service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from chamados.web.formatting import format_date, format_international_phone
-from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
+from chamados.web.page import LoggedPage, LoggedPageDep, PageDep, check_csrf
 
 router = APIRouter()
 
@@ -441,6 +441,20 @@ async def chat_page(
     return await _render(
         page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
     )
+
+
+@router.get(URL + "/aviso")
+async def unread_badge(page: PageDep, db: DB) -> Response:
+    """A bolinha do WhatsApp no menu: as conversas com mensagem não lida, do WhatsApp e do chat
+    interno, perguntada a cada minuto e quando a lista da tela do chat volta mudada. O app.js soma
+    o número ao da agenda no título da aba. Sem sessão, como o aviso da agenda: o 286 faz o HTMX
+    parar de perguntar."""
+    if page.auth is None or page.auth.user.must_change_password or page.is_client:
+        return Response(status_code=286, headers={"HX-Reswap": "none"})
+    count = await service.unread_total(
+        db, page.auth.actor, internal_chat.unread_count(page.auth.actor.user_id)
+    )
+    return page.render("whatsapp/_aviso.html", count=count)
 
 
 @router.get(URL + "/eventos")

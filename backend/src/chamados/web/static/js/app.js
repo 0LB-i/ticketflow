@@ -576,11 +576,20 @@ if (usaJanelas) {
   addEventListener('scroll', posicionarJanela, true)
 }
 
-// Aviso da agenda (o trecho #aviso-agenda do menu, perguntado a cada minuto): o número também
-// vai para o começo do título da aba, "(1) Chamados · TicketFlow", como nos aplicativos de mensagem.
+// Avisos do menu (os trechos #aviso-agenda e #aviso-chat, as conversas não lidas do WhatsApp e do
+// chat interno, perguntados a cada minuto): a soma vai para o começo do título da aba,
+// "(3) Chamados · TicketFlow", como nos aplicativos de mensagem.
+const avisosDaAba = {}
 document.addEventListener('htmx:load', (e) => {
   const aviso = e.detail.elt
-  if (aviso.id !== 'aviso-agenda' || !('avisos' in aviso.dataset)) return
-  const n = Number(aviso.dataset.avisos)
+  if (!['aviso-agenda', 'aviso-chat'].includes(aviso.id) || !('avisos' in aviso.dataset)) return
+  avisosDaAba[aviso.id] = Number(aviso.dataset.avisos)
+  const n = Object.values(avisosDaAba).reduce((soma, avisos) => soma + avisos, 0)
   document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, '')
+})
+// Na tela do chat, a lista que volta mudada (200; sem mudança, 204) pode ter mudado as não lidas:
+// o aviso do menu pergunta de novo, sem esperar o minuto.
+document.addEventListener('htmx:afterRequest', (e) => {
+  const aviso = document.getElementById('aviso-chat')
+  if (aviso && e.detail.elt.id === 'conversas' && e.detail.xhr.status === 200) htmx.trigger(aviso, 'atualizar')
 })

@@ -363,6 +363,17 @@ async def list_state(
     return ListState(chats, bool(row[1]), row[2] or 0, row[3] or 0)
 
 
+async def unread_total(db: AsyncSession, actor: Actor, internal_unread: Select[int]) -> int:
+    """As conversas com mensagem não lida, do WhatsApp e do chat interno (os números das abas,
+    somados: o aviso do menu), numa consulta só."""
+    row = (
+        await db.execute(
+            select(unread_count(actor).scalar_subquery(), internal_unread.scalar_subquery())
+        )
+    ).one()
+    return (row[0] or 0) + (row[1] or 0)
+
+
 FOUND = 50  # mensagens achadas pela busca
 
 

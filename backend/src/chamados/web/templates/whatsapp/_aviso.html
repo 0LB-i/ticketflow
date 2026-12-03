@@ -1,0 +1,8 @@
+{#- O aviso do WhatsApp no menu (side_nav), perguntado a cada minuto e quando a lista da tela do
+    chat volta mudada (app.js): as conversas com mensagem não lida, do WhatsApp e do chat interno.
+    O app.js soma o número ao da agenda no título da aba. -#}
+<span id="aviso-chat" hx-get="/whatsapp/aviso" hx-trigger="every 60s, atualizar" hx-swap="outerHTML" data-avisos="{{ count }}" class="ml-auto">
+  {%- if count %}
+  <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary tabular-nums">{{ count }}<span class="sr-only"> {{ t("interno.conversasNaoLidas", n=count) }}</span></span>
+  {%- endif %}
+</span>

@@ -401,6 +401,44 @@ def test_as_abas_mostram_as_conversas_nao_lidas_do_whatsapp_e_do_interno(
     assert "Conversas não lidas" not in _abas(client.get(URL).text)["interno"]
 
 
+def _aviso(client: TestClient) -> int:
+    r = client.get("/whatsapp/aviso")
+    assert r.status_code == 200
+    achado = re.search(r'data-avisos="(\d+)"', r.text)
+    assert achado
+    return int(achado.group(1))
+
+
+def test_o_aviso_do_menu_soma_as_nao_lidas_do_whatsapp_e_do_interno(
+    client: TestClient, db: Session
+) -> None:
+    # Sem sessão, não leva ao login: para de perguntar, sem trocar nada.
+    r = client.get("/whatsapp/aviso")
+    assert r.status_code == 286 and r.headers["HX-Reswap"] == "none"
+
+    ana = criar_usuario(db, "ana@x.com", nome="Ana Souza", grupos={"Suporte": "member"})
+    bia = criar_usuario(db, "bia@x.com", nome="Bia Lima")
+    canal = WhatsAppChannel(name="Suporte", team_id=grupo(db, "Suporte").id)
+    db.add(canal)
+    db.flush()
+    agora = datetime.now(UTC)
+    for jid, unread in (("5511900000001@s.whatsapp.net", 3), ("5511900000002@s.whatsapp.net", 1)):
+        db.add(WhatsAppChat(channel_id=canal.id, jid=jid, unread=unread, last_message_at=agora))
+    db.commit()
+    _enviar(_navegador(client, "bia@x.com"), ana, "Oi, Ana")
+
+    entrar(client, "ana@x.com")
+    html = client.get("/chamados").text
+    assert html.count('id="aviso-chat"') == 1  # só no menu fixo, não na gaveta
+    assert _aviso(client) == 3  # duas conversas do WhatsApp e uma do interno
+
+    client.get(f"{URL}/{bia.public_id}")  # lida a do interno
+    db.execute(update(WhatsAppChat).values(unread=0))
+    db.commit()
+    r = client.get("/whatsapp/aviso")
+    assert _aviso(client) == 0 and "Conversas não lidas" not in r.text
+
+
 def test_anexar_contato_e_localizacao(client: TestClient, db: Session) -> None:
     ana, bia, caio = _pessoas(db)
     caio.phone = "(11) 97777-6666"
