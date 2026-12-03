@@ -133,16 +133,18 @@ def massa(engine: Engine) -> str:
                 "SELECT (SELECT count(*) FROM tickets), (SELECT count(*) FROM ticket_comments), "
                 "(SELECT count(*) FROM ticket_events), (SELECT count(*) FROM users), "
                 "(SELECT count(*) FROM clients), (SELECT count(*) FROM appointments), "
+                "(SELECT count(*) FROM whatsapp_chats), (SELECT count(*) FROM whatsapp_messages), "
                 "current_setting('server_version')"
             )
         ).one()
     *numeros, versao = contagens
-    chamados, tarefas, eventos, pessoas, clientes, compromissos = (
+    chamados, tarefas, eventos, pessoas, clientes, compromissos, conversas, mensagens = (
         f"{n:,}".replace(",", ".") for n in numeros
     )
     return (
         f"{chamados} chamados, {tarefas} tarefas, {eventos} eventos, {pessoas} pessoas, "
-        f"{clientes} clientes, {compromissos} compromissos · "
+        f"{clientes} clientes, {compromissos} compromissos, {conversas} conversas e "
+        f"{mensagens} mensagens do WhatsApp · "
         f"PostgreSQL {versao.split()[0]} · {os.cpu_count()} CPUs"
     )
 
@@ -192,6 +194,8 @@ def main() -> int:
             log_format="console",
             cookie_secure=False,
             files_dir=Path(arquivos),
+            # Nunca a ponte de verdade: sem ela, o envio do chat vai para a fila, como sem a ponte.
+            whatsapp_dir=Path(arquivos) / "whatsapp",
         )
         app = create_app(settings)
         with TestClient(app) as base:

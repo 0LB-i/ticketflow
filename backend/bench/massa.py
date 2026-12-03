@@ -11,6 +11,11 @@ tarefa de outros 2, "Açaizeiro" na descrição de 2 e o cliente "Zebulom" em 4.
 
 A agenda tem compromissos de 3 anos atrás a 3 meses à frente da geração: a semana do agente fica
 cheia enquanto a massa tiver menos de 3 meses.
+
+O chat do WhatsApp: o número Atendimento (do Suporte, o grupo do agente) com 3 mil conversas e
+~300 mil mensagens, mais dois números de 500 conversas e o das Escritas (uma conversa, para o
+envio). "xilofone" está em 3 mensagens do Atendimento, numa conversa bloqueada dele e numa de outro
+número (a busca só acha as 3).
 """
 
 import hashlib
@@ -24,7 +29,7 @@ from chamados.core.timezone import LOCAL_TZ
 from chamados.modules.identity.passwords import hash_password
 
 # Mude ao alterar a massa: o próximo benchmark a refaz.
-VERSAO = "3"
+VERSAO = "4"
 MIGRACOES = Path(__file__).parents[1] / "migrations"
 SENHA = "uma senha longa de benchmark"
 PERSONAS = {
@@ -52,6 +57,12 @@ FRASES = (
     "Aguardando a peça do fornecedor.|Reconfigurei o perfil de rede.|"
     "Restaurei o arquivo do backup da noite.|Criei o acesso e mandei a senha provisória.|"
     "Fiz a visita técnica e deixei funcionando.|Abri chamado no fabricante."
+)
+MENSAGENS = (
+    "Bom dia, tudo bem?|A impressora parou de novo|Segue o comprovante em anexo|"
+    "Pode verificar o acesso do financeiro?|Obrigado pelo atendimento!|O sistema está lento hoje|"
+    "Já reiniciei e continua igual|Vou passar aí à tarde|Consegue me ligar agora?|"
+    "Orçamento aprovado, pode seguir|A nota fiscal não chegou|Resolvido, obrigado"
 )
 COMPROMISSOS = (
     "Visita técnica|Reunião com o cliente|Treinamento|Instalação|Retorno ao cliente|"
@@ -405,6 +416,85 @@ PASSOS = [
     JOIN team_members m ON m.team_id = c.grupo
     WHERE m.user_id = c.dono OR random() < 0.15
     """,
+    # --- chat do WhatsApp: 4 números, cada um de um grupo ---
+    """
+    INSERT INTO whatsapp_channels (name, team_id, phone, state)
+    SELECT v.n, (SELECT id FROM teams WHERE name = v.t), v.p, 'connected'
+    FROM (VALUES (1, 'Atendimento', 'Suporte', '5511900000001'),
+                 (2, 'Compras', 'Compras', '5511900000002'),
+                 (3, 'Financeiro', 'Financeiro', '5511900000003'),
+                 (4, 'Escritas', 'Escritas', '5511900000004')) v(o, n, t, p)
+    ORDER BY v.o
+    """,
+    # Um em dez é grupo; 7% com não lidas; 1% bloqueadas (sem não lidas). A última mensagem do
+    # último ano, mais perto de hoje.
+    """
+    INSERT INTO whatsapp_chats (channel_id, jid, is_group, name, unread, last_message_at,
+                                blocked_at)
+    SELECT c.id,
+           CASE WHEN i % 10 = 0 THEN format('1203630%s%s@g.us', c.id, lpad(i::text, 8, '0'))
+                ELSE format('55119%s%s@s.whatsapp.net', c.id, lpad(i::text, 7, '0')) END,
+           i % 10 = 0,
+           CASE WHEN i % 10 = 0 THEN format('Grupo %s', i) ELSE format('Contato %s', i) END,
+           CASE WHEN x.r < 0.07 THEN 1 + floor(x.r * 70)::int ELSE 0 END,
+           now() - random() ^ 2 * interval '365 days',
+           CASE WHEN x.r > 0.99 THEN now() - interval '10 days' END
+    FROM whatsapp_channels c
+    CROSS JOIN LATERAL generate_series(
+        1, CASE c.name WHEN 'Atendimento' THEN 3000 WHEN 'Escritas' THEN 1 ELSE 500 END) i
+    CROSS JOIN LATERAL (SELECT random() + 0 * i AS r) x
+    """,
+    # De 20 a 180 mensagens por conversa no Atendimento (40 nos outros), a mais nova no
+    # last_message_at e as outras de 17 em 17 minutos para trás. 40% são nossas (do agente ou da
+    # supervisora; as recentes, entregues, as outras, lidas).
+    """
+    INSERT INTO whatsapp_messages (chat_id, wa_id, from_me, author_id, sender_jid, sender_name,
+                                   kind, body, status, sent_at)
+    SELECT ch.id, upper(md5(ch.id || '-' || k)), m.nossa,
+           CASE WHEN m.nossa THEN CASE WHEN k % 2 = 0 THEN a.agente ELSE a.supervisora END END,
+           CASE WHEN ch.is_group AND NOT m.nossa
+                THEN format('55118%s@s.whatsapp.net', lpad((k % 30)::text, 8, '0')) END,
+           CASE WHEN NOT m.nossa THEN format('Pessoa do cliente %s', k % 30) END,
+           'text', (string_to_array(:mensagens, '|'))[1 + floor(m.r * 12)::int],
+           CASE WHEN NOT m.nossa THEN 'received' WHEN k <= 2 THEN 'delivered' ELSE 'read' END,
+           ch.last_message_at - (k - 1) * interval '17 minutes'
+    FROM whatsapp_chats ch
+    JOIN whatsapp_channels c ON c.id = ch.channel_id
+    CROSS JOIN (SELECT (SELECT id FROM users WHERE email = 'agente@bench.local') AS agente,
+                       (SELECT id FROM users WHERE email = 'supervisora@bench.local')
+                           AS supervisora) a
+    CROSS JOIN LATERAL generate_series(
+        1, CASE WHEN c.name = 'Atendimento' THEN 20 + floor(random() * 161)::int + 0 * ch.id
+                ELSE 40 END) k
+    CROSS JOIN LATERAL (SELECT random() < 0.4 + 0 * k AS nossa, random() + 0 * k AS r) m
+    """,
+    # xilofone: 3 mensagens do Atendimento (conversas não bloqueadas), uma numa bloqueada dele e
+    # uma de outro número.
+    """
+    UPDATE whatsapp_messages SET body = body || ' xilofone' WHERE id IN (
+        (SELECT min(m.id) FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id
+         JOIN whatsapp_channels c ON c.id = ch.channel_id
+         WHERE c.name = 'Atendimento' AND ch.blocked_at IS NULL GROUP BY ch.id
+         ORDER BY ch.id LIMIT 3)
+        UNION ALL
+        (SELECT min(m.id) FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id
+         JOIN whatsapp_channels c ON c.id = ch.channel_id
+         WHERE c.name = 'Atendimento' AND ch.blocked_at IS NOT NULL GROUP BY ch.id
+         ORDER BY ch.id LIMIT 1)
+        UNION ALL
+        (SELECT min(m.id) FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id
+         JOIN whatsapp_channels c ON c.id = ch.channel_id
+         WHERE c.name = 'Compras' GROUP BY ch.id ORDER BY ch.id LIMIT 1))
+    """,
+    # O agente fixou 5 conversas do Atendimento (antigas: a ordem delas vem antes das recentes).
+    """
+    INSERT INTO whatsapp_pins (user_id, chat_id, position)
+    SELECT (SELECT id FROM users WHERE email = 'agente@bench.local'), ch.id,
+           row_number() OVER (ORDER BY ch.last_message_at)
+    FROM whatsapp_chats ch JOIN whatsapp_channels c ON c.id = ch.channel_id
+    WHERE c.name = 'Atendimento' AND ch.blocked_at IS NULL
+    ORDER BY ch.last_message_at LIMIT 5
+    """,
 ]
 
 
@@ -436,6 +526,7 @@ def preparar(engine: Engine, chamados: int, refazer: bool) -> bool:
         "lugares": LUGARES,
         "frases": FRASES,
         "compromissos": COMPROMISSOS,
+        "mensagens": MENSAGENS,
         "fuso": str(LOCAL_TZ),
     }
     with engine.begin() as conn:

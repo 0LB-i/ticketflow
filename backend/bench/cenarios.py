@@ -811,4 +811,184 @@ def cenarios(ctx: Contexto, clientes: dict[str, TestClient]) -> list[Cenario]:
             conferir_zip,
             ZIP_CLIENTES,
         ),
+        *_whatsapp(ctx, clientes),
+    ]
+
+
+# --- chat do WhatsApp -----------------------------------------------------------------------------
+
+UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+# A lista de conversas (whatsapp.service.list_chats): as fixadas pela pessoa, na ordem dela, depois
+# as mais recentes; sem as bloqueadas e as sem mensagem; as 300 primeiras.
+CONVERSAS = """
+SELECT ch.public_id::text FROM whatsapp_chats ch
+LEFT JOIN whatsapp_pins p ON p.chat_id = ch.id AND p.user_id = :u
+WHERE ch.channel_id = :canal AND ch.last_message_at IS NOT NULL AND ch.blocked_at IS NULL
+  AND {filtro}
+ORDER BY p.position NULLS LAST, ch.last_message_at DESC, ch.id DESC LIMIT 300
+"""
+# A busca de mensagens (search_messages): as do número, fora das conversas bloqueadas, com o texto
+# sem diferença de acentos, das mais novas para trás; as 50 primeiras, cada uma com a conversa.
+ACHADAS = """
+SELECT ch.public_id::text FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id
+WHERE ch.channel_id = :canal AND ch.blocked_at IS NULL
+  AND unaccent(m.body) ILIKE unaccent(:termo)
+ORDER BY m.sent_at DESC, m.id DESC LIMIT 50
+"""
+# O que o HTMX manda ao trocar só a conversa (o clique na lista) ou só as mensagens.
+HTMX_CONVERSA = {"HX-Request": "true", "HX-Target": "conversa"}
+HTMX_MENSAGENS = {"HX-Request": "true", "HX-Target": "mensagens"}
+
+
+def _links(html: str, inicio: str) -> list[str]:
+    """As conversas com link na lista que começa em `inicio`, na ordem, sem repetir."""
+    i = html.index(inicio)
+    trecho = html[i : html.index("</ul>", i)]
+    return list(dict.fromkeys(re.findall(rf'href="/whatsapp/conversa/({UUID})', trecho)))
+
+
+def _whatsapp(ctx: Contexto, clientes: Mapping[str, Client]) -> list[Cenario]:
+    agente = ctx.id["agente"]
+    canal = ctx.valor("SELECT id FROM whatsapp_channels WHERE name = 'Atendimento'")
+    # A conversa aberta: a mais recente sem não lidas, fora das fixadas (abri-la não muda nada).
+    conversa = ctx.valor(
+        "SELECT ch.public_id::text FROM whatsapp_chats ch WHERE ch.channel_id = :canal "
+        "AND ch.unread = 0 AND ch.blocked_at IS NULL AND NOT EXISTS (SELECT 1 FROM whatsapp_pins p "
+        "WHERE p.chat_id = ch.id) ORDER BY ch.last_message_at DESC LIMIT 1",
+        canal=canal,
+    )
+    escrita = ctx.valor(
+        "SELECT ch.public_id::text FROM whatsapp_chats ch JOIN whatsapp_channels c "
+        "ON c.id = ch.channel_id WHERE c.name = 'Escritas'"
+    )
+    csrf = clientes["escrita"].cookies["tf_csrf"]
+
+    def conversas(filtro: str = "TRUE") -> list[str]:
+        return [i for (i,) in ctx.linhas(CONVERSAS.format(filtro=filtro), u=agente, canal=canal)]
+
+    def conferir_lista(filtro: str = "TRUE") -> Callable[[Response], None]:
+        return lambda r: igual(
+            _links(r.text, '<ul id="lista-conversas"'), conversas(filtro), "conversas da lista"
+        )
+
+    def conferir_busca(termo: str) -> Callable[[Response], None]:
+        def conferir(r: Response) -> None:
+            achadas = [i for (i,) in ctx.linhas(ACHADAS, canal=canal, termo=f"%{termo}%")]
+            na_tela = re.findall(
+                rf'href="/whatsapp/conversa/({UUID})',
+                r.text[r.text.index('<ul id="mensagens-achadas"') :],
+            )
+            igual(na_tela[: len(achadas)], achadas, f"mensagens com {termo}")
+
+        return conferir
+
+    def conferir_conversa(r: Response) -> None:
+        esperadas = {
+            f"m-{i}"
+            for (i,) in ctx.linhas(
+                "SELECT m.id FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id "
+                "WHERE ch.public_id = :c ORDER BY m.sent_at DESC, m.id DESC LIMIT 60",
+                c=conversa,
+            )
+        }
+        igual(set(re.findall(r'id="(m-\d+)"', r.text)), esperadas, "mensagens da conversa")
+
+    # A atualização da lista e a da conversa aberta, sem mudança: a versão e as linhas vêm da
+    # tela, uma vez (como o whatsapp.js as manda).
+    tela: dict[str, str] = {}
+
+    def lista_sem_mudanca(c: TestClient) -> Response:
+        if not tela:
+            html = c.get("/whatsapp").text
+            tela["lista"] = re.search(r'data-lista="([^"]+)"', html)[1]  # type: ignore[index]
+            tela["linhas"] = ".".join(re.findall(r'<li data-v="([^"]+)"', html))
+        return c.get(
+            "/whatsapp/lista",
+            params={
+                "filtro": "todas",
+                "ordem": "recentes",
+                "lista": tela["lista"],
+                "linhas": tela["linhas"],
+            },
+            headers={"HX-Request": "true"},
+        )
+
+    def conversa_sem_mudanca(c: TestClient) -> Response:
+        if "versao" not in tela:
+            html = c.get(f"/whatsapp/conversa/{conversa}", headers=HTMX_CONVERSA).text
+            tela["versao"] = re.search(r"\?versao=([^&\"]+)", html)[1]  # type: ignore[index]
+        return c.get(
+            f"/whatsapp/conversa/{conversa}",
+            params={"versao": tela["versao"]},
+            headers=HTMX_MENSAGENS,
+        )
+
+    def enviar(c: TestClient) -> Response:
+        return c.post(
+            f"/whatsapp/conversa/{escrita}/enviar",
+            data={"csrf_token": csrf, "texto": "Bom dia, já verifico."},
+            headers=HTMX_MENSAGENS,
+        )
+
+    def conferir_envio(r: Response) -> None:
+        corpo, situacao, na_fila = ctx.linhas(
+            "SELECT m.body, m.status, EXISTS (SELECT 1 FROM jobs j WHERE j.task = 'whatsapp.send' "
+            "AND (j.args->>'message_id')::bigint = m.id AND j.group_key = 'whatsapp.chat:' || "
+            "ch.id) FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id "
+            "WHERE ch.public_id = :c ORDER BY m.id DESC LIMIT 1",
+            c=escrita,
+        )[0]
+        # Sem a ponte (o benchmark não fala com o WhatsApp), a mensagem espera na fila.
+        igual((corpo, situacao, na_fila), ("Bom dia, já verifico.", "pending", True), "enviada")
+
+    return [
+        Cenario(
+            "tela · WhatsApp, lista de conversas (agente)",
+            "agente",
+            lambda c: c.get("/whatsapp"),
+            conferir_lista(),
+        ),
+        Cenario(
+            "tela · WhatsApp, aba Não lidas (agente)",
+            "agente",
+            lambda c: c.get("/whatsapp", params={"filtro": "nao_lidas"}),
+            conferir_lista("ch.unread > 0"),
+        ),
+        Cenario(
+            "tela · WhatsApp, atualização da lista sem mudança (agente)",
+            "agente",
+            lista_sem_mudanca,
+            lambda r: igual(r.status_code, 204, "resposta"),
+        ),
+        Cenario(
+            "tela · WhatsApp, abrir conversa (agente)",
+            "agente",
+            lambda c: c.get(f"/whatsapp/conversa/{conversa}", headers=HTMX_CONVERSA),
+            conferir_conversa,
+        ),
+        Cenario(
+            "tela · WhatsApp, conversa aberta sem mudança (agente)",
+            "agente",
+            conversa_sem_mudanca,
+            lambda r: igual(r.status_code, 204, "resposta"),
+        ),
+        Cenario(
+            "tela · WhatsApp, busca palavra comum: impressora (agente)",
+            "agente",
+            lambda c: c.get("/whatsapp", params={"q": "impressora"}),
+            conferir_busca("impressora"),
+        ),
+        Cenario(
+            "tela · WhatsApp, busca palavra rara: xilofone (agente)",
+            "agente",
+            lambda c: c.get("/whatsapp", params={"q": "xilofone"}),
+            conferir_busca("xilofone"),
+        ),
+        Cenario(
+            "tela · WhatsApp, enviar texto (agente)",
+            "escrita",
+            enviar,
+            conferir_envio,
+            ESCRITA,
+        ),
     ]
