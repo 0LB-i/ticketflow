@@ -155,6 +155,20 @@ test('resposta e encaminhada: o id da respondida e a marca', () => {
   assert.equal(foto.forwarded, false);
 });
 
+test('grupo: a chave do remetente que chega junto não esconde a mensagem', () => {
+  // A Baileys junta as partes cifradas na ordem em que chegam: a da chave (pkmsg) vem antes da
+  // mensagem (skmsg), e a chave "fast ratchet" ficava no lugar do tipo ("não suportada").
+  const decoded = (message) => proto.Message.decode(proto.Message.encode(message).finish());
+  const skdm = { groupId: '1203@g.us', axolotlSenderKeyDistributionMessage: new Uint8Array([1]) };
+  const message = decoded({ senderKeyDistributionMessage: skdm, fastRatchetKeySenderKeyDistributionMessage: skdm });
+  Object.assign(message, decoded({ extendedTextMessage: { text: 'Isso', contextInfo: { stanzaId: 'M0' } }, messageContextInfo: {} }));
+  const event = messageEvent('c1', {
+    key: key({ remoteJid: '1203@g.us', participant: '5511888880000@s.whatsapp.net' }),
+    message,
+  });
+  assert.deepEqual([event.kind, event.text, event.reply_to], ['text', 'Isso', 'M0']);
+});
+
 test('envio: o id gerado e a mensagem respondida', () => {
   const jid = '5511999990000@s.whatsapp.net';
   assert.deepEqual(sendOptions(jid, { id: 'X1' }), { messageId: 'X1' });

@@ -35,6 +35,7 @@ import makeWASocket, {
   downloadMediaMessage,
   fetchLatestWaWebVersion,
   jidNormalizedUser,
+  normalizeMessageContent,
   useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
@@ -62,6 +63,13 @@ const sentHere = new Set();
 
 function log(event, fields = {}) {
   console.log(JSON.stringify({ event, ...fields }));
+}
+
+// A mensagem que vira "não suportada": os tipos que vieram nela (só os nomes, sem o conteúdo),
+// para saber o que falta reconhecer (journalctl -u ticketflow-whatsapp).
+function logUnsupported(id, msg, event) {
+  if (event.kind !== 'other') return;
+  log('mensagem_nao_suportada', { channel: id, id: event.id, tipos: Object.keys(normalizeMessageContent(msg.message) || {}) });
 }
 
 function connectionEvent(id, channel) {
@@ -491,6 +499,7 @@ async function open(id) {
         continue;
       }
       if (isGroup(event.jid)) event.chat_name = await groupName(channel, event.jid);
+      logUnsupported(id, msg, event);
       events.push(event);
       // O que enviamos daqui o TicketFlow já tem; o resto (inclusive o do celular), baixa.
       if (!sentHere.has(event.id)) media.push([msg, event]);
@@ -533,6 +542,7 @@ async function open(id) {
       await withPhones(sock, msg, event);
       events.push(event);
       if (event.type === 'revoke' || event.type === 'edit') continue;
+      logUnsupported(id, msg, event);
       media.push([msg, event]);
     }
     queue.push(...events);

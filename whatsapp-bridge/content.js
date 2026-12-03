@@ -1,7 +1,7 @@
 // Converte uma mensagem da Baileys no evento simples que o TicketFlow grava. Puro (sem socket),
 // para os testes (content.test.js).
 
-import { areJidsSameUser, getContentType, jidNormalizedUser, normalizeMessageContent } from '@whiskeysockets/baileys';
+import { areJidsSameUser, jidNormalizedUser, normalizeMessageContent } from '@whiskeysockets/baileys';
 
 // Conversas que não são de ninguém: status, canais e listas de transmissão.
 function ignoredJid(jid) {
@@ -243,9 +243,18 @@ function headerMedia(type, inner) {
   return null;
 }
 
+// O tipo do conteúdo, como o getContentType da Baileys, mas sem as chaves do grupo: ela junta as
+// partes cifradas na ordem em que chegam, e a chave "fast ratchet" (que o getContentType não pula)
+// vinha antes da mensagem e virava o tipo ("não suportada").
+const KEYS = new Set(['senderKeyDistributionMessage', 'fastRatchetKeySenderKeyDistributionMessage']);
+
+export function contentType(content) {
+  return Object.keys(content || {}).find((k) => (k === 'conversation' || k.includes('Message')) && !KEYS.has(k) && content[k] != null);
+}
+
 // Tipo e texto de cada conteúdo; nas mídias, a legenda e o tipo e o tamanho do arquivo.
 function describe(content) {
-  const type = getContentType(content);
+  const type = contentType(content);
   const inner = type ? content[type] : null;
   switch (type) {
     case 'conversation':
@@ -319,7 +328,7 @@ function describe(content) {
 
 // O contexto da mensagem (a respondida e se veio encaminhada); o texto simples não tem.
 function contextOf(content) {
-  const type = getContentType(content);
+  const type = contentType(content);
   const inner = type ? content[type] : null;
   if (type === 'documentWithCaptionMessage') return contextOf(inner?.message || {});
   return inner && typeof inner === 'object' ? inner.contextInfo || null : null;
