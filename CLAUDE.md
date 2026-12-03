@@ -23,6 +23,10 @@ Na máquina de desenvolvimento os serviços rodam em modo dev (`scripts/instalar
 
 Durante a tarefa, rodar só o que a mudança afeta: o arquivo ou a pasta da área (`uv run pytest tests/telas/test_web_board.py`, `uv run pytest tests/telas`). Os testes ficam por área em `backend/tests/`: `unidade`, `api`, `telas`, `banco` e `worker` (ARCHITECTURE.md §7). O `scripts/check.sh` roda **uma vez**, antes do commit, e escolhe sozinho as pastas pelo que mudou (só `web/` → `unidade` e `telas`); a suíte inteira é o `--completo`.
 
+## 0.4 Telas — interação dos botões
+
+**Todo elemento que se clica como botão mostra a mãozinha (`cursor: pointer`) e muda ao passar o mouse**, como os links. Os `<button>`, `[type=submit|button|reset]`, `[role=button]` e o botão de escolher arquivo já ganham a mãozinha pela regra base do `static/css/input.css`; o hover vem do `button_class()` (`_ui.html`). Botão novo: usar `button_class()`. Elemento clicável que não é `<button>` nem link (um `<label>` que abre o arquivo, um `<div>` com clique): pôr `cursor-pointer` e um `hover:` na classe. Desabilitado fica com `cursor-not-allowed`.
+
 ## 1. Think Before Coding
 
 **Don't assume. Don't hide confusion. Surface tradeoffs.**

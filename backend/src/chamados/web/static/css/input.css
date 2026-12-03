@@ -201,6 +201,16 @@
   body {
     @apply bg-bg font-sans text-sm text-fg antialiased;
   }
+  /* Tudo o que se clica como botão mostra a mãozinha, como os links (o Tailwind v4 deixa a seta
+     nos botões). O desabilitado fica com o cursor-not-allowed do button_class(). */
+  button:not(:disabled),
+  [type='button']:not(:disabled),
+  [type='submit']:not(:disabled),
+  [type='reset']:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  ::file-selector-button {
+    cursor: pointer;
+  }
   /* Contorno de foco do teclado: 2 px + 2 px de afastamento (docs/17 §17.2) */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;
