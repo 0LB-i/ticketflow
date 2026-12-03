@@ -213,6 +213,99 @@ def test_tarefa_esperando_a_hora_nao_segura_o_grupo(db: Session, settings: Setti
     assert rodaram == [2]
 
 
+def test_nova_tentativa_nao_quebra_a_ordem_do_grupo(db: Session, settings: Settings) -> None:
+    """A mais antiga esperando a próxima tentativa segura a mais nova; e, com a mais nova já
+    rodando, a nova tentativa da mais antiga espera (uma por vez no grupo)."""
+    depois = datetime.now(UTC) + timedelta(seconds=30)
+    db.add_all(
+        [
+            Job(task="teste.envio", args={"n": 1}, group_key="a", attempts=1, run_after=depois),
+            Job(task="teste.envio", args={"n": 2}, group_key="a"),
+        ]
+    )
+    db.commit()
+    rodaram: list[int] = []
+
+    async def envio(_db: AsyncSession, _s: Settings, args: dict[str, Any]) -> None:
+        rodaram.append(args["n"])
+
+    def tentar() -> bool:
+        return rodar(settings, lambda sm: service.run_next(sm, settings, {"teste.envio": envio}))
+
+    assert not tentar()  # a 2 espera a nova tentativa da 1
+    # A 2 rodando (pega antes, por outra fila) e a 1 pronta: a 1 espera.
+    db.execute(
+        text(
+            "UPDATE jobs SET status = 'running', run_after = now() + interval '1 hour' "
+            "WHERE args->>'n' = '2'"
+        )
+    )
+    db.execute(
+        text("UPDATE jobs SET run_after = now() - interval '1 second' WHERE args->>'n' = '1'")
+    )
+    db.commit()
+    assert not tentar()
+    # A 2 terminou: a 1 roda.
+    db.execute(text("UPDATE jobs SET status = 'done' WHERE args->>'n' = '2'"))
+    db.commit()
+    assert tentar() and rodaram == [1]
+
+
+def test_tarefa_retomada_por_outra_fila_nao_tem_o_fim_nem_o_desfecho(
+    db: Session, settings: Settings
+) -> None:
+    """Passado o prazo, outra fila pegou a tarefa de novo: a primeira não grava o fim nem roda o
+    desfecho (marcaria a mensagem como não enviada enquanto ela é reenviada)."""
+    db.add(Job(task="teste.falha", max_attempts=1))
+    db.commit()
+    desistiu: list[bool] = []
+
+    async def main(sm: async_sessionmaker[AsyncSession]) -> bool:
+        async def falha(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+            async with sm() as outra:  # a outra fila pegou a tarefa (nova tentativa)
+                await outra.execute(text("UPDATE jobs SET attempts = attempts + 1"))
+                await outra.commit()
+            raise RuntimeError("ponte fora do ar")
+
+        async def desiste(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+            desistiu.append(True)
+
+        return await service.run_next(
+            sm, settings, {"teste.falha": falha}, {"teste.falha": desiste}
+        )
+
+    assert rodar(settings, main)
+    assert desistiu == []
+    db.expire_all()
+    job = db.scalars(select(Job)).one()
+    assert (job.status, job.attempts) == ("running", 2)  # é da outra fila
+
+
+def test_desfecho_roda_antes_de_gravar_a_falha(db: Session, settings: Settings) -> None:
+    """O desfecho roda antes do commit do `failed`: se o processo cair entre os dois, a tarefa
+    volta passado o prazo e o desfecho roda de novo (antes, a mensagem ficava "enviando")."""
+    db.add(Job(task="teste.falha", max_attempts=1))
+    db.commit()
+    visto: list[str] = []
+
+    async def falha(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+        raise RuntimeError("ponte fora do ar")
+
+    async def main(sm: async_sessionmaker[AsyncSession]) -> bool:
+        async def desiste(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+            async with sm() as outra:
+                visto.append(str(await outra.scalar(select(Job.status))))
+
+        return await service.run_next(
+            sm, settings, {"teste.falha": falha}, {"teste.falha": desiste}
+        )
+
+    assert rodar(settings, main)
+    assert visto == ["running"]
+    db.expire_all()
+    assert db.scalars(select(Job.status)).one() == "failed"
+
+
 def test_tarefa_do_worker_que_caiu_volta_depois_do_prazo(db: Session, settings: Settings) -> None:
     """O worker caiu no meio (a tarefa ficou `running`): passado o prazo, ela volta, e a
     tentativa já contada vale. Na última tentativa, falha de vez, com o desfecho."""

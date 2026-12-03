@@ -100,21 +100,31 @@ async def run_next(
     impede o vacuum de limpar o banco inteiro). Outro worker não a pega (FOR UPDATE SKIP LOCKED
     na marcação, depois o `running`); se este cair, passado o prazo ela volta a ser pega, e a
     tentativa já foi contada. A entrega é "pelo menos uma vez": a tarefa roda numa sessão
-    própria, e se gravar o fim falhar, ela roda de novo. No mesmo `group_key`, só roda a mais
-    antiga ainda por fazer (rodando, ou na fila e já na hora): a que espera a próxima tentativa,
-    ou um horário marcado, não segura as outras. `gave_up`: o que fazer quando a tarefa falha de
-    vez (ex.: marcar a mensagem como não enviada), com os args. `only` e `skip`: as tarefas desta
+    própria, e se gravar o fim falhar, ela roda de novo. No mesmo `group_key`, uma por vez e na
+    ordem: nenhuma roda enquanto outra do grupo roda, nem passa à frente de uma mais antiga na
+    fila (já na hora, ou esperando a próxima tentativa); só a que espera um horário marcado sem
+    ter sido tentada não segura as outras. `gave_up`: o que fazer quando a tarefa falha de vez
+    (ex.: marcar a mensagem como não enviada), com os args. `only` e `skip`: as tarefas desta
     fila (o worker roda as demoradas em filas à parte).
     """
-    older = aliased(Job)
+    other = aliased(Job)
     ahead = (
-        select(older.id)
+        select(other.id)
         .where(
-            older.group_key == Job.group_key,
-            older.id < Job.id,
+            other.group_key == Job.group_key,
             or_(
-                older.status == "running",
-                and_(older.status == "queued", older.run_after <= func.now()),
+                # Uma do grupo rodando segura todas as outras: uma por vez (a nova tentativa de
+                # uma mais antiga também espera a mais nova que já começou).
+                and_(other.status == "running", other.id != Job.id),
+                # Uma mais antiga na fila segura as mais novas: já na hora, ou esperando a próxima
+                # tentativa (senão a mais nova passaria à frente e a ordem quebraria). A que espera
+                # um horário marcado sem ter sido tentada (o envio espaçado para os grupos) não
+                # segura.
+                and_(
+                    other.status == "queued",
+                    other.id < Job.id,
+                    or_(other.run_after <= func.now(), other.attempts > 0),
+                ),
             ),
         )
         .exists()
@@ -160,7 +170,6 @@ async def run_next(
                 )
     if error is None:
         values: dict[str, Any] = {"status": "done", "finished_at": func.now()}
-        log.info("tarefa_concluida", job_id=job.id, task=job.task)
     elif job.attempts >= job.max_attempts:
         values = {"status": "failed", "finished_at": func.now(), "last_error": error}
     else:
@@ -170,17 +179,31 @@ async def run_next(
             "last_error": error,
         }
     async with sessionmaker() as db:
-        # Só a desta tentativa: passado o prazo, outro worker pode tê-la pego de novo.
-        await db.execute(
+        # Só a desta tentativa: passado o prazo, outra fila pode tê-la pego de novo, e o fim (e o
+        # desfecho) é dela.
+        result = await db.execute(
             update(Job).where(Job.id == job.id, Job.attempts == job.attempts).values(values)
         )
+        if not result.rowcount:  # type: ignore[attr-defined]
+            log.warning(
+                "tarefa_retomada_por_outra_fila",
+                job_id=job.id,
+                task=job.task,
+                attempts=job.attempts,
+            )
+            return True
+        if values["status"] == "failed" and (give_up := (gave_up or {}).get(job.task)):
+            # Antes do commit do `failed` (a linha segue travada por esta transação): se o processo
+            # cair entre os dois, a tarefa volta passado o prazo e o desfecho roda de novo (ele só
+            # muda o que ainda não mudou). Antes, a mensagem podia ficar "enviando" para sempre.
+            try:
+                async with sessionmaker() as session:
+                    await give_up(session, settings, job.args)
+            except Exception:
+                log.exception("tarefa_falhou_sem_desfecho", job_id=job.id, task=job.task)
         await db.commit()
-    if values["status"] == "failed" and (give_up := (gave_up or {}).get(job.task)) is not None:
-        try:
-            async with sessionmaker() as session:
-                await give_up(session, settings, job.args)
-        except Exception:
-            log.exception("tarefa_falhou_sem_desfecho", job_id=job.id, task=job.task)
+    if error is None:
+        log.info("tarefa_concluida", job_id=job.id, task=job.task)
     return True
 
 
