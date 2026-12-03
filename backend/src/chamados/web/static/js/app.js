@@ -220,7 +220,8 @@ document.addEventListener('change', (e) => {
   const coluna = e.target.dataset.marcaColuna ?? e.target.dataset.coluna
   if (!coluna) return
   const tabela = e.target.closest('table')
-  const caixas = [...tabela.querySelectorAll(`[data-coluna="${coluna}"]`)]
+  // As desligadas (a linha de outro papel, escondida) ficam de fora.
+  const caixas = [...tabela.querySelectorAll(`[data-coluna="${coluna}"]`)].filter((c) => !c.disabled)
   if (e.target.dataset.marcaColuna) {
     for (const caixa of caixas) caixa.checked = e.target.checked
   } else {

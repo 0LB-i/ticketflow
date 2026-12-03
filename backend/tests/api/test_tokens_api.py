@@ -14,23 +14,21 @@ from sqlalchemy.orm import Session
 
 from chamados.modules.attachments import router as attachments
 from chamados.modules.audit import router as audit
-from chamados.modules.audit.models import AuditLog
 from chamados.modules.catalog import router as catalog
 from chamados.modules.clients import router as clients
 from chamados.modules.identity import admin_router, admin_tokens
 from chamados.modules.identity import router as identity
 from chamados.modules.identity.deps import get_auth
-from chamados.modules.identity.models import ApiToken, User
+from chamados.modules.identity.models import ApiToken
 from chamados.modules.identity.token_access import ANY, PERMISSIONS, ROUTES
 from chamados.modules.jobs.models import OutboxEvent
 from chamados.modules.organization import router as organization
-from chamados.modules.organization.models import Role
 from chamados.modules.reports import router as reports
 from chamados.modules.system import router as system
 from chamados.modules.tickets import router as tickets
 from chamados.modules.tickets.models import Ticket, TicketRead
 from tests.apoio import API, NOVO_USUARIO, com_token, criar_token, eventos, registrar
-from tests.conftest import criar_usuario, entrar, outra_sessao
+from tests.conftest import criar_usuario, entrar
 
 MODULOS_DA_API: tuple[ModuleType, ...] = (
     admin_router,
@@ -112,7 +110,7 @@ def test_token_segue_a_visibilidade(
     assert client.get(f"{API}/{numero}").status_code == 403
 
 
-@pytest.mark.parametrize("caso", ["errado", "revogado", "expirado", "inativo", "esquema", "papel"])
+@pytest.mark.parametrize("caso", ["errado", "revogado", "expirado", "inativo", "esquema", "pessoa"])
 def test_token_recusado(client: TestClient, db: Session, caso: str) -> None:
     user = criar_usuario(db, "ana@x.com")
     raw = criar_token(db, "ana@x.com")
@@ -130,8 +128,8 @@ def test_token_recusado(client: TestClient, db: Session, caso: str) -> None:
             user.is_active = False
         case "esquema":
             header = f"Basic {raw}"
-        case "papel":  # deixou de ser Agente de IA
-            user.role = db.scalars(select(Role).where(Role.code == "agent")).one()
+        case "pessoa":  # só a conta de integração tem token
+            user.is_integration = False
     db.commit()
     r = client.get("/api/v1/me", headers={"Authorization": header})
     assert r.status_code == 401
@@ -214,32 +212,6 @@ def test_sair_e_trocar_senha_so_pela_interface(client: TestClient, db: Session) 
     )
     assert r.status_code == 403
     assert r.json()["detail"] == "Esta ação só pode ser feita pela interface."
-
-
-def test_desativar_ou_excluir_revoga_os_tokens(client: TestClient, db: Session) -> None:
-    criar_usuario(db, "adm@x.com", "admin")
-    ana = criar_usuario(db, "ana@x.com")
-    bia = criar_usuario(db, "bia@x.com", nome="Bia")
-    da_ana, da_bia = criar_token(db, "ana@x.com"), criar_token(db, "bia@x.com")
-    entrar(client, "adm@x.com")
-
-    # Reativar a conta não traz o token de volta: ele pode ter vazado
-    url = f"/api/v1/users/{ana.public_id}"
-    assert client.patch(url, json={"is_active": False}).status_code == 200
-    assert client.patch(url, json={"is_active": True}).status_code == 200
-    assert client.delete(f"/api/v1/users/{bia.public_id}").status_code == 204
-
-    pela_api = outra_sessao(client)
-    for raw in (da_ana, da_bia):
-        assert (
-            pela_api.get("/api/v1/me", headers={"Authorization": f"Bearer {raw}"}).status_code
-            == 401
-        )
-    db.expire_all()
-    assert db.scalar(select(ApiToken).where(ApiToken.revoked_at.is_(None))) is None
-    revogados = db.scalars(select(AuditLog).where(AuditLog.action == "api_token.revoked")).all()
-    adm = db.scalar(select(User.id).where(User.email == "adm@x.com"))
-    assert len(revogados) == 2 and {r.actor_user_id for r in revogados} == {adm}
 
 
 def test_emails_dos_membros_nao_vao_para_um_token(client: TestClient, db: Session) -> None:

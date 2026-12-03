@@ -1,9 +1,8 @@
-{#- Tokens de API (api_token.own: o Agente de IA e o Administrador): criar no próprio nome, com as
-    permissões por área, ver os tokens ativos, mudar as permissões e revogar. Quem administra os
-    usuários (sees_all) vê os de todas as pessoas, com o filtro por pessoa. O valor do token novo
-    aparece só nesta resposta. -#}
+{#- Tokens de API (admin.users): cada token é uma integração, criada com o nome, o papel, os grupos,
+    as permissões por área e o alcance no WhatsApp; a lista dos ativos, com Editar e Revogar
+    (revogar desativa a integração). O valor do token novo aparece só nesta resposta. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, badge, button_class, field, select_field with context %}
+{% from "_ui.html" import alert, badge, button_class, checkbox, field, select_field with context %}
 {% from "_icons.html" import icon %}
 {% from "admin/_token_permissoes.html" import permission_matrix, permission_summary, whatsapp_reach, whatsapp_summary with context %}
 
@@ -28,13 +27,23 @@
   <section class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="novo-token">
     <h2 id="novo-token" class="font-semibold">{{ t("tokens.novo") }}</h2>
     {%- if error %}{{ alert(error) }}{% endif %}
-    <form method="post" action="/admin/tokens" class="flex flex-col gap-4">
+    <form method="post" action="/admin/tokens" data-por-papel class="flex flex-col gap-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="flex flex-wrap items-end gap-4">
         <div class="w-full max-w-sm">{{ field("nome", t("tokens.nome"), value=form.nome, required=True, maxlength=100) }}</div>
+        <div class="w-48">{{ select_field("role", t("tokens.papel"), role_options, form.role) }}</div>
         <div class="w-40">{{ select_field("dias", t("tokens.validade"), days_options, form.dias) }}</div>
       </div>
-      {{ permission_matrix(owner_areas, actions, form.permissoes) }}
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 font-medium">{{ t("tokens.grupos") }}</legend>
+        <p class="text-sm text-muted">{{ t("tokens.gruposDica") }}</p>
+        {%- for value, name in team_options %}
+        {{ checkbox("team_ids", name, value in form.team_ids, value) }}
+        {%- else %}
+        <p class="text-muted">{{ t("usuarios.semGrupos") }}</p>
+        {%- endfor %}
+      </fieldset>
+      {{ permission_matrix(areas, actions, form.permissoes, admin_areas, form.role) }}
       {{ whatsapp_reach(channels, groups, form.whatsapp) }}
       <div><button type="submit" class="{{ button_class() }}">{{ icon("plus", "size-4") }} {{ t("tokens.criar") }}</button></div>
     </form>
@@ -42,19 +51,14 @@
 
   <section class="flex flex-col gap-4" aria-labelledby="ativos">
     <h2 id="ativos" class="font-semibold">{{ t("tokensAdmin.ativos") }}</h2>
-    {%- if sees_all %}
-    <form method="get" action="/admin/tokens" data-envia-ao-mudar class="w-full max-w-xs">
-      {{ select_field("pessoa", t("tokensAdmin.pessoa"), people_options, person) }}
-    </form>
-    {%- endif %}
 
     <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
       <table class="w-full border-collapse text-left">
         <caption class="sr-only">{{ t("tokensAdmin.ativos") }}</caption>
         <thead class="bg-surface-raised text-muted">
           <tr>
-            <th scope="col" class="px-3 py-2 font-medium">{{ t("tokensAdmin.pessoa") }}</th>
             <th scope="col" class="px-3 py-2 font-medium">{{ t("tokens.nome") }}</th>
+            <th scope="col" class="px-3 py-2 font-medium">{{ t("tokens.papelEGrupos") }}</th>
             <th scope="col" class="px-3 py-2 font-medium">{{ t("tokens.permissoes") }}</th>
             <th scope="col" class="hidden px-3 py-2 font-medium lg:table-cell">{{ t("tokens.criadoEm") }}</th>
             <th scope="col" class="px-3 py-2 font-medium">{{ t("tokens.expiraEm") }}</th>
@@ -65,12 +69,11 @@
         <tbody>
           {%- for tk in tokens %}
           <tr class="border-t border-border">
+            <td class="px-3 py-2 font-medium">{{ tk.name }}</td>
             <td class="px-3 py-2">
-              <span class="font-medium">{{ tk.user.display_name }}</span>
-              {%- if not tk.user.is_active %} {{ badge(t("comum.inativo")) }}{% endif %}
-              {%- if tk.user.email %}<span class="block text-muted">{{ tk.user.email }}</span>{% endif %}
+              {{ t("usuarios.papeis." ~ tk.integration.role) }}
+              <span class="block text-muted">{{ tk.integration.teams | map(attribute="name") | join(", ") }}</span>
             </td>
-            <td class="px-3 py-2">{{ tk.name }}</td>
             <td class="px-3 py-2">{{ permission_summary(areas, tk.permissions) }}{{ whatsapp_summary(tk.whatsapp, channel_names) }}</td>
             <td class="hidden px-3 py-2 lg:table-cell">{{ datetime(tk.created_at) }}</td>
             <td class="px-3 py-2">
@@ -81,11 +84,11 @@
             <td class="hidden px-3 py-2 md:table-cell">{{ ago(tk.last_used_at) if tk.last_used_at else t("tokens.nuncaUsado") }}</td>
             <td class="px-3 py-2 text-right">
               <div class="flex justify-end gap-1">
-              <a href="/admin/tokens/{{ tk.id }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('tokens.editar') }} {{ tk.name }} ({{ tk.user.display_name }})">{{ icon("pencil", "size-4") }} <span class="hidden sm:inline">{{ t("tokens.editar") }}</span></a>
+              <a href="/admin/tokens/{{ tk.id }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('tokens.editar') }} {{ tk.name }}">{{ icon("pencil", "size-4") }} <span class="hidden sm:inline">{{ t("tokens.editar") }}</span></a>
               <form method="post" action="/admin/tokens/{{ tk.id }}/revogar">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <input type="hidden" name="volta" value="{{ page.request.url.path }}{{ '?' ~ page.request.url.query if page.request.url.query }}">
-                <button type="submit" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('tokens.revogar') }} {{ tk.name }} ({{ tk.user.display_name }})">{{ icon("trash", "size-4") }} <span class="hidden sm:inline">{{ t("tokens.revogar") }}</span></button>
+                <button type="submit" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('tokens.revogar') }} {{ tk.name }}">{{ icon("trash", "size-4") }} <span class="hidden sm:inline">{{ t("tokens.revogar") }}</span></button>
               </form>
               </div>
             </td>

@@ -179,7 +179,6 @@
     },
     "papeis": {
       "agent": "Colaborador",
-      "ai_agent": "Agente de IA",
       "admin": "Administrador",
       "auditor": "Auditor",
       "client": "Cliente"
@@ -889,6 +888,11 @@
     "nome": "Nome",
     "semNome": "Dê um nome ao token.",
     "semPermissao": "Marque ao menos uma permissão.",
+    "semGrupo": "Escolha ao menos um grupo para a integração.",
+    "papel": "Papel",
+    "grupos": "Grupos",
+    "gruposDica": "A integração atende os chamados e os números do WhatsApp destes grupos.",
+    "papelEGrupos": "Papel e grupos",
     "permissoes": "Permissões",
     "area": "Área",
     "todasAsAreas": "Todas as áreas",
@@ -929,8 +933,6 @@
     "comoUsarMcp": "Para um assistente de IA, pelo servidor MCP: no Claude Code, rode no terminal (com o token no lugar de tf_…):",
     "mcpOutros": "Em outro cliente MCP, use o endereço {url} (Streamable HTTP) com o mesmo cabeçalho Authorization. Sem as permissões de criar e editar em Chamados, o assistente consulta, mas não altera nada.",
     "whatsapp": {
-      "titulo": "Alcance no WhatsApp",
-      "ajuda": "Os números e as conversas que a assistente de IA alcança pelo MCP, dentro do que a pessoa dona do token já atende. Sem número marcado, nenhum.",
       "semNumeros": "Nenhum número do WhatsApp cadastrado.",
       "numeros": "Números",
       "conversas": "Conversas",
@@ -952,8 +954,6 @@
   },
   "tokensAdmin": {
     "titulo": "Tokens de API",
-    "pessoa": "Pessoa",
-    "todasAsPessoas": "Todas as pessoas",
     "ativos": "Tokens ativos",
     "nenhum": "Nenhum token ativo."
   },

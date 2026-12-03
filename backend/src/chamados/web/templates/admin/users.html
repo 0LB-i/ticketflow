@@ -82,7 +82,7 @@
       {{ select_field("role", t("usuarios.papel"), role_options, form.role) }}
       {#- O papel Cliente pede a empresa e não entra em grupos (app.js troca ao mudar o papel). #}
       {%- set is_client = form.role == "client" %}
-      {%- set staff = "agent ai_agent admin auditor" %}
+      {%- set staff = "agent admin auditor" %}
       <fieldset data-se-papel="client" class="flex min-w-0 flex-col gap-1"{% if not is_client %} hidden disabled{% endif %}>
         {{ client_picker(t("usuarios.empresa"), form.client_id or "", form.cliente_nome or "", url="/clientes/opcoes?inativos=1") }}
         <p class="text-sm text-muted">{{ t("usuarios.empresaDica") }}</p>

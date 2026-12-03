@@ -10,10 +10,9 @@ from sqlalchemy.orm import Session
 from chamados.modules.clients.models import Client
 from chamados.modules.identity.deps import actor_of
 from chamados.modules.identity.models import User
-from chamados.modules.organization.models import Role
 from chamados.modules.tickets.models import Ticket
 from chamados.modules.tickets.visibility import ticket_visibility_filter
-from tests.apoio import NOVO_USUARIO, com_token, criar_token, registrar
+from tests.apoio import NOVO_USUARIO, registrar
 from tests.conftest import criar_categoria, criar_cliente, criar_usuario, entrar, grupo
 
 CLIENTE = {**NOVO_USUARIO, "role": "client"}
@@ -82,15 +81,6 @@ def test_papel_cliente_nao_usa_a_api(client: TestClient, db: Session) -> None:
     assert client.get("/api/v1/me").status_code == 200
     assert client.get("/api/v1/tickets").status_code == 403
     assert client.get("/api/v1/clients/options").status_code == 403
-
-
-def test_token_de_quem_virou_cliente_nao_vale(client: TestClient, db: Session) -> None:
-    ana = criar_usuario(db, "ana@x.com")
-    api = com_token(client, criar_token(db, "ana@x.com"))
-    assert api.get("/api/v1/me").status_code == 200
-    ana.role_id = db.scalars(select(Role.id).where(Role.code == "client")).one()
-    db.commit()
-    assert api.get("/api/v1/me").status_code == 401
 
 
 def test_cliente_ve_todos_os_chamados_da_empresa_e_so_eles(

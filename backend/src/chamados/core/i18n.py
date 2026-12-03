@@ -57,6 +57,12 @@ EN: dict[str, str] = {
     "Marque ao menos uma permissão.": "Select at least one permission.",
     "Esta ação só pode ser feita pela interface.": "This action is only available in the app.",
     "Dê um nome ao token.": "Give the token a name.",
+    "Escolha ao menos um grupo ativo para a integração.": (
+        "Choose at least one active group for the integration."
+    ),
+    "Marque só as áreas que a integração pode usar: o papel e os grupos dela decidem.": (
+        "Select only the areas the integration can use: its role and groups decide."
+    ),
     "Para cancelar o chamado, use cancel_ticket.": "To cancel the ticket, use cancel_ticket.",
     "Uma chamada com este request_id ainda está em andamento.": (
         "A call with this request_id is still in progress."

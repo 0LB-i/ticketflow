@@ -69,6 +69,7 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...] | None] = {
     ("DELETE", "/users/{user_id}"): "users.delete",
     ("POST", "/users/{user_id}/link"): "users.edit",
     ("GET", "/admin/api-tokens"): None,
+    ("GET", "/admin/api-tokens/{token_id}"): None,
     ("POST", "/admin/api-tokens"): None,
     ("PATCH", "/admin/api-tokens/{token_id}"): None,
     ("DELETE", "/admin/api-tokens/{token_id}"): None,

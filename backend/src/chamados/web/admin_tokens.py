@@ -1,8 +1,10 @@
-"""Tokens de API (docs/05), para quem tem o token (`api_token.own`: o Agente de IA e o
-Administrador): criar (no próprio nome, com as permissões por área), ver os tokens ativos, mudar
-as permissões (`/admin/tokens/{id}`) e revogar. Quem administra os usuários vê os de todas as
-pessoas, com o filtro por pessoa; os outros, só os próprios. O valor do token aparece uma
-vez só, na própria resposta da criação (sem redirecionar: um aviso no cookie o guardaria no
+"""Tokens de API (docs/05), só para quem administra os usuários. Cada token é uma integração (ex.:
+um assistente de IA): criar com o nome, o papel (Colaborador ou Administrador), os grupos e as
+permissões por área; ver os ativos; mudar os grupos, as permissões e o alcance no WhatsApp
+(`/admin/tokens/{id}`); revogar (a integração é desativada). A tabela de permissões mostra só as
+áreas que a integração pode usar: na criação, as de administrador aparecem com o papel
+Administrador (`data-se-papel`, app.js); na edição, as da conta. O valor do token aparece uma vez
+só, na própria resposta da criação (sem redirecionar: um aviso no cookie o guardaria no
 navegador). Os dados vêm de `identity/admin_tokens.py`."""
 
 import uuid
@@ -13,32 +15,36 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
 from chamados.modules.identity import admin_tokens as api
 from chamados.modules.identity.deps import actor_of
-from chamados.modules.identity.models import User
 from chamados.modules.identity.schemas import (
     ApiTokenCreated,
     ApiTokenIn,
     ApiTokenPermissionsIn,
 )
-from chamados.modules.identity.token_access import ACTIONS, AREAS, owner_areas
-from chamados.modules.organization.models import TeamMember
+from chamados.modules.identity.token_access import ACTIONS, AREA_NEEDS, AREAS, owner_areas
+from chamados.modules.organization.models import Team
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.web.page import LoggedPage, check_csrf, requires, safe_next
 
 router = APIRouter()
 
-TokensAdmin = Annotated[LoggedPage, requires(P.API_TOKEN_OWN)]
+TokensAdmin = Annotated[LoggedPage, requires(P.ADMIN_USERS)]
 Field = Annotated[str, Form()]
 Checks = Annotated[list[str] | None, Form()]
 URL = "/admin/tokens"
 DAYS = (30, 90, 365)
 NO_EXPIRY = "sem"  # a opção Sem validade do campo dias
 NO_REACH = {"channels": [], "chats": "all", "groups": []}
+ROLES = ("agent", "admin")
+# As áreas que só o papel Administrador alcança (as do Colaborador aparecem sempre; Clientes
+# depende do grupo que cadastra clientes, e o servidor confere).
+ADMIN_AREAS = frozenset(
+    a for a, need in AREA_NEEDS.items() if need is not None and need != P.CLIENT_VIEW
+)
 
 
 def _reach_form(
@@ -59,40 +65,38 @@ async def _whatsapp_options(db: DB) -> dict[str, Any]:
     }
 
 
-def _uuid(value: str | None) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(value) if value else None
-    except ValueError:
-        return None
+async def _team_options(db: DB) -> list[tuple[str, str]]:
+    teams = await db.scalars(select(Team).where(Team.is_active).order_by(Team.name))
+    return [(str(t.public_id), t.name) for t in teams]
 
 
 async def _page(
     page: LoggedPage,
     db: DB,
     *,
-    pessoa: str | None = None,
     created: ApiTokenCreated | None = None,
     form: dict[str, Any] | None = None,
     error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
-    everyone = (await api.list_api_tokens(page.auth, db)).items
-    person = _uuid(pessoa)
-    tokens = [t for t in everyone if t.user.id == person] if person else everyone
-    people = {t.user.id: t.user.display_name for t in everyone}
-    by_name = sorted(((str(i), n) for i, n in people.items()), key=lambda o: o[1].casefold())
     return page.render(
         "admin/tokens.html",
         status_code=status_code,
-        tokens=tokens,
-        person=str(person) if person in people else "",
-        people_options=[("", page.t("tokensAdmin.todasAsPessoas")), *by_name],
-        sees_all=page.can("admin.users"),
+        tokens=(await api.list_api_tokens(page.auth, db)).items,
         created=created,
         form=form
-        or {"nome": "", "permissoes": ["tickets.view"], "dias": "90", "whatsapp": NO_REACH},
+        or {
+            "nome": "",
+            "role": "agent",
+            "team_ids": [],
+            "permissoes": ["tickets.view"],
+            "dias": "90",
+            "whatsapp": NO_REACH,
+        },
+        role_options=[(r, page.t(f"usuarios.papeis.{r}")) for r in ROLES],
+        team_options=await _team_options(db),
         areas=AREAS,
-        owner_areas=owner_areas(page.auth.actor),
+        admin_areas=ADMIN_AREAS,
         actions=ACTIONS,
         error=error,
         days_options=[
@@ -106,8 +110,8 @@ async def _page(
 
 
 @router.get(URL)
-async def tokens_page(page: TokensAdmin, db: DB, pessoa: str | None = None) -> HTMLResponse:
-    return await _page(page, db, pessoa=pessoa)
+async def tokens_page(page: TokensAdmin, db: DB) -> HTMLResponse:
+    return await _page(page, db)
 
 
 @router.post(URL)
@@ -117,6 +121,8 @@ async def create_token(
     request: Request,
     csrf_token: Field = "",
     nome: Field = "",
+    role: Field = "agent",
+    team_ids: Checks = None,
     permissoes: Checks = None,
     dias: Field = "90",
     whatsapp_numeros: Checks = None,
@@ -124,18 +130,38 @@ async def create_token(
     whatsapp_grupos: Checks = None,
 ) -> Response:
     check_csrf(page, csrf_token)
-    permissoes = permissoes or []
+    permissoes, team_ids = permissoes or [], team_ids or []
     reach = _reach_form(whatsapp_numeros, whatsapp_conversas, whatsapp_grupos)
-    form = {"nome": nome, "permissoes": permissoes, "dias": dias, "whatsapp": reach}
-    if not nome.strip():
-        return await _page(page, db, form=form, error=page.t("tokens.semNome"), status_code=422)
-    if not permissoes:
-        error = page.t("tokens.semPermissao")
+    form = {
+        "nome": nome,
+        "role": role,
+        "team_ids": team_ids,
+        "permissoes": permissoes,
+        "dias": dias,
+        "whatsapp": reach,
+    }
+    error = (
+        page.t("tokens.semNome")
+        if not nome.strip()
+        else page.t("tokens.semGrupo")
+        if not team_ids
+        else page.t("tokens.semPermissao")
+        if not permissoes
+        else None
+    )
+    if error:
         return await _page(page, db, form=form, error=error, status_code=422)
     try:
         days = None if dias == NO_EXPIRY else dias
         data = ApiTokenIn.model_validate(
-            {"name": nome, "permissions": permissoes, "days": days, "whatsapp": reach}
+            {
+                "name": nome,
+                "role": role,
+                "team_ids": team_ids,
+                "permissions": permissoes,
+                "days": days,
+                "whatsapp": reach,
+            }
         )
         created = await api.create_api_token(data, page.auth, db, request)
     except ValidationError:
@@ -153,32 +179,27 @@ async def _edit_page(
     token_id: str,
     *,
     selected: list[str] | None = None,
+    teams: list[str] | None = None,
     reach: dict[str, Any] | None = None,
     error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
-    wanted = _uuid(token_id)
-    token = next(
-        (t for t in (await api.list_api_tokens(page.auth, db)).items if t.id == wanted), None
-    )
-    if token is None:
-        raise HTTPException(404)
-    # A tabela mostra as áreas do dono (o admin pode estar editando o token de outra pessoa).
-    owner = (
-        await db.scalars(
-            select(User)
-            .where(User.public_id == token.user.id)
-            .options(selectinload(User.memberships).joinedload(TeamMember.team))
-        )
-    ).one()
+    try:
+        token = await api.active_token(db, uuid.UUID(token_id))
+    except ValueError:
+        raise HTTPException(404) from None
+    out = api.token_out(token)
     return page.render(
         "admin/token_edit.html",
         status_code=status_code,
-        token=token,
+        token=out,
         selected=token.permissions if selected is None else selected,
-        reach=token.whatsapp.model_dump(mode="json") if reach is None else reach,
+        teams=[str(t.id) for t in out.integration.teams] if teams is None else teams,
+        team_options=await _team_options(db),
+        reach=out.whatsapp.model_dump(mode="json") if reach is None else reach,
         error=error,
-        areas=owner_areas(actor_of(owner)),
+        # As áreas que a integração pode usar (o papel e os grupos dela).
+        areas=owner_areas(actor_of(token.user)),
         actions=ACTIONS,
         **await _whatsapp_options(db),
     )
@@ -196,40 +217,40 @@ async def save_permissions(
     db: DB,
     request: Request,
     csrf_token: Field = "",
+    team_ids: Checks = None,
     permissoes: Checks = None,
     whatsapp_numeros: Checks = None,
     whatsapp_conversas: Field = "all",
     whatsapp_grupos: Checks = None,
 ) -> Response:
     check_csrf(page, csrf_token)
-    permissoes = permissoes or []
+    permissoes, team_ids = permissoes or [], team_ids or []
     reach = _reach_form(whatsapp_numeros, whatsapp_conversas, whatsapp_grupos)
-    if not permissoes:
-        error = page.t("tokens.semPermissao")
-        return await _edit_page(
-            page, db, token_id, selected=[], reach=reach, error=error, status_code=422
-        )
+    form: dict[str, Any] = {"selected": permissoes, "teams": team_ids, "reach": reach}
+    error = (
+        page.t("tokens.semGrupo")
+        if not team_ids
+        else page.t("tokens.semPermissao")
+        if not permissoes
+        else None
+    )
+    if error:
+        return await _edit_page(page, db, token_id, **form, error=error, status_code=422)
     try:
-        data = ApiTokenPermissionsIn.model_validate({"permissions": permissoes, "whatsapp": reach})
+        data = ApiTokenPermissionsIn.model_validate(
+            {"permissions": permissoes, "whatsapp": reach, "team_ids": team_ids}
+        )
         token = uuid.UUID(token_id)
     except (ValidationError, ValueError):
         error = page.t("comum.erroInesperado")
-        return await _edit_page(
-            page, db, token_id, selected=permissoes, reach=reach, error=error, status_code=422
-        )
+        return await _edit_page(page, db, token_id, **form, error=error, status_code=422)
     response = RedirectResponse(URL, status_code=303)
     try:
         await api.update_api_token(token, data, page.auth, db, request)
     except HTTPException as exc:
-        if exc.status_code == 422:  # o alcance no WhatsApp: volta ao formulário, com o erro
+        if exc.status_code == 422:  # grupos, áreas ou alcance: volta ao formulário, com o erro
             return await _edit_page(
-                page,
-                db,
-                token_id,
-                selected=permissoes,
-                reach=reach,
-                error=page.api_message(exc),
-                status_code=422,
+                page, db, token_id, **form, error=page.api_message(exc), status_code=422
             )
         page.flash(response, ("error", page.api_message(exc)))
     else:

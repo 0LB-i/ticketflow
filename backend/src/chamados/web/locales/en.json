@@ -179,7 +179,6 @@
     },
     "papeis": {
       "agent": "Staff member",
-      "ai_agent": "AI agent",
       "admin": "Administrator",
       "auditor": "Auditor",
       "client": "Client"
@@ -889,6 +888,11 @@
     "nome": "Name",
     "semNome": "Give the token a name.",
     "semPermissao": "Select at least one permission.",
+    "semGrupo": "Choose at least one group for the integration.",
+    "papel": "Role",
+    "grupos": "Groups",
+    "gruposDica": "The integration works on the tickets and WhatsApp numbers of these groups.",
+    "papelEGrupos": "Role and groups",
     "permissoes": "Permissions",
     "area": "Area",
     "todasAsAreas": "All areas",
@@ -929,8 +933,6 @@
     "comoUsarMcp": "For an AI assistant, through the MCP server: in Claude Code, run this in a terminal (with the token in place of tf_…):",
     "mcpOutros": "In another MCP client, use the address {url} (Streamable HTTP) with the same Authorization header. Without the create and edit permissions on Tickets, the assistant can look things up but not change anything.",
     "whatsapp": {
-      "titulo": "WhatsApp reach",
-      "ajuda": "The numbers and conversations the AI assistant reaches through MCP, within what the token owner already handles. With no number checked, none.",
       "semNumeros": "No WhatsApp number registered.",
       "numeros": "Numbers",
       "conversas": "Conversations",
@@ -952,8 +954,6 @@
   },
   "tokensAdmin": {
     "titulo": "API tokens",
-    "pessoa": "Person",
-    "todasAsPessoas": "Everyone",
     "ativos": "Active tokens",
     "nenhum": "No active tokens."
   },

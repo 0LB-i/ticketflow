@@ -57,6 +57,10 @@ class User(Base):
     # Senha provisória (admin/admin na instalação): a API só libera o uso depois da troca.
     must_change_password: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Conta de integração (um token de API, ex.: um assistente de IA): criada e cuidada na tela
+    # Tokens de API, sem e-mail, nome de usuário nem senha; fora da tela Usuários. Só o token de
+    # uma integração vale (identity/tokens.load_api_token).
+    is_integration: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # Excluído: some da lista e dos grupos, sem login nem e-mail; o nome fica no histórico.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Idioma escolhido pela pessoa; nulo segue o padrão do sistema (configurações).

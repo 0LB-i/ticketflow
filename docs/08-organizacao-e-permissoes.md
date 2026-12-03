@@ -12,7 +12,7 @@ Este documento define **quem é quem** no sistema e **quem pode fazer o quê**. 
 |----------|----------------|---------|----------|
 | **Grupo** | `team` | Equipe que registra e executa chamados. Cada grupo tem uma fila. | TI – Suporte; TI – Infraestrutura; RH – Departamento Pessoal |
 | **Categoria** | `category` | **O que** é a tarefa. Árvore de até 3 níveis. | TI › Acessos › Novo acesso a sistema; TI › Equipamentos › Instalação |
-| **Papel** | `role` | Conjunto de permissões **globais** do usuário | Colaborador, Agente de IA, Administrador, Auditor |
+| **Papel** | `role` | Conjunto de permissões **globais** do usuário | Colaborador, Administrador, Auditor |
 | **Atribuição contextual** | — | Permissão extra que vale só em um contexto | Supervisor *de um grupo* |
 
 ```mermaid
@@ -37,7 +37,6 @@ erDiagram
 | Papel | Para quem | Resumo |
 |-------|-----------|--------|
 | **Colaborador** (`agent`) | As pessoas das equipes (até 2026-12-03, Agente) | Registra e trabalha os chamados dos **grupos de que é membro** |
-| **Agente de IA** (`ai_agent`) | A conta de um assistente de IA (pedido do usuário, 2026-12-03) | O mesmo do Colaborador e mais o **token de API** (`api_token.own`): cria, ajusta e revoga os próprios tokens na tela Tokens de API, para a IA usar a API e o servidor MCP. Só ele e o Administrador têm token |
 | **Administrador** (`admin`) | Responsáveis pelo sistema | Configura tudo; vê todos os chamados |
 | **Auditor** (`auditor`) | Compliance, controle interno | **Leitura** de tudo (chamados e auditoria), sem alterar nada |
 | **Cliente** (`client`) | Uma pessoa de uma empresa atendida | Nenhuma permissão: só o **painel** da empresa dela (`users.client_id`, obrigatória e só neste papel; qualquer cadastro, ativo ou inativo). Não entra em grupos (a API recusa com 422, e mudar para Cliente quem está num grupo, com 409); não usa a API (403, menos `/me`, a troca de senha e sair), os tokens de API nem o MCP; as outras telas levam ao painel |
@@ -89,7 +88,6 @@ As permissões são códigos fixos definidos no código (`core/permissions.py`).
 | `admin.catalog` | Categorias, tipos e status (inclusive criar novos status) |
 | `admin.settings` | Configurações gerais e identidade visual |
 | `audit.view` | Log de auditoria (logins, mudanças de configuração e de permissão) |
-| `api_token.own` | Ter token de API: criar, ajustar e revogar os próprios na tela Tokens de API (os de todos, com `admin.users`) |
 
 Futuro: `admin.roles` (papéis personalizados), `admin.integrations` (webhooks) e `admin.ai` (endpoints e funcionalidades de IA).
 
@@ -120,11 +118,12 @@ Futuro: `admin.roles` (papéis personalizados), `admin.integrations` (webhooks) 
 | `report.view_all` | — | ✅ | ✅ |
 | `admin.*` | — | ✅ | — |
 | `audit.view` | — | ✅ | ✅ |
-| `api_token.own` | — | ✅ | — |
 
 **Legenda:** ✅ sim · — não · 👤 só para quem é **supervisor** do grupo do chamado
 
-O papel Agente de IA tem as do Colaborador e mais `api_token.own`. O papel Cliente não tem nenhuma das permissões da tabela.
+O papel Cliente não tem nenhuma das permissões da tabela.
+
+**Contas de integração** (tokens de API, [docs/05](05-api.md#tokens-de-api); 2026-12-03): cada token tem uma conta própria, com o papel Colaborador ou Administrador e os grupos escolhidos pelo administrador na tela Tokens de API. Ela segue as permissões e a visibilidade do papel e dos grupos, como uma pessoa, mas não entra pela web e não aparece na tela Usuários.
 
 ## 8.4 Regras de visibilidade de chamados
 

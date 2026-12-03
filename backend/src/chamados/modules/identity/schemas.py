@@ -113,6 +113,9 @@ class ApiTokenPermissionsIn(BaseModel):
     whatsapp: WhatsAppReach | None = Field(
         default=None, description="o alcance no WhatsApp; sem ele, continua o que era"
     )
+    team_ids: list[uuid.UUID] | None = Field(
+        default=None, description="os grupos da integração; sem eles, continuam os que eram"
+    )
 
     @field_validator("permissions")
     @classmethod
@@ -123,7 +126,13 @@ class ApiTokenPermissionsIn(BaseModel):
 
 
 class ApiTokenIn(ApiTokenPermissionsIn):
-    name: str = Field(min_length=1, max_length=100, description="para que serve (ex.: Claude Code)")
+    name: str = Field(
+        min_length=1, max_length=100, description="o nome da integração (ex.: Hermes)"
+    )
+    role: Literal["agent", "admin"] = Field(
+        default="agent", description="o papel da integração: agent (Colaborador) ou admin"
+    )
+    team_ids: list[uuid.UUID] = Field(description="os grupos da integração (ao menos um)")
     whatsapp: WhatsAppReach | None = Field(
         default=None, description="o alcance no WhatsApp; sem ele, nenhum número"
     )

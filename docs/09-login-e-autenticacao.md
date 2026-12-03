@@ -127,7 +127,7 @@ O administrador associa grupos do Entra ID / Google / Keycloak a elementos do si
 
 ## 9.8 Eventos de auditoria
 
-Ficam registrados em `audit_log`: login com sucesso, login com falha, bloqueio por tentativas, logout, encerramento de sessão, ativação e desativação de MFA, uso de código de recuperação, convite enviado, redefinição de senha, usuário criado via SSO, mudanças de configuração do SSO e, no futuro, criação e revogação de tokens de API.
+Ficam registrados em `audit_log`: login com sucesso, login com falha, bloqueio por tentativas, logout, encerramento de sessão, ativação e desativação de MFA, uso de código de recuperação, convite enviado, redefinição de senha, usuário criado via SSO, mudanças de configuração do SSO e a criação, a mudança das permissões e a revogação de tokens de API (`api_token.created`, `.updated`, `.revoked`).
 
 ## 9.9 Endpoints
 

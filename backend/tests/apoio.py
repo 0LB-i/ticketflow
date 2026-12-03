@@ -15,12 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
-from chamados.core.permissions import ROLES, P
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
 from chamados.modules.identity.models import User
 from chamados.modules.identity.tokens import new_api_token
-from chamados.modules.organization.models import Role
 from chamados.modules.reports.service import TZ
 from tests.conftest import token_csrf
 
@@ -73,13 +71,11 @@ def criar_token(
     permissoes: str | list[str] = "write",
     expires_at: datetime | None = None,
 ) -> str:
-    """`permissoes`: "read" ou "write" (o acesso dos escopos antigos) ou a lista. Só o Agente de
-    IA e o Administrador têm token: quem é de outro papel passa a Agente de IA (o do Agente e mais
-    o token)."""
+    """`permissoes`: "read" ou "write" (o acesso dos escopos antigos) ou a lista. Só a conta de
+    integração tem token: a pessoa passa a ser uma (com o papel e os grupos que já tinha)."""
     user = db.scalar(select(User).where(User.email == email))
     assert user is not None
-    if P.API_TOKEN_OWN not in ROLES[user.role.code]:
-        user.role = db.scalars(select(Role).where(Role.code == "ai_agent")).one()
+    user.is_integration = True
     if isinstance(permissoes, str):
         permissoes = list(READ_ONLY if permissoes == "read" else READ_WRITE)
     raw, token = new_api_token(user, "Teste", permissoes, expires_at)

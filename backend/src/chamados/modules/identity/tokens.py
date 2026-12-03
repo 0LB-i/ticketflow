@@ -10,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from chamados.core.permissions import ROLES, P
 from chamados.modules.audit.service import record
 from chamados.modules.identity.models import ApiToken, User
 from chamados.modules.identity.schemas import WhatsAppReach
@@ -49,8 +48,8 @@ def new_api_token(
 
 
 async def load_api_token(db: AsyncSession, raw: str) -> ApiToken | None:
-    """Token válido: não revogado, dentro do prazo e de usuário ativo (o excluído é inativo) e
-    com um papel que tem token (o Agente de IA e o Administrador)."""
+    """Token válido: não revogado, dentro do prazo e de uma conta de integração ativa (só elas
+    têm token; tela Tokens de API)."""
     if not raw.startswith(API_TOKEN_PREFIX):
         return None
     token = await db.scalar(
@@ -67,9 +66,7 @@ async def load_api_token(db: AsyncSession, raw: str) -> ApiToken | None:
         or token.revoked_at is not None
         or (token.expires_at is not None and token.expires_at <= t)
         or not token.user.is_active
-        # Os outros papéis (o Cliente também) não usam a API nem o MCP: um token de antes da troca
-        # de papel não vale.
-        or P.API_TOKEN_OWN not in ROLES.get(token.user.role.code, frozenset())
+        or not token.user.is_integration
     ):
         return None
     if token.last_used_at is None or t - token.last_used_at > _TOUCH_EVERY:
@@ -102,10 +99,11 @@ def issue_api_token(
     actor_user_id: int | None,
     request: Request | None = None,
     whatsapp: WhatsAppReach | None = None,
+    integration: dict[str, object] | None = None,
 ) -> tuple[str, ApiToken]:
     """Cria o token (validade em dias; None, sem validade; `whatsapp`: o alcance, sem ele nenhum
-    número) e grava na auditoria; o commit fica com quem chama. O valor só existe aqui: no banco
-    fica o hash."""
+    número) e grava na auditoria, com o papel e os grupos da integração (`integration`); o commit
+    fica com quem chama. O valor só existe aqui: no banco fica o hash."""
     expires_at = datetime.now(UTC) + timedelta(days=days) if days else None
     raw, token = new_api_token(user, name, permissions, expires_at)
     reach = whatsapp or WhatsAppReach()
@@ -117,6 +115,7 @@ def issue_api_token(
         "permissions": permissions,
         "whatsapp": reach.model_dump(mode="json"),
         "expires_at": expires_at.isoformat() if expires_at else None,
+        **(integration or {}),
     }
     record(
         db,
@@ -138,15 +137,23 @@ def set_api_token_permissions(
     actor_user_id: int | None,
     request: Request | None = None,
     whatsapp: WhatsAppReach | None = None,
+    teams: tuple[list[str], list[str]] | None = None,
 ) -> None:
     """Muda o que o token pode fazer e, com `whatsapp`, o alcance no WhatsApp (o valor continua o
-    mesmo), com a auditoria."""
+    mesmo), com a auditoria; `teams`: os grupos da integração antes e depois, para ela."""
     reach = whatsapp or whatsapp_reach(token)
-    before = {
+    before: dict[str, object] = {
         "token": str(token.public_id),
         "permissions": token.permissions,
         "whatsapp": whatsapp_reach(token).model_dump(mode="json"),
     }
+    after: dict[str, object] = {
+        "token": str(token.public_id),
+        "permissions": permissions,
+        "whatsapp": reach.model_dump(mode="json"),
+    }
+    if teams:
+        before["teams"], after["teams"] = teams
     token.permissions = permissions
     _set_reach(token, reach)
     record(
@@ -157,11 +164,7 @@ def set_api_token_permissions(
         target_type="user",
         target_id=token.user.public_id,
         before=before,
-        after={
-            "token": str(token.public_id),
-            "permissions": permissions,
-            "whatsapp": reach.model_dump(mode="json"),
-        },
+        after=after,
     )
 
 
@@ -182,15 +185,3 @@ def revoke_api_token(
         target_id=token.user.public_id,
         after={"token": str(token.public_id), "name": token.name},
     )
-
-
-async def revoke_user_api_tokens(
-    db: AsyncSession, user: User, *, actor_user_id: int | None, request: Request | None = None
-) -> None:
-    """Todos os tokens ativos da pessoa (desativada ou excluída): reativar a conta não traz de
-    volta um token que pode ter vazado. O commit fica com quem chama."""
-    tokens = await db.scalars(
-        select(ApiToken).where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
-    )
-    for token in tokens:
-        revoke_api_token(db, token, actor_user_id=actor_user_id, request=request)

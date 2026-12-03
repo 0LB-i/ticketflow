@@ -4,11 +4,6 @@ As permissões são códigos fixos. Um papel é uma lista deles. Algumas só val
 supervisor do grupo em questão (👤 na matriz do docs/08): o papel Colaborador não as tem
 globalmente, e `can()` as concede pela supervisão.
 
-O papel Agente de IA (`ai_agent`) é o do Colaborador (`agent`) e mais o token de API
-(api_token.own): a conta de um assistente de IA, que cria, ajusta e revoga os próprios tokens na
-tela. Só ele e o Administrador têm token (`identity/tokens.load_api_token` recusa o dos outros
-papéis).
-
 O papel Cliente (`client`) não tem nenhuma: a pessoa é de uma empresa atendida (o cadastro de
 clientes, `users.client_id`) e só vê o painel dela (web/client_panel.py), com os chamados da
 empresa (a visibilidade em modules/tickets/visibility.py). As telas e a API recusam o resto.
@@ -54,7 +49,6 @@ class P(StrEnum):
     AUDIT_VIEW = "audit.view"
     CLIENT_VIEW = "client.view"
     CLIENT_MANAGE = "client.manage"
-    API_TOKEN_OWN = "api_token.own"  # noqa: S105 (código de permissão, não senha)
 
 
 # Concedidas a quem é supervisor do grupo do chamado (👤).
@@ -69,25 +63,22 @@ SUPERVISOR = frozenset(
     }
 )
 
-AGENT = frozenset(
-    {
-        P.TICKET_CREATE,
-        P.TICKET_VIEW_TEAM,
-        P.TICKET_COMMENT,
-        P.TICKET_EDIT,
-        P.TICKET_ASSIGN_SELF,
-        P.TICKET_ASSIGN_OTHERS,
-        P.TICKET_TRANSFER,
-        P.TICKET_TRANSITION,
-        P.TICKET_MERGE,
-        P.KB_READ,
-        P.KB_WRITE,
-    }
-)
-
 ROLES: dict[str, frozenset[P]] = {
-    "agent": AGENT,
-    "ai_agent": AGENT | {P.API_TOKEN_OWN},
+    "agent": frozenset(
+        {
+            P.TICKET_CREATE,
+            P.TICKET_VIEW_TEAM,
+            P.TICKET_COMMENT,
+            P.TICKET_EDIT,
+            P.TICKET_ASSIGN_SELF,
+            P.TICKET_ASSIGN_OTHERS,
+            P.TICKET_TRANSFER,
+            P.TICKET_TRANSITION,
+            P.TICKET_MERGE,
+            P.KB_READ,
+            P.KB_WRITE,
+        }
+    ),
     "admin": frozenset(P) - {P.CLIENT_VIEW, P.CLIENT_MANAGE},
     "auditor": frozenset(
         {
@@ -109,7 +100,6 @@ CLIENTS = frozenset({P.CLIENT_VIEW, P.CLIENT_MANAGE})
 
 ROLE_NAMES = {
     "agent": "Colaborador",
-    "ai_agent": "Agente de IA",
     "admin": "Administrador",
     "auditor": "Auditor",
     "client": "Cliente",

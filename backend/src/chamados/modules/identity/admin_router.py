@@ -22,14 +22,13 @@ from chamados.modules.identity.passwords import MAX_LENGTH, hash_password, passw
 from chamados.modules.identity.schemas import DisplayName
 from chamados.modules.identity.service import issue_token, link, send_link_email
 from chamados.modules.identity.sessions import now, revoke_sessions
-from chamados.modules.identity.tokens import revoke_user_api_tokens
 from chamados.modules.organization.models import Role, Team, TeamMember
 from chamados.modules.system.service import user_locale
 from chamados.modules.tickets import service as tickets
 
 router = APIRouter(prefix="/users", tags=["usuários"])
 Admin = Annotated[Auth, Depends(require(P.ADMIN_USERS))]
-RoleCode = Literal["agent", "ai_agent", "admin", "auditor", "client"]
+RoleCode = Literal["agent", "admin", "auditor", "client"]
 # O mínimo vale depois de tirar os espaços: "  " viraria um nome vazio na tela e nos e-mails.
 FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
 
@@ -140,8 +139,11 @@ _LOAD = (selectinload(User.memberships).selectinload(TeamMember.team), selectinl
 
 
 async def _get(db: AsyncSession, user_id: uuid.UUID) -> User:
+    """A pessoa; as contas de integração ficam na tela Tokens de API (admin_tokens), não aqui."""
     user = await db.scalar(
-        select(User).where(User.public_id == user_id, User.deleted_at.is_(None)).options(*_LOAD)
+        select(User)
+        .where(User.public_id == user_id, User.deleted_at.is_(None), ~User.is_integration)
+        .options(*_LOAD)
     )
     if user is None:
         raise HTTPException(404, "Usuário não encontrado.")
@@ -174,7 +176,7 @@ async def _keep_one_admin(db: AsyncSession) -> None:
         select(func.count())
         .select_from(User)
         .join(Role)
-        .where(Role.code == "admin", User.is_active)
+        .where(Role.code == "admin", User.is_active, ~User.is_integration)
     )
     if (admins or 0) <= 1:
         raise HTTPException(409, "O sistema precisa de pelo menos um administrador ativo.")
@@ -220,7 +222,10 @@ async def _send_link(
 async def list_users(_: Admin, db: DB) -> UserList:
     users = (
         await db.scalars(
-            select(User).where(User.deleted_at.is_(None)).options(*_LOAD).order_by(User.full_name)
+            select(User)
+            .where(User.deleted_at.is_(None), ~User.is_integration)
+            .options(*_LOAD)
+            .order_by(User.full_name)
         )
     ).all()
     return UserList(items=[_out(u) for u in users])
@@ -321,7 +326,6 @@ async def update_user(
         user.is_active = data.is_active
         if not data.is_active:
             await revoke_sessions(db, user.id)  # docs/09 §9.3: sessões encerradas na hora
-            await revoke_user_api_tokens(db, user, actor_user_id=auth.user.id, request=request)
             await tickets.release(db, auth, user)  # os chamados abertos dela não ficam sem dono
     after = _snapshot(user)
     if after != before:
@@ -355,7 +359,6 @@ async def delete_user(user_id: uuid.UUID, auth: Admin, request: Request, db: DB)
     user.must_change_password = False
     user.memberships.clear()
     await revoke_sessions(db, user.id)
-    await revoke_user_api_tokens(db, user, actor_user_id=auth.user.id, request=request)
     record(
         db,
         "user.deleted",

@@ -59,7 +59,7 @@ WEB += (admin_whatsapp, web_whatsapp, web_internal_chat, web_quick_replies)
 # Cada área da administração e o que as telas dela exigem.
 AREAS = {
     "/admin/usuarios": {P.ADMIN_USERS},
-    "/admin/tokens": {P.API_TOKEN_OWN},  # o Agente de IA e o Administrador
+    "/admin/tokens": {P.ADMIN_USERS},
     "/admin/grupos": {P.ADMIN_ORGANIZATION},
     "/admin/whatsapp": {P.ADMIN_ORGANIZATION},
     "/admin/configuracoes": {P.ADMIN_SETTINGS},
