@@ -9,7 +9,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
@@ -24,6 +24,7 @@ from chamados.modules.whatsapp.models import WhatsAppChannel
 from chamados.web.formatting import format_date, format_datetime
 from chamados.web.page import LoggedPage, check_csrf, requires
 from chamados.web.whatsapp import BridgeDep, chat_label, contact_label
+from chamados.web.whatsapp_text import whatsapp_text
 
 router = APIRouter()
 
@@ -268,12 +269,43 @@ async def _automatic(
         or {"texto": "", "quando": "agora", "data": "", "intervalo": str(service.INTERVAL_DEFAULT)},
         broadcast_error=broadcast_error,
         interval_min=service.INTERVAL_MIN,
+        # A prévia: o tipo do arquivo já guardado da resposta e, com a assinatura ligada, o nome
+        # que vai em cima da mensagem para os grupos (o de quem cria o envio).
+        stored_kind=service.kind_for(channel.auto_reply_media_mime)
+        if channel.auto_reply_media_path
+        else None,
+        signer=page.auth.user.display_name if channel.sign_messages else None,
     )
 
 
 @router.get(URL + "/{channel_id}" + AUTOMATIC)
 async def automatic_page(channel_id: str, page: Admin, db: DB) -> HTMLResponse:
     return await _automatic(page, db, channel_id)
+
+
+@router.post(URL + "/{channel_id}" + AUTOMATIC + "/previa")
+async def preview_text(
+    channel_id: str, page: Admin, csrf_token: Field = "", texto: Field = ""
+) -> HTMLResponse:
+    """O texto da prévia com a formatação do WhatsApp, a mesma do chat (só mostra; nada muda)."""
+    check_csrf(page, csrf_token)
+    return HTMLResponse(whatsapp_text(texto[: service.AUTO_TEXT_MAX + 200]))
+
+
+@router.get(URL + "/{channel_id}" + AUTOMATIC + "/arquivo")
+async def stored_media(channel_id: str, request: Request, page: Admin, db: DB) -> FileResponse:
+    """O arquivo guardado da resposta automática, para a prévia."""
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    path = service.inside_media(
+        media_dir(request.app.state.settings), channel.auto_reply_media_path
+    )
+    show = service.inline_mime(channel.auto_reply_media_mime)
+    return FileResponse(
+        path,
+        media_type=show or "application/octet-stream",
+        content_disposition_type="inline" if show else "attachment",
+        headers={"Cache-Control": "private, no-cache"},
+    )
 
 
 async def _media(

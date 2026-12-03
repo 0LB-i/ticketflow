@@ -2283,3 +2283,47 @@ def test_mensagens_automaticas_com_foto_video_ou_audio(
     ).all()
     assert (video.kind, video.body, video.media_path) == ("video", "Novidade", envio.media_path)
     assert "Arquivo: promo.mp4" in client.get(f"{base}/automaticas").text
+
+
+def test_previa_das_mensagens_automaticas(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """A prévia ao lado de cada formulário: o texto formatado pelo servidor (o mesmo do chat) e o
+    arquivo guardado da resposta. Só mostra: não grava nem envia nada."""
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db, sign_messages=True)
+    base = f"/admin/whatsapp/{canal.public_id}/automaticas"
+
+    entrar(client, "ana@x.com")
+    r = client.post(f"{base}/previa", data={"csrf_token": token_csrf(client), "texto": "x"})
+    assert r.status_code == 403
+    client.post("/api/v1/auth/logout")
+
+    entrar(client, "adm@x.com")
+    token = token_csrf(client)
+    tela = client.get(base).text
+    assert 'data-previa="previa-resposta"' in tela and 'data-previa="previa-grupos"' in tela
+    assert 'id="previa-balao"' in tela and "js/automaticas.js" in tela
+    # A assinatura vai só na mensagem para os grupos; sem arquivo guardado, a resposta não tem.
+    assert tela.count('data-assinatura="Adm"') == 1 and "data-arquivo-url" not in tela
+    assert client.get(f"{base}/arquivo").status_code == 404
+
+    assert client.post(f"{base}/previa", data={"texto": "x"}).status_code == 403
+    r = client.post(f"{base}/previa", data={"csrf_token": token, "texto": "*Adm:*\nOi <b>_já_"})
+    assert r.status_code == 200
+    assert r.text == "<strong>Adm:</strong>\nOi &lt;b&gt;<em>já</em>"
+
+    client.post(
+        f"/admin/whatsapp/{canal.public_id}/resposta-automatica",
+        data={"csrf_token": token, "texto": "", "pausa": "15"},
+        files={"arquivo": ("aviso.png", b"\x89PNG", "image/png")},
+    )
+    tela = client.get(base).text
+    assert (
+        f'data-arquivo-tipo="image" data-arquivo-nome="aviso.png" data-arquivo-url="{base}/arquivo"'
+        in tela
+    )
+    r = client.get(f"{base}/arquivo")
+    assert (r.status_code, r.content, r.headers["content-type"]) == (200, b"\x89PNG", "image/png")
+    assert not db.scalars(select(WhatsAppMessage)).all()

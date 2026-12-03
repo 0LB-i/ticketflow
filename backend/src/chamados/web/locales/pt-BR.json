@@ -1249,6 +1249,10 @@
     "desbloqueado": "Conversa desbloqueada.",
     "automaticas": {
       "titulo": "Mensagens automáticas",
+      "previa": "Prévia no WhatsApp",
+      "previaDica": "Só uma prévia, nunca enviada: vai o que está em Mensagem e o arquivo escolhido.",
+      "exemplo": "Exemplo",
+      "gruposExemplo": "Bom dia! Na sexta-feira não teremos expediente por causa do feriado.",
       "dica": "A resposta fora do expediente e a mensagem para todos os grupos, agora ou agendada.",
       "abrir": "Configurar",
       "ligada": "Ligada",

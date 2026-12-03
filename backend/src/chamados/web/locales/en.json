@@ -1249,6 +1249,10 @@
     "desbloqueado": "Chat unblocked.",
     "automaticas": {
       "titulo": "Automatic messages",
+      "previa": "WhatsApp preview",
+      "previaDica": "Just a preview, never sent: what goes is the Message and the chosen file.",
+      "exemplo": "Example",
+      "gruposExemplo": "Good morning! We'll be closed on Friday for the holiday.",
       "dica": "The out-of-hours reply and the message to all groups, now or scheduled.",
       "abrir": "Set up",
       "ligada": "On",

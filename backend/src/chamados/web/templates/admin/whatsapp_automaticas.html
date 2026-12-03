@@ -1,11 +1,18 @@
 {#- As mensagens automáticas de um número do WhatsApp (só o administrador): a resposta fora do
     expediente do grupo do número (ou da instalação), com a pausa até responder de novo a mesma
     conversa, e a mensagem para todos os grupos, agora ou agendada, com um intervalo entre um
-    grupo e outro, e os envios já feitos ou agendados (web/admin_whatsapp.py). -#}
+    grupo e outro, e os envios já feitos ou agendados (web/admin_whatsapp.py). Ao lado de cada
+    formulário, a prévia de como o cliente vê a mensagem no WhatsApp (static/js/automaticas.js):
+    só mostra, nunca é enviada. -#}
 {% extends "app.html" %}
 {% from "_ui.html" import alert, badge, button_class, checkbox with context %}
+{% from "_icons.html" import icon %}
 
 {% block title %}{{ t("whatsappAdmin.automaticas.titulo") }} · {{ channel.name }}{% endblock %}
+
+{% block head %}
+<script src="{{ static('js/automaticas.js') }}" defer></script>
+{% endblock %}
 
 {#- A foto, o vídeo ou o áudio de uma mensagem automática; com um arquivo guardado (`current`), o
     nome dele e a opção de tirar. #}
@@ -20,15 +27,25 @@
 </div>
 {%- endmacro %}
 
+{#- A prévia de um formulário (o JS monta os balões dentro de `id`; `url` formata o texto). #}
+{% macro preview(id, url) -%}
+<div class="flex flex-col gap-2 self-start lg:sticky lg:top-4">
+  <h3 class="text-sm font-medium">{{ t("whatsappAdmin.automaticas.previa") }}</h3>
+  <div id="{{ id }}" data-url="{{ url }}" class="flex min-h-40 flex-col justify-end gap-0.5 overflow-hidden rounded-lg border border-border bg-conversa fundo-whatsapp p-4" aria-live="polite"></div>
+  <p class="text-xs text-muted">{{ t("whatsappAdmin.automaticas.previaDica") }}</p>
+</div>
+{%- endmacro %}
+
 {% block content %}
-<div class="mx-auto flex max-w-3xl flex-col gap-6">
+<div class="mx-auto flex max-w-5xl flex-col gap-6">
   <div class="flex flex-col gap-1">
     <a href="/admin/whatsapp/{{ channel.public_id }}" class="text-sm text-primary underline">{{ channel.name }}</a>
     <h1 class="text-xl font-semibold">{{ t("whatsappAdmin.automaticas.titulo") }}</h1>
   </div>
 
-  <section id="resposta" class="rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="resposta-titulo">
-    <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/resposta-automatica" enctype="multipart/form-data" class="flex flex-col gap-3">
+  <section id="resposta" class="grid gap-6 rounded-lg border border-border bg-surface p-4 shadow-md lg:grid-cols-[minmax(0,1fr)_20rem]" aria-labelledby="resposta-titulo">
+    <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/resposta-automatica" enctype="multipart/form-data" class="flex flex-col gap-3" data-previa="previa-resposta"
+      {%- if stored_kind %} data-arquivo-tipo="{{ stored_kind }}" data-arquivo-nome="{{ channel.auto_reply_media_name }}" data-arquivo-url="/admin/whatsapp/{{ channel.public_id }}/automaticas/arquivo"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="flex flex-wrap items-center gap-3">
         <h2 id="resposta-titulo" class="font-semibold">{{ t("whatsappAdmin.automaticas.resposta") }}</h2>
@@ -48,16 +65,18 @@
       </div>
       <div><button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button></div>
     </form>
+    {{ preview("previa-resposta", "/admin/whatsapp/" ~ channel.public_id ~ "/automaticas/previa") }}
   </section>
 
-  <section id="grupos" class="rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="grupos-titulo">
-    <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/grupos" enctype="multipart/form-data" class="flex flex-col gap-3">
+  <section id="grupos" class="grid gap-6 rounded-lg border border-border bg-surface p-4 shadow-md lg:grid-cols-[minmax(0,1fr)_20rem]" aria-labelledby="grupos-titulo">
+    <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/grupos" enctype="multipart/form-data" class="flex flex-col gap-3" data-previa="previa-grupos"
+      {%- if signer %} data-assinatura="{{ signer }}"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <h2 id="grupos-titulo" class="font-semibold">{{ t("whatsappAdmin.automaticas.grupos") }}</h2>
       {%- if broadcast_error %}{{ alert(broadcast_error) }}{% endif %}
       <div class="flex flex-col gap-1">
         <label for="grupos-texto" class="font-medium">{{ t("whatsappAdmin.automaticas.texto") }}</label>
-        <textarea id="grupos-texto" name="texto" rows="4" maxlength="4096" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg">{{ broadcast_form.texto }}</textarea>
+        <textarea id="grupos-texto" name="texto" rows="4" maxlength="4096" placeholder="{{ t('whatsappAdmin.automaticas.gruposExemplo') }}" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ broadcast_form.texto }}</textarea>
       </div>
       {{ media_field("grupos-arquivo") }}
       <fieldset class="flex flex-col gap-2">
@@ -76,6 +95,7 @@
       </div>
       <div><button type="submit" class="{{ button_class() }}"{% if not groups %} disabled{% endif %}>{{ t("whatsappAdmin.automaticas.enviar") }}</button></div>
     </form>
+    {{ preview("previa-grupos", "/admin/whatsapp/" ~ channel.public_id ~ "/automaticas/previa") }}
   </section>
 
   {%- if broadcasts %}
@@ -105,5 +125,29 @@
     </ul>
   </section>
   {%- endif %}
+
+  {#- As peças da prévia, que o JS copia: o balão enviado (com a pontinha, a hora e os dois
+      vistos), o vídeo e o áudio (com o nome do arquivo) e o selo de exemplo. #}
+  <template id="previa-balao">
+    <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-end rounded-lg rounded-tr-none bg-balao-enviado px-3 py-2 shadow-sm cauda-direita">
+      <div data-midia class="contents"></div>
+      <p data-texto class="texto-whatsapp break-words whitespace-pre-wrap"></p>
+      <p class="flex items-center justify-end gap-1 self-end text-xs text-muted"><span data-hora></span>{{ icon("check-check", "size-4") }}</p>
+    </div>
+  </template>
+  <template id="previa-video">
+    <div class="flex h-36 w-56 max-w-full flex-col items-center justify-center gap-1 rounded-md bg-fg/10 px-2 text-muted">
+      {{ icon("video", "size-8") }}<span data-nome class="max-w-full truncate text-xs"></span>
+    </div>
+  </template>
+  <template id="previa-audio">
+    <div class="flex w-56 max-w-full items-center gap-2 py-1 text-muted">
+      {{ icon("mic", "size-6 shrink-0") }}<span class="h-1 flex-1 rounded-full bg-fg/20"></span>
+      <span data-nome class="sr-only"></span>
+    </div>
+  </template>
+  <template id="previa-exemplo">
+    <p class="mb-1 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ t("whatsappAdmin.automaticas.exemplo") }}</p>
+  </template>
 </div>
 {% endblock %}
