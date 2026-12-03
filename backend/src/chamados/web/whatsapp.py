@@ -85,7 +85,8 @@ class Bubble:
     # espaço maior em cima; as seguintes ficam juntas, como no WhatsApp.
     first: bool = True
     # À direita: as que a pessoa da tela mandou e as do número sem autor (pelo celular, a resposta
-    # automática). As de outra pessoa do TicketFlow vão à esquerda, como num grupo.
+    # automática). As de outra pessoa do TicketFlow vão à esquerda, como num grupo, num tom mais
+    # fraco do balão enviado (bg-balao-colega).
     mine: bool = True
 
 

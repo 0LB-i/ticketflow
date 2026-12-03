@@ -1462,9 +1462,11 @@ def test_mensagem_de_outra_pessoa_do_ticketflow_fica_a_esquerda_como_num_grupo(
         client.post(f"{url}/enviar", data={"csrf_token": token_csrf(client), "texto": texto})
     [ana, bia], celular = [wa_id for *_, wa_id in ponte.enviadas], "CEL1"
 
-    # Para a Bia: a dela à direita; a da Ana à esquerda, com o nome; a do celular, da empresa.
+    # Para a Bia: a dela à direita; a da Ana à esquerda, com o nome, no tom de colega (o do
+    # balão enviado, mais fraco); a do celular, da empresa.
     b = _baloes(client.get(url).text, db, ana, bia, celular)
     assert "self-start" in b[ana] and "self-end" in b[bia] and "self-end" in b[celular]
+    assert "bg-balao-colega" in b[ana] and "bg-balao-enviado" in b[bia]
     assert "Ana: Da Ana" in client.get("/whatsapp", params={"q": "Da"}).text
 
     entrar(client, "ana@x.com")

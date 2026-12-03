@@ -173,3 +173,40 @@ def palette_cache_hits() -> int:
     from chamados.web import palette as modulo
 
     return modulo._stylesheet.cache_info().hits
+
+
+def _metade(a: str, b: str) -> str:
+    """color-mix(in srgb, a 50%, b): a média de cada canal."""
+    x, y = (bytes.fromhex(c[1:]) for c in (a, b))
+    return "#" + "".join(f"{round((p + q) / 2):02X}" for p, q in zip(x, y, strict=True))
+
+
+@pytest.mark.parametrize(
+    "cores",
+    [None, *PRESETS.values(), *COMBINACOES.values()],
+    ids=["original", *PRESETS, *COMBINACOES],
+)
+def test_balao_de_outra_pessoa_do_ticketflow_cumpre_os_contrastes(cores: Colors | None) -> None:
+    """O balão de um colega (bg-balao-colega, input.css): metade do enviado, metade do recebido.
+    O texto, a hora, o destaque (o nome) e os tiques legíveis nele, com a cor da marca e com cada
+    cor do balão de Meu perfil, nos dois temas."""
+    css = (Path(chamados.web.__file__).parent / "static/css/input.css").read_text()
+    claro = _tokens_do_css(css, ".tema-claro")
+    temas = {"light": claro, "dark": {**claro, **_tokens_do_css(css, ".dark")}}
+    for modo, t in palette(cores).items():
+        fixos = temas[modo]
+        baloes = [(t["balao-enviado"], t["primary-hover"])]
+        seletor = ".tema-claro[data-balao='{}']" if modo == "light" else ".dark [data-balao='{}']"
+        for escolha in BUBBLES:
+            tokens = _tokens_do_css(css, seletor.format(escolha))
+            baloes.append((tokens["balao"], tokens["balao-destaque"]))
+        for balao, destaque in baloes:
+            fundo = _metade(balao, t["surface"])
+            for nome, cor in (
+                ("texto", t["fg"]),
+                ("hora", t["muted"]),
+                ("destaque", destaque),
+                ("tiques", fixos["blue-fg"]),
+                ("erro", fixos["red-fg"]),
+            ):
+                assert contrast(cor, fundo) >= 4.5, (modo, balao, nome)

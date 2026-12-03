@@ -311,6 +311,16 @@
   --tf-primary: var(--tf-balao-destaque, var(--tf-primary-hover));
 }
 
+/* O balão de outra pessoa do TicketFlow na conversa do WhatsApp (à esquerda, como num grupo): o
+   tom do enviado mais fraco, metade misturado ao do recebido, para se separar do cliente. O
+   destaque (o nome) é o do enviado. Com a cor livre de Meu perfil (data-balao=rgb), o tom é o da
+   marca: a folha dela vale só nos balões da própria pessoa. O texto, a hora, o destaque e os tiques
+   têm 4,5:1 sobre a mistura (test_palette.py). */
+.bg-balao-colega {
+  background-color: color-mix(in srgb, var(--color-balao-enviado) 50%, var(--color-surface));
+  --tf-primary: var(--tf-balao-destaque, var(--tf-primary-hover));
+}
+
 /* A cor do balão enviado escolhida em Meu perfil (users.chat_bubble; data-balao no <html>, posto
    pelo base.html; o mesmo atributo numa amostra mostra a cor dela). Sem escolha, ou com
    data-balao="padrao" (a amostra do padrão), a cor da marca (--tf-balao-enviado, do palette.py).
