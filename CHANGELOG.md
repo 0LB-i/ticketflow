@@ -111,6 +111,8 @@ Notas de cada versão para quem administra uma instalação: migrações, novas 
 - PostgreSQL da produção ajustado: o `install.sh` grava `/etc/postgresql/17/main/conf.d/ticketflow.conf` com os parâmetros calculados pela RAM da máquina (cache, memória das ordenações dos relatórios, SSD, WAL e compressão lz4, sem JIT) e liga o `pg_stat_statements` e o log das consultas de mais de 0,5 s, dos arquivos temporários e das esperas de trava ([docs/18 §18.3, passo 3](docs/18-manual-do-servidor.md#3-postgresql-17)). Antes, o PostgreSQL rodava com os valores de fábrica. Sem migração.
   - **Servidor:** numa instalação existente, depois do `sudo /opt/ticketflow/update.sh`, rode `sudo bash /opt/ticketflow/install.sh` (ele também roda o `update.sh --force`: mudanças locais no código são descartadas) e, no fim, reinicie o PostgreSQL: `sudo systemctl restart postgresql` (o app e o worker reconectam sozinhos em poucos segundos; avise a equipe). Ajustes próprios vão num `conf.d/zz-local.conf`, que uma nova geração não apaga.
 
+- `update.sh`: chamado com `sudo`, devolve ao usuário `ticketflow` as pastas `/var/lib/ticketflow`, `files` e `whatsapp` (permissão 750). Um disco novo montado em `/var/lib/ticketflow` chega com dono root, e a atualização parava no `uv sync` ("Failed to initialize cache").
+
 ### Removido
 
 - Documentação interativa da API (Swagger, `/api/docs`): ela carregava scripts de uma CDN na mesma origem das telas. A especificação continua em `/api/openapi.json` e no `chamados openapi`. **Servidor:** no nginx, apague o bloco `location = /api/docs` (veja `deploy/nginx.conf`) e rode `sudo systemctl reload nginx`.

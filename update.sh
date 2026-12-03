@@ -21,6 +21,10 @@ esac
 DONO="$(stat -c %U .)"
 if [[ "$(id -un)" != "$DONO" ]]; then
   [[ $EUID -eq 0 ]] || { echo "Rode como root (sudo) ou como $DONO." >&2; exit 1; }
+  # A home do serviço volta a ser dele: um disco novo montado em /var/lib/ticketflow chega do
+  # root, e o uv (cache em ~/.cache), os anexos e a ponte do WhatsApp deixam de gravar.
+  install -d -o "$DONO" -g "$DONO" -m 750 /var/lib/ticketflow /var/lib/ticketflow/files \
+    /var/lib/ticketflow/whatsapp
   exec sudo -u "$DONO" -H "$PWD/update.sh" "$@"
 fi
 

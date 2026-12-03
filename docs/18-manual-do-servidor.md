@@ -210,7 +210,7 @@ sudo systemctl restart ticketflow    # o worker reinicia junto
 curl -fsS https://ticketflow.example.com/api/health
 ```
 
-O `update.sh` da raiz do código busca a `main` do GitHub, instala as dependências (`uv sync --frozen`), gera o CSS das telas e aplica as migrações (`chamados db upgrade`). Chamado com `sudo`, ele roda como o usuário `ticketflow` (o dono do código). Não reinicia os serviços.
+O `update.sh` da raiz do código busca a `main` do GitHub, instala as dependências (`uv sync --frozen`), gera o CSS das telas e aplica as migrações (`chamados db upgrade`). Chamado com `sudo`, ele roda como o usuário `ticketflow` (o dono do código), depois de devolver a ele `/var/lib/ticketflow`, `files` e `whatsapp` (dono `ticketflow`, permissão 750), caso um disco novo montado ali tenha chegado do root. Não reinicia os serviços.
 
 | Situação no servidor | `update.sh` | `update.sh --force` |
 |----------------------|-------------|---------------------|
