@@ -51,7 +51,7 @@ Cada token tem a lista `permissions`, com códigos `área.ação` (na criação,
 | `chat` | `view`, `create`, `edit`, `delete` | Só no servidor MCP: o chat interno, com as mesmas ações |
 
 - **Alcance no WhatsApp:** o campo `whatsapp` da criação e do `PATCH` (sem ele, no `PATCH`, continua o que era), também na resposta: `{"channels": [ids dos números], "chats": "all" | "groups" | "selected", "groups": [ids dos grupos, com selected]}`. Sem número, o token não alcança conversa nenhuma. Número que não existe, `selected` sem grupo ou grupo de outro número: 422.
-- **Sempre limitado ao dono:** a permissão do token só abre a porta; a rota ainda exige a do dono (um token com `users.view` de quem não tem `admin.users` recebe 403), as regras do chamado e a visibilidade.
+- **Sempre limitado ao dono:** a tela mostra só as áreas que o dono pode usar (o Agente de IA: Chamados, Relatórios, WhatsApp e Chat interno). A permissão do token só abre a porta; a rota ainda exige a do dono (um token com `users.view` de quem não tem `admin.users` recebe 403), as regras do chamado e a visibilidade.
 - **Listas de apoio:** qualquer token lê `GET /me`, `/teams` (sem os e-mails dos membros), `/categories`, `/statuses`, `/resolution-codes`, `/clients/options` e `/work-hours`, que servem para preencher um chamado.
 - **Nunca com token:** as rotas `/admin/api-tokens` e `PATCH /me`. Sem a permissão, a resposta é 403 "Este token de API não tem permissão para esta ação."
 - **Só pela interface:** sair e trocar a senha (403 com token). Enquanto a pessoa tem a senha provisória, o token dela recebe 403 em tudo, até ela trocá-la na tela.

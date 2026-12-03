@@ -34,7 +34,7 @@
         <div class="w-full max-w-sm">{{ field("nome", t("tokens.nome"), value=form.nome, required=True, maxlength=100) }}</div>
         <div class="w-40">{{ select_field("dias", t("tokens.validade"), days_options, form.dias) }}</div>
       </div>
-      {{ permission_matrix(areas, actions, form.permissoes) }}
+      {{ permission_matrix(owner_areas, actions, form.permissoes) }}
       {{ whatsapp_reach(channels, groups, form.whatsapp) }}
       <div><button type="submit" class="{{ button_class() }}">{{ icon("plus", "size-4") }} {{ t("tokens.criar") }}</button></div>
     </form>

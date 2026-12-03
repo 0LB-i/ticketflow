@@ -6,6 +6,8 @@ regras do chamado, a visibilidade). Uma rota que não está em `ROUTES` recusa q
 teste `test_toda_rota_da_api_tem_a_permissao_do_token` obriga a incluir as novas).
 """
 
+from chamados.core.permissions import Actor, P
+
 # As áreas e as ações de cada uma, na ordem da tela. Grupos e Catálogo não têm "ver": as listas
 # deles são de apoio (abaixo).
 AREAS: dict[str, tuple[str, ...]] = {
@@ -22,6 +24,32 @@ AREAS: dict[str, tuple[str, ...]] = {
     "chat": ("view", "create", "edit", "delete"),
 }
 ACTIONS = ("view", "create", "edit", "delete")
+
+# A permissão do dono que cada área pede (None: qualquer pessoa da equipe). Sem ela, a área não
+# aparece na tabela do token: o token nunca passa do dono, e a caixa marcada só daria 403.
+AREA_NEEDS: dict[str, P | None] = {
+    "tickets": None,
+    "clients": P.CLIENT_VIEW,
+    "users": P.ADMIN_USERS,
+    "teams": P.ADMIN_ORGANIZATION,
+    "catalog": P.ADMIN_CATALOG,
+    "reports": None,
+    "settings": P.ADMIN_SETTINGS,
+    "audit": P.AUDIT_VIEW,
+    "whatsapp": None,
+    "chat": None,
+}
+
+
+def owner_areas(owner: Actor) -> dict[str, tuple[str, ...]]:
+    """As áreas que o dono do token pode usar, na ordem da tela."""
+    return {
+        area: actions
+        for area, actions in AREAS.items()
+        if (need := AREA_NEEDS[area]) is None or need in owner.permissions
+    }
+
+
 PERMISSIONS = frozenset(f"{area}.{action}" for area, actions in AREAS.items() for action in actions)
 
 ANY = "*"  # Qualquer token: as listas de apoio, que qualquer pessoa logada vê.

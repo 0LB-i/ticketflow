@@ -12,16 +12,21 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
 from chamados.modules.identity import admin_tokens as api
+from chamados.modules.identity.deps import actor_of
+from chamados.modules.identity.models import User
 from chamados.modules.identity.schemas import (
     ApiTokenCreated,
     ApiTokenIn,
     ApiTokenPermissionsIn,
 )
-from chamados.modules.identity.token_access import ACTIONS, AREAS
+from chamados.modules.identity.token_access import ACTIONS, AREAS, owner_areas
+from chamados.modules.organization.models import TeamMember
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.web.page import LoggedPage, check_csrf, requires, safe_next
 
@@ -87,6 +92,7 @@ async def _page(
         form=form
         or {"nome": "", "permissoes": ["tickets.view"], "dias": "90", "whatsapp": NO_REACH},
         areas=AREAS,
+        owner_areas=owner_areas(page.auth.actor),
         actions=ACTIONS,
         error=error,
         days_options=[
@@ -157,6 +163,14 @@ async def _edit_page(
     )
     if token is None:
         raise HTTPException(404)
+    # A tabela mostra as áreas do dono (o admin pode estar editando o token de outra pessoa).
+    owner = (
+        await db.scalars(
+            select(User)
+            .where(User.public_id == token.user.id)
+            .options(selectinload(User.memberships).joinedload(TeamMember.team))
+        )
+    ).one()
     return page.render(
         "admin/token_edit.html",
         status_code=status_code,
@@ -164,7 +178,7 @@ async def _edit_page(
         selected=token.permissions if selected is None else selected,
         reach=token.whatsapp.model_dump(mode="json") if reach is None else reach,
         error=error,
-        areas=AREAS,
+        areas=owner_areas(actor_of(owner)),
         actions=ACTIONS,
         **await _whatsapp_options(db),
     )

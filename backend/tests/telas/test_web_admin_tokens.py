@@ -273,6 +273,13 @@ def test_agente_de_ia_cuida_so_dos_proprios_tokens(client: TestClient, db: Sessi
     r = client.get("/chamados")
     assert 'href="/admin/tokens"' in r.text  # no menu
     assert 'href="/admin/usuarios"' not in r.text
+    # Na tabela, só as áreas que ele pode usar (o token não passa do dono)
+    r = client.get("/admin/tokens")
+    for permissao in ("tickets.delete", "reports.view", "whatsapp.view", "chat.view"):
+        assert f'name="permissoes" value="{permissao}"' in r.text, permissao
+    for permissao in ("users.view", "teams.create", "catalog.edit", "settings.view", "audit.view"):
+        assert f'name="permissoes" value="{permissao}"' not in r.text, permissao
+    assert 'name="permissoes" value="clients.view"' not in r.text
     status, html = _criar(client, nome="Hermes")
     assert status == 201
     assert TOKEN.search(html)
@@ -295,6 +302,14 @@ def test_agente_de_ia_cuida_so_dos_proprios_tokens(client: TestClient, db: Sessi
     assert r.status_code == 303
     db.refresh(meu)
     assert meu.permissions == ["tickets.view", "chat.view"]
+
+    # O admin, ao editar o token dele, vê as áreas do dono (a IA), não as próprias
+    admin = outra_sessao(client)
+    entrar(admin, "adm@x.com")
+    r = admin.get(f"/admin/tokens/{meu.public_id}")
+    assert 'name="permissoes" value="chat.view"' in r.text
+    assert 'name="permissoes" value="users.view"' not in r.text
+    assert 'name="permissoes" value="users.view"' in admin.get("/admin/tokens").text
 
     # O do admin não existe para ele
     assert client.get(f"/admin/tokens/{do_admin.public_id}").status_code == 404
