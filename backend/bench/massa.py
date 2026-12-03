@@ -426,17 +426,14 @@ PASSOS = [
                  (4, 'Escritas', 'Escritas', '5511900000004')) v(o, n, t, p)
     ORDER BY v.o
     """,
-    # Um em dez é grupo; 7% com não lidas; 1% bloqueadas (sem não lidas). A última mensagem do
-    # último ano, mais perto de hoje.
+    # Um em dez é grupo; 1% bloqueadas. A última mensagem do último ano, mais perto de hoje.
     """
-    INSERT INTO whatsapp_chats (channel_id, jid, is_group, name, unread, last_message_at,
-                                blocked_at)
+    INSERT INTO whatsapp_chats (channel_id, jid, is_group, name, last_message_at, blocked_at)
     SELECT c.id,
            CASE WHEN i % 10 = 0 THEN format('1203630%s%s@g.us', c.id, lpad(i::text, 8, '0'))
                 ELSE format('55119%s%s@s.whatsapp.net', c.id, lpad(i::text, 7, '0')) END,
            i % 10 = 0,
            CASE WHEN i % 10 = 0 THEN format('Grupo %s', i) ELSE format('Contato %s', i) END,
-           CASE WHEN x.r < 0.07 THEN 1 + floor(x.r * 70)::int ELSE 0 END,
            now() - random() ^ 2 * interval '365 days',
            CASE WHEN x.r > 0.99 THEN now() - interval '10 days' END
     FROM whatsapp_channels c
@@ -485,6 +482,16 @@ PASSOS = [
         (SELECT min(m.id) FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id
          JOIN whatsapp_channels c ON c.id = ch.channel_id
          WHERE c.name = 'Compras' GROUP BY ch.id ORDER BY ch.id LIMIT 1))
+    """,
+    # Cada pessoa do grupo do número tem não lidas em 7% das conversas (fora das bloqueadas).
+    """
+    INSERT INTO whatsapp_unread (user_id, chat_id, count)
+    SELECT m.user_id, ch.id, 1 + floor(x.r * 70)::int
+    FROM whatsapp_chats ch
+    JOIN whatsapp_channels c ON c.id = ch.channel_id
+    JOIN team_members m ON m.team_id = c.team_id
+    CROSS JOIN LATERAL (SELECT random() + 0 * ch.id + 0 * m.user_id AS r) x
+    WHERE ch.blocked_at IS NULL AND x.r < 0.07
     """,
     # O agente fixou 5 conversas do Atendimento (antigas: a ordem delas vem antes das recentes).
     """

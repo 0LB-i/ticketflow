@@ -114,8 +114,8 @@ class WhatsAppChat(Base):
     __table_args__ = (
         UniqueConstraint("channel_id", "jid"),
         # Sem índice no `last_message_at` e com 20% de cada página livres: cada mensagem que chega
-        # muda o `unread` e o `last_message_at`, e o UPDATE fica na mesma página, sem reescrever
-        # os índices (migração base). A lista começa pelas fixadas e não usaria o índice.
+        # muda o `last_message_at`, e o UPDATE fica na mesma página, sem reescrever os índices
+        # (migração base). A lista começa pelas fixadas e não usaria o índice.
         {"postgresql_with": {"fillfactor": 80}},
     )
 
@@ -129,7 +129,6 @@ class WhatsAppChat(Base):
     name: Mapped[str | None] = mapped_column(Text)  # do contato, do grupo ou o pushName
     # O nome de exibição: só no TicketFlow (o pessoal da plataforma vê no lugar do `name`).
     display_name: Mapped[str | None] = mapped_column(Text)
-    unread: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A foto do contato ou do grupo (a miniatura do WhatsApp), na pasta media; nula sem foto (ou
     # escondida pela privacidade). `avatar_checked_at`: quando a ponte olhou pela última vez (agenda
@@ -148,6 +147,22 @@ class WhatsAppChat(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     blocked_by: Mapped[User | None] = relationship(lazy="joined")
+
+
+class WhatsAppUnread(Base):
+    """As mensagens não lidas de cada pessoa numa conversa (sem linha: nenhuma). A mensagem que
+    chega conta para cada membro do grupo do número; abrir a conversa apaga só a linha de quem
+    abriu (migração 0002)."""
+
+    __tablename__ = "whatsapp_unread"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    chat_id: Mapped[int] = mapped_column(
+        ForeignKey("whatsapp_chats.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    count: Mapped[int] = mapped_column(Integer)
 
 
 class WhatsAppPin(Base):

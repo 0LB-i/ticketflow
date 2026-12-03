@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
-from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat
+from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppUnread
 from tests.conftest import consultas, criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
 URL = "/whatsapp/interno"
@@ -368,15 +368,13 @@ def test_as_abas_mostram_as_conversas_nao_lidas_do_whatsapp_e_do_interno(
         ("5511900000003@s.whatsapp.net", 0, None),
         ("5511900000004@s.whatsapp.net", 5, agora),  # bloqueada: não conta
     ):
-        db.add(
-            WhatsAppChat(
-                channel_id=canal.id,
-                jid=jid,
-                unread=unread,
-                last_message_at=agora,
-                blocked_at=bloqueada,
-            )
+        chat = WhatsAppChat(
+            channel_id=canal.id, jid=jid, last_message_at=agora, blocked_at=bloqueada
         )
+        db.add(chat)
+        db.flush()
+        if unread:
+            db.add(WhatsAppUnread(user_id=ana.id, chat_id=chat.id, count=unread))
     db.commit()
     bia_nav = _navegador(client, "bia@x.com")
     _enviar(bia_nav, ana, "Oi, Ana")
@@ -391,7 +389,7 @@ def test_as_abas_mostram_as_conversas_nao_lidas_do_whatsapp_e_do_interno(
     html = client.get(URL).text
     lista = html.split("&lista=", 1)[1].split('"', 1)[0]
     assert client.get(f"{URL}/lista?lista={lista}").status_code == 204
-    db.execute(update(WhatsAppChat).values(unread=0))
+    db.execute(delete(WhatsAppUnread))
     db.commit()
     r = client.get(f"{URL}/lista?lista={lista}")
     assert r.status_code == 200 and "Conversas não lidas" not in _abas(r.text)["whatsapp"]
@@ -423,7 +421,10 @@ def test_o_aviso_do_menu_soma_as_nao_lidas_do_whatsapp_e_do_interno(
     db.flush()
     agora = datetime.now(UTC)
     for jid, unread in (("5511900000001@s.whatsapp.net", 3), ("5511900000002@s.whatsapp.net", 1)):
-        db.add(WhatsAppChat(channel_id=canal.id, jid=jid, unread=unread, last_message_at=agora))
+        chat = WhatsAppChat(channel_id=canal.id, jid=jid, last_message_at=agora)
+        db.add(chat)
+        db.flush()
+        db.add(WhatsAppUnread(user_id=ana.id, chat_id=chat.id, count=unread))
     db.commit()
     _enviar(_navegador(client, "bia@x.com"), ana, "Oi, Ana")
 
@@ -433,7 +434,7 @@ def test_o_aviso_do_menu_soma_as_nao_lidas_do_whatsapp_e_do_interno(
     assert _aviso(client) == 3  # duas conversas do WhatsApp e uma do interno
 
     client.get(f"{URL}/{bia.public_id}")  # lida a do interno
-    db.execute(update(WhatsAppChat).values(unread=0))
+    db.execute(delete(WhatsAppUnread))
     db.commit()
     r = client.get("/whatsapp/aviso")
     assert _aviso(client) == 0 and "Conversas não lidas" not in r.text

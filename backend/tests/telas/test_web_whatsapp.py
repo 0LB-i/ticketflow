@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
-from chamados.modules.identity.models import ApiToken
+from chamados.modules.identity.models import ApiToken, User
 from chamados.modules.jobs.models import Job
 from chamados.modules.organization.models import TeamMember
 from chamados.modules.whatsapp import push, service
@@ -34,6 +34,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChat,
     WhatsAppMessage,
     WhatsAppPin,
+    WhatsAppUnread,
 )
 from chamados.web.whatsapp import bridge_dep
 from tests.apoio import rodar
@@ -176,6 +177,23 @@ def _conversa(db: Session, jid: str = CLIENTE) -> WhatsAppChat:
     chat = db.scalar(select(WhatsAppChat).where(WhatsAppChat.jid == jid))
     assert chat is not None
     return chat
+
+
+def _nao_lidas(db: Session, chat: WhatsAppChat) -> dict[str | None, int]:
+    """As não lidas da conversa de cada pessoa, pelo e-mail."""
+    db.expire_all()
+    linhas = db.execute(
+        select(User.email, WhatsAppUnread.count)
+        .join(User, User.id == WhatsAppUnread.user_id)
+        .where(WhatsAppUnread.chat_id == chat.id)
+    )
+    return {email: n for email, n in linhas}
+
+
+def _le_tudo(db: Session, chat: WhatsAppChat) -> None:
+    """A conversa lida por todos."""
+    db.execute(delete(WhatsAppUnread).where(WhatsAppUnread.chat_id == chat.id))
+    db.commit()
 
 
 # Administração ---------------------------------------------------------------------------------
@@ -384,7 +402,8 @@ def test_mensagens_que_chegam_aparecem_para_o_grupo_do_numero(
         {"type": "message", "channel": str(uuid.uuid4()), "id": "X", "jid": CLIENTE},  # outro
     )
     chat = _conversa(db)
-    assert chat.name == "Maria Cliente" and chat.unread == 2  # o histórico não conta
+    assert chat.name == "Maria Cliente"
+    assert _nao_lidas(db, chat) == {"ana@x.com": 2}  # o histórico não conta; o Caio não vê
     assert db.scalar(select(WhatsAppChannel.state)) == "connected"
     assert len(db.scalars(select(WhatsAppMessage)).all()) == 3
 
@@ -395,7 +414,7 @@ def test_mensagens_que_chegam_aparecem_para_o_grupo_do_numero(
 
     html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
     assert html.index("Mensagem antiga") < html.index("Bom dia, a impressora parou")
-    assert _conversa(db).unread == 0  # abrir a conversa lê as mensagens
+    assert _nao_lidas(db, chat) == {}  # abrir a conversa lê as mensagens
 
     # De outro grupo: não vê o número nem a conversa.
     caio = TestClient(client.app)
@@ -487,6 +506,7 @@ def test_a_conversa_aberta_so_atualiza_quando_algo_muda(
 
 
 def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Settings) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
     lid, outro_lid = "123@lid", "456@lid"
     _chega(
@@ -508,7 +528,6 @@ def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Se
         {"lid": outro_lid, "pn": "5511777770000@s.whatsapp.net"},
         {"lid": "789@lid", "pn": "5511666660000@s.whatsapp.net"},  # sem conversa: nada muda
     ]
-    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     db.add(WhatsAppPin(user_id=ana.id, chat_id=_conversa(db, lid).id, position=0))
     db.commit()
     _chega(settings, {"type": "lids", "channel": str(canal.public_id), "lids": pares})
@@ -523,7 +542,8 @@ def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Se
     ).all()
     assert textos == ["Pelo número", "Pelo LID"]
     # As não lidas das duas somam (a repetida tinha contado na do LID).
-    assert maria.unread == 3 and maria.last_message_at == datetime(2026, 11, 18, 14, 0, tzinfo=UTC)
+    assert _nao_lidas(db, maria) == {"ana@x.com": 3}
+    assert maria.last_message_at == datetime(2026, 11, 18, 14, 0, tzinfo=UTC)
     assert conversas["5511777770000@s.whatsapp.net"].name == "Pedro"
     # A fixada pela conversa do LID continua fixada, agora na do número.
     assert db.scalars(select(WhatsAppPin.chat_id)).all() == [maria.id]
@@ -561,7 +581,7 @@ def test_o_lid_bloqueado_continua_bloqueado_ao_juntar(db: Session, settings: Set
     )
     maria = _conversa(db)
     assert maria.blocked_at is not None and maria.blocked_by_id == ana.id
-    assert maria.display_name == "Maria (golpe)" and maria.unread == 0
+    assert maria.display_name == "Maria (golpe)" and _nao_lidas(db, maria) == {}
 
 
 def test_abas_todas_e_nao_lidas_com_a_ordem(
@@ -575,9 +595,7 @@ def test_abas_todas_e_nao_lidas_com_a_ordem(
         _msg(canal, "M1", "Mensagem da Maria"),
         _msg(canal, "M2", "Mensagem do João", jid=outro, sender=outro, push_name="João"),
     )
-    joao = _conversa(db, outro)
-    joao.unread = 0
-    db.commit()
+    _le_tudo(db, _conversa(db, outro))
     entrar(client, "ana@x.com")
     html = client.get("/whatsapp").text
     assert "+55" not in html.split('id="lista-conversas"')[0]  # o número saiu do topo
@@ -639,8 +657,7 @@ def test_fixadas_no_topo_na_ordem_de_cada_pessoa(
         ),
     )
     ciro, duda = _conversa(db, "5511910@s.whatsapp.net"), _conversa(db, "5511911@s.whatsapp.net")
-    duda.unread = 0
-    db.commit()
+    _le_tudo(db, duda)
     entrar(client, "ana@x.com")
     assert _lista(client) == ["Edu", "Duda", "Ciro"]
 
@@ -1050,6 +1067,33 @@ def test_abrir_pela_lista_troca_so_a_conversa(
         assert client.get(f"/whatsapp/conversa/{maria.public_id}/{lista}").status_code == 403
 
 
+def test_cada_pessoa_le_a_conversa_por_si(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "M2", "Tudo bem?"))
+    chat = _conversa(db)
+    assert _nao_lidas(db, chat) == {"ana@x.com": 2, "bia@x.com": 2}
+    # A Ana abre a conversa: lida só para ela.
+    entrar(client, "ana@x.com")
+    client.get(f"/whatsapp/conversa/{chat.public_id}")
+    assert _nao_lidas(db, chat) == {"bia@x.com": 2}
+    assert _lista(client, filtro="nao_lidas") == []
+    client.post("/api/v1/auth/logout")
+    # A Bia continua vendo as dela, na lista, na aba Não lidas e no aviso do menu.
+    entrar(client, "bia@x.com")
+    assert "2 mensagens não lidas" in client.get("/whatsapp").text
+    assert _lista(client, filtro="nao_lidas") == ["Maria Cliente"]
+    assert 'data-avisos="1"' in client.get("/whatsapp/aviso").text
+    # A mensagem nova conta para as duas; a Bia lê, e a da Ana fica.
+    _chega(settings, _msg(canal, "M3", "Alô?"))
+    assert _nao_lidas(db, chat) == {"ana@x.com": 1, "bia@x.com": 3}
+    client.get(f"/whatsapp/conversa/{chat.public_id}")
+    assert _nao_lidas(db, chat) == {"ana@x.com": 1}
+
+
 def test_a_pre_carga_nao_marca_como_lida(
     client: TestClient, db: Session, settings: Settings
 ) -> None:
@@ -1057,20 +1101,18 @@ def test_a_pre_carga_nao_marca_como_lida(
     canal = _numero(db)
     _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "M2", "Tudo bem?"))
     chat = _conversa(db)
-    assert chat.unread == 2
+    assert _nao_lidas(db, chat) == {"ana@x.com": 2}
     entrar(client, "ana@x.com")
     url = f"/whatsapp/conversa/{chat.public_id}"
     # O mouse parado sobre a conversa: o trecho vem, mas ela continua não lida (e a lista, igual).
     hx = {"HX-Request": "true", "HX-Target": "conversa", "HX-Preloaded": "true"}
     r = client.get(url, headers=hx)
     assert r.status_code == 200 and "Tudo bem?" in r.text and "HX-Trigger" not in r.headers
-    db.expire_all()
-    assert chat.unread == 2
+    assert _nao_lidas(db, chat) == {"ana@x.com": 2}
     # O clique usa a pré-carga e marca como lida; a lista se atualiza.
     r = client.post(f"{url}/lida", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-lista"
-    db.expire_all()
-    assert chat.unread == 0
+    assert _nao_lidas(db, chat) == {}
     # Já lida, a lista não precisa; sem o CSRF, nada; quem não é do grupo do número, não.
     r = client.post(f"{url}/lida", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 204 and "HX-Trigger" not in r.headers
@@ -1327,7 +1369,8 @@ def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     # O que chega continua guardado, sem contar como não lida.
     _chega(settings, _msg(canal, "M2", "Mais promoção"))
     maria = _conversa(db)
-    assert maria.unread == 0 and maria.blocked_at is not None and maria.blocked_by_id == ana.id
+    assert _nao_lidas(db, maria) == {}
+    assert maria.blocked_at is not None and maria.blocked_by_id == ana.id
     assert db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M2")) is not None
     bloqueio = db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_chat.blocked"))
     assert bloqueio is not None and bloqueio.after == {"jid": CLIENTE}

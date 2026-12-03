@@ -33,6 +33,7 @@ from tests.telas.test_web_whatsapp import (
     _chega,
     _conversa,
     _msg,
+    _nao_lidas,
     _numero,
 )
 
@@ -90,7 +91,7 @@ def test_whatsapp_le_responde_e_marca_como_lida(
     [recebida] = ferramenta(client, ia, "get_whatsapp_chat", chat_id=conversa)["messages"]
     assert (recebida["from_me"], recebida["sender_name"]) == (False, "Maria Cliente")
     # Ler não marca como lida
-    assert _conversa(db).unread == 1
+    assert _nao_lidas(db, _conversa(db)) == {"ia@x.com": 1}
 
     pedido = {
         "chat_id": conversa,
@@ -111,7 +112,7 @@ def test_whatsapp_le_responde_e_marca_como_lida(
     assert [m["id"] for m in novas] == [enviada["id"]]
 
     assert ferramenta(client, ia, "mark_whatsapp_chat_read", chat_id=conversa)["unread"] == 0
-    assert _conversa(db).unread == 0
+    assert _nao_lidas(db, _conversa(db)) == {}
 
     editada = ferramenta(
         client,

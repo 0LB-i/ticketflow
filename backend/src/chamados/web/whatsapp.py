@@ -266,8 +266,8 @@ async def _render(
         if messages is None:
             messages = await service.list_messages(db, chat)
         if page.request.headers.get(PRELOADED) != "true":
-            list_changed = only_chat and chat.unread > 0
-            await service.mark_read(db, chat)
+            read = await service.mark_read(db, chat, page.auth.actor.user_id)
+            list_changed = only_chat and read
     messages = messages or []
     # Os endereços da tela: os links da lista e das abas levam o filtro, a ordem e a busca; as
     # ações voltam para `here` (onde a tela está).
@@ -525,8 +525,7 @@ async def read(chat_id: str, page: LoggedPageDep, db: DB, csrf_token: Field = ""
     lidas, a lista se atualiza."""
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
-    had_unread = chat.unread > 0
-    await service.mark_read(db, chat)
+    had_unread = await service.mark_read(db, chat, page.auth.actor.user_id)
     return Response(status_code=204, headers=LIST_CHANGED if had_unread else None)
 
 

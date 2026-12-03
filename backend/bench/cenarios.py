@@ -853,9 +853,11 @@ def _whatsapp(ctx: Contexto, clientes: Mapping[str, Client]) -> list[Cenario]:
     # A conversa aberta: a mais recente sem não lidas, fora das fixadas (abri-la não muda nada).
     conversa = ctx.valor(
         "SELECT ch.public_id::text FROM whatsapp_chats ch WHERE ch.channel_id = :canal "
-        "AND ch.unread = 0 AND ch.blocked_at IS NULL AND NOT EXISTS (SELECT 1 FROM whatsapp_pins p "
+        "AND ch.blocked_at IS NULL AND NOT EXISTS (SELECT 1 FROM whatsapp_unread u "
+        "WHERE u.chat_id = ch.id AND u.user_id = :u) AND NOT EXISTS (SELECT 1 FROM whatsapp_pins p "
         "WHERE p.chat_id = ch.id) ORDER BY ch.last_message_at DESC LIMIT 1",
         canal=canal,
+        u=agente,
     )
     escrita = ctx.valor(
         "SELECT ch.public_id::text FROM whatsapp_chats ch JOIN whatsapp_channels c "
@@ -952,7 +954,10 @@ def _whatsapp(ctx: Contexto, clientes: Mapping[str, Client]) -> list[Cenario]:
             "tela · WhatsApp, aba Não lidas (agente)",
             "agente",
             lambda c: c.get("/whatsapp", params={"filtro": "nao_lidas"}),
-            conferir_lista("ch.unread > 0"),
+            conferir_lista(
+                "EXISTS (SELECT 1 FROM whatsapp_unread u "
+                "WHERE u.chat_id = ch.id AND u.user_id = :u)"
+            ),
         ),
         Cenario(
             "tela · WhatsApp, atualização da lista sem mudança (agente)",

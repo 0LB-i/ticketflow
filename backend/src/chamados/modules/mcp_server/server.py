@@ -106,7 +106,7 @@ Chats (com as permissões do token para WhatsApp e chat interno):
 mensagem enviada vai com o nome da pessoa dona do token (nos números que assinam as \
 mensagens). Ache as conversas novas com \
 list_whatsapp_chats(unread_only=true), leia com get_whatsapp_chat e, depois de atender, marque \
-como lida (mark_whatsapp_chat_read): a marca vale para todos que atendem o número.
+como lida (mark_whatsapp_chat_read): a marca vale só para a pessoa dona do token.
 - Chat interno: as conversas com as pessoas da equipe (list_internal_chats, \
 get_internal_chat, send_internal_message). O id de cada pessoa é o mesmo do list_options.
 - Ler uma conversa não a marca como lida.
@@ -192,7 +192,6 @@ def _wa_chat(chat: WhatsAppChat, channel: WhatsAppChannel) -> dict[str, Any]:
         "name": chat.display_name or chat.name or whatsapp.phone_of(chat),
         "phone": whatsapp.phone_of(chat),
         "is_group": chat.is_group,
-        "unread": chat.unread,
         "last_message_at": _when(chat.last_message_at),
     }
 
@@ -689,13 +688,18 @@ def build(app: FastAPI) -> MCPServer:
         limit: Annotated[int, Field(ge=1, le=300)] = 50,
     ) -> dict[str, Any]:
         """As conversas do WhatsApp dos números da pessoa, da mais recente para trás, cada uma
-        com a última mensagem e quantas não lidas."""
+        com a última mensagem e quantas a pessoa não leu."""
         async with call(ctx, "whatsapp.view") as (db, auth, _):
             found = [
                 (row, channel)
                 for channel in await _wa_channels(db, auth)
                 for row in await whatsapp.list_chats(
-                    db, channel, unread=unread_only, search=query, where=_wa_where(auth)
+                    db,
+                    channel,
+                    user_id=auth.user.id,
+                    unread=unread_only,
+                    search=query,
+                    where=_wa_where(auth),
                 )
             ]
             found.sort(key=lambda f: (f[0].chat.last_message_at, f[0].chat.id), reverse=True)
@@ -703,6 +707,7 @@ def build(app: FastAPI) -> MCPServer:
                 "items": [
                     {
                         **_wa_chat(row.chat, channel),
+                        "unread": row.unread,
                         "last_message": _wa_message(row.last, {}) if row.last else None,
                     }
                     for row, channel in found[:limit]
@@ -823,11 +828,11 @@ def build(app: FastAPI) -> MCPServer:
 
     @server.tool(annotations=WRITE)
     async def mark_whatsapp_chat_read(ctx: Context, chat_id: ChatId) -> dict[str, Any]:
-        """Marca a conversa do WhatsApp como lida, para todos que atendem o número (só no
-        TicketFlow: o cliente não vê)."""
+        """Marca a conversa do WhatsApp como lida pela pessoa (as não lidas dos outros que
+        atendem o número ficam; só no TicketFlow: o cliente não vê)."""
         async with call(ctx, "whatsapp.edit") as (db, auth, _):
             chat, _ = await _wa_chat_of(db, auth, chat_id)
-            await whatsapp.mark_read(db, chat)
+            await whatsapp.mark_read(db, chat, auth.user.id)
             return {"chat_id": str(chat.public_id), "unread": 0}
 
     @server.tool(annotations=WHATSAPP_DELETE)

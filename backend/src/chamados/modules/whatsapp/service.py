@@ -64,6 +64,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChat,
     WhatsAppMessage,
     WhatsAppPin,
+    WhatsAppUnread,
 )
 
 log = structlog.get_logger(__name__)
@@ -158,15 +159,17 @@ async def get_chat(db: AsyncSession, actor: Actor, chat_id: uuid.UUID) -> WhatsA
 
 
 def unread_count(actor: Actor) -> Select[int]:
-    """Quantas conversas dos números da pessoa têm mensagem não lida (o número na aba WhatsApp);
-    as bloqueadas não contam. As telas a juntam à consulta da lista delas (`list_state`)."""
+    """Quantas conversas dos números da pessoa têm mensagem que ela não leu (o número na aba
+    WhatsApp); as bloqueadas não contam. As telas a juntam à consulta da lista delas
+    (`list_state`)."""
     return (
         select(func.count())
-        .select_from(WhatsAppChat)
+        .select_from(WhatsAppUnread)
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppUnread.chat_id)
         .join(WhatsAppChannel, WhatsAppChannel.id == WhatsAppChat.channel_id)
         .where(
+            WhatsAppUnread.user_id == actor.user_id,
             WhatsAppChannel.team_id.in_(actor.teams),
-            WhatsAppChat.unread > 0,
             WhatsAppChat.blocked_at.is_(None),
         )
     )
@@ -177,6 +180,7 @@ class ChatRow:
     chat: WhatsAppChat
     last: WhatsAppMessage | None
     pinned: bool = False
+    unread: int = 0  # as que a pessoa da lista não leu
 
 
 def _list_order(position: Any, last_at: Any, chat_id: Any, oldest_first: bool) -> tuple[Any, ...]:
@@ -192,12 +196,22 @@ def _list_page(
     search: str | None,
     where: Any = None,
 ) -> Any:
-    """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas."""
+    """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas e as
+    não lidas de `user_id`."""
     page = (
-        select(WhatsAppChat.id, WhatsAppChat.last_message_at, WhatsAppPin.position)
+        select(
+            WhatsAppChat.id,
+            WhatsAppChat.last_message_at,
+            WhatsAppPin.position,
+            func.coalesce(WhatsAppUnread.count, 0).label("unread"),
+        )
         .outerjoin(
             WhatsAppPin,
             (WhatsAppPin.chat_id == WhatsAppChat.id) & (WhatsAppPin.user_id == user_id),
+        )
+        .outerjoin(
+            WhatsAppUnread,
+            (WhatsAppUnread.chat_id == WhatsAppChat.id) & (WhatsAppUnread.user_id == user_id),
         )
         .where(
             WhatsAppChat.channel_id == channel.id,
@@ -212,7 +226,7 @@ def _list_page(
         .limit(CHATS)
     )
     if unread:
-        page = page.where(WhatsAppChat.unread > 0)
+        page = page.where(WhatsAppUnread.count.is_not(None))
     if where is not None:
         page = page.where(where)
     if search:
@@ -255,10 +269,10 @@ async def list_chats(
     where: Any = None,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
-    a última mensagem. As fixadas por `user_id` vêm antes, na ordem dela. `unread`: só as não
-    lidas (as fixadas também); `search`: só as que têm o texto no nome (o de exibição também) ou no
-    número (sem diferença de acentos); `only`: dessas, só estas (as linhas que mudaram); `where`:
-    uma condição a mais sobre as conversas (o alcance de um token do MCP).
+    a última mensagem. As fixadas por `user_id` vêm antes, na ordem dela. `unread`: só as que
+    `user_id` não leu (as fixadas também); `search`: só as que têm o texto no nome (o de exibição
+    também) ou no número (sem diferença de acentos); `only`: dessas, só estas (as linhas que
+    mudaram); `where`: uma condição a mais sobre as conversas (o alcance de um token do MCP).
 
     Primeiro as `CHATS` conversas da página (só a tabela das conversas), depois a última mensagem
     de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
@@ -268,7 +282,7 @@ async def list_chats(
     last = _last_message(top.c.id, WhatsAppMessage.id)
     message = aliased(WhatsAppMessage)
     query = (
-        select(WhatsAppChat, message, top.c.position)
+        select(WhatsAppChat, message, top.c.position, top.c.unread)
         .select_from(top)
         .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
         .outerjoin(last, true())
@@ -278,7 +292,9 @@ async def list_chats(
     if only is not None:
         query = query.where(top.c.id.in_(only))
     rows = await db.execute(query)
-    return [ChatRow(chat, msg, position is not None) for chat, msg, position in rows]
+    return [
+        ChatRow(chat, msg, position is not None, unread) for chat, msg, position, unread in rows
+    ]
 
 
 @dataclass
@@ -320,7 +336,7 @@ async def list_state(
         shown = func.json_build_array(
             top.c.position,
             WhatsAppChat.last_message_at,
-            WhatsAppChat.unread,
+            top.c.unread,
             WhatsAppChat.display_name,
             WhatsAppChat.name,
             WhatsAppChat.jid,
@@ -923,7 +939,7 @@ async def block_chat(
         raise HTTPException(403, NOT_MANAGER)
     chat.blocked_at = datetime.now(UTC)
     chat.blocked_by_id = auth.user.id
-    chat.unread = 0
+    await db.execute(delete(WhatsAppUnread).where(WhatsAppUnread.chat_id == chat.id))
     record(
         db,
         "whatsapp_chat.blocked",
@@ -1021,10 +1037,18 @@ async def reorder_pins(db: AsyncSession, user_id: int, chat_ids: Sequence[uuid.U
     await db.commit()
 
 
-async def mark_read(db: AsyncSession, chat: WhatsAppChat) -> None:
-    if chat.unread:
-        chat.unread = 0
-        await db.commit()
+async def mark_read(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> bool:
+    """A conversa lida por `user_id` (só para ela: as não lidas dos outros ficam). Devolve se
+    havia não lidas."""
+    result = await db.execute(
+        delete(WhatsAppUnread).where(
+            WhatsAppUnread.chat_id == chat.id, WhatsAppUnread.user_id == user_id
+        )
+    )
+    if not result.rowcount:  # type: ignore[attr-defined]
+        return False
+    await db.commit()
+    return True
 
 
 # Envio ------------------------------------------------------------------------------------------
@@ -1808,7 +1832,20 @@ async def _ingest_message(
     if chat.last_message_at is None or sent_at > chat.last_message_at:
         chat.last_message_at = sent_at
     if not event.get("from_me") and not event.get("history") and not chat.blocked_at:
-        chat.unread += 1
+        # Não lida para cada pessoa do grupo do número (cada uma a lê por si).
+        await db.execute(
+            insert(WhatsAppUnread)
+            .from_select(
+                ["user_id", "chat_id", "count"],
+                select(TeamMember.user_id, literal(chat.id), literal(1)).where(
+                    TeamMember.team_id == channel.team_id
+                ),
+            )
+            .on_conflict_do_update(
+                index_elements=["user_id", "chat_id"],
+                set_={"count": WhatsAppUnread.count + 1},
+            )
+        )
         await _auto_reply(db, channel, chat, sent_at)
 
 
@@ -2098,7 +2135,22 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
         # Bloqueada em qualquer das duas, continua bloqueada (e sem não lidas, como no bloqueio).
         if old.blocked_at and not chat.blocked_at:
             chat.blocked_at, chat.blocked_by_id = old.blocked_at, old.blocked_by_id
-        chat.unread = 0 if chat.blocked_at else chat.unread + old.unread
+        if chat.blocked_at:
+            await db.execute(delete(WhatsAppUnread).where(WhatsAppUnread.chat_id == chat.id))
+        else:
+            # As não lidas de cada pessoa nas duas se somam (as do LID saem com ela).
+            moved = insert(WhatsAppUnread).from_select(
+                ["user_id", "chat_id", "count"],
+                select(WhatsAppUnread.user_id, literal(chat.id), WhatsAppUnread.count).where(
+                    WhatsAppUnread.chat_id == old.id
+                ),
+            )
+            await db.execute(
+                moved.on_conflict_do_update(
+                    index_elements=["user_id", "chat_id"],
+                    set_={"count": WhatsAppUnread.count + moved.excluded.count},
+                )
+            )
         if old.last_message_at and (
             chat.last_message_at is None or old.last_message_at > chat.last_message_at
         ):
