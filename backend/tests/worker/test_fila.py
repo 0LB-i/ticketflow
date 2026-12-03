@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 
 from chamados import cli
 from chamados.config import Settings
+from chamados.db.engine import create_engine
+from chamados.db.session import make_sessionmaker
 from chamados.modules.jobs import service, worker
 from chamados.modules.jobs.models import Job, OutboxEvent
 from chamados.modules.tickets.models import Ticket
@@ -129,6 +131,120 @@ def test_tarefa_que_falha_volta_com_espera_e_tem_limite(db: Session, settings: S
     assert db.scalars(select(Job.finished_at)).one() is not None
     ja_pode()
     assert not tentar()  # falhou de vez: não volta
+
+
+def test_tarefa_nao_segura_transacao_aberta(db: Session, settings: Settings) -> None:
+    """A tarefa roda sem transação aberta na fila: com o prazo de transação parada curto, uma
+    tarefa mais longa que ele termina (antes, a trava da linha segurava a transação até o fim, e
+    o envio de um vídeo impedia o vacuum de limpar o banco por até 30 min)."""
+    db.add(Job(task="teste.longa"))
+    db.commit()
+
+    async def longa(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+        await asyncio.sleep(1.5)
+
+    async def main() -> bool:
+        engine = create_engine(settings.database_url, idle_in_transaction="1s")
+        try:
+            return await service.run_next(
+                make_sessionmaker(engine), settings, {"teste.longa": longa}
+            )
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(main())
+    db.expire_all()
+    job = db.scalars(select(Job)).one()
+    assert (job.status, job.attempts, job.last_error) == ("done", 1, None)
+
+
+def test_mesmo_grupo_na_ordem_outros_ao_mesmo_tempo(db: Session, settings: Settings) -> None:
+    """As tarefas da mesma conversa rodam uma por vez, na ordem; as de outra, ao mesmo tempo."""
+    db.add_all(
+        [
+            Job(task="teste.envio", args={"n": "a1"}, group_key="a"),
+            Job(task="teste.envio", args={"n": "a2"}, group_key="a"),
+            Job(task="teste.envio", args={"n": "b1"}, group_key="b"),
+        ]
+    )
+    db.commit()
+    rodaram: list[str] = []
+
+    async def main(sm: async_sessionmaker[AsyncSession]) -> list[bool]:
+        duas = asyncio.Event()
+
+        async def envio(_db: AsyncSession, _s: Settings, args: dict[str, Any]) -> None:
+            rodaram.append(args["n"])
+            if len(rodaram) == 2:
+                duas.set()
+            # A a1 e a b1 rodam juntas; a a2 só depois da a1.
+            if len(rodaram) <= 2:
+                await asyncio.wait_for(duas.wait(), 5)
+
+        tasks = {"teste.envio": envio}
+        juntas = await asyncio.gather(*(service.run_next(sm, settings, tasks) for _ in range(3)))
+        return [*juntas, await service.run_next(sm, settings, tasks)]
+
+    # Das três filas, só duas acham tarefa: a a2 espera a a1. Depois, a a2.
+    assert sorted(rodar(settings, main)[:3]) == [False, True, True]
+    assert sorted(rodaram[:2]) == ["a1", "b1"] and rodaram[2] == "a2"
+
+
+def test_tarefa_esperando_a_hora_nao_segura_o_grupo(db: Session, settings: Settings) -> None:
+    """A que espera a próxima tentativa (ou um horário marcado) não segura as outras do grupo."""
+    amanha = datetime.now(UTC) + timedelta(days=1)
+    db.add_all(
+        [
+            Job(task="teste.envio", args={"n": 1}, group_key="a", run_after=amanha),
+            Job(task="teste.envio", args={"n": 2}, group_key="a"),
+        ]
+    )
+    db.commit()
+    rodaram: list[int] = []
+
+    async def envio(_db: AsyncSession, _s: Settings, args: dict[str, Any]) -> None:
+        rodaram.append(args["n"])
+
+    def tentar() -> bool:
+        return rodar(settings, lambda sm: service.run_next(sm, settings, {"teste.envio": envio}))
+
+    assert tentar() and not tentar()
+    assert rodaram == [2]
+
+
+def test_tarefa_do_worker_que_caiu_volta_depois_do_prazo(db: Session, settings: Settings) -> None:
+    """O worker caiu no meio (a tarefa ficou `running`): passado o prazo, ela volta, e a
+    tentativa já contada vale. Na última tentativa, falha de vez, com o desfecho."""
+    passou = datetime.now(UTC) - timedelta(seconds=1)
+    prazo = datetime.now(UTC) + timedelta(hours=1)  # ainda rodando
+    db.add_all(
+        [
+            Job(task="teste.envio", args={"n": 1}, status="running", attempts=1, run_after=passou),
+            Job(task="teste.envio", args={"n": 2}, status="running", attempts=1, run_after=prazo),
+            Job(task="teste.envio", args={"n": 3}, status="running", attempts=5, run_after=passou),
+        ]
+    )
+    db.commit()
+    rodaram: list[int] = []
+    desistiu: list[int] = []
+
+    async def envio(_db: AsyncSession, _s: Settings, args: dict[str, Any]) -> None:
+        rodaram.append(args["n"])
+
+    async def desiste(_db: AsyncSession, _s: Settings, args: dict[str, Any]) -> None:
+        desistiu.append(args["n"])
+
+    async def main(sm: async_sessionmaker[AsyncSession]) -> list[bool]:
+        tasks, gave_up = {"teste.envio": envio}, {"teste.envio": desiste}
+        return [await service.run_next(sm, settings, tasks, gave_up) for _ in range(3)]
+
+    assert rodar(settings, main) == [True, True, False]
+    assert rodaram == [1] and desistiu == [3]
+    db.expire_all()
+    estado = {j.args["n"]: (j.status, j.attempts) for j in db.scalars(select(Job))}
+    assert estado == {1: ("done", 2), 2: ("running", 1), 3: ("failed", 6)}
+    falhou = db.scalars(select(Job).where(Job.status == "failed")).one()
+    assert falhou.last_error == "O worker parou durante a tarefa."
 
 
 # --- repasse do outbox ------------------------------------------------------------------------

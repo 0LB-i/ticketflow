@@ -5,9 +5,10 @@ from datetime import datetime, time, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from chamados.config import Settings
 from chamados.core.timezone import LOCAL_TZ as TZ  # o horário das rotinas
@@ -19,6 +20,8 @@ log = structlog.get_logger(__name__)
 
 KEEP_DONE = timedelta(days=7)  # tarefas concluídas e eventos processados
 KEEP_FAILED = timedelta(days=30)  # tarefas que falharam de vez, para investigar
+# Prazo de uma tarefa em execução: passado, o worker caiu nela, e ela volta a ser pega.
+LEASE = timedelta(minutes=10)
 
 # Uma tarefa recebe a própria sessão (faz commit do seu trabalho), as configurações e os args.
 Task = Callable[[AsyncSession, Settings, dict[str, Any]], Awaitable[None]]
@@ -31,13 +34,16 @@ def publish(db: AsyncSession, event_type: str, **payload: Any) -> None:
     db.add(OutboxEvent(event_type=event_type, payload=payload))
 
 
-def enqueue(db: AsyncSession, task: str, **args: Any) -> None:
-    db.add(Job(task=task, args=args))
+def enqueue(db: AsyncSession, task: str, *, group_key: str | None = None, **args: Any) -> None:
+    """`group_key`: as tarefas do mesmo grupo rodam uma por vez, na ordem em que entraram."""
+    db.add(Job(task=task, args=args, group_key=group_key))
 
 
-def enqueue_at(db: AsyncSession, run_after: datetime, task: str, **args: Any) -> None:
+def enqueue_at(
+    db: AsyncSession, run_after: datetime, task: str, *, group_key: str | None = None, **args: Any
+) -> None:
     """A tarefa só roda a partir de `run_after` (um envio agendado, ou espaçado)."""
-    db.add(Job(task=task, args=args, run_after=run_after))
+    db.add(Job(task=task, args=args, run_after=run_after, group_key=group_key))
 
 
 async def relay(
@@ -85,57 +91,97 @@ async def run_next(
     *,
     only: Collection[str] | None = None,
     skip: Collection[str] = (),
+    lease: timedelta = LEASE,
 ) -> bool:
     """Pega a próxima tarefa pronta e a executa. Devolve False se não havia nenhuma.
 
-    A linha fica travada até o fim (FOR UPDATE SKIP LOCKED): outro worker a pula, e se este cair
-    a transação é desfeita e a tarefa volta para a fila. A tarefa roda numa sessão própria, então
-    a entrega é "pelo menos uma vez": se o commit final falhar, ela roda de novo. `gave_up`: o
-    que fazer quando a tarefa falha de vez (ex.: marcar a mensagem como não enviada), com os args.
-    `only` e `skip`: as tarefas desta fila (o worker roda as demoradas numa fila à parte).
+    A tarefa é marcada `running`, com a tentativa contada e o prazo em `run_after` (`lease`), e o
+    commit vem antes de rodá-la: nenhuma transação fica aberta durante ela (uma transação longa
+    impede o vacuum de limpar o banco inteiro). Outro worker não a pega (FOR UPDATE SKIP LOCKED
+    na marcação, depois o `running`); se este cair, passado o prazo ela volta a ser pega, e a
+    tentativa já foi contada. A entrega é "pelo menos uma vez": a tarefa roda numa sessão
+    própria, e se gravar o fim falhar, ela roda de novo. No mesmo `group_key`, só roda a mais
+    antiga ainda por fazer (rodando, ou na fila e já na hora): a que espera a próxima tentativa,
+    ou um horário marcado, não segura as outras. `gave_up`: o que fazer quando a tarefa falha de
+    vez (ex.: marcar a mensagem como não enviada), com os args. `only` e `skip`: as tarefas desta
+    fila (o worker roda as demoradas em filas à parte).
     """
-    query = select(Job).where(Job.status == "queued", Job.run_after <= func.now())
+    older = aliased(Job)
+    ahead = (
+        select(older.id)
+        .where(
+            older.group_key == Job.group_key,
+            older.id < Job.id,
+            or_(
+                older.status == "running",
+                and_(older.status == "queued", older.run_after <= func.now()),
+            ),
+        )
+        .exists()
+    )
+    query = select(Job).where(
+        Job.status.in_(("queued", "running")), Job.run_after <= func.now(), ~ahead
+    )
     if only is not None:
         query = query.where(Job.task.in_(only))
     if skip:
         query = query.where(Job.task.not_in(skip))
     async with sessionmaker() as db:
         job = await db.scalar(
-            query.order_by(Job.run_after, Job.id).limit(1).with_for_update(skip_locked=True)
+            query.order_by(Job.run_after, Job.id).limit(1).with_for_update(skip_locked=True, of=Job)
         )
         if job is None:
             return False
+        job.status = "running"
         job.attempts += 1
+        job.run_after = func.now() + lease
+        await db.commit()
+    error: str | None = None
+    if job.attempts > job.max_attempts:
+        # Pega de novo depois do prazo na última tentativa: o worker caiu nela (sem isso, uma
+        # tarefa que derruba o worker voltaria para sempre).
+        error = "O worker parou durante a tarefa."
+        log.error("tarefa_falhou", job_id=job.id, task=job.task, attempts=job.attempts, error=error)
+    else:
         try:
             async with sessionmaker() as session:
                 await tasks[job.task](session, settings, job.args)
         except Exception as e:
-            job.last_error = f"{type(e).__name__}: {e}"
+            error = f"{type(e).__name__}: {e}"
             if job.attempts >= job.max_attempts:
-                job.status = "failed"
-                job.finished_at = func.now()
                 log.exception("tarefa_falhou", job_id=job.id, task=job.task, attempts=job.attempts)
-                if (give_up := (gave_up or {}).get(job.task)) is not None:
-                    try:
-                        async with sessionmaker() as session:
-                            await give_up(session, settings, job.args)
-                    except Exception:
-                        log.exception("tarefa_falhou_sem_desfecho", job_id=job.id, task=job.task)
             else:
-                job.run_after = func.now() + retry_delay(job.attempts)
                 log.warning(
                     "tarefa_vai_tentar_de_novo",
                     job_id=job.id,
                     task=job.task,
                     attempts=job.attempts,
-                    error=job.last_error,
+                    error=error,
                 )
-        else:
-            job.status = "done"
-            job.finished_at = func.now()
-            log.info("tarefa_concluida", job_id=job.id, task=job.task)
+    if error is None:
+        values: dict[str, Any] = {"status": "done", "finished_at": func.now()}
+        log.info("tarefa_concluida", job_id=job.id, task=job.task)
+    elif job.attempts >= job.max_attempts:
+        values = {"status": "failed", "finished_at": func.now(), "last_error": error}
+    else:
+        values = {
+            "status": "queued",
+            "run_after": func.now() + retry_delay(job.attempts),
+            "last_error": error,
+        }
+    async with sessionmaker() as db:
+        # Só a desta tentativa: passado o prazo, outro worker pode tê-la pego de novo.
+        await db.execute(
+            update(Job).where(Job.id == job.id, Job.attempts == job.attempts).values(values)
+        )
         await db.commit()
-        return True
+    if values["status"] == "failed" and (give_up := (gave_up or {}).get(job.task)) is not None:
+        try:
+            async with sessionmaker() as session:
+                await give_up(session, settings, job.args)
+        except Exception:
+            log.exception("tarefa_falhou_sem_desfecho", job_id=job.id, task=job.task)
+    return True
 
 
 async def schedule(db: AsyncSession, routines: Mapping[str, time], now: datetime) -> None:

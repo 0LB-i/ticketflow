@@ -1,5 +1,6 @@
 """O processo `chamados worker` (ticketflow-worker.service): repassa o outbox, agenda as rotinas
-e executa as tarefas da fila, uma por vez. SIGTERM ou SIGINT encerram depois da tarefa em curso.
+e executa as tarefas da fila: uma por vez, e as demoradas (o envio ao WhatsApp) em `SLOW_LANES`
+filas ao lado. SIGTERM ou SIGINT encerram depois das tarefas em curso.
 
 Um erro de banco (PostgreSQL fora do ar) derruba o processo; o systemd o sobe de novo.
 """
@@ -7,7 +8,7 @@ Um erro de banco (PostgreSQL fora do ar) derruba o processo; o systemd o sobe de
 import asyncio
 import signal
 from contextlib import suppress
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 import structlog
@@ -66,13 +67,17 @@ TASKS: dict[str, service.Task] = {
 }
 # O que fazer quando a tarefa falha de vez (a 5ª tentativa).
 GAVE_UP: dict[str, service.Task] = {"whatsapp.send": _whatsapp_send_failed}
-# Tarefas demoradas, numa fila à parte: subir um vídeo grande ao WhatsApp leva até 30 min, e os
+# Tarefas demoradas, em filas à parte: subir um vídeo grande ao WhatsApp leva até 30 min, e os
 # e-mails e as outras tarefas não esperam por ele.
 SLOW = frozenset({"whatsapp.send"})
-# A fila delas segura a trava da tarefa enquanto ela roda: com os 5 min de transação parada das
-# outras conexões, o PostgreSQL derrubaria o envio de um vídeo (30 min na ponte) no meio, e a
-# tarefa voltaria à fila sem contar a tentativa, mandando o vídeo de novo, sem fim.
-SLOW_IDLE_IN_TRANSACTION = "40min"
+# Quantas rodam ao mesmo tempo: o vídeo de uma conversa não segura o áudio de outra. O worker só
+# espera a ponte (que sobe os arquivos ao mesmo tempo); as da mesma conversa vão uma por vez, na
+# ordem (o `group_key` do whatsapp.send).
+SLOW_LANES = 8
+# O prazo delas: a ponte desiste do envio em 30 min (whatsapp.bridge.send_media). Passado o prazo,
+# o worker caiu no meio e a tarefa volta; antes disso, o arquivo que a ponte terminou de subir já
+# virou "entregue" pelos ticks, e a tarefa não o manda de novo (só envia a `pending`).
+SLOW_LEASE = timedelta(minutes=40)
 # Rotinas diárias (docs/10 §10.11), no horário da máquina.
 ROUTINES = {"attachments.purge": time(3, 0), "jobs.cleanup": time(3, 30)}
 # Eventos do outbox que viram tarefas: os e-mails dos chamados (docs/10 §10.10).
@@ -92,11 +97,14 @@ async def tick(sessionmaker: async_sessionmaker[AsyncSession], settings: Setting
 async def slow_lane(
     sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, stop: asyncio.Event
 ) -> None:
-    """A fila das tarefas demoradas (`SLOW`), ao lado da principal. Um erro (ex.: banco fora do
-    ar) vai para o log e ela continua, como o consumidor do WhatsApp."""
+    """Uma fila das tarefas demoradas (`SLOW`), ao lado da principal (o worker roda `SLOW_LANES`
+    delas). Um erro (ex.: banco fora do ar) vai para o log e ela continua, como o consumidor do
+    WhatsApp."""
     while not stop.is_set():
         try:
-            ran = await service.run_next(sessionmaker, settings, TASKS, GAVE_UP, only=SLOW)
+            ran = await service.run_next(
+                sessionmaker, settings, TASKS, GAVE_UP, only=SLOW, lease=SLOW_LEASE
+            )
         except Exception:
             log.exception("fila_demorada_falhou")
             ran = False
@@ -111,8 +119,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     log.info("worker_iniciado")
     # O que chega do WhatsApp corre ao lado da fila: uma tarefa demorada não atrasa as mensagens.
     whatsapp = asyncio.create_task(whatsapp_consumer.run(sessionmaker, settings, stop))
-    slow_engine = create_engine(settings.database_url, idle_in_transaction=SLOW_IDLE_IN_TRANSACTION)
-    slow = asyncio.create_task(slow_lane(make_sessionmaker(slow_engine), settings, stop))
+    slow = [asyncio.create_task(slow_lane(sessionmaker, settings, stop)) for _ in range(SLOW_LANES)]
     try:
         while not stop.is_set():
             if not await tick(sessionmaker, settings):
@@ -121,8 +128,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     finally:
         stop.set()
         await whatsapp
-        await slow
-        await slow_engine.dispose()
+        await asyncio.gather(*slow)
         await engine.dispose()
         log.info("worker_encerrado")
 

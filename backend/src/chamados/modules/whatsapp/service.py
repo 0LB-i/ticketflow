@@ -1168,7 +1168,7 @@ async def send_text(
         )
         if sent is not None:
             if sent.status == "pending":
-                jobs.enqueue(db, "whatsapp.send", message_id=sent.id)
+                _queue_send(db, sent)
                 await db.commit()
             return sent
     now = datetime.now(UTC)
@@ -1186,6 +1186,19 @@ async def send_text(
     return await _send_now(db, bridge, chat, message)
 
 
+def _queue_send(
+    db: AsyncSession, message: WhatsAppMessage, run_after: datetime | None = None
+) -> None:
+    """Põe o envio na fila (whatsapp.send). Os da mesma conversa saem um por vez, na ordem em
+    que entraram (`group_key`): as fotos em sequência chegam na ordem, com a legenda na primeira.
+    `run_after`: só a partir daí (o envio para todos os grupos, espaçado)."""
+    key = f"whatsapp.chat:{message.chat_id}"
+    if run_after is None:
+        jobs.enqueue(db, "whatsapp.send", group_key=key, message_id=message.id)
+    else:
+        jobs.enqueue_at(db, run_after, "whatsapp.send", group_key=key, message_id=message.id)
+
+
 async def _send_now(
     db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, message: WhatsAppMessage
 ) -> WhatsAppMessage:
@@ -1198,7 +1211,7 @@ async def _send_now(
         await _deliver(db, bridge, message)
     except BridgeError as e:
         log.warning("whatsapp_envio_para_a_fila", message_id=message.id, erro=str(e))
-        jobs.enqueue(db, "whatsapp.send", message_id=message.id)
+        _queue_send(db, message)
     await db.commit()
     return message
 
@@ -1341,7 +1354,7 @@ async def send_files(
     await db.flush()
     # Subir um arquivo grande ao WhatsApp leva minutos: vai sempre pela fila do worker.
     for message in messages:
-        jobs.enqueue(db, "whatsapp.send", message_id=message.id)
+        _queue_send(db, message)
     await db.commit()
     return messages
 
@@ -1420,7 +1433,7 @@ async def send_voice(
     db.add(message)
     chat.last_message_at = now
     await db.flush()
-    jobs.enqueue(db, "whatsapp.send", message_id=message.id)
+    _queue_send(db, message)
     await db.commit()
     return message
 
@@ -1480,7 +1493,7 @@ async def forward(
         target.last_message_at = now
     await db.flush()
     for copy in copies:
-        jobs.enqueue(db, "whatsapp.send", message_id=copy.id)
+        _queue_send(db, copy)
     await db.commit()
     return len(chats)
 
@@ -1884,7 +1897,7 @@ async def _auto_reply(
     chat.auto_replied_at = chat.last_message_at = now
     await db.flush()
     for message in messages:
-        jobs.enqueue(db, "whatsapp.send", message_id=message.id)
+        _queue_send(db, message)
 
 
 async def _message_of(
@@ -2525,7 +2538,7 @@ async def run_broadcast(db: AsyncSession, broadcast_id: int) -> None:
             offset += INTERVAL_MIN + secrets.randbelow(top - INTERVAL_MIN + 1)
         for j, message in enumerate(messages):
             run_after = now + timedelta(seconds=offset + j)
-            jobs.enqueue_at(db, run_after, "whatsapp.send", message_id=message.id)
+            _queue_send(db, message, run_after)
     broadcast.status = "sent"
     broadcast.sent_at = now
     broadcast.groups = len(per_group)

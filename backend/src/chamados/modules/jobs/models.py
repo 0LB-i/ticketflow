@@ -36,13 +36,22 @@ class OutboxEvent(Base):
 
 
 class Job(Base):
-    """Tarefa da fila. Enquanto roda, a linha fica travada (FOR UPDATE SKIP LOCKED): se o worker
-    cair, a transação é desfeita e a tarefa volta sozinha para a fila."""
+    """Tarefa da fila. O worker a marca `running` (e conta a tentativa) e faz o commit antes de
+    rodá-la: nenhuma transação fica aberta durante a tarefa. Em execução, `run_after` é o prazo
+    dela; se o worker cair, passado o prazo ela volta a ser pega (jobs.service.run_next)."""
 
     __tablename__ = "jobs"
     __table_args__ = (
-        CheckConstraint("status IN ('queued', 'done', 'failed')", name="status"),
-        Index("jobs_ready_idx", "run_after", postgresql_where=text("status = 'queued'")),
+        CheckConstraint("status IN ('queued', 'running', 'done', 'failed')", name="status"),
+        Index(
+            "jobs_ready_idx", "run_after", postgresql_where=text("status IN ('queued', 'running')")
+        ),
+        Index(
+            "jobs_group_idx",
+            "group_key",
+            "id",
+            postgresql_where=text("group_key IS NOT NULL AND status IN ('queued', 'running')"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -54,6 +63,9 @@ class Job(Base):
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # Rotina periódica: uma por dia (`attachments.purge:2026-10-21`), mesmo com dois workers.
     dedup_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    # As tarefas do mesmo grupo rodam uma por vez, na ordem (`whatsapp.chat:<id>`: as mensagens
+    # de uma conversa); as de grupos diferentes, ao mesmo tempo.
+    group_key: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

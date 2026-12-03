@@ -1454,6 +1454,9 @@ def test_envio_de_arquivos_vai_pela_fila_com_a_legenda_assinada(
     assert 'fill="#d93025"' in r.text and ">PDF</text>" in r.text and ">HTML</text>" in r.text
     jobs = db.scalars(select(Job.args).where(Job.task == "whatsapp.send")).all()
     assert sorted(j["message_id"] for j in jobs) == [pdf.id, foto.id, pagina.id]
+    # Os da mesma conversa saem um por vez, na ordem (o `group_key`).
+    grupos = db.scalars(select(Job.group_key).where(Job.task == "whatsapp.send")).all()
+    assert set(grupos) == {f"whatsapp.chat:{chat.id}"}
 
     # O arquivo do cliente que não é foto, vídeo ou áudio só baixa, nunca abre na tela.
     html = client.get(f"/whatsapp/conversa/{chat.public_id}/arquivo/{pagina.id}")
