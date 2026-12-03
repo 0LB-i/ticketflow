@@ -8,7 +8,7 @@ Um erro de banco (PostgreSQL fora do ar) derruba o processo; o systemd o sobe de
 import asyncio
 import signal
 from contextlib import suppress
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import psycopg
@@ -17,6 +17,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
+from chamados.core.timezone import LOCAL_TZ
 from chamados.db import revision
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
@@ -154,12 +155,25 @@ ROUTINES = {"attachments.purge": time(3, 0), "jobs.cleanup": time(3, 30)}
 HANDLERS: dict[str, service.Handler] = handlers.HANDLERS
 
 
+async def schedule_routines(
+    sessionmaker: async_sessionmaker[AsyncSession], last: date | None
+) -> date:
+    """Agenda as rotinas do dia (`service.schedule`) só quando o dia (o da máquina) muda desde
+    `last`, o último conferido; na partida (`None`), sempre. A resposta só muda na virada do dia:
+    conferir a cada volta (a cada 2 s e a cada aviso do banco) eram ~43 mil consultas por dia.
+    Devolve o dia conferido."""
+    now = datetime.now(UTC)
+    today = now.astimezone(LOCAL_TZ).date()
+    if today != last:
+        async with sessionmaker() as db:
+            await service.schedule(db, ROUTINES, now)
+    return today
+
+
 async def tick(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> bool:
     """Uma volta do loop. Devolve False se não havia nada a fazer."""
     async with sessionmaker() as db:
         relayed = await service.relay(db, settings, HANDLERS)
-    async with sessionmaker() as db:
-        await service.schedule(db, ROUTINES, datetime.now(UTC))
     ran = await service.run_next(sessionmaker, settings, TASKS, GAVE_UP, skip=SLOW)
     return relayed > 0 or ran
 
@@ -218,9 +232,11 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         asyncio.create_task(slow_lane(sessionmaker, settings, stop, waker))
         for _ in range(SLOW_LANES)
     ]
+    scheduled: date | None = None
     try:
         while not stop.is_set():
             wake = waker.current()
+            scheduled = await schedule_routines(sessionmaker, scheduled)
             if not await tick(sessionmaker, settings):
                 await idle(wake, stop)
     finally:

@@ -4,7 +4,7 @@ import asyncio
 import os
 import signal
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from chamados import cli
 from chamados.config import Settings
+from chamados.core.timezone import LOCAL_TZ
 from chamados.db import revision
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
@@ -440,6 +441,30 @@ def test_rotinas_do_worker_rodam(db: Session, settings: Settings) -> None:
     assert {(j.task, j.status, j.last_error) for j in db.scalars(select(Job))} == {
         (task, "done", None) for task in worker.ROUTINES
     }
+
+
+def test_rotinas_conferidas_so_quando_o_dia_muda(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O worker só pergunta ao banco pelas rotinas do dia na partida e na virada do dia, não a
+    cada volta do loop (a cada 2 s e a cada aviso)."""
+    conferidas: list[date] = []
+
+    async def schedule(_db: AsyncSession, _rotinas: Any, agora: datetime) -> None:
+        conferidas.append(agora.astimezone(LOCAL_TZ).date())
+
+    monkeypatch.setattr(service, "schedule", schedule)
+    hoje = datetime.now(LOCAL_TZ).date()
+
+    async def main(sm: async_sessionmaker[AsyncSession]) -> list[date]:
+        dia = await worker.schedule_routines(sm, None)  # a partida
+        for _ in range(5):  # as voltas seguintes, no mesmo dia
+            dia = await worker.schedule_routines(sm, dia)
+        # O dia virou desde a última conferência.
+        return [dia, await worker.schedule_routines(sm, hoje - timedelta(days=1))]
+
+    assert rodar(settings, main) == [hoje, hoje]
+    assert conferidas == [hoje, hoje]  # a partida e a virada; as 5 voltas, não
 
 
 def test_limpeza_da_fila_e_do_outbox(db: Session, settings: Settings) -> None:
