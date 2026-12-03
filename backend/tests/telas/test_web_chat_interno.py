@@ -119,6 +119,37 @@ def test_a_conversa_e_a_lista_so_voltam_quando_mudam(client: TestClient, db: Ses
     assert r.status_code == 200 and 'aria-current="page"' in r.text  # a aberta, marcada
 
 
+def test_com_a_aba_escondida_a_conversa_nao_se_atualiza(client: TestClient, db: Session) -> None:
+    """As atualizações automáticas da conversa e da lista só rodam com a aba visível
+    (data-so-visivel, static/js/whatsapp.js): a conversa aberta numa aba esquecida não marca como
+    lido (✓✓ azul para quem mandou) o que ninguém leu."""
+    _, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    html = client.get(f"{URL}/{bia.public_id}").text
+    conversa = html.split('hx-trigger="every 3s"', 1)[1].split(">", 1)[0]
+    lista = html.split('hx-trigger="every 5s, whatsapp-lista from:body"', 1)[1].split(">", 1)[0]
+    assert "data-so-visivel" in conversa and "data-so-visivel" in lista
+
+
+def test_a_pessoa_que_sai_do_chat_leva_a_tela_de_volta_a_lista(
+    client: TestClient, db: Session
+) -> None:
+    """Desativada com a conversa aberta: a atualização da conversa volta para a lista (em vez de
+    dar 404 a cada 3 s) e a da lista continua, sem ela."""
+    _, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Oi")
+    html = client.get(f"{URL}/{bia.public_id}").text
+    lista = html.split("&lista=", 1)[1].split('"', 1)[0]
+    db.execute(update(User).where(User.id == bia.id).values(is_active=False))
+    db.commit()
+    hx = {"HX-Request": "true"}
+    r = client.get(f"{URL}/{bia.public_id}", params={"versao": "x"}, headers=hx)
+    assert r.status_code == 404 and r.headers["HX-Redirect"] == URL
+    r = client.get(f"{URL}/lista?lista={lista}&aberta={bia.public_id}", headers=hx)
+    assert r.status_code == 200 and "Bia Lima" not in r.text and "Caio Reis" in r.text
+
+
 def test_abrir_pela_lista_troca_so_a_conversa(client: TestClient, db: Session) -> None:
     _, bia, caio = _pessoas(db)
     entrar(client, "ana@x.com")

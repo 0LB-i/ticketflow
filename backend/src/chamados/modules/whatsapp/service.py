@@ -1132,8 +1132,12 @@ async def _reply_to(db: AsyncSession, chat: WhatsAppChat, message_id: int | None
     return replied.wa_id if replied is not None and replied.chat_id == chat.id else None
 
 
-async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -> None:
-    """Manda à ponte; sem ela (ou com o número desconectado), a fila tenta de novo."""
+async def _deliver(
+    db: AsyncSession, bridge: Bridge, message: WhatsAppMessage, *, scheduled: bool = False
+) -> None:
+    """Manda à ponte; sem ela (ou com o número desconectado), a fila tenta de novo. `scheduled`:
+    a mensagem foi criada bem antes de sair (o envio para todos os grupos, espaçado): a hora dela
+    passa a ser a do envio (a ordem na conversa e os prazos de editar e de apagar contam dela)."""
     chat = await db.get(WhatsAppChat, message.chat_id)
     channel = await db.get(WhatsAppChannel, chat.channel_id) if chat else None
     if chat is None or channel is None:
@@ -1197,8 +1201,21 @@ async def _deliver(db: AsyncSession, bridge: Bridge, message: WhatsAppMessage) -
         .where(WhatsAppMessage.id == message.id, WhatsAppMessage.status == "pending")
         .values(status="sent")
     )
+    if scheduled:
+        now = datetime.now(UTC)
+        await db.execute(
+            update(WhatsAppMessage).where(WhatsAppMessage.id == message.id).values(sent_at=now)
+        )
+        await db.execute(
+            update(WhatsAppChat)
+            .where(
+                WhatsAppChat.id == chat.id,
+                WhatsAppChat.last_message_at.is_(None) | (WhatsAppChat.last_message_at < now),
+            )
+            .values(last_message_at=now)
+        )
     # O que o banco tem agora: "sent", ou o "entregue" que chegou durante o envio (a tela mostra).
-    await db.refresh(message, ["status"])
+    await db.refresh(message, ["status", "sent_at"])
 
 
 async def send_text(
@@ -1250,12 +1267,15 @@ def _queue_send(
 ) -> None:
     """Põe o envio na fila (whatsapp.send). Os da mesma conversa saem um por vez, na ordem em
     que entraram (`group_key`): as fotos em sequência chegam na ordem, com a legenda na primeira.
-    `run_after`: só a partir daí (o envio para todos os grupos, espaçado)."""
+    `run_after`: só a partir daí (o envio para todos os grupos, espaçado); a hora da mensagem
+    passa a ser a do envio (`scheduled`, _deliver)."""
     key = f"whatsapp.chat:{message.chat_id}"
     if run_after is None:
         jobs.enqueue(db, "whatsapp.send", group_key=key, message_id=message.id)
     else:
-        jobs.enqueue_at(db, run_after, "whatsapp.send", group_key=key, message_id=message.id)
+        jobs.enqueue_at(
+            db, run_after, "whatsapp.send", group_key=key, message_id=message.id, scheduled=True
+        )
 
 
 async def _send_now(
@@ -1759,12 +1779,15 @@ async def request_avatars(db: AsyncSession, bridge: Bridge, channel_id: int) -> 
         await bridge.avatars(channel.public_id, list(jids))
 
 
-async def retry_send(db: AsyncSession, bridge: Bridge, message_id: int) -> None:
-    """Tarefa da fila (whatsapp.send): a ponte estava fora quando a pessoa enviou."""
+async def retry_send(
+    db: AsyncSession, bridge: Bridge, message_id: int, *, scheduled: bool = False
+) -> None:
+    """Tarefa da fila (whatsapp.send): a ponte estava fora quando a pessoa enviou, um arquivo, ou
+    a vez de um grupo no envio para todos (`scheduled`, _queue_send)."""
     message = await db.get(WhatsAppMessage, message_id)
     if message is None or message.status != "pending":
         return
-    await _deliver(db, bridge, message)
+    await _deliver(db, bridge, message, scheduled=scheduled)
     await db.commit()
 
 

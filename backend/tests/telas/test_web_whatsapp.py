@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.identity.models import ApiToken, User
+from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
 from chamados.modules.organization.models import TeamMember
 from chamados.modules.whatsapp import push, service
@@ -2295,7 +2296,11 @@ def test_resposta_automatica_fora_do_expediente_com_a_pausa(
 
 
 def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
-    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    ponte: PonteFalsa,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     criar_usuario(db, "adm@x.com", "admin", nome="Adm")
     canal = _numero(db)
@@ -2343,6 +2348,26 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
     vezes = sorted(j.run_after for j in db.scalars(select(Job).where(Job.task == "whatsapp.send")))
     assert 5 <= (vezes[1] - vezes[0]).total_seconds() <= 8
     assert db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_broadcast.created"))
+
+    # Cada grupo sai na sua vez, e a hora da mensagem passa a ser a do envio (a ordem na conversa
+    # e os prazos de editar e de apagar contam dela, não da criação); a conversa sobe na lista.
+    monkeypatch.setattr(worker, "get_bridge", lambda _s: ponte)
+    criada = enviadas[1].sent_at
+    vez = db.scalar(
+        select(Job).where(Job.task == "whatsapp.send").order_by(Job.run_after.desc()).limit(1)
+    )
+    assert vez is not None and vez.args["scheduled"] is True
+
+    async def sair(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await worker.TASKS["whatsapp.send"](s, settings, vez.args)
+
+    rodar(settings, sair)
+    db.expire_all()
+    saiu = db.get(WhatsAppMessage, vez.args["message_id"])
+    assert saiu is not None and saiu.status == "sent" and saiu.sent_at > criada
+    grupo_da_vez = db.get(WhatsAppChat, saiu.chat_id)
+    assert grupo_da_vez is not None and grupo_da_vez.last_message_at == saiu.sent_at
 
     # Agendada: aparece na lista e cancela; na hora, a tarefa não faz nada.
     amanha = datetime.now() + timedelta(days=1)

@@ -111,7 +111,8 @@ async def _purge_attachments(db: AsyncSession, settings: Settings, _args: dict[s
 
 
 async def _send_whatsapp(db: AsyncSession, settings: Settings, args: dict[str, Any]) -> None:
-    await retry_send(db, get_bridge(settings), int(args["message_id"]))
+    scheduled = bool(args.get("scheduled"))
+    await retry_send(db, get_bridge(settings), int(args["message_id"]), scheduled=scheduled)
 
 
 async def _whatsapp_send_failed(

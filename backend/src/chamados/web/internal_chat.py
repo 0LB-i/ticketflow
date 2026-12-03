@@ -8,6 +8,7 @@ no WhatsApp. As regras ficam em `modules/internal_chat/service`.
 
 import hashlib
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -207,7 +208,14 @@ async def _conversation(
 
 
 async def _person(page: LoggedPage, db: DB, person_id: str) -> User:
-    return await service.get_person(db, page.auth.actor.user_id, _uuid(person_id))
+    """A outra pessoa. A que saiu do chat com a tela aberta (desativada, excluída, virou Cliente)
+    leva a tela de volta à lista, em vez de deixá-la perguntando para sempre."""
+    try:
+        return await service.get_person(db, page.auth.actor.user_id, _uuid(person_id))
+    except HTTPException as exc:
+        if exc.status_code == 404 and page.request.headers.get("HX-Request"):
+            exc.headers = {**(exc.headers or {}), "HX-Redirect": URL}
+        raise
 
 
 @router.get(URL)
@@ -323,7 +331,11 @@ async def chat_list(
 ) -> Response:
     """A lista de pessoas (a atualização a cada 5 s; 204 quando nada mudou desde `lista`), com a
     conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista)."""
-    person = await _person(page, db, aberta) if aberta else None
+    person = None
+    # A aberta acabou de sair do chat: a lista vem sem ela (a conversa volta à lista).
+    if aberta:
+        with suppress(HTTPException):
+            person = await service.get_person(db, page.auth.actor.user_id, _uuid(aberta))
     return await _render(
         page,
         db,
