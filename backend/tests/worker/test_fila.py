@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from chamados import cli
 from chamados.config import Settings
+from chamados.db import revision
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
 from chamados.modules.jobs import service, worker
@@ -401,6 +402,42 @@ def test_worker_termina_a_tarefa_em_curso_e_sai(
 
     asyncio.run(main())
     assert [j.status for j in db.scalars(select(Job).order_by(Job.id))] == ["done", "queued"]
+
+
+def test_worker_espera_a_migracao_sem_cair(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O código novo subiu antes do `chamados db upgrade`: o worker espera, sem rodar nada e sem
+    cair, e segue sozinho quando a migração é aplicada."""
+    db.add(Job(task="teste.depois"))
+    db.commit()
+    rodou: list[bool] = []
+
+    async def main() -> None:
+        stop = asyncio.Event()
+        migrado = asyncio.Event()
+
+        async def pendente(*_args: Any) -> bool:
+            return not migrado.is_set()
+
+        async def depois(_db: AsyncSession, _s: Settings, _args: dict[str, Any]) -> None:
+            rodou.append(True)
+            stop.set()
+
+        monkeypatch.setattr(revision, "pending", pendente)
+        monkeypatch.setitem(worker.TASKS, "teste.depois", depois)
+        monkeypatch.setattr(worker, "ROUTINES", {})
+        monkeypatch.setattr(worker, "MIGRATION_RETRY_SECONDS", 0.05)
+        tarefa = asyncio.create_task(worker.run(settings, stop))
+        await asyncio.sleep(0.5)
+        assert rodou == [] and not tarefa.done()  # esperando, sem cair
+        migrado.set()
+        await asyncio.wait_for(tarefa, 10)
+
+    asyncio.run(main())
+    assert rodou == [True]
+    db.expire_all()
+    assert db.scalars(select(Job.status)).one() == "done"
 
 
 def test_envio_demorado_do_whatsapp_nao_segura_as_outras_tarefas(

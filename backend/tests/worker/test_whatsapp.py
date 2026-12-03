@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
+from chamados.db import revision
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
 from chamados.modules.jobs import service as jobs
@@ -170,7 +171,9 @@ def test_banco_atrasado_espera_a_migracao_sem_gravar(
     canal = _canal(db)
     ponte = PonteComEventos([_evento(canal, 1, "A")])
     atual = db.scalar(text("SELECT version_num FROM alembic_version"))
-    monkeypatch.setattr(consumer, "_revisions", lambda: ({atual} if conhecida else set(), "nova"))
+    monkeypatch.setattr(
+        revision, "code_revisions", lambda: ({atual} if conhecida else set(), "nova")
+    )
     monkeypatch.setattr(consumer, "get_bridge", lambda _s: ponte)
     monkeypatch.setattr(consumer, "RETRY_S", 0.05)
 

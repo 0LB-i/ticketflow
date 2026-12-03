@@ -17,6 +17,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
+from chamados.db import revision
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
 from chamados.modules.attachments.service import purge
@@ -40,6 +41,7 @@ log = structlog.get_logger(__name__)
 IDLE_SECONDS = 2
 CHANNEL = "jobs"  # os gatilhos da migração 0078, no INSERT em jobs e outbox
 RETRY_SECONDS = 2.0  # escuta fora do ar: tenta de novo depois disto
+MIGRATION_RETRY_SECONDS = 5  # banco atrás do código: confere de novo depois disto
 
 
 class Waker:
@@ -184,10 +186,30 @@ async def slow_lane(
             await idle(wake, stop)
 
 
+async def wait_for_migration(
+    sessionmaker: async_sessionmaker[AsyncSession], stop: asyncio.Event
+) -> None:
+    """Com o banco numa migração anterior à do código (o código novo subiu antes do `chamados db
+    upgrade`), espera, sem rodar nada: o loop cairia na primeira consulta a uma coluna nova, e o
+    `--reload` do desenvolvimento só o subiria de novo com outro arquivo salvo. O banco só avança,
+    então basta conferir na partida (o consumidor do WhatsApp também confere, a cada volta)."""
+    known, head = revision.code_revisions()
+    waiting = False
+    while not stop.is_set() and await revision.pending(sessionmaker, known, head):
+        if not waiting:
+            log.warning("worker_aguardando_migracao", migracao=head)
+            waiting = True
+        with suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), MIGRATION_RETRY_SECONDS)
+    if waiting and not stop.is_set():
+        log.info("worker_migracao_aplicada", migracao=head)
+
+
 async def run(settings: Settings, stop: asyncio.Event) -> None:
     engine = create_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
     log.info("worker_iniciado")
+    await wait_for_migration(sessionmaker, stop)
     # O que chega do WhatsApp corre ao lado da fila: uma tarefa demorada não atrasa as mensagens.
     whatsapp = asyncio.create_task(whatsapp_consumer.run(sessionmaker, settings, stop))
     waker = Waker(settings.database_url)

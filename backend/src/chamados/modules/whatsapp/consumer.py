@@ -9,13 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import structlog
-from alembic.script import ScriptDirectory
-from sqlalchemy import text
 from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from chamados.cli import MIGRATIONS
 from chamados.config import Settings
+from chamados.db import revision
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 
@@ -35,24 +33,6 @@ INVALID = (DataError,)
 def _backoff(failures: int) -> float:
     """A espera depois da falha número `failures` (1, 2…) seguida: 5 s, 10 s, 20 s… até 5 min."""
     return float(min(RETRY_S * 2 ** (failures - 1), RETRY_MAX_S))
-
-
-def _revisions() -> tuple[set[str], str | None]:
-    """As migrações que o código conhece e a mais nova delas."""
-    script = ScriptDirectory(str(MIGRATIONS))
-    return {r.revision for r in script.walk_revisions()}, script.get_current_head()
-
-
-async def _migration_pending(
-    sessionmaker: async_sessionmaker[AsyncSession], known: set[str], head: str | None
-) -> bool:
-    """O banco está numa migração anterior à do código (o código novo subiu antes do `chamados db
-    upgrade`). Gravar falharia e a ponte entregaria o lote de novo a cada RETRY_S: cada tentativa
-    insere o lote e desfaz, e os índices das mensagens incham (o vacuum não os encolhe). Um banco
-    numa migração que o código não conhece (mais nova) não segura nada."""
-    async with sessionmaker() as db:
-        current = await db.scalar(text("SELECT version_num FROM alembic_version"))
-    return current in known and current != head
 
 
 async def drain(
@@ -86,14 +66,16 @@ async def run(
     sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, stop: asyncio.Event
 ) -> None:
     bridge = get_bridge(settings)
-    known, head = _revisions()
+    known, head = revision.code_revisions()
     down = False
     waiting = False
     failures = 0
     while not stop.is_set():
         try:
-            if await _migration_pending(sessionmaker, known, head):
-                # Os eventos ficam na ponte até a migração ser aplicada.
+            if await revision.pending(sessionmaker, known, head):
+                # Os eventos ficam na ponte até a migração ser aplicada. Gravar falharia e a ponte
+                # entregaria o lote de novo a cada RETRY_S: cada tentativa insere o lote e desfaz,
+                # e os índices das mensagens incham (o vacuum não os encolhe).
                 if not waiting:
                     log.warning("whatsapp_aguardando_migracao", migracao=head)
                     waiting = True
