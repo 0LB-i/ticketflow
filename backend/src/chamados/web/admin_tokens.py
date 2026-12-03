@@ -1,6 +1,7 @@
-"""Tokens de API (docs/05), só para quem administra os usuários: criar (no próprio nome, com as
-permissões por área), ver os tokens ativos de todas as pessoas, com o filtro por pessoa, mudar as
-permissões (`/admin/tokens/{id}`) e revogar. O valor do token aparece uma
+"""Tokens de API (docs/05), para quem tem o token (`api_token.own`: o Agente de IA e o
+Administrador): criar (no próprio nome, com as permissões por área), ver os tokens ativos, mudar
+as permissões (`/admin/tokens/{id}`) e revogar. Quem administra os usuários vê os de todas as
+pessoas, com o filtro por pessoa; os outros, só os próprios. O valor do token aparece uma
 vez só, na própria resposta da criação (sem redirecionar: um aviso no cookie o guardaria no
 navegador). Os dados vêm de `identity/admin_tokens.py`."""
 
@@ -26,7 +27,7 @@ from chamados.web.page import LoggedPage, check_csrf, requires, safe_next
 
 router = APIRouter()
 
-TokensAdmin = Annotated[LoggedPage, requires(P.ADMIN_USERS)]
+TokensAdmin = Annotated[LoggedPage, requires(P.API_TOKEN_OWN)]
 Field = Annotated[str, Form()]
 Checks = Annotated[list[str] | None, Form()]
 URL = "/admin/tokens"
@@ -81,6 +82,7 @@ async def _page(
         tokens=tokens,
         person=str(person) if person in people else "",
         people_options=[("", page.t("tokensAdmin.todasAsPessoas")), *by_name],
+        sees_all=page.can("admin.users"),
         created=created,
         form=form
         or {"nome": "", "permissoes": ["tickets.view"], "dias": "90", "whatsapp": NO_REACH},

@@ -1,6 +1,7 @@
-"""Tokens de API (docs/05): só quem administra os usuários cria (no próprio nome), vê os tokens
-ativos de todas as pessoas, muda as permissões deles e revoga qualquer um. Nenhum token entra
-aqui (`token_access.ROUTES`)."""
+"""Tokens de API (docs/05): quem tem o token (`api_token.own`: o Agente de IA e o Administrador)
+cria no próprio nome, vê os próprios tokens ativos, muda as permissões deles e os revoga; quem
+administra os usuários (`admin.users`) vê, muda e revoga os de todas as pessoas. Nenhum token
+entra aqui (`token_access.ROUTES`)."""
 
 import uuid
 from typing import Annotated
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import contains_eager
 
-from chamados.core.permissions import P
+from chamados.core.permissions import P, can
 from chamados.db.session import DB
 from chamados.modules.identity.deps import Auth, require
 from chamados.modules.identity.models import ApiToken, User
@@ -30,7 +31,12 @@ from chamados.modules.identity.tokens import (
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat
 
 router = APIRouter(prefix="/admin/api-tokens", tags=["usuários"])
-Admin = Annotated[Auth, Depends(require(P.ADMIN_USERS))]
+Owner = Annotated[Auth, Depends(require(P.API_TOKEN_OWN))]
+
+
+def _sees_all(auth: Auth) -> bool:
+    """Quem administra os usuários cuida dos tokens de todas as pessoas; os outros, dos próprios."""
+    return can(auth.actor, P.ADMIN_USERS)
 
 
 class TokenOwner(BaseModel):
@@ -81,11 +87,12 @@ async def _checked_reach(db: DB, reach: WhatsAppReach) -> WhatsAppReach:
 
 @router.get("", response_model=AdminApiTokenList)
 async def list_api_tokens(
-    _: Admin,
+    auth: Owner,
     db: DB,
     user: Annotated[uuid.UUID | None, Query(description="só os desta pessoa")] = None,
 ) -> AdminApiTokenList:
-    """Os tokens não revogados (os vencidos também), pela pessoa e do mais novo ao mais antigo."""
+    """Os tokens não revogados (os vencidos também), pela pessoa e do mais novo ao mais antigo:
+    os de todas as pessoas para quem administra os usuários; para os outros, os próprios."""
     stmt = (
         select(ApiToken)
         .join(ApiToken.user)
@@ -93,6 +100,8 @@ async def list_api_tokens(
         .where(ApiToken.revoked_at.is_(None))
         .order_by(User.display_name, ApiToken.created_at.desc(), ApiToken.id.desc())
     )
+    if not _sees_all(auth):
+        stmt = stmt.where(ApiToken.user_id == auth.user.id)
     if user is not None:
         stmt = stmt.where(User.public_id == user)
     return AdminApiTokenList(
@@ -119,7 +128,7 @@ async def list_api_tokens(
 
 @router.post("", response_model=ApiTokenCreated, status_code=201)
 async def create_api_token(
-    data: ApiTokenIn, auth: Admin, db: DB, request: Request
+    data: ApiTokenIn, auth: Owner, db: DB, request: Request
 ) -> ApiTokenCreated:
     """Um token no nome de quem cria; o valor vem só nesta resposta."""
     name = data.name.strip()
@@ -152,22 +161,24 @@ async def create_api_token(
     )
 
 
-async def _active(db: DB, token_id: uuid.UUID) -> ApiToken:
+async def _active(db: DB, auth: Auth, token_id: uuid.UUID) -> ApiToken:
+    """O token não revogado; de outra pessoa, só para quem administra os usuários (404 para os
+    outros, como um que não existe)."""
     token = await db.scalar(
         select(ApiToken).where(ApiToken.public_id == token_id, ApiToken.revoked_at.is_(None))
     )
-    if token is None:
+    if token is None or (token.user_id != auth.user.id and not _sees_all(auth)):
         raise HTTPException(404, "Token não encontrado.")
     return token
 
 
 @router.patch("/{token_id}", status_code=204)
 async def update_api_token(
-    token_id: uuid.UUID, data: ApiTokenPermissionsIn, auth: Admin, db: DB, request: Request
+    token_id: uuid.UUID, data: ApiTokenPermissionsIn, auth: Owner, db: DB, request: Request
 ) -> None:
     """Muda as permissões do token e, com `whatsapp`, o alcance no WhatsApp; o valor continua o
     mesmo."""
-    token = await _active(db, token_id)
+    token = await _active(db, auth, token_id)
     if not data.permissions:
         raise HTTPException(422, "Marque ao menos uma permissão.")
     current = whatsapp_reach(token)
@@ -185,7 +196,7 @@ async def update_api_token(
 
 
 @router.delete("/{token_id}", status_code=204)
-async def revoke_any_api_token(token_id: uuid.UUID, auth: Admin, db: DB, request: Request) -> None:
-    token = await _active(db, token_id)
+async def revoke_any_api_token(token_id: uuid.UUID, auth: Owner, db: DB, request: Request) -> None:
+    token = await _active(db, auth, token_id)
     revoke_api_token(db, token, actor_user_id=auth.user.id, request=request)
     await db.commit()

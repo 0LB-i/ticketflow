@@ -28,7 +28,7 @@ Construir uma ferramenta de trabalho para as equipes que:
 
 | Perfil | O que faz |
 |--------|-----------|
-| **Agente** | Membro de uma equipe. Registra, assume, executa e acompanha chamados. |
+| **Colaborador** | Pessoa de uma equipe. Registra, assume, executa e acompanha chamados. |
 | **Supervisor** | Coordena um grupo: distribui chamados, aprova os que exigem aprovação, acompanha relatórios. |
 | **Administrador** | Configura o sistema: usuários, grupos, categorias, status e e-mail. |
 | **Auditor** | Consulta tudo, sem alterar. |

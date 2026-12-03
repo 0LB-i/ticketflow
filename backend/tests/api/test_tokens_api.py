@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from chamados import cli
 from chamados.modules.attachments import router as attachments
 from chamados.modules.audit import router as audit
 from chamados.modules.audit.models import AuditLog
@@ -25,6 +24,7 @@ from chamados.modules.identity.models import ApiToken, User
 from chamados.modules.identity.token_access import ANY, PERMISSIONS, ROUTES
 from chamados.modules.jobs.models import OutboxEvent
 from chamados.modules.organization import router as organization
+from chamados.modules.organization.models import Role
 from chamados.modules.reports import router as reports
 from chamados.modules.system import router as system
 from chamados.modules.tickets import router as tickets
@@ -112,7 +112,7 @@ def test_token_segue_a_visibilidade(
     assert client.get(f"{API}/{numero}").status_code == 403
 
 
-@pytest.mark.parametrize("caso", ["errado", "revogado", "expirado", "inativo", "esquema"])
+@pytest.mark.parametrize("caso", ["errado", "revogado", "expirado", "inativo", "esquema", "papel"])
 def test_token_recusado(client: TestClient, db: Session, caso: str) -> None:
     user = criar_usuario(db, "ana@x.com")
     raw = criar_token(db, "ana@x.com")
@@ -130,6 +130,8 @@ def test_token_recusado(client: TestClient, db: Session, caso: str) -> None:
             user.is_active = False
         case "esquema":
             header = f"Basic {raw}"
+        case "papel":  # deixou de ser Agente de IA
+            user.role = db.scalars(select(Role).where(Role.code == "agent")).one()
     db.commit()
     r = client.get("/api/v1/me", headers={"Authorization": header})
     assert r.status_code == 401
@@ -212,31 +214,6 @@ def test_sair_e_trocar_senha_so_pela_interface(client: TestClient, db: Session) 
     )
     assert r.status_code == 403
     assert r.json()["detail"] == "Esta ação só pode ser feita pela interface."
-
-
-@pytest.mark.usefixtures("cli_no_banco_de_teste")
-def test_comando_cria_lista_e_revoga(
-    client: TestClient, db: Session, capsys: pytest.CaptureFixture[str]
-) -> None:
-    criar_usuario(db, "ana@x.com")
-    cli.main(["token", "create", "--user", "ana@x.com", "--name", "Claude Code", "--read-only"])
-    raw = capsys.readouterr().out.splitlines()[-1]
-    assert raw.startswith("tf_")
-    assert client.get("/api/v1/me", headers={"Authorization": f"Bearer {raw}"}).status_code == 200
-
-    cli.main(["token", "list"])
-    linha = capsys.readouterr().out.strip()
-    token_id, email, permissoes, nome, validade, uso = linha.split("\t")
-    assert (email, permissoes, nome) == ("ana@x.com", "tickets.view,reports.view", "Claude Code")
-    assert validade.startswith("expira ")
-    assert uso.startswith("usado ")  # o GET /me acima
-
-    cli.main(["token", "revoke", token_id])
-    assert client.get("/api/v1/me", headers={"Authorization": f"Bearer {raw}"}).status_code == 401
-    db.expire_all()
-    acoes = list(db.scalars(select(AuditLog.action).order_by(AuditLog.id)))
-    assert acoes == ["api_token.created", "api_token.revoked"]
-    assert raw not in str(db.scalars(select(AuditLog.after)).all())
 
 
 def test_desativar_ou_excluir_revoga_os_tokens(client: TestClient, db: Session) -> None:

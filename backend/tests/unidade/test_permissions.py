@@ -51,6 +51,7 @@ MATRIZ = {
     P.AUDIT_VIEW: (N, N, S, S),
     P.CLIENT_VIEW: (N, N, N, N),  # só pelo grupo marcado (teams.manages_clients)
     P.CLIENT_MANAGE: (N, N, N, N),
+    P.API_TOKEN_OWN: (N, N, S, N),  # e o Agente de IA (abaixo)
 }
 
 
@@ -71,6 +72,10 @@ def test_matriz(permissao: P) -> None:
 def test_supervisao_nao_vale_em_outro_grupo(permissao: P) -> None:
     assert not can(supervisor, permissao, OUTRO_GRUPO)
     assert not can(supervisor, permissao)
+
+
+def test_agente_de_ia_e_o_agente_com_o_token() -> None:
+    assert ROLES["ai_agent"] == ROLES["agent"] | {P.API_TOKEN_OWN}
 
 
 def test_permissoes_efetivas_incluem_as_de_supervisor() -> None:
@@ -94,11 +99,16 @@ def test_clientes_so_pelo_grupo_marcado() -> None:
 
 
 def test_papeis_da_migracao_batem_com_o_catalogo() -> None:
-    # Os papéis do sistema e as permissões que a migração base grava em roles.permissions.
-    papeis = _migracao("0001_base.py").SYSTEM_ROLES
-    assert {codigo for codigo, _, _ in papeis} == set(ROLES)
-    for codigo, _, permissoes in papeis:
-        assert set(permissoes) == {str(p) for p in ROLES[codigo]}, codigo
+    # Os papéis do sistema e as permissões que as migrações gravam em roles.permissions: os da
+    # base, mais o Agente de IA e a permissão do token no admin (0003).
+    papel_ia = _migracao("0003_papel_agente_de_ia.py")
+    papeis = {codigo: set(perms) for codigo, _, perms in _migracao("0001_base.py").SYSTEM_ROLES}
+    codigo_ia, _, permissoes_ia = papel_ia.AI_AGENT
+    papeis[codigo_ia] = set(permissoes_ia)
+    papeis["admin"].add(papel_ia.PERMISSION)
+    assert set(papeis) == set(ROLES)
+    for codigo, permissoes in papeis.items():
+        assert permissoes == {str(p) for p in ROLES[codigo]}, codigo
 
 
 def test_papel_cliente_nao_tem_nenhuma_permissao() -> None:

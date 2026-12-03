@@ -45,7 +45,7 @@ Ids = Annotated[list[str] | None, Form()]
 Weekdays = Annotated[list[int] | None, Form()]
 UUID = TypeAdapter(uuid.UUID)
 
-ROLES = ("agent", "admin", "auditor", "client")
+ROLES = ("agent", "ai_agent", "admin", "auditor", "client")
 STATUSES = ("ativo", "convite_pendente", "inativo")
 
 

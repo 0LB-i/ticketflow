@@ -178,7 +178,8 @@
       "todas": "All"
     },
     "papeis": {
-      "agent": "Agent",
+      "agent": "Staff member",
+      "ai_agent": "AI agent",
       "admin": "Administrator",
       "auditor": "Auditor",
       "client": "Client"

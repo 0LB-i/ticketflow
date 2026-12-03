@@ -30,11 +30,11 @@ Todos recebem um **convite por e-mail** para criar a senha ([9.4](09-login-e-aut
 
 | Nome | E-mail | Papel | Grupos |
 |------|--------|-------|--------|
-| *Ana Souza (exemplo)* | *ana@example.com* | Agente | *TI – Suporte (supervisora)* |
-| *Bruno Lima (exemplo)* | *bruno@example.com* | Agente | *TI – Suporte* |
+| *Ana Souza (exemplo)* | *ana@example.com* | Colaborador | *TI – Suporte (supervisora)* |
+| *Bruno Lima (exemplo)* | *bruno@example.com* | Colaborador | *TI – Suporte* |
 | *Admin (exemplo)* | *admin@example.com* | Administrador | — |
 
-- **Papel:** Agente, Administrador ou Auditor. Supervisor não é papel: é marcado no grupo.
+- **Papel:** Colaborador, Agente de IA, Administrador ou Auditor. Supervisor não é papel: é marcado no grupo.
 - O administrador pode ser uma das pessoas da TI. Nesse caso ela tem papel Administrador e também é membro do grupo.
 
 ## 15.4 Categorias (proposta inicial para a TI)

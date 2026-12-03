@@ -1,6 +1,7 @@
-{#- Tokens de API (admin.users): criar no próprio nome, com as permissões por área, ver os de
-    todas as pessoas (com o filtro por pessoa), mudar as permissões e revogar. O valor do token
-    novo aparece só nesta resposta. -#}
+{#- Tokens de API (api_token.own: o Agente de IA e o Administrador): criar no próprio nome, com as
+    permissões por área, ver os tokens ativos, mudar as permissões e revogar. Quem administra os
+    usuários (sees_all) vê os de todas as pessoas, com o filtro por pessoa. O valor do token novo
+    aparece só nesta resposta. -#}
 {% extends "app.html" %}
 {% from "_ui.html" import alert, badge, button_class, field, select_field with context %}
 {% from "_icons.html" import icon %}
@@ -17,7 +18,10 @@
     <h2 id="token-criado" class="font-semibold">{{ t("tokens.criado", nome=created.name) }}</h2>
     <p>{{ t("tokens.copieAgora") }}</p>
     <label for="token-valor" class="sr-only">{{ t("tokens.valor") }}</label>
-    <input id="token-valor" type="text" readonly value="{{ created.token }}" class="h-10 w-full rounded-md border border-border-input bg-surface px-3 font-mono text-fg">
+    <div class="flex gap-2">
+      <input id="token-valor" type="text" readonly value="{{ created.token }}" class="h-10 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 font-mono text-fg">
+      <button type="button" data-copia="token-valor" data-copiado="{{ t('comum.copiado') }}" class="{{ button_class('secondary') }}">{{ t("comum.copiar") }}</button>
+    </div>
   </section>
   {%- endif %}
 
@@ -38,9 +42,11 @@
 
   <section class="flex flex-col gap-4" aria-labelledby="ativos">
     <h2 id="ativos" class="font-semibold">{{ t("tokensAdmin.ativos") }}</h2>
+    {%- if sees_all %}
     <form method="get" action="/admin/tokens" data-envia-ao-mudar class="w-full max-w-xs">
       {{ select_field("pessoa", t("tokensAdmin.pessoa"), people_options, person) }}
     </form>
+    {%- endif %}
 
     <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
       <table class="w-full border-collapse text-left">

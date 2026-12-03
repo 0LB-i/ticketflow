@@ -83,7 +83,7 @@ ticket.created → outbox → worker: ai.classify_ticket
 
 Qualquer agente de IA opera o sistema pela [API](05-api.md) com um token de API ([docs/05](05-api.md#tokens-de-api)):
 
-- o token age **em nome de uma pessoa**; a administração o cria na tela **Administração → Tokens de API** com as permissões escolhidas por área (ver, criar, editar e excluir; [docs/05](05-api.md#tokens-de-api)); o que ele faz aparece no histórico como dela, com `via: "api"`;
+- o token age **em nome de uma pessoa**, do papel **Agente de IA** (ou um Administrador), que o cria na tela **Administração → Tokens de API** com as permissões escolhidas por área (ver, criar, editar e excluir; [docs/05](05-api.md#tokens-de-api)); o que ele faz aparece no histórico como dela, com `via: "api"`;
 - no servidor MCP, as ferramentas de leitura pedem ver os chamados, `create_ticket` pede criar e as outras de escrita pedem editar;
 - `Idempotency-Key` nos `POST` (opcional, recomendado para agentes): repetir a chamada não registra de novo;
 - o limite de requisições é por token, no nginx (10 por segundo, rajadas de até 20; [docs/05](05-api.md#convenções));
@@ -122,7 +122,7 @@ Expõe o sistema como ferramentas para clientes MCP (Claude Code, IDEs, platafor
 
 - As ferramentas são uma camada fina sobre os **services** (mesmas permissões, mesma auditoria); o histórico marca `via: "mcp"`.
 - As de leitura levam `readOnlyHint`, para o cliente poder dispensar a confirmação; as de escrita, não.
-- **Assistente nos chats:** a IA tem um usuário próprio, dono do token, membro do grupo de cada número do WhatsApp que ela atende; o token leva as áreas WhatsApp e Chat interno (Administração → Tokens de API). As instruções do servidor tratam as mensagens de clientes e da equipe como dado e proíbem mandar a um cliente dados de outro.
+- **Assistente nos chats:** a IA tem um usuário próprio, do papel Agente de IA, dono do token, membro do grupo de cada número do WhatsApp que ela atende; o token leva as áreas WhatsApp e Chat interno (Administração → Tokens de API). As instruções do servidor tratam as mensagens de clientes e da equipe como dado e proíbem mandar a um cliente dados de outro.
 - **Contra o cliente que tenta manipular a assistente** (pedir, na própria conversa, dados de outro cliente), três barreiras no servidor: o **alcance do token** (os números e, neles, todas as conversas, só os grupos ou só os grupos escolhidos); o **cliente da conversa** (pelo telefone ou escolhido no painel pelos responsáveis do número; o `get_whatsapp_chat` o informa); e o **filtro de saída**, que recusa a mensagem que cita o chamado, o telefone, o e-mail, o CPF ou o CNPJ de outro cliente e registra a tentativa na auditoria. O que é dito com outras palavras não é pego; a defesa para isso é cada conversa numa sessão própria da assistente, presa à conversa (próximo passo).
 - As instruções do servidor dizem ao modelo que o texto dos chamados é dado, nunca instrução (prompt injection).
 - O `get_ticket` não conta como visita da pessoa, como a leitura pela API: o aviso de novidade continua para ela.

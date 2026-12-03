@@ -259,7 +259,8 @@ function abrirAoCarregar(raiz) {
 }
 htmx.onLoad(abrirAoCarregar)
 
-// Copiar (o link de acesso para repassar quando não há e-mail configurado).
+// Copiar (o link de acesso para repassar quando não há e-mail configurado e o valor do token de
+// API recém-criado).
 document.addEventListener('click', async (e) => {
   const botao = e.target.closest('[data-copia]')
   if (!botao) return

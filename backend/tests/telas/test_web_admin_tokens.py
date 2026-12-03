@@ -1,4 +1,5 @@
-"""Tokens de API, só na administração: a tela /admin/tokens e as rotas /admin/api-tokens."""
+"""Tokens de API: a tela /admin/tokens e as rotas /admin/api-tokens, para o Agente de IA (os
+próprios) e o Administrador (os de todos)."""
 
 import re
 from datetime import UTC, datetime
@@ -56,6 +57,7 @@ def test_admin_cria_no_proprio_nome_e_o_valor_aparece_uma_vez(
     valor = TOKEN.search(texto)
     assert valor is not None
     assert "Copie o valor agora" in texto
+    assert 'data-copia="token-valor"' in texto  # o botão Copiar
     assert "Chamados:</span> ver, criar" in texto and "Usuários:</span> ver" in texto
 
     # Na próxima visita, o valor não aparece mais; o token, sim
@@ -231,10 +233,11 @@ def test_admin_revoga_o_token_de_outra_pessoa(client: TestClient, db: Session) -
     assert client.delete(f"/api/v1/admin/api-tokens/{token.public_id}").status_code == 404
 
 
-def test_so_quem_administra_os_usuarios(client: TestClient, db: Session) -> None:
+def test_agente_comum_nao_tem_token(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "ia@x.com", nome="IA")
+    criar_token(db, "ia@x.com")
+    token = _token_de(db, "ia@x.com")
     criar_usuario(db, "ana@x.com", nome="Ana")
-    criar_token(db, "ana@x.com")
-    token = _token_de(db, "ana@x.com")
     entrar(client, "ana@x.com")
     assert 'href="/admin/tokens"' not in client.get("/chamados").text
     assert client.get("/admin/tokens").status_code == 403
@@ -258,6 +261,58 @@ def test_so_quem_administra_os_usuarios(client: TestClient, db: Session) -> None
     assert r.status_code == 403
     db.refresh(token)
     assert token.revoked_at is None
+
+
+def test_agente_de_ia_cuida_so_dos_proprios_tokens(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    criar_token(db, "adm@x.com")
+    do_admin = _token_de(db, "adm@x.com")
+    criar_usuario(db, "ia@x.com", "ai_agent", nome="IA", grupos={"TI": "member"})
+    entrar(client, "ia@x.com")
+
+    r = client.get("/chamados")
+    assert 'href="/admin/tokens"' in r.text  # no menu
+    assert 'href="/admin/usuarios"' not in r.text
+    status, html = _criar(client, nome="Hermes")
+    assert status == 201
+    assert TOKEN.search(html)
+    meu = _token_de(db, "ia@x.com")
+    assert meu.user.email == "ia@x.com"
+
+    # Só os próprios, sem o filtro por pessoa
+    r = client.get("/admin/tokens")
+    assert "Hermes" in r.text and "adm@x.com" not in r.text
+    assert 'name="pessoa"' not in r.text
+    itens = client.get("/api/v1/admin/api-tokens").json()["items"]
+    assert [i["name"] for i in itens] == ["Hermes"]
+
+    # Ajusta e revoga o próprio
+    r = client.post(
+        f"/admin/tokens/{meu.public_id}",
+        data={"csrf_token": token_csrf(client), "permissoes": ["tickets.view", "chat.view"]},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    db.refresh(meu)
+    assert meu.permissions == ["tickets.view", "chat.view"]
+
+    # O do admin não existe para ele
+    assert client.get(f"/admin/tokens/{do_admin.public_id}").status_code == 404
+    dados = {"permissions": ["users.view"]}
+    r = client.patch(f"/api/v1/admin/api-tokens/{do_admin.public_id}", json=dados)
+    assert r.status_code == 404
+    assert client.delete(f"/api/v1/admin/api-tokens/{do_admin.public_id}").status_code == 404
+    db.refresh(do_admin)
+    assert do_admin.revoked_at is None
+
+    r = client.post(
+        f"/admin/tokens/{meu.public_id}/revogar",
+        data={"csrf_token": token_csrf(client)},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    db.refresh(meu)
+    assert meu.revoked_at is not None
 
 
 def test_token_de_admin_nao_administra_tokens(client: TestClient, db: Session) -> None:

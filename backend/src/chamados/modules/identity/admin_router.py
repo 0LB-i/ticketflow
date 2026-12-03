@@ -29,7 +29,7 @@ from chamados.modules.tickets import service as tickets
 
 router = APIRouter(prefix="/users", tags=["usuários"])
 Admin = Annotated[Auth, Depends(require(P.ADMIN_USERS))]
-RoleCode = Literal["agent", "admin", "auditor", "client"]
+RoleCode = Literal["agent", "ai_agent", "admin", "auditor", "client"]
 # O mínimo vale depois de tirar os espaços: "  " viraria um nome vazio na tela e nos e-mails.
 FullName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
 

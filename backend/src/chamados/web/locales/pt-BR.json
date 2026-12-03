@@ -178,7 +178,8 @@
       "todas": "Todas"
     },
     "papeis": {
-      "agent": "Agente",
+      "agent": "Colaborador",
+      "ai_agent": "Agente de IA",
       "admin": "Administrador",
       "auditor": "Auditor",
       "client": "Cliente"

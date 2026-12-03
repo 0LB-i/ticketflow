@@ -29,7 +29,7 @@ A API REST é o **contrato principal** do sistema. A interface web usa as mesmas
 
 ### Tokens de API
 
-Desde 2026-10-23. Um token sempre age **em nome de um usuário**: passa pelas mesmas permissões e pela mesma visibilidade dele, e o que faz aparece no histórico e na auditoria como dele, com `via: "api"` no histórico. Só quem tem `admin.users` cria tokens (no próprio nome), vê os tokens ativos de todos, muda as permissões deles e revoga qualquer um, na tela **Administração → Tokens de API** (`/admin/tokens`) ou por `POST`/`GET /admin/api-tokens`, `PATCH /admin/api-tokens/{id}` (`{"permissions": [...]}`; o valor continua o mesmo) e `DELETE /admin/api-tokens/{id}` (só com a sessão da interface: nenhum token entra nessas rotas; o valor vem uma vez, no campo `token` da criação; validade de 1 a 365 dias, padrão 90, ou `null` para sem validade). Quem administra o servidor também pode usar o comando `chamados token` ([ARCHITECTURE 3.10](../ARCHITECTURE.md#310-comando-chamados-clipy)).
+Desde 2026-10-23. Um token sempre age **em nome de um usuário**: passa pelas mesmas permissões e pela mesma visibilidade dele, e o que faz aparece no histórico e na auditoria como dele, com `via: "api"` no histórico. **Só o Agente de IA e o Administrador têm token** (a permissão `api_token.own`, [docs/08](08-organizacao-e-permissoes.md#82-papéis-globais)): cada um cria no próprio nome, muda as permissões e revoga os próprios; quem tem `admin.users` vê, muda e revoga os de todas as pessoas (o de outra pessoa, para os outros, é 404). Tudo na tela **Administração → Tokens de API** (`/admin/tokens`) ou por `POST`/`GET /admin/api-tokens`, `PATCH /admin/api-tokens/{id}` (`{"permissions": [...]}`; o valor continua o mesmo) e `DELETE /admin/api-tokens/{id}` (só com a sessão da interface: nenhum token entra nessas rotas; o valor vem uma vez, no campo `token` da criação; validade de 1 a 365 dias, padrão 90, ou `null` para sem validade). Não há comando no servidor para criar tokens: só a tela.
 
 ```
 Authorization: Bearer tf_...
@@ -56,7 +56,7 @@ Cada token tem a lista `permissions`, com códigos `área.ação` (na criação,
 - **Nunca com token:** as rotas `/admin/api-tokens` e `PATCH /me`. Sem a permissão, a resposta é 403 "Este token de API não tem permissão para esta ação."
 - **Só pela interface:** sair e trocar a senha (403 com token). Enquanto a pessoa tem a senha provisória, o token dela recebe 403 em tudo, até ela trocá-la na tela.
 - **Leitura não conta como visita:** abrir um chamado com um token (`GET /tickets/{id}`) não apaga o aviso de novidade da pessoa (`has_news`), que continua até ela abrir o chamado na tela.
-- Token inválido, revogado, vencido ou de usuário inativo/excluído: 401. Desativar ou excluir a pessoa revoga os tokens dela: reativar a conta não os traz de volta. Requisições com token não usam cookie nem CSRF.
+- Token inválido, revogado, vencido, de usuário inativo/excluído ou de quem passou para um papel sem token (Colaborador, Auditor, Cliente): 401. Desativar ou excluir a pessoa revoga os tokens dela: reativar a conta não os traz de volta. Requisições com token não usam cookie nem CSRF.
 
 **Depois:** contas de serviço (`actor_kind = api_client` ou `ai`).
 

@@ -96,7 +96,7 @@ sequenceDiagram
 
 - O **backend** é o cliente OIDC confidencial. O navegador nunca recebe nem guarda tokens do provedor.
 - **Identificação do usuário:** primeiro pelo `sub` (`users.external_id`). No primeiro login, pelo e-mail, se `email_verified` for verdadeiro e o domínio estiver na lista permitida.
-- **Criação automática (JIT):** se o usuário não existir e o domínio for permitido, ele é criado com o papel padrão (Agente, sem grupo até o admin incluí-lo) e os mapeamentos são aplicados. Domínios fora da lista são recusados.
+- **Criação automática (JIT):** se o usuário não existir e o domínio for permitido, ele é criado com o papel padrão (Colaborador, sem grupo até o admin incluí-lo) e os mapeamentos são aplicados. Domínios fora da lista são recusados.
 - **Configuração** (tela de administração): URL do emissor (*issuer*), client ID, referência ao segredo, domínios permitidos, nomes das *claims* (nome, e-mail, grupos) e a opção "SSO obrigatório".
 - **Desligamento de colaborador:** desativado no provedor, ele não consegue mais entrar. Como as sessões têm duração limitada (9.7), o acesso termina em poucas horas. A sincronização ativa (SCIM) fica para o futuro.
 
@@ -109,12 +109,12 @@ O administrador associa grupos do Entra ID / Google / Keycloak a elementos do si
 | Grupo no provedor | Efeito no sistema |
 |-------------------|-------------------|
 | `GG-Chamados-Admins` | Papel **Administrador** |
-| `GG-TI-ServiceDesk` | Papel **Agente** + membro do grupo **TI – Service Desk** |
+| `GG-TI-ServiceDesk` | Papel **Colaborador** + membro do grupo **TI – Service Desk** |
 | `GG-TI-Infra-Coord` | Supervisor do grupo **TI – Infraestrutura** |
 | `GG-Auditoria` | Papel **Auditor** |
 
 - Os mapeamentos são aplicados **a cada login**. O que vem do provedor é marcado com `source = 'idp'`: se a pessoa sair do grupo no provedor, sai também do grupo no sistema. Vínculos feitos à mão (`source = 'manual'`) não são afetados.
-- Se uma pessoa estiver em mais de um grupo mapeado para papéis diferentes, vale o **papel mais alto**: Admin > Auditor > Agente.
+- Se uma pessoa estiver em mais de um grupo mapeado para papéis diferentes, vale o **papel mais alto**: Admin > Auditor > Colaborador.
 
 ## 9.7 Sessões
 

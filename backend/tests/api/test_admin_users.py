@@ -110,6 +110,16 @@ def test_criar_usuario_ja_como_membro_dos_grupos(client: TestClient, db: Session
     assert acoes == ["team.member_set", "team.member_set"]
 
 
+def test_criar_agente_de_ia_num_grupo(client: TestClient, db: Session) -> None:
+    _admin(client, db)
+    ti = grupo(db, "TI")
+    dados = {**NOVO_USUARIO, "role": "ai_agent", "team_ids": [str(ti.public_id)]}
+    r = client.post("/api/v1/users", json=dados)
+    assert r.status_code == 201, r.text
+    assert r.json()["role"] == "ai_agent"
+    assert [g["name"] for g in r.json()["teams"]] == ["TI"]
+
+
 def test_criar_usuario_em_grupo_inativo_e_recusado(client: TestClient, db: Session) -> None:
     _admin(client, db)
     ti = grupo(db, "TI")

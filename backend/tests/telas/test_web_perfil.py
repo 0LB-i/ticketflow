@@ -46,7 +46,7 @@ def test_menu_leva_ao_perfil(client: TestClient, db: Session) -> None:
     assert 'href="/perfil" role="menuitem"' in html
     html = client.get(URL).text
     assert "Meu perfil" in html and "Ana Souza" in html and "ana@exemplo.com" in html
-    assert "TI" in html and "(supervisor)" in html and "Agente" in html
+    assert "TI" in html and "(supervisor)" in html and "Colaborador" in html
 
 
 def test_salvar_os_dados(client: TestClient, db: Session) -> None:
