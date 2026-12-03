@@ -910,11 +910,14 @@ async def forward(
 
 @router.get(URL + "/conversa/{chat_id}/foto")
 async def avatar(chat_id: str, request: Request, page: LoggedPageDep, db: DB) -> FileResponse:
-    """A foto do contato ou do grupo (a URL leva `?v=` de quando foi olhada: muda com a foto)."""
+    """A foto do contato ou do grupo. A URL leva `?v=` com o hash do arquivo (`avatar_hash`): muda
+    com a foto, então o navegador a guarda sem perguntar de novo, como a do perfil."""
     chat = await _chat(page, db, chat_id)
     path = service.inside_media(media_dir(request.app.state.settings), chat.avatar_path)
     return FileResponse(
-        path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=604800"}
+        path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
 
 

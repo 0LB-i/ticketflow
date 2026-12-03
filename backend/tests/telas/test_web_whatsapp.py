@@ -680,6 +680,8 @@ def test_a_foto_do_contato_vem_da_ponte(
     assert f"/whatsapp/conversa/{maria.public_id}/foto?v=" in client.get("/whatsapp").text
     r = client.get(f"/whatsapp/conversa/{maria.public_id}/foto")
     assert r.status_code == 200 and r.content == b"\xff\xd8foto"
+    # A URL muda com a foto (`?v=` com o hash): o navegador a guarda sem perguntar de novo.
+    assert r.headers["cache-control"] == "private, max-age=31536000, immutable"
     # Olhada agora: não pede de novo.
     ponte.fotos.clear()
     rodar(settings, pedir)
