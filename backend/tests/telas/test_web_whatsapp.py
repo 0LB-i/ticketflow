@@ -1068,7 +1068,7 @@ def test_abrir_pela_lista_troca_so_a_conversa(
 
 
 def test_cada_pessoa_le_a_conversa_por_si(
-    client: TestClient, db: Session, settings: Settings
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
     criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
@@ -1092,6 +1092,20 @@ def test_cada_pessoa_le_a_conversa_por_si(
     assert _nao_lidas(db, chat) == {"ana@x.com": 1, "bia@x.com": 3}
     client.get(f"/whatsapp/conversa/{chat.public_id}")
     assert _nao_lidas(db, chat) == {"ana@x.com": 1}
+    # O que a Bia manda ao cliente é não lido para a Ana (como se cada uma tivesse o seu número),
+    # não para ela; a cópia que a ponte devolve não conta de novo.
+    r = client.post(
+        f"/whatsapp/conversa/{chat.public_id}/enviar",
+        data={"csrf_token": token_csrf(client), "texto": "Já vou ver"},
+    )
+    assert r.status_code == 200
+    assert _nao_lidas(db, chat) == {"ana@x.com": 2}
+    [(_, _, _, wa_id)] = ponte.enviadas
+    _chega(settings, _msg(canal, wa_id, "*Bia:*\nJá vou ver", from_me=True))
+    assert _nao_lidas(db, chat) == {"ana@x.com": 2}
+    # A mandada pelo celular do número conta para todos; a resposta automática, não.
+    _chega(settings, _msg(canal, "CEL1", "Pelo celular", from_me=True))
+    assert _nao_lidas(db, chat) == {"ana@x.com": 3, "bia@x.com": 1}
 
 
 def test_a_pre_carga_nao_marca_como_lida(
@@ -2241,6 +2255,7 @@ def test_resposta_automatica_fora_do_expediente_com_a_pausa(
     assert (resposta.body, resposta.status, resposta.author_id) == ("Já voltamos", "pending", None)
     job = db.scalar(select(Job.args).where(Job.task == "whatsapp.send"))
     assert job == {"message_id": resposta.id}
+    assert _nao_lidas(db, _conversa(db)) == {"ana@x.com": 2}  # a resposta automática não conta
 
     # Passada a pausa, responde de novo.
     chat = _conversa(db)

@@ -1037,6 +1037,30 @@ async def reorder_pins(db: AsyncSession, user_id: int, chat_ids: Sequence[uuid.U
     await db.commit()
 
 
+async def _count_unread(
+    db: AsyncSession, chat: WhatsAppChat, author_id: int | None = None, n: int = 1
+) -> None:
+    """`n` mensagens novas na conversa, não lidas para cada membro do grupo do número, menos quem
+    as mandou (`author_id`): a do cliente, a de outra pessoa do TicketFlow e a do celular contam
+    para todos os outros, como se cada um tivesse o seu número. A bloqueada não conta."""
+    if chat.blocked_at:
+        return
+    team = select(WhatsAppChannel.team_id).where(WhatsAppChannel.id == chat.channel_id)
+    members = select(TeamMember.user_id, literal(chat.id), literal(n)).where(
+        TeamMember.team_id == team.scalar_subquery()
+    )
+    if author_id is not None:
+        members = members.where(TeamMember.user_id != author_id)
+    await db.execute(
+        insert(WhatsAppUnread)
+        .from_select(["user_id", "chat_id", "count"], members)
+        .on_conflict_do_update(
+            index_elements=["user_id", "chat_id"],
+            set_={"count": WhatsAppUnread.count + n},
+        )
+    )
+
+
 async def mark_read(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> bool:
     """A conversa lida por `user_id` (só para ela: as não lidas dos outros ficam). Devolve se
     havia não lidas."""
@@ -1240,6 +1264,7 @@ async def _send_now(
     """Grava e manda já; sem a ponte, a fila tenta de novo."""
     db.add(message)
     chat.last_message_at = message.sent_at
+    await _count_unread(db, chat, message.author_id)
     await db.commit()
     await db.refresh(message, ["author"])
     try:
@@ -1386,6 +1411,7 @@ async def send_files(
         db.add(message)
         messages.append(message)
     chat.last_message_at = now
+    await _count_unread(db, chat, auth.user.id, len(messages))
     await db.flush()
     # Subir um arquivo grande ao WhatsApp leva minutos: vai sempre pela fila do worker.
     for message in messages:
@@ -1467,6 +1493,7 @@ async def send_voice(
     )
     db.add(message)
     chat.last_message_at = now
+    await _count_unread(db, chat, auth.user.id)
     await db.flush()
     _queue_send(db, message)
     await db.commit()
@@ -1526,6 +1553,7 @@ async def forward(
         db.add(copy)
         copies.append(copy)
         target.last_message_at = now
+        await _count_unread(db, target, auth.user.id)
     await db.flush()
     for copy in copies:
         _queue_send(db, copy)
@@ -1831,21 +1859,12 @@ async def _ingest_message(
         return  # já estava guardada (a cópia do que enviamos daqui, ou um evento repetido)
     if chat.last_message_at is None or sent_at > chat.last_message_at:
         chat.last_message_at = sent_at
-    if not event.get("from_me") and not event.get("history") and not chat.blocked_at:
-        # Não lida para cada pessoa do grupo do número (cada uma a lê por si).
-        await db.execute(
-            insert(WhatsAppUnread)
-            .from_select(
-                ["user_id", "chat_id", "count"],
-                select(TeamMember.user_id, literal(chat.id), literal(1)).where(
-                    TeamMember.team_id == channel.team_id
-                ),
-            )
-            .on_conflict_do_update(
-                index_elements=["user_id", "chat_id"],
-                set_={"count": WhatsAppUnread.count + 1},
-            )
-        )
+    if event.get("history"):
+        return
+    # A do cliente e a mandada pelo celular do número: não lidas para todos do grupo (as enviadas
+    # daqui contam no envio; a cópia que a ponte devolve parou acima).
+    await _count_unread(db, chat)
+    if not event.get("from_me") and not chat.blocked_at:
         await _auto_reply(db, channel, chat, sent_at)
 
 
@@ -2632,6 +2651,7 @@ async def run_broadcast(db: AsyncSession, broadcast_id: int) -> None:
         db.add_all(messages)
         per_group.append(messages)
         group.last_message_at = now
+        await _count_unread(db, group, broadcast.created_by_id, len(messages))
     await db.flush()
     # Um grupo de cada vez, com o tempo sorteado antes do próximo; no mesmo grupo (o texto e o
     # áudio), um segundo entre as duas. Um envio antigo, de antes do mínimo, vale o mínimo.

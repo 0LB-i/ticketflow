@@ -150,9 +150,9 @@ class WhatsAppChat(Base):
 
 
 class WhatsAppUnread(Base):
-    """As mensagens não lidas de cada pessoa numa conversa (sem linha: nenhuma). A mensagem que
-    chega conta para cada membro do grupo do número; abrir a conversa apaga só a linha de quem
-    abriu (migração 0002)."""
+    """As mensagens não lidas de cada pessoa numa conversa (sem linha: nenhuma). Cada mensagem nova
+    conta para cada membro do grupo do número, menos quem a mandou (service._count_unread); abrir
+    a conversa apaga só a linha de quem abriu (migração 0002)."""
 
     __tablename__ = "whatsapp_unread"
 
