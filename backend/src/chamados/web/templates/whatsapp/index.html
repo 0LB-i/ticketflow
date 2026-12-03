@@ -38,11 +38,11 @@
     <h1 id="conversas-titulo" class="sr-only">{{ t("whatsapp.titulo") }}</h1>
     {{ sources("whatsapp", interno_nao_lidas, whatsapp_nao_lidas) }}
     {%- if channels | length > 1 %}
-    <form method="get" action="/whatsapp" class="border-b border-border px-3 pt-3">
+    <form method="get" action="/whatsapp" data-envia-ao-mudar class="border-b border-border px-3 pt-3">
       <input type="hidden" name="filtro" value="{{ filtro }}">
       <input type="hidden" name="ordem" value="{{ ordem }}">
       <label for="numero" class="sr-only">{{ t("whatsapp.numero") }}</label>
-      <select id="numero" name="numero" data-envia-ao-mudar class="mb-3 h-9 w-full rounded-md border border-border-input bg-surface px-3 text-fg">
+      <select id="numero" name="numero" class="mb-3 h-9 w-full rounded-md border border-border-input bg-surface px-3 text-fg">
         {%- for c in channels %}
         <option value="{{ c.public_id }}"{% if channel and c.id == channel.id %} selected{% endif %}>{{ c.name }}</option>
         {%- endfor %}
