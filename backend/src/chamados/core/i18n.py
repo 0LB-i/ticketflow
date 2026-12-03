@@ -295,8 +295,8 @@ EN: dict[str, str] = {
     "Não foi possível obter a localização.": "Could not get the location.",
     "Escreva a resposta automática para ligá-la.": "Write the automatic reply to turn it on.",
     "A pausa precisa ser de 1 a 1440 minutos.": "The pause must be from 1 to 1440 minutes.",
-    "O intervalo entre os grupos precisa ser de 3 a 600 segundos.": (
-        "The interval between groups must be from 3 to 600 seconds."
+    "O intervalo máximo entre os grupos precisa ser de 5 a 600 segundos.": (
+        "The maximum interval between groups must be from 5 to 600 seconds."
     ),
     "Escolha uma data e hora no futuro para o envio.": "Choose a future date and time to send.",
     "Este número ainda não tem grupos para receber a mensagem.": (

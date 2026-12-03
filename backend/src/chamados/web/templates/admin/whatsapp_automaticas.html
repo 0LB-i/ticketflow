@@ -71,7 +71,8 @@
       </fieldset>
       <div class="flex flex-col gap-1">
         <label for="grupos-intervalo" class="font-medium">{{ t("whatsappAdmin.automaticas.intervalo") }}</label>
-        <input id="grupos-intervalo" name="intervalo" type="number" min="3" max="600" required value="{{ broadcast_form.intervalo }}" class="h-10 w-32 rounded-md border border-border-input bg-surface px-3 text-fg">
+        <input id="grupos-intervalo" name="intervalo" type="number" min="{{ interval_min }}" max="600" required value="{{ broadcast_form.intervalo }}" aria-describedby="grupos-intervalo-dica" class="h-10 w-32 rounded-md border border-border-input bg-surface px-3 text-fg">
+        <p id="grupos-intervalo-dica" class="text-sm text-muted">{{ t("whatsappAdmin.automaticas.intervaloDica", min=interval_min) }}</p>
       </div>
       <div><button type="submit" class="{{ button_class() }}"{% if not groups %} disabled{% endif %}>{{ t("whatsappAdmin.automaticas.enviar") }}</button></div>
     </form>

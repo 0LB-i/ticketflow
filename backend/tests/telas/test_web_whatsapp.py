@@ -2160,14 +2160,14 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
         _msg(canal, "G2", "Oi", jid=outro_grupo, chat_name="Beta"),
         _msg(canal, "C1", "Oi"),
     )
-    r = client.post(url, data={"csrf_token": token, "texto": "Aviso", "intervalo": "1"})
-    assert r.status_code == 422 and "de 3 a 600 segundos" in r.text
+    r = client.post(url, data={"csrf_token": token, "texto": "Aviso", "intervalo": "4"})
+    assert r.status_code == 422 and "de 5 a 600 segundos" in r.text
     passado = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
-    dados = {"csrf_token": token, "texto": "Aviso", "intervalo": "5", "quando": "agendar"}
+    dados = {"csrf_token": token, "texto": "Aviso", "intervalo": "8", "quando": "agendar"}
     r = client.post(url, data={**dados, "data": passado})
     assert r.status_code == 422 and "no futuro" in r.text
 
-    # Agora: na hora, uma mensagem em cada grupo, espaçadas pelo intervalo.
+    # Agora: na hora, uma mensagem em cada grupo, espaçadas por um tempo sorteado de 5 s ao máximo.
     r = client.post(url, data={**dados, "quando": "agora"}, follow_redirects=False)
     assert r.status_code == 303
     agora = db.scalar(select(WhatsAppBroadcast))
@@ -2187,7 +2187,7 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
     ).all()
     assert [m.body for m in enviadas] == ["Aviso", "Aviso"]
     vezes = sorted(j.run_after for j in db.scalars(select(Job).where(Job.task == "whatsapp.send")))
-    assert (vezes[1] - vezes[0]).total_seconds() == 5
+    assert 5 <= (vezes[1] - vezes[0]).total_seconds() <= 8
     assert db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_broadcast.created"))
 
     # Agendada: aparece na lista e cancela; na hora, a tarefa não faz nada.

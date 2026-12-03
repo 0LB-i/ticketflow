@@ -1267,7 +1267,8 @@
       "agora": "Now",
       "agendar": "Schedule for",
       "data": "Send date and time",
-      "intervalo": "Interval between groups (seconds)",
+      "intervalo": "Maximum interval between groups (seconds)",
+      "intervaloDica": "Before each group, waits a random time between {min} seconds and this maximum.",
       "enviar": "Send to groups",
       "envios": "Sends to groups",
       "status": {

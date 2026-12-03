@@ -229,8 +229,10 @@ BROADCAST_STATUSES = ("scheduled", "sent", "canceled")
 
 class WhatsAppBroadcast(Base):
     """Uma mensagem para todos os grupos do número, agora ou agendada (`scheduled_at`): na hora,
-    a tarefa `whatsapp.broadcast` põe uma mensagem em cada grupo na fila, com `interval_seconds`
-    entre uma e outra (o WhatsApp desconfia de muitas de uma vez). `groups`: para quantos foi."""
+    a tarefa `whatsapp.broadcast` põe uma mensagem em cada grupo na fila, com um tempo sorteado
+    entre uma e outra, de 5 s (`service.INTERVAL_MIN`) a `interval_seconds` (o WhatsApp desconfia
+    de muitas de uma vez; o 3 do CHECK é dos envios de antes do sorteio). `groups`: para quantos
+    foi."""
 
     __tablename__ = "whatsapp_broadcasts"
     __table_args__ = (

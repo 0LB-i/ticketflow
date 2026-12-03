@@ -104,7 +104,7 @@ NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
 EDIT_TOO_OLD = "O WhatsApp só deixa editar até 15 minutos depois do envio."
 AUTO_REPLY_REQUIRED = "Escreva a resposta automática para ligá-la."
 AUTO_PAUSE_INVALID = "A pausa precisa ser de 1 a 1440 minutos."
-INTERVAL_INVALID = "O intervalo entre os grupos precisa ser de 3 a 600 segundos."
+INTERVAL_INVALID = "O intervalo máximo entre os grupos precisa ser de 5 a 600 segundos."
 WHEN_INVALID = "Escolha uma data e hora no futuro para o envio."
 NO_GROUPS = "Este número ainda não tem grupos para receber a mensagem."
 BROADCAST_NOT_FOUND = "Envio não encontrado."
@@ -2285,7 +2285,11 @@ async def disconnect(
 
 AUTO_TEXT_MAX = MAX_TEXT
 BROADCASTS = 20  # os últimos envios na página do número
-INTERVAL_DEFAULT = 10  # segundos entre um grupo e outro
+# Entre um grupo e outro, um tempo sorteado do mínimo (fixo) ao máximo escolhido no envio, para o
+# WhatsApp não ver um ritmo de robô.
+INTERVAL_MIN = 5  # segundos
+INTERVAL_DEFAULT = 10  # o máximo sugerido, em segundos
+INTERVAL_MAX = 600
 
 
 async def set_auto_reply(
@@ -2402,7 +2406,7 @@ async def create_broadcast(
 ) -> WhatsAppBroadcast:
     """Uma mensagem para todos os grupos do número, agora (`when` nulo) ou na data e hora, com a
     foto, o vídeo ou o áudio (`media`, já guardado). Na hora, a tarefa `whatsapp.broadcast` a põe
-    na fila de cada grupo, espaçadas por `interval`."""
+    na fila de cada grupo, espaçadas por um tempo sorteado de `INTERVAL_MIN` a `interval`."""
     text = text.strip()
     if not text and media is None:
         raise HTTPException(422, EMPTY)
@@ -2412,7 +2416,7 @@ async def create_broadcast(
         seconds = int(interval)
     except ValueError:
         raise HTTPException(422, INTERVAL_INVALID) from None
-    if not 3 <= seconds <= 600:
+    if not INTERVAL_MIN <= seconds <= INTERVAL_MAX:
         raise HTTPException(422, INTERVAL_INVALID)
     now = datetime.now(UTC)
     if when is not None and when <= now:
@@ -2485,8 +2489,9 @@ async def cancel_broadcast(
 
 async def run_broadcast(db: AsyncSession, broadcast_id: int) -> None:
     """Tarefa da fila (whatsapp.broadcast), na hora do envio: uma mensagem em cada grupo, com o
-    nome de quem criou (a assinatura, como no envio comum) e o intervalo entre uma e outra (cada
-    uma é uma tarefa whatsapp.send que só roda na sua vez). Cancelado ou já feito, nada."""
+    nome de quem criou (a assinatura, como no envio comum) e, entre uma e outra, um tempo sorteado
+    de `INTERVAL_MIN` ao máximo do envio (cada uma é uma tarefa whatsapp.send que só roda na sua
+    vez). Cancelado ou já feito, nada."""
     broadcast = await db.scalar(
         select(WhatsAppBroadcast)
         .where(WhatsAppBroadcast.id == broadcast_id)
@@ -2511,10 +2516,15 @@ async def run_broadcast(db: AsyncSession, broadcast_id: int) -> None:
         per_group.append(messages)
         group.last_message_at = now
     await db.flush()
-    # Um grupo de cada vez; no mesmo grupo (o texto e o áudio), um segundo entre as duas.
+    # Um grupo de cada vez, com o tempo sorteado antes do próximo; no mesmo grupo (o texto e o
+    # áudio), um segundo entre as duas. Um envio antigo, de antes do mínimo, vale o mínimo.
+    top = max(INTERVAL_MIN, broadcast.interval_seconds)
+    offset = 0
     for i, messages in enumerate(per_group):
+        if i:
+            offset += INTERVAL_MIN + secrets.randbelow(top - INTERVAL_MIN + 1)
         for j, message in enumerate(messages):
-            run_after = now + timedelta(seconds=i * broadcast.interval_seconds + j)
+            run_after = now + timedelta(seconds=offset + j)
             jobs.enqueue_at(db, run_after, "whatsapp.send", message_id=message.id)
     broadcast.status = "sent"
     broadcast.sent_at = now

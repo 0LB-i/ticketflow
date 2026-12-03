@@ -267,6 +267,7 @@ async def _automatic(
         broadcast_form=broadcast_form
         or {"texto": "", "quando": "agora", "data": "", "intervalo": str(service.INTERVAL_DEFAULT)},
         broadcast_error=broadcast_error,
+        interval_min=service.INTERVAL_MIN,
     )
 
 
