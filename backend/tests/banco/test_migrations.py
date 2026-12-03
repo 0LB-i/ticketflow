@@ -148,3 +148,39 @@ def test_0076_espaco_livre_para_os_ticks(db: Session, database_url: str) -> None
     assert opcoes() is None
     command.upgrade(cfg, "head")
     assert opcoes() == ["fillfactor=90"]
+
+
+@pytest.mark.usefixtures("migracoes")
+def test_0079_indices_do_chat(db: Session, database_url: str) -> None:
+    """Um único índice com o `wa_id` nas mensagens; nas conversas, sem o índice do
+    `last_message_at` e com espaço livre para os UPDATEs de cada mensagem que chega."""
+
+    def estado() -> tuple[set[str], object]:
+        db.rollback()
+        indices = set(
+            db.scalars(
+                text(
+                    "SELECT indexname FROM pg_indexes WHERE tablename IN"
+                    " ('whatsapp_messages', 'whatsapp_chats')"
+                )
+            )
+        )
+        opcoes = db.scalar(
+            text("SELECT reloptions FROM pg_class WHERE oid = 'whatsapp_chats'::regclass")
+        )
+        return indices & (ANTES_DA_0079 | DEPOIS_DA_0079), opcoes
+
+    assert estado() == (DEPOIS_DA_0079, ["fillfactor=80"])
+    cfg = alembic_config(database_url)
+    command.downgrade(cfg, "0078")
+    assert estado() == (ANTES_DA_0079, None)
+    command.upgrade(cfg, "head")
+    assert estado() == (DEPOIS_DA_0079, ["fillfactor=80"])
+
+
+ANTES_DA_0079 = {
+    "whatsapp_messages_chat_id_wa_id_key",
+    "whatsapp_messages_wa_id_idx",
+    "whatsapp_chats_recent_idx",
+}
+DEPOIS_DA_0079 = {"whatsapp_messages_wa_id_chat_id_key"}

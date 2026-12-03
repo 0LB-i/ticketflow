@@ -113,8 +113,10 @@ class WhatsAppChat(Base):
     __tablename__ = "whatsapp_chats"
     __table_args__ = (
         UniqueConstraint("channel_id", "jid"),
-        # A lista de conversas: as mais recentes primeiro.
-        Index("whatsapp_chats_recent_idx", "channel_id", text("last_message_at DESC NULLS LAST")),
+        # Sem índice no `last_message_at` e com 20% de cada página livres: cada mensagem que chega
+        # muda o `unread` e o `last_message_at`, e o UPDATE fica na mesma página, sem reescrever
+        # os índices (migração 0079). A lista começa pelas fixadas e não usaria o índice.
+        {"postgresql_with": {"fillfactor": 80}},
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -171,13 +173,13 @@ class WhatsAppMessage(Base):
 
     __tablename__ = "whatsapp_messages"
     __table_args__ = (
-        UniqueConstraint("chat_id", "wa_id"),
+        # Uma vez por conversa; com o `wa_id` primeiro, serve também aos ticks e aos arquivos
+        # baixados, que chegam só com o id do WhatsApp (sem a conversa). Migração 0079.
+        UniqueConstraint("wa_id", "chat_id"),
         CheckConstraint(f"kind IN {KINDS}", name="kind"),
         CheckConstraint(f"status IN {STATUSES}", name="status"),
         # A conversa aberta: as mensagens da mais nova para trás.
         Index("whatsapp_messages_chat_idx", "chat_id", text("sent_at DESC"), text("id DESC")),
-        # Os ticks e os arquivos baixados chegam só com o id do WhatsApp (sem a conversa).
-        Index("whatsapp_messages_wa_id_idx", "wa_id"),
         # O último nome com que cada um mandou mensagem (o painel lateral).
         Index(
             "whatsapp_messages_sender_idx",
