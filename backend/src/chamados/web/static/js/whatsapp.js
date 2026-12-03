@@ -168,10 +168,23 @@ document.addEventListener('scroll', (e) => {
   })
 }, true)
 
+// O menu de uma mensagem abre alinhado à direita da seta; num balão curto à esquerda ele passaria
+// da borda da conversa e ficaria cortado: aí abre alinhado à esquerda.
+function encaixarMenu (details) {
+  const menu = details.querySelector(':scope > [role="menu"]')
+  if (!menu) return
+  menu.classList.replace('left-0', 'right-0')
+  const limite = document.getElementById('mensagens').getBoundingClientRect().left
+  if (menu.getBoundingClientRect().left < limite) menu.classList.replace('right-0', 'left-0')
+}
+
 // Abrir ou fechar o menu de uma mensagem esconde ou mostra o botão (o toggle não sobe).
 // Fechar o menu de uma conversa: a atualização da lista que ele segurou.
 document.addEventListener('toggle', (e) => {
-  if (e.target.matches?.('#mensagens details[data-menu]')) atualizarBotaoDoFim()
+  if (e.target.matches?.('#mensagens details[data-menu]')) {
+    if (e.target.open) encaixarMenu(e.target)
+    atualizarBotaoDoFim()
+  }
   if (listaAdiada && !e.target.open && e.target.matches?.('#conversas details[data-menu]')) atualizarTela(true, false)
 }, true)
 
