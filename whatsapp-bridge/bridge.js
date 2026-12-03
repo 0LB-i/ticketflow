@@ -42,7 +42,7 @@ import pino from 'pino';
 import QRCode from 'qrcode';
 
 import { authorJids, FORWARDED, isGroup, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
-import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeSerialQueue, mediaContent, resolveInside } from './media.js';
+import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeDownloadLanes, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
 const DIR = process.env.WHATSAPP_DIR || '/var/lib/ticketflow/whatsapp';
@@ -137,17 +137,21 @@ async function withPhones(sock, msg, event) {
   return lid?.endsWith('@lid') && !event.jid.endsWith('@lid') ? { lid, pn: event.jid } : null;
 }
 
-// Downloads da mídia que chega, um de cada vez e fora do caminho das mensagens: a mensagem aparece
-// na hora, e o arquivo chega depois (evento `media`). Uma ponte reiniciada no meio perde os que
-// estavam na fila (a mensagem fica com "mídia não baixada").
+// Downloads da mídia que chega, fora do caminho das mensagens: a mensagem aparece na hora, e o
+// arquivo chega depois (evento `media`). Os pequenos numa fila e os grandes noutra
+// (makeDownloadLanes): um vídeo grande não segura as fotos e os áudios das outras conversas. Uma
+// ponte reiniciada no meio perde os que estavam na fila (a mensagem fica com "mídia não baixada").
 // O prazo do idleGuard chega como AbortError, com o motivo na causa.
-const downloads = makeSerialQueue((error) => log('erro_ao_baixar', { error: String(error), cause: error?.cause ? String(error.cause) : undefined }));
+const downloads = makeDownloadLanes((error) => log('erro_ao_baixar', { error: String(error), cause: error?.cause ? String(error.cause) : undefined }));
+// Os arquivos baixando agora: a mesma mensagem que chega de novo no meio (o histórico e a
+// mensagem ao vivo) não grava o mesmo .part ao mesmo tempo; o primeiro download manda o evento.
+const downloading = new Set();
 const DOWNLOAD_IDLE_MS = 60_000; // sem chegar nenhum dado por isto, o download desiste
 
 function download(id, channel, msg, event) {
   if (!MEDIA_KINDS.has(event.kind)) return;
   if (event.history && (!event.size || event.size > HISTORY_MAX)) return;
-  downloads(async () => {
+  downloads(event.size, async () => {
     if (!diskOk(DIR)) {
       log('disco_quase_cheio', { channel: id });
       return;
@@ -159,6 +163,8 @@ function download(id, channel, msg, event) {
     // quem mandou não troca em silêncio o arquivo de uma mensagem antiga repetindo o id dela.
     // Baixa ao lado e só troca no fim: um download que falha não deixa um arquivo cortado.
     if (!existsSync(file)) {
+      if (downloading.has(file)) return;
+      downloading.add(file);
       const part = `${file}.part`;
       const guard = idleGuard(DOWNLOAD_IDLE_MS);
       try {
@@ -172,6 +178,7 @@ function download(id, channel, msg, event) {
         throw error;
       } finally {
         guard.done();
+        downloading.delete(file);
       }
     }
     queue.push({

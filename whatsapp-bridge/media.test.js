@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { PassThrough, Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
-import { avatarPath, diskOk, idleGuard, incomingPath, mediaContent, resolveInside } from './media.js';
+import { avatarPath, diskOk, idleGuard, incomingPath, makeDownloadLanes, makeLimitedQueue, mediaContent, resolveInside, SMALL_AT_ONCE, SMALL_MAX } from './media.js';
 
 test('caminhos vindos do TicketFlow ficam dentro da pasta de mídia', () => {
   assert.equal(resolveInside('/m', 'out/c1/a.pdf'), '/m/out/c1/a.pdf');
@@ -89,4 +89,56 @@ test('download que continua chegando passa do prazo sem desistir', async () => {
   const stream = await guard.until(Promise.resolve(Readable.from(devagar())));
   await pipeline(stream, guard.watch, sink(), { signal: guard.signal });
   guard.done();
+});
+
+// Uma tarefa que só termina quando o teste manda (`finish`), e anota quando começou.
+function controlled(started, name) {
+  let finish;
+  const done = new Promise((resolve) => { finish = resolve; });
+  return { finish, job: () => { started.push(name); return done; } };
+}
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a fila roda até o limite ao mesmo tempo, na ordem, e segue depois de um erro', async () => {
+  const started = [];
+  const errors = [];
+  const run = makeLimitedQueue(2, (error) => errors.push(error.message));
+  const [a, b, c] = ['a', 'b', 'c'].map((name) => controlled(started, name));
+  run(a.job);
+  run(b.job);
+  const third = run(c.job);
+  run(() => { started.push('falha'); throw new Error('quebrou'); });
+  await tick();
+  assert.deepEqual(started, ['a', 'b']); // a terceira espera uma vaga
+  a.finish();
+  await tick();
+  assert.deepEqual(started, ['a', 'b', 'c']);
+  b.finish();
+  c.finish();
+  await third;
+  await tick();
+  assert.deepEqual(started, ['a', 'b', 'c', 'falha']);
+  assert.deepEqual(errors, ['quebrou']);
+});
+
+test('o arquivo pequeno não espera o grande, e o de tamanho desconhecido vai com os grandes', async () => {
+  const started = [];
+  const download = makeDownloadLanes(() => {});
+  const video = controlled(started, 'video');
+  const semTamanho = controlled(started, 'sem tamanho');
+  download(SMALL_MAX + 1, video.job);
+  download(null, semTamanho.job);
+  const fotos = Array.from({ length: SMALL_AT_ONCE + 1 }, (_, i) => controlled(started, `foto${i}`));
+  for (const foto of fotos) download(1000, foto.job);
+  await tick();
+  // O vídeo baixando segura só o de tamanho desconhecido; as fotos, SMALL_AT_ONCE de cada vez.
+  assert.deepEqual(started, ['video', ...fotos.slice(0, SMALL_AT_ONCE).map((_, i) => `foto${i}`)]);
+  fotos[0].finish();
+  await tick();
+  assert.ok(started.includes(`foto${SMALL_AT_ONCE}`) && !started.includes('sem tamanho'));
+  video.finish();
+  await tick();
+  assert.ok(started.includes('sem tamanho'));
+  for (const foto of fotos) foto.finish();
+  semTamanho.finish();
 });

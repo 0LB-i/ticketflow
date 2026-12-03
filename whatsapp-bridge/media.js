@@ -91,11 +91,46 @@ export function idleGuard(ms) {
   };
 }
 
-// Uma fila simples: os downloads um de cada vez, sem segurar as mensagens.
-export function makeSerialQueue(onError) {
-  let tail = Promise.resolve();
-  return (job) => {
-    tail = tail.then(job).catch(onError);
-    return tail;
+// Uma fila que roda até `limit` tarefas ao mesmo tempo, na ordem em que entraram, sem segurar as
+// mensagens. O erro de uma vai para `onError` e a fila continua.
+export function makeLimitedQueue(limit, onError) {
+  let running = 0;
+  const waiting = [];
+  const next = () => {
+    while (running < limit && waiting.length) {
+      const { job, resolve } = waiting.shift();
+      running += 1;
+      Promise.resolve()
+        .then(job)
+        .catch(onError)
+        .finally(() => {
+          running -= 1;
+          resolve();
+          next();
+        });
+    }
   };
+  return (job) =>
+    new Promise((resolve) => {
+      waiting.push({ job, resolve });
+      next();
+    });
+}
+
+// Uma de cada vez (as fotos dos contatos).
+export function makeSerialQueue(onError) {
+  return makeLimitedQueue(1, onError);
+}
+
+// Os downloads da mídia que chega, em duas filas: um vídeo grande leva minutos para baixar, e as
+// fotos, os áudios e as figurinhas (até SMALL_MAX) não esperam por ele. Os pequenos vão
+// SMALL_AT_ONCE de cada vez (o histórico do pareamento traz centenas); os grandes, e os de tamanho
+// desconhecido, um de cada vez.
+export const SMALL_MAX = 5 * 1024 * 1024;
+export const SMALL_AT_ONCE = 2;
+
+export function makeDownloadLanes(onError) {
+  const small = makeLimitedQueue(SMALL_AT_ONCE, onError);
+  const large = makeLimitedQueue(1, onError);
+  return (size, job) => (size > 0 && size <= SMALL_MAX ? small : large)(job);
 }
