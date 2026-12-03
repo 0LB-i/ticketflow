@@ -115,7 +115,9 @@ def database_url() -> str:
     if WORKER:
         _criar_banco_do_worker()
     cfg = alembic_config(TEST_DATABASE_URL)
-    head = ScriptDirectory.from_config(cfg).get_current_head()
+    script = ScriptDirectory.from_config(cfg)
+    head = script.get_current_head()
+    conhecidas = {r.revision for r in script.walk_revisions()}
     assinatura = _assinatura_das_migracoes()
     engine = create_engine(TEST_DATABASE_URL)
     with engine.begin() as conn:
@@ -140,7 +142,14 @@ def database_url() -> str:
             if existentes:
                 conn.execute(text(f"TRUNCATE {', '.join(existentes)} RESTART IDENTITY CASCADE"))
     if not em_dia:
-        command.downgrade(cfg, "base")
+        if marca is not None and marca[0] not in conhecidas:
+            # Numa revisão que o código não conhece (a cadeia de antes da consolidação das
+            # migrações): não dá para descer por ela; o schema é recriado do zero.
+            with engine.begin() as conn:
+                conn.exec_driver_sql("DROP SCHEMA public CASCADE")
+                conn.exec_driver_sql("CREATE SCHEMA public")
+        else:
+            command.downgrade(cfg, "base")
         command.upgrade(cfg, "head")
         with engine.begin() as conn:
             marca_nova = f"{assinatura} {conn.scalar(text(STATUS))}"

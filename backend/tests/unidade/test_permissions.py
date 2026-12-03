@@ -94,13 +94,11 @@ def test_clientes_so_pelo_grupo_marcado() -> None:
 
 
 def test_papeis_da_migracao_batem_com_o_catalogo() -> None:
-    # Os papéis do sistema e as permissões que a migração base grava em roles.permissions,
-    # menos as que a 0050 tirou.
-    papeis = _migracao("0047_base.py").SYSTEM_ROLES
-    removidas = set(_migracao("0050_sem_observadores.py").REMOVED_PERMISSIONS)
+    # Os papéis do sistema e as permissões que a migração base grava em roles.permissions.
+    papeis = _migracao("0001_base.py").SYSTEM_ROLES
     assert {codigo for codigo, _, _ in papeis} == set(ROLES)
     for codigo, _, permissoes in papeis:
-        assert set(permissoes) - removidas == {str(p) for p in ROLES[codigo]}, codigo
+        assert set(permissoes) == {str(p) for p in ROLES[codigo]}, codigo
 
 
 def test_papel_cliente_nao_tem_nenhuma_permissao() -> None:

@@ -115,7 +115,7 @@ class WhatsAppChat(Base):
         UniqueConstraint("channel_id", "jid"),
         # Sem índice no `last_message_at` e com 20% de cada página livres: cada mensagem que chega
         # muda o `unread` e o `last_message_at`, e o UPDATE fica na mesma página, sem reescrever
-        # os índices (migração 0079). A lista começa pelas fixadas e não usaria o índice.
+        # os índices (migração base). A lista começa pelas fixadas e não usaria o índice.
         {"postgresql_with": {"fillfactor": 80}},
     )
 
@@ -174,7 +174,7 @@ class WhatsAppMessage(Base):
     __tablename__ = "whatsapp_messages"
     __table_args__ = (
         # Uma vez por conversa; com o `wa_id` primeiro, serve também aos ticks e aos arquivos
-        # baixados, que chegam só com o id do WhatsApp (sem a conversa). Migração 0079.
+        # baixados, que chegam só com o id do WhatsApp (sem a conversa). Migração base.
         UniqueConstraint("wa_id", "chat_id"),
         CheckConstraint(f"kind IN {KINDS}", name="kind"),
         CheckConstraint(f"status IN {STATUSES}", name="status"),
@@ -188,7 +188,7 @@ class WhatsAppMessage(Base):
             postgresql_where=text("sender_name IS NOT NULL"),
         ),
         # 10% de cada página livres para os ticks: o UPDATE do status fica na mesma página, sem
-        # entrar de novo nos índices (migração 0076).
+        # entrar de novo nos índices (migração base).
         {"postgresql_with": {"fillfactor": 90}},
     )
 

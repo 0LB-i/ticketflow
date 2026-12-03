@@ -24,7 +24,7 @@ AREAS: dict[str, tuple[str, ...]] = {
 ACTIONS = ("view", "create", "edit", "delete")
 PERMISSIONS = frozenset(f"{area}.{action}" for area, actions in AREAS.items() for action in actions)
 
-# O acesso dos escopos antigos (`read` e `write`), que a migração 0051 converteu, e o do
+# O acesso dos escopos antigos (`read` e `write`, de antes das permissões por área) e o do
 # `chamados token create` (com e sem `--read-only`).
 READ_ONLY = ("tickets.view", "reports.view")
 READ_WRITE = ("tickets.view", "tickets.create", "tickets.edit", "tickets.delete", "reports.view")

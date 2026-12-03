@@ -370,7 +370,7 @@ async def search_messages(
     db: AsyncSession, channel: WhatsAppChannel, search: str, where: Any = None
 ) -> list[tuple[WhatsAppMessage, WhatsAppChat]]:
     """As mensagens do número com o texto (sem diferença de acentos), das mais novas para trás,
-    cada uma com a conversa. Pelo índice trigram do texto sem acentos (migração 0071; a mesma
+    cada uma com a conversa. Pelo índice trigram do texto sem acentos (da migração base; a mesma
     `immutable_unaccent` dos dois lados), numa passada só: as que têm o texto primeiro (CTE
     MATERIALIZED), depois as do número. Junto com o filtro do número, o PostgreSQL usava o índice
     uma vez por conversa: com 300 conversas e 90 mil mensagens, 1,4 s num texto raro e 8 s num
@@ -1994,7 +1994,8 @@ async def _ingest_avatar(
     db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any], media: Path
 ) -> None:
     """A ponte olhou a foto da conversa: o caminho na pasta media, ou nulo sem foto. A mesma foto
-    olhada de novo só muda `avatar_checked_at`, que não avisa a tela (migração 0072)."""
+    olhada de novo só muda `avatar_checked_at`, que não avisa a tela (o gatilho
+    whatsapp_chats_notify_update)."""
     if event.get("jid"):
         path = str(event["path"]) if event.get("path") else None
         await db.execute(

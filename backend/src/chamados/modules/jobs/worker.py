@@ -39,7 +39,7 @@ log = structlog.get_logger(__name__)
 # o que fica pronto sem INSERT (a próxima tentativa, o envio espaçado, as rotinas, pelo
 # `run_after`) e cobre a escuta fora do ar.
 IDLE_SECONDS = 2
-CHANNEL = "jobs"  # os gatilhos da migração 0078, no INSERT em jobs e outbox
+CHANNEL = "jobs"  # os gatilhos jobs_notify da migração base, no INSERT em jobs e outbox
 RETRY_SECONDS = 2.0  # escuta fora do ar: tenta de novo depois disto
 MIGRATION_RETRY_SECONDS = 5  # banco atrás do código: confere de novo depois disto
 

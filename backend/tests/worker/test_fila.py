@@ -567,7 +567,7 @@ def test_worker_acorda_na_hora_com_o_aviso_do_banco(
     entra: str, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A tarefa nova (na fila principal ou na das demoradas) e o evento do outbox acordam o
-    worker pelo aviso do banco (migração 0078), sem esperar a volta de reserva."""
+    worker pelo aviso do banco (o gatilho jobs_notify), sem esperar a volta de reserva."""
     monkeypatch.setattr(worker, "IDLE_SECONDS", 30)
     monkeypatch.setattr(worker, "ROUTINES", {})
 

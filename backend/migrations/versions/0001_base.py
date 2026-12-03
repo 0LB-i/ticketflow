@@ -1,20 +1,23 @@
-"""A base do schema em 2026-11-09: tudo o que as migrações 0001 a 0047 criavam, no estado final.
+"""A base do schema em 2026-12-03: tudo o que as migrações anteriores criavam, no estado final.
 
-Uma instalação nova roda só esta migração, em vez das idas e voltas da cadeia antiga. Ela fica
-com o id "0047" (o da última da cadeia): um banco que já estava na 0047 continua em dia, sem
-nenhum comando. As próximas migrações se encadeiam a partir dela (0048, 0049…).
+Uma instalação nova roda só esta migração. É a segunda consolidação: a primeira juntou a cadeia
+0001 a 0047 na base "0047" (2026-11-09), e esta junta aquela base com as migrações 0048 a 0079.
+A numeração recomeça em 0001; as próximas se encadeiam a partir dela (0002, 0003…). Na
+consolidação, só o banco de desenvolvimento tinha a cadeia anterior: ele foi marcado na nova base
+(`stamp`, ARCHITECTURE.md 3.9). Um banco na cadeia anterior precisa chegar à 0079 com o código do
+commit 8689ab3 antes de ser marcado.
 
 O histórico das migrações anteriores está no git até o commit
-4ee5adaa0a2038ed50cd26757dfbbf43911d5364:
+8689ab3 (a 0047 e as 0048 a 0079) e, antes da primeira consolidação, até o 4ee5ada:
 
-    git show 4ee5adaa0a2038ed50cd26757dfbbf43911d5364:backend/migrations/versions/
+    git show 8689ab3:backend/migrations/versions/
 
 As colunas estão na ordem em que a cadeia as deixava (as acrescentadas depois ficam no fim da
 tabela), para que o schema seja idêntico ao de um banco migrado por ela.
 
-Revision ID: 0047
+Revision ID: 0001
 Revises:
-Create Date: 2026-11-09
+Create Date: 2026-12-03
 """
 
 from collections.abc import Sequence
@@ -24,7 +27,7 @@ from alembic import op
 from argon2 import PasswordHasher
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0047"
+revision: str = "0001"
 down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -46,7 +49,6 @@ SYSTEM_ROLES = [
             "ticket.transfer",
             "ticket.transition",
             "ticket.view_team",
-            "ticket.watch",
             "ticket.assign_others",
         ],
     ),
@@ -78,7 +80,6 @@ SYSTEM_ROLES = [
             "ticket.transition",
             "ticket.view_all",
             "ticket.view_team",
-            "ticket.watch",
         ],
     ),
     (
@@ -116,6 +117,114 @@ TICKET_SEARCH = (
     "setweight(to_tsvector('pt_br'::regconfig, description), 'B')"
 )
 COMMENT_SEARCH = "to_tsvector('pt_br'::regconfig, body)"
+
+# Os avisos do chat (canal "whatsapp"): a conversa que mudou, do número dela.
+NOTIFY_CHAT = """
+CREATE FUNCTION whatsapp_notify_chat() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    linha record := COALESCE(NEW, OLD);
+    conversa record;
+BEGIN
+    IF TG_TABLE_NAME = 'whatsapp_chats' THEN
+        conversa := linha;
+    ELSE
+        SELECT channel_id, public_id INTO conversa FROM whatsapp_chats WHERE id = linha.chat_id;
+    END IF;
+    IF conversa.channel_id IS NOT NULL THEN
+        PERFORM pg_notify(
+            'whatsapp',
+            json_build_object('canal', conversa.channel_id, 'conversa', conversa.public_id)::text
+        );
+    END IF;
+    RETURN NULL;
+END
+$$
+"""
+# O chat interno: as duas pessoas da conversa (ou quem leu).
+NOTIFY_INTERNAL = """
+CREATE FUNCTION whatsapp_notify_internal() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    linha record := COALESCE(NEW, OLD);
+    pessoas json;
+BEGIN
+    IF TG_TABLE_NAME = 'internal_chat_members' THEN
+        pessoas := json_build_array(linha.user_id);
+    ELSE
+        SELECT json_agg(user_id) INTO pessoas
+        FROM internal_chat_members WHERE chat_id = linha.chat_id;
+    END IF;
+    PERFORM pg_notify('whatsapp', json_build_object('interno', pessoas)::text);
+    RETURN NULL;
+END
+$$
+"""
+# Quem ganhou ou perdeu o acesso a um número (ou virou responsável). O aviso do PostgreSQL vai
+# até 8000 bytes (e, maior, desfaria a mudança): acima disto, "*".
+NOTIFY_ACCESS = """
+CREATE FUNCTION whatsapp_notify_access() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    pessoas json;
+BEGIN
+    IF TG_TABLE_NAME = 'whatsapp_channels' THEN
+        IF TG_OP = 'UPDATE' AND OLD.team_id IS NOT DISTINCT FROM NEW.team_id THEN
+            RETURN NULL;
+        END IF;
+        SELECT json_agg(DISTINCT user_id) INTO pessoas FROM team_members
+        WHERE team_id IN (
+            CASE WHEN TG_OP <> 'INSERT' THEN OLD.team_id END,
+            CASE WHEN TG_OP <> 'DELETE' THEN NEW.team_id END
+        );
+    ELSIF TG_OP = 'INSERT' THEN
+        pessoas := json_build_array(NEW.user_id);
+    ELSIF TG_OP = 'DELETE' OR OLD.user_id = NEW.user_id THEN
+        pessoas := json_build_array(OLD.user_id);
+    ELSE
+        pessoas := json_build_array(OLD.user_id, NEW.user_id);
+    END IF;
+    IF pessoas IS NOT NULL THEN
+        IF length(pessoas::text) > 7000 THEN
+            pessoas := '"*"';
+        END IF;
+        PERFORM pg_notify('whatsapp', json_build_object('acesso', pessoas)::text);
+    END IF;
+    RETURN NULL;
+END
+$$
+"""
+# Os gatilhos dos avisos (cada um `<tabela>_notify`): a tabela, a função e os eventos.
+CHAT_TRIGGERS = (
+    ("whatsapp_messages", "whatsapp_notify_chat", "INSERT OR UPDATE OR DELETE"),
+    ("whatsapp_chats", "whatsapp_notify_chat", "INSERT"),
+    ("whatsapp_pins", "whatsapp_notify_chat", "INSERT OR UPDATE OR DELETE"),
+    ("internal_messages", "whatsapp_notify_internal", "INSERT OR UPDATE"),
+    ("internal_chat_members", "whatsapp_notify_internal", "UPDATE OF last_read_id"),
+    ("team_members", "whatsapp_notify_access", "INSERT OR DELETE OR UPDATE OF team_id, user_id"),
+    ("whatsapp_channels", "whatsapp_notify_access", "INSERT OR DELETE OR UPDATE OF team_id"),
+    ("whatsapp_channel_managers", "whatsapp_notify_access", "INSERT OR DELETE OR UPDATE"),
+)
+# As colunas de whatsapp_chats que a tela mostra (a lista, o topo da conversa e o painel);
+# `blocked_at` tira a conversa da lista. Coluna nova que a tela mostre entra aqui (numa migração
+# que recria o gatilho whatsapp_chats_notify_update).
+SHOWN = (
+    "jid",
+    "is_group",
+    "name",
+    "display_name",
+    "unread",
+    "last_message_at",
+    "avatar_path",
+    "avatar_hash",
+    "blocked_at",
+)
+# Os avisos da fila (canal "jobs"): o worker acorda na hora (jobs/worker.py, Waker).
+NOTIFY_JOBS = """
+CREATE FUNCTION jobs_notify() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM pg_notify('jobs', '');
+    RETURN NULL;
+END
+$$
+"""
 
 
 def _id(tipo: type[sa.types.TypeEngine[int]]) -> sa.Column[int]:
@@ -233,14 +342,25 @@ def upgrade() -> None:
         sa.Column("last_error", sa.Text(), nullable=True),
         _agora("created_at"),
         _data("finished_at"),
+        sa.Column("group_key", sa.Text(), nullable=True),
         sa.CheckConstraint(
-            "status IN ('queued', 'done', 'failed')", name=op.f("jobs_status_check")
+            "status IN ('queued', 'running', 'done', 'failed')", name=op.f("jobs_status_check")
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("jobs_pkey")),
         sa.UniqueConstraint("dedup_key", name=op.f("jobs_dedup_key_key")),
     )
+    # Em execução (running), o run_after é o prazo da tarefa (jobs/service.py, run_next).
     op.create_index(
-        "jobs_ready_idx", "jobs", ["run_after"], postgresql_where=sa.text("status = 'queued'")
+        "jobs_ready_idx",
+        "jobs",
+        ["run_after"],
+        postgresql_where=sa.text("status IN ('queued', 'running')"),
+    )
+    op.create_index(
+        "jobs_group_idx",
+        "jobs",
+        ["group_key", "id"],
+        postgresql_where=sa.text("group_key IS NOT NULL AND status IN ('queued', 'running')"),
     )
     op.create_table(
         "outbox",
@@ -286,6 +406,8 @@ def upgrade() -> None:
         ),
         sa.Column("is_active", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         _agora("created_at"),
+        # O grupo que dá client.view e client.manage (ARCHITECTURE.md 3.7.1).
+        sa.Column("manages_clients", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.CheckConstraint(
             "notify_on_new IN ('queue_only', 'email_all_members')",
             name=op.f("teams_notify_on_new_check"),
@@ -370,6 +492,14 @@ def upgrade() -> None:
         _data("deleted_at"),
         sa.Column("display_name", sa.Text(), nullable=False),
         sa.Column("client_id", sa.BigInteger(), nullable=True),
+        # Perfil (Meu perfil): telefone, cargo e a foto (WebP), com o hash dela.
+        sa.Column("phone", sa.Text(), nullable=True),
+        sa.Column("job_title", sa.Text(), nullable=True),
+        sa.Column("avatar", postgresql.BYTEA(), nullable=True),
+        sa.Column("avatar_hash", sa.Text(), nullable=True),
+        # A aparência do chat: a cor do balão enviado e o fundo da conversa.
+        sa.Column("chat_bubble", sa.Text(), nullable=True),
+        sa.Column("chat_wallpaper", sa.Text(), nullable=True),
         # O excluído fica sem e-mail e sem nome de usuário.
         sa.CheckConstraint(
             "deleted_at IS NOT NULL OR email IS NOT NULL OR username IS NOT NULL",
@@ -390,13 +520,35 @@ def upgrade() -> None:
         _public_id(),
         sa.Column("user_id", sa.BigInteger(), nullable=False),
         sa.Column("name", sa.Text(), nullable=False),
-        sa.Column("scope", sa.Text(), nullable=False),
         sa.Column("token_hash", sa.Text(), nullable=False),
         _agora("created_at"),
         _data("expires_at"),
         _data("last_used_at"),
         _data("revoked_at"),
-        sa.CheckConstraint("scope IN ('read', 'write')", name=op.f("api_tokens_scope_check")),
+        sa.Column(
+            "permissions",
+            postgresql.ARRAY(sa.Text()),
+            server_default=sa.text("'{}'"),
+            nullable=False,
+        ),
+        # O alcance no WhatsApp (o servidor MCP): os números e, neles, as conversas.
+        sa.Column(
+            "whatsapp_channels",
+            postgresql.ARRAY(postgresql.UUID()),
+            server_default=sa.text("'{}'"),
+            nullable=False,
+        ),
+        sa.Column("whatsapp_chats", sa.Text(), server_default=sa.text("'all'"), nullable=False),
+        sa.Column(
+            "whatsapp_groups",
+            postgresql.ARRAY(postgresql.UUID()),
+            server_default=sa.text("'{}'"),
+            nullable=False,
+        ),
+        sa.CheckConstraint(
+            "whatsapp_chats IN ('all', 'groups', 'selected')",
+            name=op.f("api_tokens_whatsapp_chats_check"),
+        ),
         sa.ForeignKeyConstraint(
             ["user_id"], ["users.id"], name=op.f("api_tokens_user_id_fkey"), ondelete="CASCADE"
         ),
@@ -806,31 +958,6 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ticket_teams_team_id_idx"), "ticket_teams", ["team_id"])
     op.create_table(
-        "ticket_watchers",
-        sa.Column("ticket_id", sa.BigInteger(), nullable=False),
-        sa.Column("user_id", sa.BigInteger(), nullable=False),
-        sa.Column("kind", sa.Text(), server_default=sa.text("'watcher'"), nullable=False),
-        sa.Column("added_by", sa.BigInteger(), nullable=True),
-        _agora("added_at"),
-        sa.CheckConstraint(
-            "kind IN ('watcher', 'mentioned')", name=op.f("ticket_watchers_kind_check")
-        ),
-        sa.ForeignKeyConstraint(
-            ["added_by"], ["users.id"], name=op.f("ticket_watchers_added_by_fkey")
-        ),
-        sa.ForeignKeyConstraint(
-            ["ticket_id"],
-            ["tickets.id"],
-            name=op.f("ticket_watchers_ticket_id_fkey"),
-            ondelete="CASCADE",
-        ),
-        sa.ForeignKeyConstraint(
-            ["user_id"], ["users.id"], name=op.f("ticket_watchers_user_id_fkey"), ondelete="CASCADE"
-        ),
-        sa.PrimaryKeyConstraint("ticket_id", "user_id", name=op.f("ticket_watchers_pkey")),
-    )
-    op.create_index(op.f("ticket_watchers_user_id_idx"), "ticket_watchers", ["user_id"])
-    op.create_table(
         "attachments",
         _id(sa.BigInteger),
         _public_id(),
@@ -884,6 +1011,452 @@ def upgrade() -> None:
         postgresql_where=sa.text("linked_at IS NULL"),
     )
 
+    # --- agenda (docs/10, ARCHITECTURE.md 3.7.3) ---
+    op.create_table(
+        "appointments",
+        _id(sa.BigInteger),
+        _public_id(),
+        sa.Column("title", sa.Text(), nullable=False),
+        sa.Column("description", sa.Text(), nullable=True),
+        sa.Column("starts_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("ends_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("all_day", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column("ticket_id", sa.BigInteger(), nullable=True),
+        sa.Column("owner_id", sa.BigInteger(), nullable=False),
+        _agora("created_at"),
+        _agora("updated_at"),
+        sa.CheckConstraint("ends_at > starts_at", name=op.f("appointments_period_check")),
+        sa.CheckConstraint(
+            "length(title) BETWEEN 1 AND 200", name=op.f("appointments_title_check")
+        ),
+        sa.ForeignKeyConstraint(
+            ["owner_id"], ["users.id"], name=op.f("appointments_owner_id_fkey")
+        ),
+        sa.ForeignKeyConstraint(
+            ["ticket_id"], ["tickets.id"], name=op.f("appointments_ticket_id_fkey")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("appointments_pkey")),
+        sa.UniqueConstraint("public_id", name=op.f("appointments_public_id_key")),
+    )
+    op.create_index(op.f("appointments_ticket_id_idx"), "appointments", ["ticket_id"])
+    op.create_table(
+        "appointment_attendees",
+        sa.Column("appointment_id", sa.BigInteger(), nullable=False),
+        sa.Column("user_id", sa.BigInteger(), nullable=False),
+        _data("alert_seen_at"),
+        sa.ForeignKeyConstraint(
+            ["appointment_id"],
+            ["appointments.id"],
+            name=op.f("appointment_attendees_appointment_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("appointment_attendees_user_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint(
+            "appointment_id", "user_id", name=op.f("appointment_attendees_pkey")
+        ),
+    )
+    op.create_index(
+        "appointment_attendees_user_idx", "appointment_attendees", ["user_id", "appointment_id"]
+    )
+
+    # --- mensagens rápidas do chat, de cada pessoa ---
+    op.create_table(
+        "quick_replies",
+        _id(sa.BigInteger),
+        sa.Column("user_id", sa.BigInteger(), nullable=False),
+        sa.Column("shortcut", sa.Text(), nullable=False),
+        sa.Column("body", sa.Text(), nullable=False),
+        _agora("created_at"),
+        sa.CheckConstraint(
+            "length(shortcut) BETWEEN 1 AND 30", name=op.f("quick_replies_shortcut_check")
+        ),
+        sa.CheckConstraint(
+            "length(body) BETWEEN 1 AND 4096", name=op.f("quick_replies_body_check")
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name=op.f("quick_replies_user_id_fkey"), ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("quick_replies_pkey")),
+        sa.UniqueConstraint("user_id", "shortcut", name=op.f("quick_replies_user_id_shortcut_key")),
+    )
+
+    # --- chat do WhatsApp (ARCHITECTURE.md 3.15) ---
+    op.create_table(
+        "whatsapp_channels",
+        _id(sa.BigInteger),
+        _public_id(),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("team_id", sa.BigInteger(), nullable=False),
+        sa.Column("phone", sa.Text(), nullable=True),
+        sa.Column("state", sa.Text(), server_default=sa.text("'new'"), nullable=False),
+        sa.Column("sign_messages", sa.Boolean(), server_default=sa.text("true"), nullable=False),
+        _agora("created_at"),
+        _agora("updated_at"),
+        sa.Column(
+            "auto_reply_enabled", sa.Boolean(), server_default=sa.text("false"), nullable=False
+        ),
+        sa.Column("auto_reply_text", sa.Text(), nullable=True),
+        sa.Column("auto_reply_pause", sa.Integer(), server_default=sa.text("15"), nullable=False),
+        sa.Column("auto_reply_media_path", sa.Text(), nullable=True),
+        sa.Column("auto_reply_media_mime", sa.Text(), nullable=True),
+        sa.Column("auto_reply_media_name", sa.Text(), nullable=True),
+        sa.Column("auto_reply_media_size", sa.BigInteger(), nullable=True),
+        sa.CheckConstraint(
+            "state IN ('new', 'pairing', 'connected', 'disconnected', 'logged_out',"
+            " 'passkey_required')",
+            name=op.f("whatsapp_channels_state_check"),
+        ),
+        sa.CheckConstraint(
+            "length(name) BETWEEN 1 AND 100", name=op.f("whatsapp_channels_name_check")
+        ),
+        sa.CheckConstraint(
+            "auto_reply_pause BETWEEN 1 AND 1440",
+            name=op.f("whatsapp_channels_auto_reply_pause_check"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["team_id"], ["teams.id"], name=op.f("whatsapp_channels_team_id_fkey")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("whatsapp_channels_pkey")),
+        sa.UniqueConstraint("public_id", name=op.f("whatsapp_channels_public_id_key")),
+    )
+    op.create_index(op.f("whatsapp_channels_team_id_idx"), "whatsapp_channels", ["team_id"])
+    op.create_table(
+        "whatsapp_channel_managers",
+        sa.Column("channel_id", sa.BigInteger(), nullable=False),
+        sa.Column("user_id", sa.BigInteger(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["channel_id"],
+            ["whatsapp_channels.id"],
+            name=op.f("whatsapp_channel_managers_channel_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            ["users.id"],
+            name=op.f("whatsapp_channel_managers_user_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint(
+            "channel_id", "user_id", name=op.f("whatsapp_channel_managers_pkey")
+        ),
+    )
+    op.create_index(
+        op.f("whatsapp_channel_managers_user_id_idx"), "whatsapp_channel_managers", ["user_id"]
+    )
+    # Sem índice no last_message_at (a lista começa pelas fixadas e não o usaria) e com 20% de
+    # cada página livres: o UPDATE de cada mensagem que chega (unread, last_message_at) fica na
+    # mesma página, sem reescrever os índices (HOT).
+    op.create_table(
+        "whatsapp_chats",
+        _id(sa.BigInteger),
+        _public_id(),
+        sa.Column("channel_id", sa.BigInteger(), nullable=False),
+        sa.Column("jid", sa.Text(), nullable=False),
+        sa.Column("is_group", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column("name", sa.Text(), nullable=True),
+        sa.Column("unread", sa.Integer(), server_default=sa.text("0"), nullable=False),
+        _data("last_message_at"),
+        _agora("created_at"),
+        sa.Column("avatar_path", sa.Text(), nullable=True),
+        _data("avatar_checked_at"),
+        sa.Column("display_name", sa.Text(), nullable=True),
+        _data("blocked_at"),
+        sa.Column("blocked_by_id", sa.BigInteger(), nullable=True),
+        _data("auto_replied_at"),
+        sa.Column("avatar_hash", sa.Text(), nullable=True),
+        sa.Column("client_id", sa.BigInteger(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["blocked_by_id"],
+            ["users.id"],
+            name=op.f("whatsapp_chats_blocked_by_id_fkey"),
+            ondelete="SET NULL",
+        ),
+        sa.ForeignKeyConstraint(
+            ["channel_id"],
+            ["whatsapp_channels.id"],
+            name=op.f("whatsapp_chats_channel_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["client_id"],
+            ["clients.id"],
+            name=op.f("whatsapp_chats_client_id_fkey"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("whatsapp_chats_pkey")),
+        sa.UniqueConstraint("channel_id", "jid", name=op.f("whatsapp_chats_channel_id_jid_key")),
+        sa.UniqueConstraint("public_id", name=op.f("whatsapp_chats_public_id_key")),
+    )
+    op.execute("ALTER TABLE whatsapp_chats SET (fillfactor = 80)")
+    op.create_table(
+        "whatsapp_pins",
+        sa.Column("user_id", sa.BigInteger(), nullable=False),
+        sa.Column("chat_id", sa.BigInteger(), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["chat_id"],
+            ["whatsapp_chats.id"],
+            name=op.f("whatsapp_pins_chat_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name=op.f("whatsapp_pins_user_id_fkey"), ondelete="CASCADE"
+        ),
+        sa.PrimaryKeyConstraint("user_id", "chat_id", name=op.f("whatsapp_pins_pkey")),
+    )
+    op.create_index(op.f("whatsapp_pins_chat_id_idx"), "whatsapp_pins", ["chat_id"])
+    # O único (wa_id, chat_id) não deixa a mesma mensagem entrar duas vezes (o ON CONFLICT
+    # (chat_id, wa_id) do ingest o acha: a ordem das colunas não importa) e, com o wa_id primeiro,
+    # serve aos ticks e aos arquivos, que chegam sem a conversa. 10% de cada página livres: o tick
+    # (o UPDATE do status) fica na mesma página, sem reescrever os índices (HOT).
+    op.create_table(
+        "whatsapp_messages",
+        _id(sa.BigInteger),
+        sa.Column("chat_id", sa.BigInteger(), nullable=False),
+        sa.Column("wa_id", sa.Text(), nullable=False),
+        sa.Column("from_me", sa.Boolean(), nullable=False),
+        sa.Column("author_id", sa.BigInteger(), nullable=True),
+        sa.Column("sender_jid", sa.Text(), nullable=True),
+        sa.Column("sender_name", sa.Text(), nullable=True),
+        sa.Column("kind", sa.Text(), server_default=sa.text("'text'"), nullable=False),
+        sa.Column("body", sa.Text(), nullable=True),
+        sa.Column("file_name", sa.Text(), nullable=True),
+        sa.Column("status", sa.Text(), nullable=False),
+        sa.Column("sent_at", sa.DateTime(timezone=True), nullable=False),
+        _agora("created_at"),
+        sa.Column("media_path", sa.Text(), nullable=True),
+        sa.Column("mime_type", sa.Text(), nullable=True),
+        sa.Column("file_size", sa.BigInteger(), nullable=True),
+        sa.Column("reply_to_wa_id", sa.Text(), nullable=True),
+        sa.Column("forwarded", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column("latitude", sa.Float(), nullable=True),
+        sa.Column("longitude", sa.Float(), nullable=True),
+        sa.Column("contact_phone", sa.Text(), nullable=True),
+        _data("deleted_at"),
+        _data("edited_at"),
+        sa.Column("automatic", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.CheckConstraint(
+            "kind IN ('text', 'image', 'video', 'gif', 'audio', 'voice', 'document', 'sticker',"
+            " 'location', 'contact', 'poll', 'other')",
+            name=op.f("whatsapp_messages_kind_check"),
+        ),
+        sa.CheckConstraint(
+            "status IN ('pending', 'sent', 'delivered', 'read', 'failed', 'received')",
+            name=op.f("whatsapp_messages_status_check"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["author_id"], ["users.id"], name=op.f("whatsapp_messages_author_id_fkey")
+        ),
+        sa.ForeignKeyConstraint(
+            ["chat_id"],
+            ["whatsapp_chats.id"],
+            name=op.f("whatsapp_messages_chat_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("whatsapp_messages_pkey")),
+        sa.UniqueConstraint("wa_id", "chat_id", name=op.f("whatsapp_messages_wa_id_chat_id_key")),
+    )
+    op.execute("ALTER TABLE whatsapp_messages SET (fillfactor = 90)")
+    op.create_index(
+        "whatsapp_messages_chat_idx",
+        "whatsapp_messages",
+        ["chat_id", sa.literal_column("sent_at DESC"), sa.literal_column("id DESC")],
+    )
+    op.create_index(
+        "whatsapp_messages_sender_idx",
+        "whatsapp_messages",
+        ["sender_jid", sa.text("sent_at DESC")],
+        postgresql_where=sa.text("sender_name IS NOT NULL"),
+    )
+    # A busca de mensagens pelo texto, sem diferença de acentos e em qualquer parte (ILIKE
+    # '%…%'): um índice trigram sobre o texto sem acentos. O unaccent de um argumento não é
+    # IMMUTABLE (depende do dicionário que o search_path acha) e não entra em índice:
+    # immutable_unaccent chama o de dois, com o dicionário da própria extensão.
+    schema = op.get_bind().scalar(
+        sa.text(
+            "SELECT n.nspname FROM pg_extension e"
+            " JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'unaccent'"
+        )
+    )
+    op.execute(
+        "CREATE FUNCTION immutable_unaccent(text) RETURNS text"
+        " LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT"
+        f" AS $$ SELECT {schema}.unaccent('{schema}.unaccent'::regdictionary, $1) $$"
+    )
+    op.execute(
+        "CREATE INDEX whatsapp_messages_body_trgm_idx ON whatsapp_messages"
+        " USING gin (immutable_unaccent(body) gin_trgm_ops)"
+    )
+    op.create_table(
+        "whatsapp_broadcasts",
+        _id(sa.BigInteger),
+        _public_id(),
+        sa.Column("channel_id", sa.BigInteger(), nullable=False),
+        sa.Column("body", sa.Text(), nullable=True),
+        sa.Column("scheduled_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("interval_seconds", sa.Integer(), nullable=False),
+        sa.Column("status", sa.Text(), server_default=sa.text("'scheduled'"), nullable=False),
+        sa.Column("groups", sa.Integer(), nullable=True),
+        sa.Column("created_by_id", sa.BigInteger(), nullable=True),
+        _agora("created_at"),
+        _data("sent_at"),
+        sa.Column("media_path", sa.Text(), nullable=True),
+        sa.Column("media_mime", sa.Text(), nullable=True),
+        sa.Column("media_name", sa.Text(), nullable=True),
+        sa.Column("media_size", sa.BigInteger(), nullable=True),
+        sa.CheckConstraint(
+            "status IN ('scheduled', 'sent', 'canceled')",
+            name=op.f("whatsapp_broadcasts_status_check"),
+        ),
+        sa.CheckConstraint(
+            "interval_seconds BETWEEN 3 AND 600",
+            name=op.f("whatsapp_broadcasts_interval_check"),
+        ),
+        sa.CheckConstraint(
+            "length(body) BETWEEN 1 AND 4096", name=op.f("whatsapp_broadcasts_body_check")
+        ),
+        sa.CheckConstraint(
+            "body IS NOT NULL OR media_path IS NOT NULL",
+            name=op.f("whatsapp_broadcasts_content_check"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["channel_id"],
+            ["whatsapp_channels.id"],
+            name=op.f("whatsapp_broadcasts_channel_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by_id"],
+            ["users.id"],
+            name=op.f("whatsapp_broadcasts_created_by_id_fkey"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("whatsapp_broadcasts_pkey")),
+        sa.UniqueConstraint("public_id", name=op.f("whatsapp_broadcasts_public_id_key")),
+    )
+    op.create_index(
+        op.f("whatsapp_broadcasts_channel_id_idx"), "whatsapp_broadcasts", ["channel_id"]
+    )
+
+    # --- chat interno (ARCHITECTURE.md 3.15.1) ---
+    op.create_table(
+        "internal_chats",
+        _id(sa.BigInteger),
+        _public_id(),
+        sa.Column("user_a_id", sa.BigInteger(), nullable=False),
+        sa.Column("user_b_id", sa.BigInteger(), nullable=False),
+        _data("last_message_at"),
+        _agora("created_at"),
+        sa.CheckConstraint("user_a_id < user_b_id", name=op.f("internal_chats_pair_check")),
+        sa.ForeignKeyConstraint(
+            ["user_a_id"], ["users.id"], name=op.f("internal_chats_user_a_id_fkey")
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_b_id"], ["users.id"], name=op.f("internal_chats_user_b_id_fkey")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("internal_chats_pkey")),
+        sa.UniqueConstraint("public_id", name=op.f("internal_chats_public_id_key")),
+        sa.UniqueConstraint(
+            "user_a_id", "user_b_id", name=op.f("internal_chats_user_a_id_user_b_id_key")
+        ),
+    )
+    op.create_index(op.f("internal_chats_user_b_id_idx"), "internal_chats", ["user_b_id"])
+    op.create_table(
+        "internal_chat_members",
+        sa.Column("chat_id", sa.BigInteger(), nullable=False),
+        sa.Column("user_id", sa.BigInteger(), nullable=False),
+        sa.Column("last_read_id", sa.BigInteger(), server_default=sa.text("0"), nullable=False),
+        sa.Column(
+            "last_delivered_id", sa.BigInteger(), server_default=sa.text("0"), nullable=False
+        ),
+        sa.Column("pin_position", sa.Integer(), nullable=True),
+        sa.ForeignKeyConstraint(
+            ["chat_id"],
+            ["internal_chats.id"],
+            name=op.f("internal_chat_members_chat_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["user_id"], ["users.id"], name=op.f("internal_chat_members_user_id_fkey")
+        ),
+        sa.PrimaryKeyConstraint("chat_id", "user_id", name=op.f("internal_chat_members_pkey")),
+    )
+    op.create_index(op.f("internal_chat_members_user_id_idx"), "internal_chat_members", ["user_id"])
+    op.create_table(
+        "internal_messages",
+        _id(sa.BigInteger),
+        sa.Column("chat_id", sa.BigInteger(), nullable=False),
+        sa.Column("author_id", sa.BigInteger(), nullable=False),
+        sa.Column("kind", sa.Text(), server_default=sa.text("'text'"), nullable=False),
+        sa.Column("body", sa.Text(), nullable=True),
+        sa.Column("file_name", sa.Text(), nullable=True),
+        sa.Column("media_path", sa.Text(), nullable=True),
+        sa.Column("mime_type", sa.Text(), nullable=True),
+        sa.Column("file_size", sa.BigInteger(), nullable=True),
+        sa.Column("reply_to_id", sa.BigInteger(), nullable=True),
+        sa.Column("forwarded", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        _data("deleted_at"),
+        _agora("sent_at"),
+        sa.Column("latitude", sa.Float(), nullable=True),
+        sa.Column("longitude", sa.Float(), nullable=True),
+        sa.Column("contact_phone", sa.Text(), nullable=True),
+        _data("edited_at"),
+        sa.CheckConstraint(
+            "kind IN ('text', 'image', 'video', 'audio', 'document', 'location', 'contact')",
+            name=op.f("internal_messages_kind_check"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["author_id"], ["users.id"], name=op.f("internal_messages_author_id_fkey")
+        ),
+        sa.ForeignKeyConstraint(
+            ["chat_id"],
+            ["internal_chats.id"],
+            name=op.f("internal_messages_chat_id_fkey"),
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["reply_to_id"],
+            ["internal_messages.id"],
+            name=op.f("internal_messages_reply_to_id_fkey"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("internal_messages_pkey")),
+    )
+    op.create_index(
+        "internal_messages_chat_idx",
+        "internal_messages",
+        ["chat_id", sa.literal_column("id DESC")],
+    )
+
+    # --- avisos do banco (LISTEN/NOTIFY), no commit ---
+    # O chat (canal "whatsapp"): as telas abertas se atualizam pelo aviso (whatsapp/push.py).
+    op.execute(NOTIFY_CHAT)
+    op.execute(NOTIFY_INTERNAL)
+    op.execute(NOTIFY_ACCESS)
+    for table, function, events in CHAT_TRIGGERS:
+        op.execute(
+            f"CREATE TRIGGER {table}_notify AFTER {events} ON {table}"
+            f" FOR EACH ROW EXECUTE FUNCTION {function}()"
+        )
+    # O UPDATE da conversa só avisa quando muda uma coluna que a tela mostra (SHOWN).
+    changed = " OR ".join(f"OLD.{c} IS DISTINCT FROM NEW.{c}" for c in SHOWN)
+    op.execute(
+        "CREATE TRIGGER whatsapp_chats_notify_update AFTER UPDATE ON whatsapp_chats"
+        f" FOR EACH ROW WHEN ({changed}) EXECUTE FUNCTION whatsapp_notify_chat()"
+    )
+    # A fila (canal "jobs"): o worker acorda na hora quando entra uma tarefa ou um evento.
+    op.execute(NOTIFY_JOBS)
+    for table in ("jobs", "outbox"):
+        op.execute(
+            f"CREATE TRIGGER {table}_notify AFTER INSERT ON {table}"
+            " FOR EACH STATEMENT EXECUTE FUNCTION jobs_notify()"
+        )
+
     _dados_iniciais()
 
 
@@ -927,8 +1500,8 @@ def _dados_iniciais() -> None:
         ).bindparams(hash=PasswordHasher().hash("admin"))
     )
     op.execute(
-        "INSERT INTO teams (name, description) "
-        "VALUES ('Administradores', 'Responsáveis pelo sistema')"
+        "INSERT INTO teams (name, description, manages_clients) "
+        "VALUES ('Administradores', 'Responsáveis pelo sistema', true)"
     )
     op.execute(
         "INSERT INTO team_members (team_id, user_id) "
@@ -944,8 +1517,19 @@ def _dados_iniciais() -> None:
 
 def downgrade() -> None:
     for tabela in (
+        "internal_messages",
+        "internal_chat_members",
+        "internal_chats",
+        "whatsapp_broadcasts",
+        "whatsapp_messages",
+        "whatsapp_pins",
+        "whatsapp_chats",
+        "whatsapp_channel_managers",
+        "whatsapp_channels",
+        "quick_replies",
+        "appointment_attendees",
+        "appointments",
         "attachments",
-        "ticket_watchers",
         "ticket_teams",
         "ticket_reads",
         "ticket_presence",
@@ -973,8 +1557,16 @@ def downgrade() -> None:
         "idempotency_keys",
         "clients",
     ):
-        op.drop_table(tabela)  # leva junto os índices e a trigger
-    op.execute("DROP FUNCTION ticket_events_append_only()")
+        op.drop_table(tabela)  # leva junto os índices e os gatilhos
+    for funcao in (
+        "jobs_notify",
+        "whatsapp_notify_access",
+        "whatsapp_notify_internal",
+        "whatsapp_notify_chat",
+        "ticket_events_append_only",
+    ):
+        op.execute(f"DROP FUNCTION {funcao}()")
+    op.execute("DROP FUNCTION immutable_unaccent(text)")
     op.execute("DROP TEXT SEARCH CONFIGURATION pt_br")
     op.execute("DROP EXTENSION IF EXISTS pg_trgm")
     op.execute("DROP EXTENSION IF EXISTS unaccent")
