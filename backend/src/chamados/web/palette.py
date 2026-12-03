@@ -312,28 +312,57 @@ _TICK = {"light": "#1D4ED8", "dark": "#93C5FD"}
 _ERROR = {"light": "#B91C1C", "dark": "#FCA5A5"}
 
 
+def _mode(color: str) -> Mode:
+    return "light" if _luminance(color) > 0.18 else "dark"
+
+
+def _half(a: str, b: str) -> str:
+    """Metade de cada cor, canal a canal (como o color-mix(in srgb, a 50%, b) do input.css)."""
+    (r1, g1, b1), (r2, g2, b2) = _hex_to_rgb(a), _hex_to_rgb(b)
+    return _rgb_to_hex(((r1 + r2) / 2, (g1 + g2) / 2, (b1 + b2) / 2))
+
+
 def bubble_tokens(color: str) -> dict[str, str]:
     """A cor escolhida fica como está, nos dois temas; o que vai dentro do balão (o texto, a hora,
     o destaque, os tiques e o erro) é escuro sobre a cor clara e claro sobre a escura, com 4,5:1.
     O destaque é a própria cor, escurecida ou clareada até ser legível sobre ela."""
-    mode: Mode = "light" if _luminance(color) > 0.18 else "dark"
+    return {"balao": color, **_inside(color, color)}
+
+
+def colleague_tokens(color: str, mode: Mode) -> dict[str, str]:
+    """O balão de outra pessoa do TicketFlow (bg-balao-colega) com a cor escolhida, mais fraco que
+    o da pessoa. A cor do lado do tema (clara no claro, escura no escuro): metade dela, metade do
+    balão recebido, como o color-mix do input.css nas outras cores. Do outro lado, a mistura
+    daria um tom médio, onde o texto e a hora mal se separam: o matiz dela no tom do balão
+    enviado da marca (_derive). O que vai dentro, como no bubble_tokens, legível sobre ele."""
+    if _mode(color) == mode:
+        colleague = _half(color, DEFAULT_PALETTE[mode]["surface"])
+    else:
+        colleague = _tone(color, 0.9, 0.08) if mode == "light" else _tone(color, 0.3, 0.07)
+    return {"balao-colega": colleague, **_inside(colleague, color)}
+
+
+def _inside(background: str, hue: str) -> dict[str, str]:
+    """O texto, a hora, o destaque (o matiz da cor escolhida), os tiques e o erro sobre o fundo."""
+    mode = _mode(background)
     tokens = DEFAULT_PALETTE[mode]
     return {
-        "balao": color,
-        "balao-destaque": _readable(color, [color], 4.5),
-        "fg": _readable(tokens["fg"], [color], 4.5),
-        "muted": _readable(tokens["muted"], [color], 4.5),
+        "balao-destaque": _readable(hue, [background], 4.5),
+        "fg": _readable(tokens["fg"], [background], 4.5),
+        "muted": _readable(tokens["muted"], [background], 4.5),
         # O fundo da citação respondida (bg-bg/60), do lado da cor do texto.
         "bg": tokens["surface"],
-        "blue-fg": _readable(_TICK[mode], [color], 4.5),
-        "red-fg": _readable(_ERROR[mode], [color], 4.5),
+        "blue-fg": _readable(_TICK[mode], [background], 4.5),
+        "red-fg": _readable(_ERROR[mode], [background], 4.5),
     }
 
 
 def bubble_stylesheet(color: str | None) -> str:
     """A folha da cor personalizada (users.chat_bubble com `#rrggbb`), embutida no <head>
-    (`<style id="tf-balao">`). Vale com `data-balao=rgb` no <html> e só nos balões: as amostras
-    de Meu perfil têm o próprio data-balao. Vazia sem cor personalizada."""
+    (`<style id="tf-balao">`). Vale com `data-balao=rgb` no <html> e só nos balões (o da pessoa e
+    o dos colegas): as amostras de Meu perfil têm o próprio data-balao. Vazia sem cor
+    personalizada. O dos colegas muda com o tema; como no input.css, o claro vem depois do escuro
+    (a prévia clara de Meu perfil numa página escura)."""
     if not color or not color.startswith("#"):
         return ""
     return _bubble_stylesheet(color.upper())
@@ -341,5 +370,14 @@ def bubble_stylesheet(color: str | None) -> str:
 
 @lru_cache(maxsize=64)
 def _bubble_stylesheet(color: str) -> str:
-    rules = ";".join(f"--tf-{t}:{v}" for t, v in bubble_tokens(color).items())
-    return f"[data-balao=rgb] .bg-balao-enviado:not([data-balao]){{{rules}}}"
+    def rules(tokens: dict[str, str]) -> str:
+        return ";".join(f"--tf-{t}:{v}" for t, v in tokens.items())
+
+    colleague = "[data-balao=rgb] .bg-balao-colega:not([data-balao])"
+    light, dark = rules(colleague_tokens(color, "light")), rules(colleague_tokens(color, "dark"))
+    return (
+        f"[data-balao=rgb] .bg-balao-enviado:not([data-balao]){{{rules(bubble_tokens(color))}}}"
+        f"{colleague}{{{light}}}"
+        f"@media screen{{.dark{colleague},.dark {colleague}{{{dark}}}}}"
+        f".tema-claro{colleague},.tema-claro {colleague}{{{light}}}"
+    )

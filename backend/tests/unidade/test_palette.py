@@ -15,6 +15,7 @@ from chamados.web.palette import (
     Tokens,
     bubble_stylesheet,
     bubble_tokens,
+    colleague_tokens,
     contrast,
     palette,
     stylesheet,
@@ -126,6 +127,18 @@ def test_cor_personalizada_do_balao_cumpre_os_contrastes() -> None:
                 assert t["balao"] == cor
                 for token in ("fg", "muted", "balao-destaque", "blue-fg", "red-fg"):
                     assert contrast(t[token], cor) >= 4.5, (cor, token)
+                # O balão dos colegas: do lado do tema; metade da cor e metade do balão
+                # recebido, quando ela já é do lado dele.
+                for modo, recebido, claro in (
+                    ("light", "#FFFFFF", True),
+                    ("dark", "#171717", False),
+                ):
+                    c = colleague_tokens(cor, modo)  # type: ignore[arg-type]
+                    assert (contrast(c["balao-colega"], "#000000") > 4.58) is claro, (cor, modo)
+                    if (contrast(cor, "#000000") > 4.58) is claro:
+                        assert c["balao-colega"] == _metade(cor, recebido), (cor, modo)
+                    for token in ("fg", "muted", "balao-destaque", "blue-fg", "red-fg"):
+                        assert contrast(c[token], c["balao-colega"]) >= 4.5, (cor, modo, token)
 
 
 def test_folha_da_cor_personalizada_do_balao() -> None:
@@ -136,7 +149,12 @@ def test_folha_da_cor_personalizada_do_balao() -> None:
         "[data-balao=rgb] .bg-balao-enviado:not([data-balao]){--tf-balao:#FFE4A0;"
     )
     assert "--tf-fg:#171717" in css and "'" not in css and '"' not in css
-    assert bubble_stylesheet("#0B141A").count("--tf-fg:#F5F5F5") == 1
+    # O dos colegas: um tom mais fraco da mesma cor, para o branco no tema claro e para o fundo
+    # escuro no escuro; o claro de novo por último (a prévia clara numa página escura).
+    colega = "[data-balao=rgb] .bg-balao-colega:not([data-balao])"
+    claro, escuro = "{--tf-balao-colega:#FFF2D0;", "{--tf-balao-colega:#3A2C00;"
+    assert css.index(f"{colega}{claro}") < css.index(f".dark {colega}{escuro}")
+    assert css.index(f".dark {colega}{escuro}") < css.index(f".tema-claro {colega}{claro}")
     assert bubble_stylesheet(None) == bubble_stylesheet("verde") == ""
 
 
@@ -176,9 +194,9 @@ def palette_cache_hits() -> int:
 
 
 def _metade(a: str, b: str) -> str:
-    """color-mix(in srgb, a 50%, b): a média de cada canal."""
+    """color-mix(in srgb, a 50%, b): a média de cada canal, com o meio para cima."""
     x, y = (bytes.fromhex(c[1:]) for c in (a, b))
-    return "#" + "".join(f"{round((p + q) / 2):02X}" for p, q in zip(x, y, strict=True))
+    return "#" + "".join(f"{(p + q + 1) // 2:02X}" for p, q in zip(x, y, strict=True))
 
 
 @pytest.mark.parametrize(
