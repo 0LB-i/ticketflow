@@ -356,13 +356,15 @@ def test_fixadas_no_topo_e_a_busca(client: TestClient, db: Session) -> None:
         client.post(f"{URL}/{pessoa.public_id}/fixar", data={"csrf_token": token_csrf(client)})
     html = client.get(URL).text
     assert html.index("Bia Lima") < html.index("Dani Rocha") < html.index("Caio Reis")
-    client.post(
-        f"{URL}/fixadas/ordem",
-        data={
-            "csrf_token": token_csrf(client),
-            "conversas": [str(dani.public_id), str(bia.public_id)],
-        },
-    )
+    with consultas(client) as sql:
+        client.post(
+            f"{URL}/fixadas/ordem",
+            data={
+                "csrf_token": token_csrf(client),
+                "conversas": [str(dani.public_id), str(bia.public_id)],
+            },
+        )
+    assert len([s for s in sql if s.startswith("UPDATE internal_chat_members")]) == 1
     html = client.get(URL).text
     assert html.index("Dani Rocha") < html.index("Bia Lima") < html.index("Caio Reis")
     client.post(

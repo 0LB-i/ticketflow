@@ -16,8 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import Select, Text, case, cast, func, select, true, update
-from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
+from sqlalchemy import Integer, Select, Text, case, cast, column, func, select, true, update, values
+from sqlalchemy.dialects.postgresql import UUID, aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
@@ -701,26 +701,25 @@ async def unpin(db: AsyncSession, me: int, other: User) -> None:
 
 async def reorder_pins(db: AsyncSession, me: int, people_ids: Sequence[uuid.UUID]) -> None:
     """A nova ordem das fixadas (arrastando), pelas pessoas: a primeira fica em cima. Só muda as
-    conversas que a pessoa fixou."""
+    conversas que a pessoa fixou. Um UPDATE só, com a ordem num VALUES (a conversa pelo par)."""
     ids = list(dict.fromkeys(people_ids))
     if not ids:
         return
-    rows = await db.execute(select(User.public_id, User.id).where(User.public_id.in_(ids)))
-    users = {public_id: user_id for public_id, user_id in rows}
-    for position, public_id in enumerate(ids):
-        if public_id not in users:
-            continue
-        chat = await find_chat(db, me, users[public_id])
-        if chat is None:
-            continue
-        await db.execute(
-            update(InternalChatMember)
-            .where(
-                InternalChatMember.chat_id == chat.id,
-                InternalChatMember.user_id == me,
-                InternalChatMember.pin_position.is_not(None),
-            )
-            .values(pin_position=position)
-            .execution_options(synchronize_session=False)
+    order = values(column("public_id", UUID), column("position", Integer), name="ordem").data(
+        [(public_id, position) for position, public_id in enumerate(ids)]
+    )
+    await db.execute(
+        update(InternalChatMember)
+        .where(
+            InternalChatMember.user_id == me,
+            InternalChatMember.pin_position.is_not(None),
+            InternalChatMember.chat_id == InternalChat.id,
+            InternalChat.user_a_id == func.least(me, User.id),
+            InternalChat.user_b_id == func.greatest(me, User.id),
+            User.id != me,
+            User.public_id == order.c.public_id,
         )
+        .values(pin_position=order.c.position)
+        .execution_options(synchronize_session=False)
+    )
     await db.commit()

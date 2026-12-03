@@ -21,6 +21,7 @@ from typing import Any, BinaryIO, NamedTuple
 import structlog
 from fastapi import HTTPException, Request
 from sqlalchemy import (
+    Integer,
     Select,
     Text,
     any_,
@@ -38,7 +39,7 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
+from sqlalchemy.dialects.postgresql import UUID, aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -1019,21 +1020,23 @@ async def unpin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
 
 async def reorder_pins(db: AsyncSession, user_id: int, chat_ids: Sequence[uuid.UUID]) -> None:
     """A nova ordem das fixadas da pessoa (arrastando): a primeira da lista fica em cima. Só muda
-    as que ela fixou; as outras da lista são ignoradas."""
+    as que ela fixou; as outras da lista são ignoradas. Um UPDATE só, com a ordem num VALUES."""
     ids = list(dict.fromkeys(chat_ids))
     if not ids:
         return
-    rows = await db.execute(
-        select(WhatsAppChat.public_id, WhatsAppChat.id).where(WhatsAppChat.public_id.in_(ids))
+    order = values(column("public_id", UUID), column("position", Integer), name="ordem").data(
+        [(public_id, position) for position, public_id in enumerate(ids)]
     )
-    chats = {public_id: chat_id for public_id, chat_id in rows}
-    for position, public_id in enumerate(ids):
-        if public_id in chats:
-            await db.execute(
-                update(WhatsAppPin)
-                .where(WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chats[public_id])
-                .values(position=position)
-            )
+    await db.execute(
+        update(WhatsAppPin)
+        .where(
+            WhatsAppPin.user_id == user_id,
+            WhatsAppPin.chat_id == WhatsAppChat.id,
+            WhatsAppChat.public_id == order.c.public_id,
+        )
+        .values(position=order.c.position)
+        .execution_options(synchronize_session=False)
+    )
     await db.commit()
 
 

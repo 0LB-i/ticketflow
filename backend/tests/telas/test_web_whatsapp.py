@@ -706,7 +706,9 @@ def test_fixadas_no_topo_na_ordem_de_cada_pessoa(
         "csrf_token": token_csrf(client),
         "conversas": [str(ciro.public_id), str(duda.public_id)],
     }
-    assert client.post("/whatsapp/fixadas/ordem", data=ordem).status_code == 204
+    with consultas(client) as sql:
+        assert client.post("/whatsapp/fixadas/ordem", data=ordem).status_code == 204
+    assert len([s for s in sql if s.startswith("UPDATE whatsapp_pins")]) == 1  # um só, com todas
     assert _lista(client) == ["*Ciro", "*Duda", "Edu"]
     # São só da Ana.
     client.post("/api/v1/auth/logout")
