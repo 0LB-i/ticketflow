@@ -166,6 +166,13 @@
                 <p class="text-sm">{{ t("perfil.exemploEnviada2") }}</p>
                 <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:42<span>{{ icon("check-check", "size-4") }}</span></p>
               </div>
+              {#- A de outra pessoa do TicketFlow: à esquerda, com o nome, no tom mais fraco do balão
+                  enviado (bg-balao-colega, input.css), como na conversa. #}
+              <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-start rounded-lg rounded-tl-none bg-balao-colega px-3 py-2 shadow-sm cauda-esquerda">
+                <p class="text-sm font-semibold text-primary">{{ t("perfil.exemploColega") }}</p>
+                <p class="text-sm">{{ t("perfil.exemploColegaTexto") }}</p>
+                <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:43<span class="text-blue-fg">{{ icon("check-check", "size-4") }}</span></p>
+              </div>
             </div>
           </div>
           {%- endfor %}

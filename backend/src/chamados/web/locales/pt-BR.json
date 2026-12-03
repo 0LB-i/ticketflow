@@ -105,7 +105,9 @@
     "exemploContato": "Maria Souza",
     "exemploRecebida": "Bom dia! Vocês receberam o relatório de ontem?",
     "exemploEnviada": "Recebemos, sim. Já estamos analisando.",
-    "exemploEnviada2": "Retorno ainda hoje."
+    "exemploEnviada2": "Retorno ainda hoje.",
+    "exemploColega": "Carlos Lima",
+    "exemploColegaTexto": "Maria, o relatório corrigido já foi para o seu e-mail."
   },
   "login": {
     "titulo": "Entrar",

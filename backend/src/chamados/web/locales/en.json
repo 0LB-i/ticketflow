@@ -105,7 +105,9 @@
     "exemploContato": "Maria Souza",
     "exemploRecebida": "Good morning! Did you get yesterday's report?",
     "exemploEnviada": "Yes, we did. We're already looking into it.",
-    "exemploEnviada2": "We'll get back to you today."
+    "exemploEnviada2": "We'll get back to you today.",
+    "exemploColega": "Carlos Lima",
+    "exemploColegaTexto": "Maria, the corrected report is already in your inbox."
   },
   "login": {
     "titulo": "Sign in",
