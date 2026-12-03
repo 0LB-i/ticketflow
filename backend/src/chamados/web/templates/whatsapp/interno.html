@@ -25,12 +25,14 @@
 {% endblock %}
 
 {% block content %}
-<div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface">
+{#- data-avisos: o SSE que avisa quando a lista ou a conversa aberta mudam (static/js/whatsapp.js);
+    data-avisos-interno: o aviso do chat interno atualiza também a conversa aberta. #}
+<div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface" data-avisos="/whatsapp/eventos" data-avisos-interno>
   {#- Pessoas #}
   {#- A atualização da lista leva a pessoa aberta do #conversa (#conversa-aberta): trocar de
       conversa não troca a lista. #}
   <section id="conversas" aria-labelledby="conversas-titulo" class="flex w-96 shrink-0 flex-col border-r border-border"
-    hx-get="/whatsapp/interno/lista{{ suffix }}&lista={{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="every 5s, whatsapp-lista from:body" data-so-visivel hx-select="#conversas" hx-swap="outerHTML">
+    hx-get="/whatsapp/interno/lista{{ suffix }}&lista={{ lista }}" hx-include="#conversa-aberta" hx-disinherit="hx-include" hx-trigger="whatsapp-lista from:body, every 60s" data-so-visivel hx-select="#conversas" hx-swap="outerHTML">
     <h1 id="conversas-titulo" class="sr-only">{{ t("interno.titulo") }}</h1>
     {%- if has_whatsapp %}{{ sources("interno", interno_nao_lidas, whatsapp_nao_lidas) }}{% endif %}
     {% include "whatsapp/_interno_filtros.html" %}

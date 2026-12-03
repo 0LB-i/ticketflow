@@ -2,8 +2,9 @@
 WhatsApp (a aba Interno, ao lado da WhatsApp), com a mesma aparência: todas as pessoas (sem o
 papel Cliente) na lista, as abas Todas e Não lidas com a ordem, as fixadas, a busca, os
 arquivos, os contatos, a localização, os ticks, responder, encaminhar e apagar para todos. A
-conversa aberta pergunta a cada 3 s se mudou algo e a lista, a cada 5 s (204 sem mudança), como
-no WhatsApp. As regras ficam em `modules/internal_chat/service`.
+conversa aberta e a lista se atualizam pelos avisos do banco (o SSE da tela do WhatsApp, `GET
+/whatsapp/eventos`), com uma reserva a cada 60 s (204 sem mudança), como no WhatsApp. As regras
+ficam em `modules/internal_chat/service`.
 """
 
 import hashlib
@@ -33,7 +34,7 @@ router = APIRouter()
 
 Field = Annotated[str, Form()]
 URL = "/whatsapp/interno"
-# A lista se atualiza na hora (o #conversas escuta este evento, além dos 5 s).
+# A lista se atualiza na hora (o #conversas escuta este evento, além dos avisos do SSE).
 LIST_CHANGED = {"HX-Trigger": "whatsapp-lista"}
 
 
@@ -85,8 +86,8 @@ def list_version(
 ) -> str:
     """O que a lista mostra: as pessoas (a impressão delas, service.list_state: nome, foto, a
     última mensagem, o tick, as não lidas, as fixadas), o dia (a hora vira "Ontem"), as mensagens
-    achadas pela busca e as abas (o WhatsApp e as não lidas). Sem mudança, a atualização a cada
-    5 s volta 204."""
+    achadas pela busca e as abas (o WhatsApp e as não lidas). Sem mudança, a atualização volta
+    204."""
     parts = [
         today,
         state.rows,
@@ -329,7 +330,7 @@ async def chat_list(
     q: str = "",
     lista: str | None = None,
 ) -> Response:
-    """A lista de pessoas (a atualização a cada 5 s; 204 quando nada mudou desde `lista`), com a
+    """A lista de pessoas (a atualização pelo aviso; 204 quando nada mudou desde `lista`), com a
     conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista)."""
     person = None
     # A aberta acabou de sair do chat: a lista vem sem ela (a conversa volta à lista).
@@ -359,8 +360,8 @@ async def chat_page(
     q: str = "",
 ) -> Response:
     person = await _person(page, db, person_id)
-    # A atualização a cada 3 s: a versão numa consulta, sem carregar as mensagens; 204 quando nada
-    # mudou (o HTMX não troca nada).
+    # A atualização pelo aviso (ou a reserva de 60 s): a versão numa consulta, sem carregar as
+    # mensagens; 204 quando nada mudou (o HTMX não troca nada).
     if versao is not None and versao == await service.current_version(
         db, page.auth.actor.user_id, person.id
     ):

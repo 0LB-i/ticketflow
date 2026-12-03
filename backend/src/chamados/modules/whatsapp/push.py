@@ -1,9 +1,10 @@
-"""Os avisos do banco para as telas do chat (SSE), no lugar de perguntar a cada 3 e 5 s.
+"""Os avisos do banco para as telas do chat (SSE: a do WhatsApp e a do chat interno), no lugar de
+perguntar a cada 3 e 5 s.
 
-Os gatilhos da migração base avisam no canal `whatsapp` do PostgreSQL (LISTEN/NOTIFY) quando muda
-uma conversa ou o chat interno, no commit, venha a mudança do worker ou das telas
-(`whatsapp_notify_chat` e `whatsapp_notify_internal`), e quando muda o acesso de alguém aos
-números (`whatsapp_notify_access`). Cada processo do
+Os gatilhos das migrações 0001, 0002 e 0006 avisam no canal `whatsapp` do PostgreSQL
+(LISTEN/NOTIFY) quando muda uma conversa ou o chat interno, no commit, venha a mudança do worker ou
+das telas (`whatsapp_notify_chat`, `whatsapp_notify_unread` e `whatsapp_notify_internal`), e
+quando muda o acesso de alguém aos números (`whatsapp_notify_access`). Cada processo do
 app tem uma central (`Hub`, no lifespan): uma conexão só, fora do pool, que escuta o canal e repassa
 a cada tela aberta (`GET /whatsapp/eventos`, `stream`). A tela atualiza a lista e, se mudou a
 conversa aberta, as mensagens (static/js/whatsapp.js).
@@ -117,7 +118,8 @@ def relevant(
     notices: Iterable[dict[str, Any]], channels: set[int], user_id: int
 ) -> tuple[set[str], bool]:
     """Dos avisos, o que é desta pessoa: as conversas dos números dela que mudaram ("*": todas) e
-    se o número de não lidas do chat interno dela pode ter mudado."""
+    se o chat interno dela mudou. A conversa lida por alguém (`pessoa`, o DELETE das não lidas)
+    só muda a tela de quem leu."""
     chats: set[str] = set()
     internal = False
     for notice in notices:
@@ -125,7 +127,8 @@ def relevant(
             chats.add("*")
             internal = True
         elif notice.get("canal") in channels:
-            chats.add(str(notice["conversa"]))
+            if notice.get("pessoa", user_id) == user_id:
+                chats.add(str(notice["conversa"]))
         elif user_id in (notice.get("interno") or ()):
             internal = True
     return chats, internal

@@ -28,8 +28,9 @@ document.addEventListener('htmx:confirm', (evento) => {
 // pedido dela, venha de onde vier): o aviso que chega antes fica para o fim do intervalo, sem se
 // perder. As mensagens da conversa aberta, na hora. Ao conectar (também entre a página montada e
 // a conexão pode ter mudado algo), ao reconectar (o servidor fecha a cada 5 min, ou a conexão
-// caiu) e ao voltar à aba, as duas se atualizam: o que mudou nesse meio tempo. O chat interno não
-// tem data-avisos (pergunta a cada 3 e 5 s).
+// caiu) e ao voltar à aba, as duas se atualizam: o que mudou nesse meio tempo. Na tela do chat
+// interno (data-avisos-interno), o aviso dele atualiza também a conversa aberta (204 se não foi
+// ela que mudou).
 const AVISOS_JUNTA = 150 // ms
 const LISTA_INTERVALO = 2000 // ms
 const agendadas = { lista: null, mensagens: null }
@@ -83,7 +84,9 @@ function ouvirAvisos () {
     descartarPreCargas(conversas)
     atualizarTela(true, conversas.includes('*') || conversas.includes(aberta))
   })
-  avisos.addEventListener('interno', () => atualizarTela(true, false))
+  avisos.addEventListener('interno', () => {
+    atualizarTela(true, 'avisosInterno' in (document.getElementById('whatsapp')?.dataset || {}))
+  })
 }
 document.addEventListener('DOMContentLoaded', ouvirAvisos)
 document.addEventListener('visibilitychange', () => {

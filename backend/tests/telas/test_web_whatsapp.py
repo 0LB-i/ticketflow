@@ -1186,21 +1186,26 @@ def test_o_banco_avisa_as_telas_no_commit(
         chat = _conversa(db)
         aviso = {"canal": canal.id, "conversa": str(chat.public_id)}
         assert _avisos(escuta) == [aviso]
-        # Marcar como lida (a tela) e o tick (o worker) também avisam.
+        # Marcar como lida (a tela) avisa só quem leu: as não lidas dela não mudam a tela dos
+        # outros do grupo.
         entrar(client, "ana@x.com")
         client.post(
             f"/whatsapp/conversa/{chat.public_id}/lida", data={"csrf_token": token_csrf(client)}
         )
-        assert _avisos(escuta) == [aviso]
-        # O chat interno avisa as pessoas da conversa (o número na aba Interno): a mensagem, as
-        # duas; a leitura de quem mandou, só ela.
+        assert _avisos(escuta) == [{**aviso, "pessoa": ana.id}]
+        # O chat interno avisa as duas pessoas da conversa: a mensagem, a leitura de quem mandou e,
+        # quando a outra abre o chat interno, o ✓✓ (os ticks de quem mandou mudam).
         client.post(
             f"/whatsapp/interno/{bia.public_id}/enviar",
             data={"csrf_token": token_csrf(client), "texto": "Oi, Bia"},
         )
         avisos = _avisos(escuta)
-        assert {"interno": [ana.id, bia.id]} in avisos or {"interno": [bia.id, ana.id]} in avisos
-        assert all(set(a["interno"]) <= {ana.id, bia.id} for a in avisos)
+        assert avisos and all(set(a["interno"]) == {ana.id, bia.id} for a in avisos)
+        tela_da_bia = outra_sessao(client)
+        entrar(tela_da_bia, "bia@x.com")
+        tela_da_bia.get("/whatsapp/interno")
+        avisos = _avisos(escuta)
+        assert avisos and all(set(a["interno"]) == {ana.id, bia.id} for a in avisos)
 
 
 def test_a_foto_so_avisa_e_muda_a_lista_quando_muda(

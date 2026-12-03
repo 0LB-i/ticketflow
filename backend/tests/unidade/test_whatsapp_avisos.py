@@ -20,6 +20,10 @@ def test_cada_pessoa_recebe_so_os_avisos_dela() -> None:
     assert push.relevant(avisos, {1}, 7) == ({"a"}, True)
     assert push.relevant(avisos, {1, 2}, 9) == ({"a", "b"}, False)
     assert push.relevant([{"interno": [8]}], {1}, 7) == (set(), False)
+    # A conversa lida por alguém (as não lidas dele) só muda a tela de quem leu.
+    lida = [{"canal": 1, "conversa": "a", "pessoa": 7}]
+    assert push.relevant(lida, {1}, 7) == ({"a"}, False)
+    assert push.relevant(lida, {1}, 9) == (set(), False)
     # A escuta caiu ou a fila encheu: tudo pode ter mudado.
     assert push.relevant([push.EVERYTHING], set(), 7) == ({"*"}, True)
 

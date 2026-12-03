@@ -119,15 +119,21 @@ def test_a_conversa_e_a_lista_so_voltam_quando_mudam(client: TestClient, db: Ses
     assert r.status_code == 200 and 'aria-current="page"' in r.text  # a aberta, marcada
 
 
-def test_com_a_aba_escondida_a_conversa_nao_se_atualiza(client: TestClient, db: Session) -> None:
-    """As atualizações automáticas da conversa e da lista só rodam com a aba visível
-    (data-so-visivel, static/js/whatsapp.js): a conversa aberta numa aba esquecida não marca como
-    lido (✓✓ azul para quem mandou) o que ninguém leu."""
+def test_a_tela_se_atualiza_pelos_avisos_e_so_com_a_aba_visivel(
+    client: TestClient, db: Session
+) -> None:
+    """A conversa e a lista se atualizam pelos avisos do banco (o SSE da tela do WhatsApp, que no
+    chat interno atualiza também a conversa aberta), com a reserva de 60 s, e só com a aba
+    visível (data-so-visivel, static/js/whatsapp.js): a conversa aberta numa aba esquecida não
+    marca como lido (✓✓ azul para quem mandou) o que ninguém leu."""
     _, bia, _ = _pessoas(db)
     entrar(client, "ana@x.com")
     html = client.get(f"{URL}/{bia.public_id}").text
-    conversa = html.split('hx-trigger="every 3s"', 1)[1].split(">", 1)[0]
-    lista = html.split('hx-trigger="every 5s, whatsapp-lista from:body"', 1)[1].split(">", 1)[0]
+    assert 'data-avisos="/whatsapp/eventos" data-avisos-interno' in html
+    assert "every 3s" not in html and "every 5s" not in html
+    gatilho_conversa = 'hx-trigger="whatsapp-mensagens from:body, every 60s"'
+    conversa = html.split(gatilho_conversa, 1)[1].split(">", 1)[0]
+    lista = html.split('hx-trigger="whatsapp-lista from:body, every 60s"', 1)[1].split(">", 1)[0]
     assert "data-so-visivel" in conversa and "data-so-visivel" in lista
 
 

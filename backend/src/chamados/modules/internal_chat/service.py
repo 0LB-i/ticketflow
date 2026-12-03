@@ -243,7 +243,7 @@ async def list_state(
     unread: bool = False,
     search: str | None = None,
 ) -> ListState:
-    """Numa consulta só, sem montar a lista: a atualização dela (a cada 5 s) compara a impressão e
+    """Numa consulta só, sem montar a lista: a atualização dela (pelo aviso) compara a impressão e
     responde 204. A ordem não entra: ela vem do que entra (as fixadas e a última conversa)."""
     me = actor.user_id
     p = _people(me, unread, search)
@@ -292,11 +292,14 @@ async def search_messages(
     db: AsyncSession, me: int, search: str
 ) -> list[tuple[InternalMessage, User]]:
     """As mensagens das conversas da pessoa com o texto (sem diferença de acentos), das mais novas
-    para trás, cada uma com a outra pessoa da conversa."""
+    para trás, cada uma com a outra pessoa da conversa. Pelo índice trigram do texto sem acentos
+    (internal_messages_body_trgm_idx, a mesma `immutable_unaccent` dos dois lados, migração 0006):
+    com 300 mil mensagens, ~70 ms num texto comum e 0,4 ms num raro, contra ~350 ms lendo a
+    tabela inteira."""
     other = case(
         (InternalChat.user_a_id == me, InternalChat.user_b_id), else_=InternalChat.user_a_id
     )
-    term = func.unaccent(contains_pattern(search))
+    term = func.immutable_unaccent(contains_pattern(search))
     rows = await db.execute(
         select(InternalMessage, User)
         .join(InternalChat, InternalChat.id == InternalMessage.chat_id)
@@ -304,7 +307,7 @@ async def search_messages(
         .where(
             (InternalChat.user_a_id == me) | (InternalChat.user_b_id == me),
             InternalMessage.deleted_at.is_(None),
-            func.unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
+            func.immutable_unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
         )
         .order_by(InternalMessage.id.desc())
         .limit(FOUND)
@@ -327,7 +330,7 @@ async def list_messages(db: AsyncSession, chat: InternalChat) -> list[InternalMe
 
 def version(messages: Sequence[InternalMessage], other: InternalChatMember | None) -> str:
     """O que a conversa aberta mostra: muda com mensagem nova, com a apagada, com a editada (em
-    microssegundos, como o banco conta) e com os ticks. A atualização a cada 3 s só troca a tela
+    microssegundos, como o banco conta) e com os ticks. A atualização pelo aviso só troca a tela
     quando muda (current_version, a mesma conta no banco)."""
     last = messages[-1].id if messages else 0
     deleted = sum(1 for m in messages if m.deleted_at is not None)
