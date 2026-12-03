@@ -11,7 +11,9 @@ from contextlib import suppress
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
+import psycopg
 import structlog
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
@@ -32,7 +34,73 @@ from chamados.modules.whatsapp.service import (
 
 log = structlog.get_logger(__name__)
 
-IDLE_SECONDS = 2  # espera quando não há nada a fazer
+# Espera de reserva quando não há nada a fazer: o aviso do banco (`Waker`) acorda antes. Ela pega
+# o que fica pronto sem INSERT (a próxima tentativa, o envio espaçado, as rotinas, pelo
+# `run_after`) e cobre a escuta fora do ar.
+IDLE_SECONDS = 2
+CHANNEL = "jobs"  # os gatilhos da migração 0078, no INSERT em jobs e outbox
+RETRY_SECONDS = 2.0  # escuta fora do ar: tenta de novo depois disto
+
+
+class Waker:
+    """Acorda as filas do worker quando entra uma tarefa ou um evento do outbox (LISTEN no canal
+    `jobs`, numa conexão fora do pool, que volta sozinha). Quem vai procurar trabalho pega antes o
+    `current()` e espera nele (`idle`): o aviso que chega no meio da procura não se perde."""
+
+    def __init__(self, database_url: str) -> None:
+        url = make_url(database_url).set(drivername="postgresql")
+        self._url = url.render_as_string(hide_password=False)
+        self._event = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+
+    def current(self) -> asyncio.Event:
+        return self._event
+
+    def _wake(self) -> None:
+        self._event.set()
+        self._event = asyncio.Event()
+
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._listen())
+
+    async def close(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._task
+
+    async def _listen(self) -> None:
+        down = False
+        while True:
+            try:
+                async with await psycopg.AsyncConnection.connect(
+                    self._url, autocommit=True, keepalives_idle=30
+                ) as conn:
+                    await conn.execute(f"LISTEN {CHANNEL}")
+                    if down:
+                        log.info("fila_avisos_de_volta")
+                        down = False
+                    self._wake()  # o que entrou antes da escuta (ou enquanto ela estava fora)
+                    async for _ in conn.notifies():
+                        self._wake()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                # Sem os avisos, a fila continua pela espera de reserva.
+                if not down:
+                    log.warning("fila_avisos_sem_conexao", exc_info=True)
+                    down = True
+                await asyncio.sleep(RETRY_SECONDS)
+
+
+async def idle(wake: asyncio.Event, stop: asyncio.Event) -> None:
+    """Espera o aviso, a parada ou a reserva (`IDLE_SECONDS`), o que vier primeiro."""
+    waits = {asyncio.ensure_future(wake.wait()), asyncio.ensure_future(stop.wait())}
+    try:
+        await asyncio.wait(waits, timeout=IDLE_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for wait in waits:
+            wait.cancel()
 
 
 async def _purge_attachments(db: AsyncSession, settings: Settings, _args: dict[str, Any]) -> None:
@@ -95,12 +163,16 @@ async def tick(sessionmaker: async_sessionmaker[AsyncSession], settings: Setting
 
 
 async def slow_lane(
-    sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, stop: asyncio.Event
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    stop: asyncio.Event,
+    waker: Waker,
 ) -> None:
     """Uma fila das tarefas demoradas (`SLOW`), ao lado da principal (o worker roda `SLOW_LANES`
     delas). Um erro (ex.: banco fora do ar) vai para o log e ela continua, como o consumidor do
     WhatsApp."""
     while not stop.is_set():
+        wake = waker.current()
         try:
             ran = await service.run_next(
                 sessionmaker, settings, TASKS, GAVE_UP, only=SLOW, lease=SLOW_LEASE
@@ -109,8 +181,7 @@ async def slow_lane(
             log.exception("fila_demorada_falhou")
             ran = False
         if not ran:
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), IDLE_SECONDS)
+            await idle(wake, stop)
 
 
 async def run(settings: Settings, stop: asyncio.Event) -> None:
@@ -119,16 +190,22 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     log.info("worker_iniciado")
     # O que chega do WhatsApp corre ao lado da fila: uma tarefa demorada não atrasa as mensagens.
     whatsapp = asyncio.create_task(whatsapp_consumer.run(sessionmaker, settings, stop))
-    slow = [asyncio.create_task(slow_lane(sessionmaker, settings, stop)) for _ in range(SLOW_LANES)]
+    waker = Waker(settings.database_url)
+    waker.start()
+    slow = [
+        asyncio.create_task(slow_lane(sessionmaker, settings, stop, waker))
+        for _ in range(SLOW_LANES)
+    ]
     try:
         while not stop.is_set():
+            wake = waker.current()
             if not await tick(sessionmaker, settings):
-                with suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), IDLE_SECONDS)
+                await idle(wake, stop)
     finally:
         stop.set()
         await whatsapp
         await asyncio.gather(*slow)
+        await waker.close()
         await engine.dispose()
         log.info("worker_encerrado")
 

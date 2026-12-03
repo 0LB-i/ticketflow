@@ -432,6 +432,69 @@ def test_envio_demorado_do_whatsapp_nao_segura_as_outras_tarefas(
     assert [j.status for j in db.scalars(select(Job).order_by(Job.id))] == ["done", "done"]
 
 
+@pytest.mark.parametrize("entra", ["tarefa", "demorada", "evento"])
+def test_worker_acorda_na_hora_com_o_aviso_do_banco(
+    entra: str, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tarefa nova (na fila principal ou na das demoradas) e o evento do outbox acordam o
+    worker pelo aviso do banco (migração 0078), sem esperar a volta de reserva."""
+    monkeypatch.setattr(worker, "IDLE_SECONDS", 30)
+    monkeypatch.setattr(worker, "ROUTINES", {})
+
+    async def main() -> float:
+        loop = asyncio.get_running_loop()
+        stop = asyncio.Event()
+        ociosas = 0
+        espera = worker.idle
+
+        async def idle(wake: asyncio.Event, stop: asyncio.Event) -> None:
+            nonlocal ociosas
+            ociosas += 1
+            try:
+                await espera(wake, stop)
+            finally:
+                ociosas -= 1
+
+        async def para(*_args: Any) -> None:
+            stop.set()
+
+        monkeypatch.setattr(worker, "idle", idle)
+        monkeypatch.setitem(worker.TASKS, "teste.rapida", para)
+        monkeypatch.setitem(worker.TASKS, "whatsapp.send", para)
+        monkeypatch.setitem(worker.HANDLERS, "teste.evento", para)
+        rodando = asyncio.create_task(worker.run(settings, stop))
+        engine = create_engine(settings.database_url)
+        try:
+            async with make_sessionmaker(engine)() as db:
+                # A escuta no ar e todas as filas (a principal e as demoradas) esperando, duas
+                # vezes seguidas: o que entra agora só é visto pelo aviso.
+                escutando = text(
+                    "SELECT 1 FROM pg_stat_activity"
+                    " WHERE datname = current_database() AND query LIKE 'LISTEN jobs%'"
+                )
+                prontas = 0
+                for _ in range(100):
+                    paradas = ociosas == 1 + worker.SLOW_LANES and await db.scalar(escutando)
+                    prontas = prontas + 1 if paradas else 0
+                    if prontas == 2:
+                        break
+                    await asyncio.sleep(0.25)
+                assert prontas == 2
+                if entra == "evento":
+                    db.add(OutboxEvent(event_type="teste.evento", payload={}))
+                else:
+                    task = "whatsapp.send" if entra == "demorada" else "teste.rapida"
+                    db.add(Job(task=task))
+                await db.commit()
+        finally:
+            await engine.dispose()
+        inicio = loop.time()
+        await asyncio.wait_for(rodando, 10)
+        return loop.time() - inicio
+
+    assert asyncio.run(main()) < 5  # a reserva seria de 30 s
+
+
 @pytest.mark.usefixtures("cli_no_banco_de_teste")
 def test_worker_encerra_com_sigterm_depois_da_tarefa(
     db: Session, monkeypatch: pytest.MonkeyPatch
