@@ -1,6 +1,7 @@
 {#- Números do WhatsApp (Administração): a lista e o cadastro de um número novo (web/admin_whatsapp.py). -#}
 {% extends "app.html" %}
 {% from "_ui.html" import alert, badge, button_class, field, select_field with context %}
+{% from "_fields.html" import dialog with context %}
 {% from "admin/_whatsapp.html" import state_badge with context %}
 
 {% block title %}{{ t("whatsappAdmin.titulo") }}{% endblock %}
@@ -18,6 +19,7 @@
           {%- for key in ("nome", "grupo", "numero", "responsaveis", "situacao") %}
           <th scope="col" class="px-3 py-2 font-medium">{{ t("whatsappAdmin." ~ key) }}</th>
           {%- endfor %}
+          <th scope="col" class="px-3 py-2"><span class="sr-only">{{ t("whatsappAdmin.acoes") }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -28,13 +30,27 @@
           <td class="px-3 py-2 tabular-nums">{{ c.phone | telefone if c.phone else "—" }}</td>
           <td class="px-3 py-2">{{ c.managers | map(attribute="user.display_name") | join(", ") or "—" }}</td>
           <td class="px-3 py-2">{{ state_badge(state) }}</td>
+          <td class="px-3 py-2 text-right">
+            <button type="button" data-abre-dialogo="excluir-numero-{{ c.public_id }}" aria-label="{{ t('whatsappAdmin.excluir', nome=c.name) }}" title="{{ t('whatsappAdmin.excluir', nome=c.name) }}" class="{{ button_class('ghost', 'sm') }}">{{ icon("trash", "size-4") }}</button>
+          </td>
         </tr>
         {%- else %}
-        <tr><td colspan="5" class="px-3 py-6 text-center text-muted">{{ t("whatsappAdmin.nenhum") }}</td></tr>
+        <tr><td colspan="6" class="px-3 py-6 text-center text-muted">{{ t("whatsappAdmin.nenhum") }}</td></tr>
         {%- endfor %}
       </tbody>
     </table>
   </div>
+
+  {#- Excluir apaga as conversas e as mensagens do número, sem volta: só depois de confirmar. #}
+  {%- for c, state in channels %}
+  {% call dialog("excluir-numero-" ~ c.public_id, t("whatsappAdmin.excluirTitulo", nome=c.name), t("whatsappAdmin.excluirAviso")) %}
+  <form method="post" action="/admin/whatsapp/{{ c.public_id }}/excluir" class="mt-6 flex justify-end gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" class="{{ button_class('danger') }}">{{ t("whatsappAdmin.excluirConfirmar") }}</button>
+  </form>
+  {% endcall %}
+  {%- endfor %}
 
   <section class="flex max-w-xl flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="novo-numero">
     <h2 id="novo-numero" class="font-semibold">{{ t("whatsappAdmin.novo") }}</h2>

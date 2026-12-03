@@ -1,5 +1,5 @@
 """Números do WhatsApp (admin.organization): cadastrar o número, escolher o grupo que o usa e os
-responsáveis, ligar pelo QR code, desconectar, desbloquear as conversas que os responsáveis
+responsáveis, ligar pelo QR code, desconectar, excluir, desbloquear as conversas que os responsáveis
 bloquearam e, numa tela só delas, as mensagens automáticas (a resposta fora do expediente e a
 mensagem para todos os grupos). O estado e o QR code vêm da ponte, ao vivo; sem
 ela, a tela mostra o último estado guardado e avisa. As regras ficam em `modules/whatsapp/service`.
@@ -443,4 +443,27 @@ async def disconnect(
         page.flash(response, ("error", translate(str(exc), page.locale)))
     else:
         page.flash(response, ("success", page.t("whatsappAdmin.desconectado")))
+    return response
+
+
+@router.post(URL + "/{channel_id}/excluir")
+async def delete_channel(
+    channel_id: str,
+    request: Request,
+    page: Admin,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+) -> Response:
+    check_csrf(page, csrf_token)
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    response = RedirectResponse(URL, status_code=303)
+    try:
+        await service.delete_channel(
+            db, bridge, page.auth, page.request, channel, media_dir(request.app.state.settings)
+        )
+    except BridgeError as exc:
+        page.flash(response, ("error", translate(str(exc), page.locale)))
+    else:
+        page.flash(response, ("success", page.t("whatsappAdmin.excluido")))
     return response

@@ -15,13 +15,14 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
+from chamados.modules.identity.models import ApiToken
 from chamados.modules.jobs.models import Job
 from chamados.modules.organization.models import TeamMember
 from chamados.modules.whatsapp import push, service
@@ -290,6 +291,64 @@ def test_sem_a_ponte_a_tela_avisa(client: TestClient, db: Session, ponte: PonteF
         f"/admin/whatsapp/{canal.public_id}/conectar", data={"csrf_token": token_csrf(client)}
     )
     assert aviso in r.text
+
+
+def test_excluir_o_numero_leva_as_conversas_os_arquivos_e_o_alcance_dos_tokens(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    adm = criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    canal = _numero(db, phone="5511988887777")
+    outro = _numero(db, "Vendas")
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "G1", "Oi", jid=GRUPO_WA, chat_name="ACME"),
+        _msg(outro, "M2", "Oi"),
+    )
+    grupo_wa = _conversa(db, GRUPO_WA)
+    token = ApiToken(
+        user_id=adm.id,
+        name="IA",
+        token_hash="h",  # noqa: S106 (não é senha)
+        whatsapp_channels=[canal.public_id, outro.public_id],
+        whatsapp_chats="selected",
+        whatsapp_groups=[grupo_wa.public_id],
+    )
+    db.add(token)
+    db.commit()
+    media = media_dir(settings)
+    pastas = [
+        media / "in" / str(canal.public_id),
+        media / "out" / str(grupo_wa.public_id),
+        media / "out" / str(_conversa(db).public_id),
+    ]
+    for pasta in pastas:
+        pasta.mkdir(parents=True)
+        (pasta / "arquivo").write_bytes(b"x")
+    entrar(client, "adm@x.com")
+    html = client.get("/admin/whatsapp").text
+    assert f'action="/admin/whatsapp/{canal.public_id}/excluir"' in html
+    url = f"/admin/whatsapp/{canal.public_id}/excluir"
+    canal_id, canal_uuid = canal.id, canal.public_id
+
+    # Sem a ponte, não exclui: ela religaria o número ao reiniciar.
+    ponte.fora = True
+    r = client.post(url, data={"csrf_token": token_csrf(client)})
+    assert "A ponte do WhatsApp não está rodando" in r.text
+    assert db.get(WhatsAppChannel, canal_id) is not None
+
+    ponte.fora = False
+    r = client.post(url, data={"csrf_token": token_csrf(client)})
+    assert "Número excluído." in r.text
+    assert ponte.desconectados == [canal_uuid]
+    db.expire_all()
+    assert db.get(WhatsAppChannel, canal_id) is None
+    assert db.scalars(select(WhatsAppChat.jid)).all() == [CLIENTE]  # só a do outro número
+    assert db.scalar(select(func.count()).select_from(WhatsAppMessage)) == 1
+    assert token.whatsapp_channels == [outro.public_id] and token.whatsapp_groups == []
+    assert not any(p.exists() for p in pastas)
+    antes = db.scalar(select(AuditLog.before).where(AuditLog.action == "whatsapp_channel.deleted"))
+    assert antes is not None and antes["phone"] == "5511988887777"
 
 
 def test_agente_nao_administra_os_numeros(client: TestClient, db: Session) -> None:

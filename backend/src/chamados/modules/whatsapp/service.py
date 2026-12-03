@@ -51,7 +51,7 @@ from chamados.modules.audit.service import record
 from chamados.modules.clients import documents as doc
 from chamados.modules.clients.models import Client
 from chamados.modules.identity.deps import Auth
-from chamados.modules.identity.models import User
+from chamados.modules.identity.models import ApiToken, User
 from chamados.modules.jobs import service as jobs
 from chamados.modules.organization.models import Team, TeamMember
 from chamados.modules.system.work_hours import in_team_hours, load_calendar
@@ -2293,6 +2293,46 @@ async def disconnect(
         before={"phone": channel.phone},
     )
     await db.commit()
+
+
+async def delete_channel(
+    db: AsyncSession,
+    bridge: Bridge,
+    auth: Auth,
+    request: Request | None,
+    channel: WhatsAppChannel,
+    media: Path,
+) -> None:
+    """Exclui o número: sai da ponte (apaga a sessão; sem a ponte, `BridgeError` e nada muda) e
+    leva junto as conversas, as mensagens, os envios e os arquivos dele na pasta media. Sai também
+    do alcance dos tokens de API."""
+    await bridge.logout(channel.public_id)
+    chats = (
+        await db.scalars(
+            select(WhatsAppChat.public_id).where(WhatsAppChat.channel_id == channel.id)
+        )
+    ).all()
+    tokens = await db.scalars(
+        select(ApiToken).where(any_(ApiToken.whatsapp_channels) == channel.public_id)
+    )
+    for token in tokens:
+        token.whatsapp_channels = [c for c in token.whatsapp_channels if c != channel.public_id]
+        token.whatsapp_groups = [g for g in token.whatsapp_groups if g not in chats]
+    record(
+        db,
+        "whatsapp_channel.deleted",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_channel",
+        target_id=channel.public_id,
+        before={**_snapshot(channel), "phone": channel.phone},
+    )
+    await db.delete(channel)  # o banco apaga o resto em cascata
+    await db.commit()
+    folders = [media / kind / str(channel.public_id) for kind in ("in", "avatars", "auto")]
+    folders += [media / "out" / str(c) for c in chats]
+    for folder in folders:
+        await run_in_threadpool(shutil.rmtree, folder, ignore_errors=True)
 
 
 # Mensagens automáticas (só o administrador; a página do número) ----------------------------------
