@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
+from chamados.modules.clients.models import Client
 from chamados.modules.identity.models import ApiToken, User
 from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
@@ -39,7 +40,15 @@ from chamados.modules.whatsapp.models import (
 )
 from chamados.web.whatsapp import bridge_dep
 from tests.apoio import rodar
-from tests.conftest import consultas, criar_usuario, entrar, grupo, outra_sessao, token_csrf
+from tests.conftest import (
+    consultas,
+    criar_cliente,
+    criar_usuario,
+    entrar,
+    grupo,
+    outra_sessao,
+    token_csrf,
+)
 
 CLIENTE = "5511999990000@s.whatsapp.net"
 GRUPO_WA = "120363000000000000@g.us"
@@ -570,15 +579,24 @@ def test_nomes_no_meio_do_lote_valem_para_as_mensagens_seguintes(
 
 
 def test_o_lid_bloqueado_continua_bloqueado_ao_juntar(db: Session, settings: Settings) -> None:
-    """A conversa do LID bloqueada (ou com nome de exibição) não perde isso na do número."""
+    """A conversa do LID bloqueada (ou com nome de exibição, o cliente escolhido pelo responsável
+    e a última resposta automática) não perde isso na do número."""
     canal = _numero(db)
     lid = "123@lid"
     _chega(settings, _msg(canal, "N1", "Pelo número"), _msg(canal, "L1", "Pelo LID", jid=lid))
     ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    padaria_id = uuid.UUID(criar_cliente(db, "Padaria", "11222333000181"))
+    padaria = db.scalar(select(Client).where(Client.public_id == padaria_id))
+    assert padaria is not None
+    respondida = datetime(2026, 11, 18, 15, 30, tzinfo=UTC)
+    pelo_numero = _conversa(db)
     pelo_lid = _conversa(db, lid)
     pelo_lid.blocked_at = datetime(2026, 11, 18, 15, 0, tzinfo=UTC)
     pelo_lid.blocked_by_id = ana.id
     pelo_lid.display_name = "Maria (golpe)"
+    pelo_lid.client_id = padaria.id
+    pelo_lid.auto_replied_at = respondida
+    pelo_numero.auto_replied_at = respondida - timedelta(hours=1)
     db.commit()
     _chega(
         settings,
@@ -587,6 +605,9 @@ def test_o_lid_bloqueado_continua_bloqueado_ao_juntar(db: Session, settings: Set
     maria = _conversa(db)
     assert maria.blocked_at is not None and maria.blocked_by_id == ana.id
     assert maria.display_name == "Maria (golpe)" and _nao_lidas(db, maria) == {}
+    # O cliente escolhido (o que a assistente de IA pode citar) e a pausa da resposta automática
+    # (a mais recente das duas) passam para a do número.
+    assert maria.client_id == padaria.id and maria.auto_replied_at == respondida
 
 
 def test_abas_todas_e_nao_lidas_com_a_ordem(

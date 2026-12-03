@@ -2174,6 +2174,13 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
         )
         chat.name = chat.name or old.name
         chat.display_name = chat.display_name or old.display_name
+        # O cliente escolhido pelo responsável (o que a assistente de IA pode citar) e a pausa da
+        # resposta automática (conta da última, de qualquer das duas).
+        chat.client_id = chat.client_id or old.client_id
+        if old.auto_replied_at and (
+            chat.auto_replied_at is None or old.auto_replied_at > chat.auto_replied_at
+        ):
+            chat.auto_replied_at = old.auto_replied_at
         # Bloqueada em qualquer das duas, continua bloqueada (e sem não lidas, como no bloqueio).
         if old.blocked_at and not chat.blocked_at:
             chat.blocked_at, chat.blocked_by_id = old.blocked_at, old.blocked_by_id
