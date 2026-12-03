@@ -400,7 +400,9 @@ def test_filtro_de_saida_so_deixa_o_que_e_do_cliente_da_conversa(
     editar = {"chat_id": conversa, "message_id": primeira["id"], "text": f"Veja o #{deles}"}
     assert erro(client, ana, "edit_whatsapp_message", **editar) == f"{BLOQUEADA} #{deles}"
     assert len(ponte.enviadas) == 3 and ponte.editadas == []
-    tentativas = db.scalars(select(AuditLog).where(AuditLog.action == "whatsapp.send_blocked"))
+    tentativas = db.scalars(
+        select(AuditLog).where(AuditLog.action == "whatsapp.send_blocked").order_by(AuditLog.id)
+    )
     assert [(a.after or {})["tickets"] for a in tentativas] == [
         [f"chamado {deles}"],
         [],
