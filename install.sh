@@ -330,7 +330,7 @@ TicketFlow instalado em $DESTINO, versão $(como_servico "git -C '$DESTINO' desc
                 sudo systemctl reload nginx && sudo systemctl restart $SERVICO
   estado:       systemctl status $SERVICO $SERVICO-worker $SERVICO-whatsapp
   log:          journalctl -u $SERVICO -u $SERVICO-worker -u $SERVICO-whatsapp -f
-  atualizar:    sudo $DESTINO/update.sh && sudo systemctl restart $SERVICO
+  atualizar:    sudo $DESTINO/update.sh    (reinicia os serviços no fim)
 
 LOGO EM SEGUIDA entre com admin / admin e troque a senha: até lá, qualquer pessoa que alcance o
 servidor entra como administrador (docs/18 §18.3, passo 10).

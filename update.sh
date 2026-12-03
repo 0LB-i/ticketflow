@@ -1,15 +1,33 @@
 #!/usr/bin/env bash
 # Atualiza a instalação para a versão mais nova da main (docs/18 §18.4): baixa o código, instala
-# as dependências, gera o CSS das telas e aplica as migrações.
+# as dependências, gera o CSS das telas, aplica as migrações e reinicia os serviços.
 #
 #   sudo /opt/ticketflow/update.sh            # para se houver mudança local ou o histórico divergir
 #   sudo /opt/ticketflow/update.sh --force    # descarta as mudanças locais e fica igual à main
 #
 # Com --force, também volta à main quem estava numa versão anterior (git checkout <tag>).
-# Roda como o dono do código (o usuário ticketflow, na produção); chamado pelo root, troca para ele.
-# Não reinicia os serviços: quem reinicia é o administrador (ADR 0010).
+# Roda como o dono do código (o usuário ticketflow, na produção); chamado pelo root, troca para ele
+# e, no fim, reinicia como root os serviços instalados: o app (os templates novos já valeriam, mas o
+# Python novo só depois do reinício), o worker e a ponte do WhatsApp (os números reconectam
+# sozinhos). Rodado direto pelo dono, sem root, só avisa que falta reiniciar.
 set -euo pipefail
 cd "$(dirname "$0")"
+
+etapa() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+
+reiniciar() {
+  etapa "serviços"
+  local servicos=() s
+  for s in ticketflow ticketflow-worker ticketflow-whatsapp; do
+    systemctl cat "$s.service" >/dev/null 2>&1 && servicos+=("$s")
+  done
+  if [[ ${#servicos[@]} -eq 0 ]]; then
+    echo "Nenhum serviço do TicketFlow instalado no systemd."
+    return
+  fi
+  systemctl restart "${servicos[@]}"
+  echo "Reiniciados: ${servicos[*]}"
+}
 
 FORCAR=false
 case "${1:-}" in
@@ -25,7 +43,9 @@ if [[ "$(id -un)" != "$DONO" ]]; then
   # root, e o uv (cache em ~/.cache), os anexos e a ponte do WhatsApp deixam de gravar.
   install -d -o "$DONO" -g "$DONO" -m 750 /var/lib/ticketflow /var/lib/ticketflow/files \
     /var/lib/ticketflow/whatsapp
-  exec sudo -u "$DONO" -H "$PWD/update.sh" "$@"
+  sudo -u "$DONO" -H env TICKETFLOW_PELO_ROOT=1 "$PWD/update.sh" "$@"
+  reiniciar
+  exit
 fi
 
 ENV_FILE="${ENV_FILE:-/etc/ticketflow/env}"
@@ -33,8 +53,6 @@ set -a
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 set +a
-
-etapa() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
 etapa "código"
 ANTES="$(git describe --tags --always)"
@@ -62,11 +80,15 @@ scripts/css.sh
 etapa "migrações"
 (cd backend && .venv/bin/chamados db upgrade)
 
-cat <<FIM
-
-Pronto: versão $(git describe --tags --always) preparada.
-Para colocar no ar, reinicie os serviços:
-  sudo systemctl restart ticketflow    # o worker reinicia junto
-Se a ponte do WhatsApp mudou (whatsapp-bridge/), reinicie também ela; os números reconectam sozinhos:
-  sudo systemctl restart ticketflow-whatsapp
+echo
+echo "Pronto: versão $(git describe --tags --always) preparada."
+if [[ -n "${TICKETFLOW_PELO_ROOT:-}" ]]; then
+  :  # quem chamou (o root, acima) reinicia
+elif [[ $EUID -eq 0 ]]; then
+  reiniciar  # o dono do código é o root: não houve troca de usuário
+else
+  cat <<FIM
+Sem root, os serviços não foram reiniciados. Para colocar no ar:
+  sudo systemctl restart ticketflow ticketflow-whatsapp    # o worker reinicia junto
 FIM
+fi

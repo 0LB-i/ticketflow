@@ -20,6 +20,7 @@ A primeira instalação tem até 50 usuários, um único servidor Linux. O CLAUD
 - **Logs** em stdout, capturados pelo journald (`journalctl -u ticketflow`). Nenhum arquivo de log próprio da aplicação.
 - **Atualização** com um script de deploy no repositório (`scripts/deploy.sh`): `git pull` na `main`, `uv sync --frozen`, build do frontend (`pnpm build`) e `chamados db upgrade`. **Quem reinicia os serviços é o usuário** (regra do CLAUDE.md); o script só prepara tudo e avisa.
   - *Atualização (2026-10-30):* o script passa a ser o `update.sh` da raiz, que busca do GitHub, gera o CSS das telas (o frontend com pnpm saiu com o [ADR 0011](0011-interface-web-no-servidor.md)) e aceita `--force`, para descartar mudanças locais e voltar à `main`.
+  - *Atualização (2026-12-03):* o `update.sh` rodado com `sudo` reinicia os serviços no fim (o app, o worker e a ponte do WhatsApp). Sem o reinício, as atualizações ficavam pela metade: os templates novos valem na hora, mas o Python só depois do restart, e esquecê-lo deixava telas quebradas. O Claude Code continua sem reiniciar nada.
 - **Arquivos de anexos** em diretório local (`/var/lib/ticketflow/files`).
 - **Backup:** `pg_dump` diário + cópia do diretório de anexos, com retenção e teste de restauração documentados. *Revisto em 2026-10-21: o backup saiu do programa e fica com quem administra o servidor ([18.5](../18-manual-do-servidor.md#185-backup)).*
 

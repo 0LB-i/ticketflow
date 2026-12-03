@@ -23,10 +23,10 @@ O sistema fica em `https://DOMINIO` (ou `https://IP-do-servidor`); até o certif
 
 ## Atualização
 
-Leia antes as notas da versão ([docs/12 §12.5](docs/12-processo-de-desenvolvimento.md#125-versões-e-entregas)). O `update.sh` baixa a versão mais nova da `main`, instala as dependências, gera o CSS e aplica as migrações; quem reinicia é o administrador (a interrupção dura poucos segundos):
+Leia antes as notas da versão ([docs/12 §12.5](docs/12-processo-de-desenvolvimento.md#125-versões-e-entregas)). O `update.sh` baixa a versão mais nova da `main`, instala as dependências, gera o CSS, aplica as migrações e reinicia os serviços (o app, o worker e a ponte do WhatsApp; a interrupção dura poucos segundos, e os números do WhatsApp reconectam sozinhos):
 
 ```bash
-sudo /opt/ticketflow/update.sh && sudo systemctl restart ticketflow
+sudo /opt/ticketflow/update.sh
 curl -fsS https://DOMINIO/api/health   # confere se voltou
 ```
 

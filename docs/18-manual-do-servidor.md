@@ -138,7 +138,7 @@ Trocar o `SECRET_KEY` encerra todas as sessões e invalida os convites pendentes
 sudo /opt/ticketflow/update.sh
 ```
 
-O script (18.4) busca a `main`, faz `uv sync --frozen`, gera o CSS das telas do servidor (`scripts/css.sh`, que na primeira vez baixa o binário do Tailwind do GitHub) e `chamados db upgrade`, e no fim lembra de reiniciar os serviços.
+O script (18.4) busca a `main`, faz `uv sync --frozen`, gera o CSS das telas do servidor (`scripts/css.sh`, que na primeira vez baixa o binário do Tailwind do GitHub) e `chamados db upgrade`, e no fim reinicia os serviços que já estiverem instalados no systemd (na primeira vez, nenhum: eles entram no passo 8).
 
 ### 8. Serviços systemd
 
@@ -205,12 +205,11 @@ sudo -u ticketflow bash -c 'cd /opt/ticketflow/backend && set -a && . /etc/ticke
 git push origin main
 
 # no servidor
-sudo /opt/ticketflow/update.sh
-sudo systemctl restart ticketflow    # o worker reinicia junto
+sudo /opt/ticketflow/update.sh    # reinicia os serviços no fim
 curl -fsS https://ticketflow.example.com/api/health
 ```
 
-O `update.sh` da raiz do código busca a `main` do GitHub, instala as dependências (`uv sync --frozen`), gera o CSS das telas e aplica as migrações (`chamados db upgrade`). Chamado com `sudo`, ele roda como o usuário `ticketflow` (o dono do código), depois de devolver a ele `/var/lib/ticketflow`, `files` e `whatsapp` (dono `ticketflow`, permissão 750), caso um disco novo montado ali tenha chegado do root. Não reinicia os serviços.
+O `update.sh` da raiz do código busca a `main` do GitHub, instala as dependências (`uv sync --frozen`), gera o CSS das telas e aplica as migrações (`chamados db upgrade`). Chamado com `sudo`, ele roda como o usuário `ticketflow` (o dono do código), depois de devolver a ele `/var/lib/ticketflow`, `files` e `whatsapp` (dono `ticketflow`, permissão 750), caso um disco novo montado ali tenha chegado do root. No fim, de volta ao root, reinicia o `ticketflow`, o `ticketflow-worker` e o `ticketflow-whatsapp` (os que estiverem instalados): os templates e o CSS novos valem assim que são gravados, mas o código Python só depois do reinício, e a tela ficava pela metade entre os dois. Se uma etapa falha, ele para antes e não reinicia nada. Rodado direto como o usuário `ticketflow`, sem `sudo`, ele não tem como reiniciar e só avisa.
 
 | Situação no servidor | `update.sh` | `update.sh --force` |
 |----------------------|-------------|---------------------|
@@ -220,7 +219,7 @@ O `update.sh` da raiz do código busca a `main` do GitHub, instala as dependênc
 
 Sem nada novo na `main`, as outras etapas rodam do mesmo jeito: rodar de novo refaz uma atualização que parou no meio (ex.: numa migração que falhou).
 
-- Reiniciar os serviços é sempre um passo manual e consciente ([ADR 0010](adr/0010-producao-systemd.md)). Avisar a equipe antes: a interrupção dura poucos segundos.
+- Avisar a equipe antes de atualizar: o reinício no fim interrompe as telas por poucos segundos, e os números do WhatsApp reconectam sozinhos ([ADR 0010](adr/0010-producao-systemd.md)).
 - Cada versão traz notas de atualização ([12.5](12-processo-de-desenvolvimento.md#125-versões-e-entregas)). Ler antes de atualizar.
 
 **Voltar à versão anterior:** com o código ainda na versão nova, desfazer as migrações dela (`chamados db downgrade <revisão>`, como o usuário `ticketflow` e com o `/etc/ticketflow/env`); depois, em `/opt/ticketflow`, `sudo -u ticketflow git checkout <tag anterior>`, `cd backend && sudo -u ticketflow uv sync --frozen --no-dev`, `sudo -u ticketflow scripts/css.sh` (da raiz) e o reinício. Se a migração não puder ser desfeita, restaurar um backup do banco (18.5). O `update.sh --force` volta à `main` depois.
