@@ -84,6 +84,9 @@ class Bubble:
     # A primeira de uma sequência da mesma pessoa (ou do dia): leva a pontinha e o nome, e o
     # espaço maior em cima; as seguintes ficam juntas, como no WhatsApp.
     first: bool = True
+    # À direita: as que a pessoa da tela mandou e as do número sem autor (pelo celular, a resposta
+    # automática). As de outra pessoa do TicketFlow vão à esquerda, como num grupo.
+    mine: bool = True
 
 
 class Labels:
@@ -159,7 +162,8 @@ def _bubbles(
         # o número de quem escreveu (dois com o mesmo nome não se juntam).
         this = _Sender(m.from_me, who, m.sender_jid if chat.is_group and not m.from_me else None)
         first = day is not None or sender is None or not sender.same(this)
-        bubble = Bubble(m, day, labels.time(m.sent_at), who, first=first)
+        mine = m.from_me and m.author_id in (None, page.auth.actor.user_id)
+        bubble = Bubble(m, day, labels.time(m.sent_at), who, first=first, mine=mine)
         sender = this
         if m.reply_to_wa_id and (r := replies.get(m.reply_to_wa_id)) is not None:
             bubble.reply = r

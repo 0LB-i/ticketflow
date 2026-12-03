@@ -48,7 +48,7 @@
       {%- if b.day %}
       <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ b.day }}</p>
       {%- endif %}
-      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if m.from_me else 'self-start bg-surface' }}{{ ' mt-1.5' if b.first and not b.day }}{{ (' rounded-tr-none cauda-direita' if m.from_me else ' rounded-tl-none cauda-esquerda') if b.first }}">
+      <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 rounded-lg px-3 py-2 shadow-sm {{ 'self-end bg-balao-enviado' if b.mine else 'self-start bg-surface' }}{{ ' mt-1.5' if b.first and not b.day }}{{ (' rounded-tr-none cauda-direita' if b.mine else ' rounded-tl-none cauda-esquerda') if b.first }}">
         {%- if m.deleted_at %}
         {%- if b.who and b.first %}
         <p class="text-sm font-semibold {{ 'text-primary' if m.from_me else 'text-teal-fg' }}">{{ b.who }}</p>

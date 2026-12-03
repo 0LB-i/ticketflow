@@ -1448,6 +1448,32 @@ def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(
     assert 'data-rotulo-nova="Ir para o fim: 1 mensagem nova"' in html
 
 
+def test_mensagem_de_outra_pessoa_do_ticketflow_fica_a_esquerda_como_num_grupo(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "CEL1", "Pelo cel", from_me=True))
+    chat = _conversa(db)
+    url = f"/whatsapp/conversa/{chat.public_id}"
+    for email, texto in (("ana@x.com", "Da Ana"), ("bia@x.com", "Da Bia")):
+        entrar(client, email)
+        client.post(f"{url}/enviar", data={"csrf_token": token_csrf(client), "texto": texto})
+    [ana, bia], celular = [wa_id for *_, wa_id in ponte.enviadas], "CEL1"
+
+    # Para a Bia: a dela à direita; a da Ana à esquerda, com o nome; a do celular, da empresa.
+    b = _baloes(client.get(url).text, db, ana, bia, celular)
+    assert "self-start" in b[ana] and "self-end" in b[bia] and "self-end" in b[celular]
+    assert "Ana: Da Ana" in client.get("/whatsapp", params={"q": "Da"}).text
+
+    entrar(client, "ana@x.com")
+    b = _baloes(client.get(url).text, db, ana, bia, celular)
+    assert "self-end" in b[ana] and "self-start" in b[bia] and "self-end" in b[celular]
+    busca = client.get("/whatsapp", params={"q": "Da"}).text
+    assert "Você: Da Ana" in busca and "Bia: Da Bia" in busca
+
+
 def test_envio_vai_com_o_nome_em_negrito_e_aparece_em_cima_da_mensagem(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
