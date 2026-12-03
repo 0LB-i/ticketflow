@@ -1270,7 +1270,6 @@
       "quando": "When to send",
       "agora": "Now",
       "agendar": "Schedule for",
-      "data": "Send date and time",
       "intervalo": "Maximum interval between groups (seconds)",
       "intervaloDica": "Before each group, waits a random time between {min} seconds and this maximum.",
       "enviar": "Send to groups",

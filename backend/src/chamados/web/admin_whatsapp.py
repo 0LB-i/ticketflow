@@ -266,7 +266,13 @@ async def _automatic(
         },
         auto_error=auto_error,
         broadcast_form=broadcast_form
-        or {"texto": "", "quando": "agora", "data": "", "intervalo": str(service.INTERVAL_DEFAULT)},
+        or {
+            "texto": "",
+            "quando": "agora",
+            "dia": "",
+            "hora": "",
+            "intervalo": str(service.INTERVAL_DEFAULT),
+        },
         broadcast_error=broadcast_error,
         interval_min=service.INTERVAL_MIN,
         # A prévia: o tipo do arquivo já guardado da resposta e, com a assinatura ligada, o nome
@@ -370,7 +376,8 @@ async def broadcast(
     csrf_token: Field = "",
     texto: Field = "",
     quando: Field = "agora",
-    data: Field = "",
+    dia: Field = "",
+    hora: Field = "",
     intervalo: Field = "10",
     arquivo: Upload = None,
 ) -> Response:
@@ -378,7 +385,7 @@ async def broadcast(
     check_csrf(page, csrf_token)
     channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     try:
-        when = service.local_datetime(data) if quando == "agendar" else None
+        when = service.local_datetime(f"{dia}T{hora}") if quando == "agendar" else None
         await service.create_broadcast(
             db,
             page.auth,
@@ -390,7 +397,7 @@ async def broadcast(
             media=await _media(request, channel, arquivo),
         )
     except HTTPException as exc:
-        form = {"texto": texto, "quando": quando, "data": data, "intervalo": intervalo}
+        form = {"texto": texto, "quando": quando, "dia": dia, "hora": hora, "intervalo": intervalo}
         return await _automatic(
             page,
             db,

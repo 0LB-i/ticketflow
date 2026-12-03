@@ -6,6 +6,7 @@
 // ligada, a mensagem para os grupos leva em cima o nome de quem envia (data-assinatura). Sem texto
 // e sem arquivo, o exemplo (o placeholder do campo). A formatação do texto (*negrito*, _itálico_…)
 // vem do servidor, a mesma do chat (web/whatsapp_text.py).
+// Embaixo, a data ou a hora escolhida para o envio marca o Agendar para.
 
 const ESPERA = 200 // ms entre a última tecla e o pedido do texto formatado
 
@@ -115,3 +116,10 @@ function iniciar (form) {
 }
 
 document.querySelectorAll('form[data-previa]').forEach(iniciar)
+
+// Escolher a data ou a hora do envio (no calendário, na lista de horários ou digitando) marca o
+// Agendar para.
+document.addEventListener('change', (e) => {
+  if (!e.target.matches('[data-marca-agendar]')) return
+  e.target.form.querySelector('input[name="quando"][value="agendar"]').checked = true
+})

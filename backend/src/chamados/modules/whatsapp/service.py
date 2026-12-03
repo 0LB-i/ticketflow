@@ -2386,7 +2386,7 @@ async def broadcasts(db: AsyncSession, channel: WhatsAppChannel) -> Sequence[Wha
 
 
 def local_datetime(value: str) -> datetime:
-    """A data e hora do campo da tela (datetime-local), no fuso da máquina."""
+    """A data e hora dos campos da tela ("2026-12-03T09:00"), no fuso da máquina."""
     try:
         return datetime.fromisoformat(value).replace(tzinfo=LOCAL_TZ)
     except ValueError:

@@ -1270,7 +1270,6 @@
       "quando": "Quando enviar",
       "agora": "Agora",
       "agendar": "Agendar para",
-      "data": "Data e hora do envio",
       "intervalo": "Intervalo máximo entre os grupos (segundos)",
       "intervaloDica": "Antes de cada grupo, espera um tempo sorteado entre {min} segundos e esse máximo.",
       "enviar": "Enviar para os grupos",

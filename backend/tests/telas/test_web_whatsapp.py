@@ -2162,9 +2162,9 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
     )
     r = client.post(url, data={"csrf_token": token, "texto": "Aviso", "intervalo": "4"})
     assert r.status_code == 422 and "de 5 a 600 segundos" in r.text
-    passado = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M")
+    passado = datetime.now() - timedelta(hours=1)
     dados = {"csrf_token": token, "texto": "Aviso", "intervalo": "8", "quando": "agendar"}
-    r = client.post(url, data={**dados, "data": passado})
+    r = client.post(url, data={**dados, "dia": f"{passado:%Y-%m-%d}", "hora": f"{passado:%H:%M}"})
     assert r.status_code == 422 and "no futuro" in r.text
 
     # Agora: na hora, uma mensagem em cada grupo, espaçadas por um tempo sorteado de 5 s ao máximo.
@@ -2191,8 +2191,9 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
     assert db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_broadcast.created"))
 
     # Agendada: aparece na lista e cancela; na hora, a tarefa não faz nada.
-    amanha = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
-    client.post(url, data={**dados, "data": amanha, "texto": "Amanhã"})
+    amanha = datetime.now() + timedelta(days=1)
+    dia, hora = f"{amanha:%Y-%m-%d}", f"{amanha:%H:%M}"
+    client.post(url, data={**dados, "dia": dia, "hora": hora, "texto": "Amanhã"})
     agendada = db.scalar(select(WhatsAppBroadcast).where(WhatsAppBroadcast.body == "Amanhã"))
     assert agendada is not None and agendada.status == "scheduled"
     assert "Agendado" in client.get(f"/admin/whatsapp/{canal.public_id}/automaticas").text
