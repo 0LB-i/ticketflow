@@ -1,7 +1,7 @@
 """Números do WhatsApp (admin.organization): cadastrar o número, escolher o grupo que o usa e os
 responsáveis, ligar pelo QR code, desconectar, desbloquear as conversas que os responsáveis
-bloquearam e as mensagens automáticas (a resposta fora do expediente e a mensagem para todos os
-grupos). O estado e o QR code vêm da ponte, ao vivo; sem
+bloquearam e, numa tela só delas, as mensagens automáticas (a resposta fora do expediente e a
+mensagem para todos os grupos). O estado e o QR code vêm da ponte, ao vivo; sem
 ela, a tela mostra o último estado guardado e avisa. As regras ficam em `modules/whatsapp/service`.
 """
 
@@ -123,10 +123,6 @@ async def _edit(
     *,
     form: dict[str, Any] | None = None,
     error: str | None = None,
-    auto_form: dict[str, Any] | None = None,
-    auto_error: str | None = None,
-    broadcast_form: dict[str, Any] | None = None,
-    broadcast_error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
     public_id = _uuid(channel_id)
@@ -146,20 +142,6 @@ async def _edit(
         teams=await _teams(db),
         members=members,
         blocked=await service.blocked_chats(db, channel),
-        # As mensagens automáticas: a resposta fora do expediente e os envios para os grupos.
-        groups=await service.count_groups(db, channel),
-        broadcasts=await service.broadcasts(db, channel),
-        when=lambda value: format_datetime(page.locale, value),
-        auto_form=auto_form
-        or {
-            "ativar": channel.auto_reply_enabled,
-            "texto": channel.auto_reply_text or "",
-            "pausa": str(channel.auto_reply_pause),
-        },
-        auto_error=auto_error,
-        broadcast_form=broadcast_form
-        or {"texto": "", "quando": "agora", "data": "", "intervalo": str(service.INTERVAL_DEFAULT)},
-        broadcast_error=broadcast_error,
         chat_label=chat_label,
         contact_label=contact_label,
         day=lambda value: format_date(page.locale, value.astimezone(LOCAL_TZ).date()),
@@ -249,11 +231,48 @@ async def unblock(
     return response
 
 
-# Mensagens automáticas (só o administrador): a resposta fora do expediente e a mensagem para
-# todos os grupos do número, com a foto, o vídeo ou o áudio. Voltam para a seção (#automaticas),
-# com o aviso.
-AUTOMATIC = "#automaticas"
+# Mensagens automáticas (só o administrador), numa tela só delas: a resposta fora do expediente e a
+# mensagem para todos os grupos do número, com a foto, o vídeo ou o áudio. Os formulários voltam
+# para ela, com o aviso.
+AUTOMATIC = "/automaticas"
 Upload = Annotated[UploadFile | None, File()]
+
+
+async def _automatic(
+    page: LoggedPage,
+    db: DB,
+    channel_id: str,
+    *,
+    auto_form: dict[str, Any] | None = None,
+    auto_error: str | None = None,
+    broadcast_form: dict[str, Any] | None = None,
+    broadcast_error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    return page.render(
+        "admin/whatsapp_automaticas.html",
+        status_code=status_code,
+        channel=channel,
+        groups=await service.count_groups(db, channel),
+        broadcasts=await service.broadcasts(db, channel),
+        when=lambda value: format_datetime(page.locale, value),
+        auto_form=auto_form
+        or {
+            "ativar": channel.auto_reply_enabled,
+            "texto": channel.auto_reply_text or "",
+            "pausa": str(channel.auto_reply_pause),
+        },
+        auto_error=auto_error,
+        broadcast_form=broadcast_form
+        or {"texto": "", "quando": "agora", "data": "", "intervalo": str(service.INTERVAL_DEFAULT)},
+        broadcast_error=broadcast_error,
+    )
+
+
+@router.get(URL + "/{channel_id}" + AUTOMATIC)
+async def automatic_page(channel_id: str, page: Admin, db: DB) -> HTMLResponse:
+    return await _automatic(page, db, channel_id)
 
 
 async def _media(
@@ -273,7 +292,6 @@ async def auto_reply(
     request: Request,
     page: Admin,
     db: DB,
-    bridge: BridgeDep,
     csrf_token: Field = "",
     ativar: Field = "",
     texto: Field = "",
@@ -297,10 +315,9 @@ async def auto_reply(
         )
     except HTTPException as exc:
         form = {"ativar": bool(ativar), "texto": texto, "pausa": pausa}
-        return await _edit(
+        return await _automatic(
             page,
             db,
-            bridge,
             channel_id,
             auto_form=form,
             auto_error=page.api_message(exc),
@@ -317,7 +334,6 @@ async def broadcast(
     request: Request,
     page: Admin,
     db: DB,
-    bridge: BridgeDep,
     csrf_token: Field = "",
     texto: Field = "",
     quando: Field = "agora",
@@ -342,10 +358,9 @@ async def broadcast(
         )
     except HTTPException as exc:
         form = {"texto": texto, "quando": quando, "data": data, "intervalo": intervalo}
-        return await _edit(
+        return await _automatic(
             page,
             db,
-            bridge,
             channel_id,
             broadcast_form=form,
             broadcast_error=page.api_message(exc),

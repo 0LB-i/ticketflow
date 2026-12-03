@@ -2059,13 +2059,17 @@ def test_resposta_automatica_fora_do_expediente_com_a_pausa(
     canal = _numero(db)
     url = f"/admin/whatsapp/{canal.public_id}/resposta-automatica"
 
-    # Só o administrador configura.
+    # Só o administrador configura, numa tela só das mensagens automáticas (o número leva a ela).
+    tela = f"/admin/whatsapp/{canal.public_id}/automaticas"
     entrar(client, "ana@x.com")
+    assert client.get(tela).status_code == 403
     r = client.post(url, data={"csrf_token": token_csrf(client), "ativar": "1", "texto": "x"})
     assert r.status_code == 403
     client.post("/api/v1/auth/logout")
     entrar(client, "adm@x.com")
-    assert "Resposta fora do expediente" in client.get(f"/admin/whatsapp/{canal.public_id}").text
+    numero = client.get(f"/admin/whatsapp/{canal.public_id}").text
+    assert f'href="{tela}"' in numero and 'id="resposta-texto"' not in numero
+    assert "Resposta fora do expediente" in client.get(tela).text
     token = token_csrf(client)
     r = client.post(url, data={"csrf_token": token, "ativar": "1", "texto": " ", "pausa": "15"})
     assert r.status_code == 422 and "Escreva a resposta automática" in r.text
@@ -2075,7 +2079,7 @@ def test_resposta_automatica_fora_do_expediente_com_a_pausa(
     assert r.status_code == 422 and "de 1 a 1440 minutos" in r.text
     dados = {"csrf_token": token, "ativar": "1", "texto": " Já voltamos ", "pausa": "15"}
     r = client.post(url, data=dados, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"].endswith("#automaticas")
+    assert r.status_code == 303 and r.headers["location"] == tela
     db.expire_all()
     assert (canal.auto_reply_enabled, canal.auto_reply_text, canal.auto_reply_pause) == (
         True,
@@ -2191,7 +2195,7 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
     client.post(url, data={**dados, "data": amanha, "texto": "Amanhã"})
     agendada = db.scalar(select(WhatsAppBroadcast).where(WhatsAppBroadcast.body == "Amanhã"))
     assert agendada is not None and agendada.status == "scheduled"
-    assert "Agendado" in client.get(f"/admin/whatsapp/{canal.public_id}").text
+    assert "Agendado" in client.get(f"/admin/whatsapp/{canal.public_id}/automaticas").text
     client.post(f"{url}/{agendada.public_id}/cancelar", data={"csrf_token": token})
     rodar(settings, lambda sm: disparar(sm, agendada.id))
     db.expire_all()
@@ -2234,7 +2238,7 @@ def test_mensagens_automaticas_com_foto_video_ou_audio(
     assert (
         settings.whatsapp_dir / "media" / str(canal.auto_reply_media_path)
     ).read_bytes() == b"OggS"
-    assert "Arquivo: aviso.ogg" in client.get(base).text
+    assert "Arquivo: aviso.ogg" in client.get(f"{base}/automaticas").text
     monkeypatch.setattr(service, "in_team_hours", lambda *_: False)
     _chega(settings, _msg(canal, "A1", "Oi", ts=_agora()))
     db.expire_all()
@@ -2278,4 +2282,4 @@ def test_mensagens_automaticas_com_foto_video_ou_audio(
         )
     ).all()
     assert (video.kind, video.body, video.media_path) == ("video", "Novidade", envio.media_path)
-    assert "Arquivo: promo.mp4" in client.get(base).text
+    assert "Arquivo: promo.mp4" in client.get(f"{base}/automaticas").text

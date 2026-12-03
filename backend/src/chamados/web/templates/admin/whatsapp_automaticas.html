@@ -1,0 +1,108 @@
+{#- As mensagens automáticas de um número do WhatsApp (só o administrador): a resposta fora do
+    expediente do grupo do número (ou da instalação), com a pausa até responder de novo a mesma
+    conversa, e a mensagem para todos os grupos, agora ou agendada, com um intervalo entre um
+    grupo e outro, e os envios já feitos ou agendados (web/admin_whatsapp.py). -#}
+{% extends "app.html" %}
+{% from "_ui.html" import alert, badge, button_class, checkbox with context %}
+
+{% block title %}{{ t("whatsappAdmin.automaticas.titulo") }} · {{ channel.name }}{% endblock %}
+
+{#- A foto, o vídeo ou o áudio de uma mensagem automática; com um arquivo guardado (`current`), o
+    nome dele e a opção de tirar. #}
+{% macro media_field(id, current=None) -%}
+<div class="flex flex-col gap-1">
+  <label for="{{ id }}" class="font-medium">{{ t("whatsappAdmin.automaticas.arquivo") }}</label>
+  {%- if current %}
+  <p class="text-sm">{{ t("whatsappAdmin.automaticas.anexo", nome=current) }}</p>
+  {{ checkbox("tirar_arquivo", t("whatsappAdmin.automaticas.tirarArquivo")) }}
+  {%- endif %}
+  <input id="{{ id }}" name="arquivo" type="file" accept="image/*,video/*,audio/*" class="text-sm text-fg file:mr-3 file:h-9 file:rounded-md file:border file:border-border-input file:bg-surface-raised file:px-3 file:text-fg">
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="mx-auto flex max-w-3xl flex-col gap-6">
+  <div class="flex flex-col gap-1">
+    <a href="/admin/whatsapp/{{ channel.public_id }}" class="text-sm text-primary underline">{{ channel.name }}</a>
+    <h1 class="text-xl font-semibold">{{ t("whatsappAdmin.automaticas.titulo") }}</h1>
+  </div>
+
+  <section id="resposta" class="rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="resposta-titulo">
+    <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/resposta-automatica" enctype="multipart/form-data" class="flex flex-col gap-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 id="resposta-titulo" class="font-semibold">{{ t("whatsappAdmin.automaticas.resposta") }}</h2>
+        {{ badge(t("whatsappAdmin.automaticas.ligada"), "green") if channel.auto_reply_enabled else badge(t("whatsappAdmin.automaticas.desligada")) }}
+      </div>
+      {%- if auto_error %}{{ alert(auto_error) }}{% endif %}
+      {{ checkbox("ativar", t("whatsappAdmin.automaticas.ativar"), auto_form.ativar) }}
+      <div class="flex flex-col gap-1">
+        <label for="resposta-texto" class="font-medium">{{ t("whatsappAdmin.automaticas.texto") }}</label>
+        <textarea id="resposta-texto" name="texto" rows="4" maxlength="4096" placeholder="{{ t('whatsappAdmin.automaticas.textoExemplo') }}" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ auto_form.texto }}</textarea>
+      </div>
+      {{ media_field("resposta-arquivo", channel.auto_reply_media_name) }}
+      <div class="flex flex-col gap-1">
+        <label for="resposta-pausa" class="font-medium">{{ t("whatsappAdmin.automaticas.pausa") }}</label>
+        <input id="resposta-pausa" name="pausa" type="number" min="1" max="1440" required value="{{ auto_form.pausa }}" aria-describedby="resposta-pausa-dica" class="h-10 w-32 rounded-md border border-border-input bg-surface px-3 text-fg">
+        <p id="resposta-pausa-dica" class="text-sm text-muted">{{ t("whatsappAdmin.automaticas.pausaDica") }}</p>
+      </div>
+      <div><button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button></div>
+    </form>
+  </section>
+
+  <section id="grupos" class="rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="grupos-titulo">
+    <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/grupos" enctype="multipart/form-data" class="flex flex-col gap-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <h2 id="grupos-titulo" class="font-semibold">{{ t("whatsappAdmin.automaticas.grupos") }}</h2>
+      {%- if broadcast_error %}{{ alert(broadcast_error) }}{% endif %}
+      <div class="flex flex-col gap-1">
+        <label for="grupos-texto" class="font-medium">{{ t("whatsappAdmin.automaticas.texto") }}</label>
+        <textarea id="grupos-texto" name="texto" rows="4" maxlength="4096" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg">{{ broadcast_form.texto }}</textarea>
+      </div>
+      {{ media_field("grupos-arquivo") }}
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 font-medium">{{ t("whatsappAdmin.automaticas.quando") }}</legend>
+        <label class="inline-flex items-center gap-2"><input type="radio" name="quando" value="agora" class="size-4 accent-(--tf-primary)"{% if broadcast_form.quando != "agendar" %} checked{% endif %}>{{ t("whatsappAdmin.automaticas.agora") }}</label>
+        <span class="flex flex-wrap items-center gap-2">
+          <label class="inline-flex items-center gap-2"><input type="radio" name="quando" value="agendar" class="size-4 accent-(--tf-primary)"{% if broadcast_form.quando == "agendar" %} checked{% endif %}>{{ t("whatsappAdmin.automaticas.agendar") }}</label>
+          <label for="grupos-data" class="sr-only">{{ t("whatsappAdmin.automaticas.data") }}</label>
+          <input id="grupos-data" name="data" type="datetime-local" value="{{ broadcast_form.data }}" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">
+        </span>
+      </fieldset>
+      <div class="flex flex-col gap-1">
+        <label for="grupos-intervalo" class="font-medium">{{ t("whatsappAdmin.automaticas.intervalo") }}</label>
+        <input id="grupos-intervalo" name="intervalo" type="number" min="3" max="600" required value="{{ broadcast_form.intervalo }}" class="h-10 w-32 rounded-md border border-border-input bg-surface px-3 text-fg">
+      </div>
+      <div><button type="submit" class="{{ button_class() }}"{% if not groups %} disabled{% endif %}>{{ t("whatsappAdmin.automaticas.enviar") }}</button></div>
+    </form>
+  </section>
+
+  {%- if broadcasts %}
+  <section id="envios" class="flex flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="envios-titulo">
+    <h2 id="envios-titulo" class="font-semibold">{{ t("whatsappAdmin.automaticas.envios") }}</h2>
+    <ul class="flex flex-col">
+      {%- for b in broadcasts %}
+      <li class="flex flex-wrap items-start gap-3 border-b border-border py-2 last:border-b-0">
+        <span class="flex min-w-0 flex-1 flex-col gap-1">
+          {%- if b.body %}<span class="line-clamp-2 whitespace-pre-wrap">{{ b.body }}</span>{% endif %}
+          {%- if b.media_name %}<span class="text-sm">{{ t("whatsappAdmin.automaticas.anexo", nome=b.media_name) }}</span>{% endif %}
+          <span class="flex flex-wrap items-center gap-2 text-sm text-muted">
+            {{ badge(t("whatsappAdmin.automaticas.status." ~ b.status), {"scheduled": "blue", "sent": "green", "canceled": "gray"}[b.status]) }}
+            {%- if b.status == "sent" %}{{ t("whatsappAdmin.automaticas.enviadoEm", quando=when(b.sent_at), n=b.groups) }}
+            {%- else %}{{ t("whatsappAdmin.automaticas.para", quando=when(b.scheduled_at)) }}{% endif %}
+            {%- if b.created_by %} · {{ b.created_by.display_name }}{% endif %}
+          </span>
+        </span>
+        {%- if b.status == "scheduled" %}
+        <form method="post" action="/admin/whatsapp/{{ channel.public_id }}/grupos/{{ b.public_id }}/cancelar">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("whatsappAdmin.automaticas.cancelar") }}</button>
+        </form>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- endif %}
+</div>
+{% endblock %}

@@ -1249,6 +1249,12 @@
     "desbloqueado": "Chat unblocked.",
     "automaticas": {
       "titulo": "Automatic messages",
+      "dica": "The out-of-hours reply and the message to all groups, now or scheduled.",
+      "abrir": "Set up",
+      "ligada": "On",
+      "desligada": "Off",
+      "respostaLigada": "Out-of-hours reply on",
+      "respostaDesligada": "Out-of-hours reply off",
       "resposta": "Out-of-hours reply",
       "ativar": "Reply automatically outside working hours",
       "texto": "Message",

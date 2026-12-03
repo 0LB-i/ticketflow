@@ -1249,6 +1249,12 @@
     "desbloqueado": "Conversa desbloqueada.",
     "automaticas": {
       "titulo": "Mensagens automáticas",
+      "dica": "A resposta fora do expediente e a mensagem para todos os grupos, agora ou agendada.",
+      "abrir": "Configurar",
+      "ligada": "Ligada",
+      "desligada": "Desligada",
+      "respostaLigada": "Resposta fora do expediente ligada",
+      "respostaDesligada": "Resposta fora do expediente desligada",
       "resposta": "Resposta fora do expediente",
       "ativar": "Responder automaticamente fora do expediente",
       "texto": "Mensagem",
