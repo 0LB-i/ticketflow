@@ -324,6 +324,10 @@ def test_excluir_o_numero_leva_as_conversas_os_arquivos_e_o_alcance_dos_tokens(
         _msg(outro, "M2", "Oi"),
     )
     grupo_wa = _conversa(db, GRUPO_WA)
+    # O cliente fala com os dois números: a conversa deste (o `_conversa` pegaria qualquer uma).
+    do_cliente = db.scalars(
+        select(WhatsAppChat).where(WhatsAppChat.jid == CLIENTE, WhatsAppChat.channel_id == canal.id)
+    ).one()
     token = ApiToken(
         user_id=adm.id,
         name="IA",
@@ -338,7 +342,7 @@ def test_excluir_o_numero_leva_as_conversas_os_arquivos_e_o_alcance_dos_tokens(
     pastas = [
         media / "in" / str(canal.public_id),
         media / "out" / str(grupo_wa.public_id),
-        media / "out" / str(_conversa(db).public_id),
+        media / "out" / str(do_cliente.public_id),
     ]
     for pasta in pastas:
         pasta.mkdir(parents=True)
