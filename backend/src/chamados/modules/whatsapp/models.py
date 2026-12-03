@@ -185,6 +185,9 @@ class WhatsAppMessage(Base):
             text("sent_at DESC"),
             postgresql_where=text("sender_name IS NOT NULL"),
         ),
+        # 10% de cada página livres para os ticks: o UPDATE do status fica na mesma página, sem
+        # entrar de novo nos índices (migração 0076).
+        {"postgresql_with": {"fillfactor": 90}},
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

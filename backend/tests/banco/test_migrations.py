@@ -130,3 +130,21 @@ def test_0051_converte_os_escopos_em_permissoes(db: Session, database_url: str) 
     assert escopos == {"Leitura": "read", "Escrita": "write"}
     db.commit()
     command.upgrade(cfg, "head")
+
+
+@pytest.mark.usefixtures("migracoes")
+def test_0076_espaco_livre_para_os_ticks(db: Session, database_url: str) -> None:
+    """As páginas das mensagens do WhatsApp guardam 10% para os ticks (UPDATE HOT)."""
+
+    def opcoes() -> object:
+        db.rollback()
+        return db.scalar(
+            text("SELECT reloptions FROM pg_class WHERE oid = 'whatsapp_messages'::regclass")
+        )
+
+    assert opcoes() == ["fillfactor=90"]
+    cfg = alembic_config(database_url)
+    command.downgrade(cfg, "0075")
+    assert opcoes() is None
+    command.upgrade(cfg, "head")
+    assert opcoes() == ["fillfactor=90"]
