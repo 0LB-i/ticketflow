@@ -562,10 +562,6 @@ async def message_for(
     return message, chat
 
 
-def other_of(chat: InternalChat, me: int) -> int:
-    return chat.user_b_id if chat.user_a_id == me else chat.user_a_id
-
-
 def can_edit(message: InternalMessage, me: int, now: datetime | None = None) -> bool:
     return (
         message.author_id == me

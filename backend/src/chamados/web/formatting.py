@@ -49,16 +49,6 @@ def format_duration(minutes: int) -> str:
     return f"{h}h{m:02d}" if m else f"{h}h"
 
 
-def format_hours(locale: str, minutes: int, decimals: int | None = None) -> str:
-    """Tempo em horas decimais: "7,5 h", "0,25 h" (vírgula decimal em português). `decimals`:
-    as casas fixas (um bloco de relatório pode escolher); sem elas, até duas, sem zeros no fim."""
-    if decimals is not None:
-        text = f"{minutes / 60:.{decimals}f}"
-    else:
-        text = f"{minutes / 60:.2f}".rstrip("0").rstrip(".")
-    return f"{text if locale == 'en' else text.replace('.', ',')} h"
-
-
 def format_date(locale: str, value: date | datetime) -> str:
     """Data com o ano: "05/10/2026" ou "2026-10-05" (um momento, no fuso da máquina)."""
     if isinstance(value, datetime):
@@ -81,13 +71,6 @@ def format_percent(locale: str, hundredths: int, decimals: int | None = None) ->
     `decimals`, as casas fixas (2 → "33,00%")."""
     text = _fixed(hundredths / 100, decimals)
     return f"{text if locale == 'en' else text.replace('.', ',')}%"
-
-
-def format_tenths(locale: str, hundredths: int, decimals: int | None = None) -> str:
-    """Um número guardado em centésimos, com uma casa: 250 → "2,5", 300 → "3"; com `decimals`,
-    as casas fixas."""
-    text = _fixed(hundredths / 100, decimals)
-    return text if locale == "en" else text.replace(".", ",")
 
 
 def _fixed(number: float, decimals: int | None) -> str:
