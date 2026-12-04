@@ -21,6 +21,7 @@ from chamados.db.session import DB
 from chamados.modules.attachments.models import Attachment
 from chamados.modules.catalog import router as catalog_api
 from chamados.modules.clients import router as clients_api
+from chamados.modules.clients.models import Client
 from chamados.modules.organization import router as organization_api
 from chamados.modules.organization.router import TeamOut
 from chamados.modules.tickets import presence as ticket_presence
@@ -212,7 +213,11 @@ def _registrable(page: LoggedPage, teams: list[TeamOut]) -> list[TeamOut]:
 
 
 @router.get("/chamados/novo")
-async def new_ticket_page(page: LoggedPageDep, db: DB, grupo: str = "") -> HTMLResponse:
+async def new_ticket_page(
+    page: LoggedPageDep, db: DB, grupo: str = "", cliente: str = "", contato: str = ""
+) -> HTMLResponse:
+    """O formulário do chamado novo. `cliente` (o id) e `contato` já vêm preenchidos quando ele
+    abre de outra tela (o painel de uma conversa do WhatsApp)."""
     teams = (await organization_api.list_teams(page.auth, db)).items
     available = [str(t.id) for t in _registrable(page, teams)]
     # Com um grupo só, ele já vem escolhido; trocar de grupo recomeça a lista de responsáveis.
@@ -221,8 +226,21 @@ async def new_ticket_page(page: LoggedPageDep, db: DB, grupo: str = "") -> HTMLR
     # do grupo podem ser responsáveis).
     mine = {str(i) for i in _my_team_ids(page, teams)}
     me = str(page.auth.user.public_id)
-    form = NewTicketForm(team=team, assignees=[me] if team in mine else [])
+    form = NewTicketForm(
+        team=team, assignees=[me] if team in mine else [], contact=contato.strip()[:200]
+    )
+    client = await _active_client(db, cliente)
+    if client is not None:
+        form.client_id, form.client_name = str(client.public_id), client.label
     return await _new_ticket_page(page, db, form)
+
+
+async def _active_client(db: DB, public_id: str) -> Client | None:
+    try:
+        key = uuid.UUID(public_id)
+    except ValueError:
+        return None
+    return await db.scalar(select(Client).where(Client.public_id == key, Client.is_active))
 
 
 @router.post("/chamados/novo")

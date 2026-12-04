@@ -39,7 +39,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppUnread,
 )
 from chamados.web.whatsapp import bridge_dep
-from tests.apoio import rodar
+from tests.apoio import registrar, rodar
 from tests.conftest import (
     consultas,
     criar_cliente,
@@ -924,6 +924,9 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     )
     assert "+55 (11) 77777-0000" in participantes and "Admin" in participantes
     assert f'src="/whatsapp/conversa/{conversa_pedro.public_id}/foto?v=def"' in participantes
+    # Quem tem conversa aqui abre ela (o Pedro); os outros, não. Com poucos, sem o filtro.
+    assert f'href="/whatsapp/conversa/{conversa_pedro.public_id}"' in participantes
+    assert participantes.count("<a href=") == 1 and "Buscar participante" not in html
     # Para adicionar, os contatos do número que ainda não estão no grupo.
     escolher = html.split('id="contato-do-grupo"')[1].split("</select>")[0]
     assert '<option value="5511999990000">Maria Cliente · +55 (11) 99999-0000</option>' in escolher
@@ -1426,18 +1429,21 @@ def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     )
     maria, joao = _conversa(db), _conversa(db, outro)
     url = f"/whatsapp/conversa/{maria.public_id}"
-    # Quem não é responsável não tem opções: a seta do menu não aparece; bloquear é recusado.
+    # Quem não é responsável não tem opções: a seta do menu não aparece, o painel não tem o
+    # Bloquear; bloquear é recusado.
     entrar(client, "bia@x.com")
     assert "Mais opções" not in client.get("/whatsapp").text
+    assert "Bloquear a conversa" not in client.get(f"{url}/dados").text
     r = client.post(f"{url}/bloquear", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 403
     client.post("/api/v1/auth/logout")
-    # A responsável tem o menu em cada conversa, com Bloquear (e o painel não tem mais o botão).
+    # A responsável tem o menu em cada conversa e, no fim do painel, à parte, o Bloquear.
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{joao.public_id}").text
     lista = html.split('id="conversa"', 1)[0]  # sem o menu de cada mensagem
     assert lista.count('aria-label="Mais opções"') == 2 and f"{url}/bloquear" in html
-    assert "Bloquear" not in client.get(f"{url}/dados").text
+    painel = client.get(f"{url}/dados").text
+    assert "Bloquear a conversa" in painel and f'hx-post="{url}/bloquear"' in painel
     # Bloqueia a Maria com a conversa do João aberta: volta para a do João, sem a Maria.
     volta = f"/whatsapp/conversa/{joao.public_id}?filtro=todas&ordem=recentes"
     dados = {"csrf_token": token_csrf(client), "volta": volta}
@@ -2574,3 +2580,172 @@ def test_previa_das_mensagens_automaticas(
     r = client.get(f"{base}/arquivo")
     assert (r.status_code, r.content, r.headers["content-type"]) == (200, b"\x89PNG", "image/png")
     assert not db.scalars(select(WhatsAppMessage)).all()
+
+
+def test_painel_com_os_chamados_do_cliente_e_a_ficha(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa, cenario: dict[str, Any]
+) -> None:
+    canal = _numero(db, "TI")
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    url = f"/whatsapp/conversa/{maria.public_id}"
+    # Sem cliente: sem chamados, mas abrir um chamado já leva o contato.
+    html = client.get(f"{url}/dados").text
+    assert "Chamados em andamento" in html and "Nenhum chamado" not in html
+    assert 'href="/chamados/novo?contato=Maria+Cliente"' in html
+    # O telefone da conversa no cadastro: os chamados em andamento dele, os 5 primeiros.
+    padrao = db.scalar(select(Client).where(Client.public_id == uuid.UUID(cenario["cliente"])))
+    assert padrao is not None
+    padrao.phones = ["11999990000"]
+    db.commit()
+    html = client.get(f"{url}/dados").text
+    assert "Nenhum chamado em andamento." in html
+    numeros = [registrar(client, cenario, title=f"Pedido {n}")["number"] for n in range(6)]
+    html = client.get(f"{url}/dados").text
+    mostrados = [int(n) for n in re.findall(r'href="/chamados/(\d+)"', html)]
+    assert len(mostrados) == 5 and set(mostrados) < set(numeros)
+    novo = f'href="/chamados/novo?cliente={cenario["cliente"]}&amp;contato=Maria+Cliente"'
+    assert novo in html
+    assert f"/chamados?aba=todos&amp;status=todos&amp;cliente={cenario['cliente']}" in html
+    # A Ana não vê clientes: o nome sem link para a ficha.
+    assert f'href="/admin/clientes/{cenario["cliente"]}"' not in html
+    # O formulário do chamado novo vem com o cliente e o contato.
+    form = client.get(f"/chamados/novo?cliente={cenario['cliente']}&contato=Maria+Cliente").text
+    assert f'value="{cenario["cliente"]}"' in form and 'value="Maria Cliente"' in form
+    assert "Cliente Padrão" in form
+    # Quem cuida de clientes abre a ficha.
+    grupo(db, "TI").manages_clients = True
+    db.commit()
+    assert f'href="/admin/clientes/{cenario["cliente"]}"' in client.get(f"{url}/dados").text
+
+
+def test_painel_poe_o_telefone_no_cadastro_do_cliente(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa, cenario: dict[str, Any]
+) -> None:
+    canal = _numero(db, "TI")
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    url = f"/whatsapp/conversa/{maria.public_id}"
+    # Quem não cuida de clientes não tem o atalho, e a rota recusa.
+    assert "Adicionar este telefone a um cliente" not in client.get(f"{url}/dados").text
+    dados = {"csrf_token": token_csrf(client), "cliente": cenario["cliente"]}
+    r = client.post(f"{url}/telefone-cliente", data=dados)
+    assert r.status_code == 422 and "Sem permissão para editar clientes." in r.text
+    grupo(db, "TI").manages_clients = True
+    db.commit()
+    html = client.get(f"{url}/dados").text
+    assert "Adicionar este telefone a um cliente" in html
+    assert f'<option value="{cenario["cliente"]}">Cliente Padrão</option>' in html
+    r = client.post(f"{url}/telefone-cliente", data=dados)
+    assert r.status_code == 200 and "Telefone adicionado ao cadastro de Cliente Padrão." in r.text
+    assert "Adicionar este telefone a um cliente" not in r.text  # agora a conversa tem cliente
+    padrao = db.scalar(select(Client).where(Client.public_id == uuid.UUID(cenario["cliente"])))
+    assert padrao is not None and padrao.phones == ["11999990000"]
+    assert db.scalar(select(AuditLog).where(AuditLog.action == "client.updated")) is not None
+    # De novo: não repete o telefone.
+    client.post(f"{url}/telefone-cliente", data=dados)
+    db.expire_all()
+    assert padrao.phones == ["11999990000"]
+    # O número de fora do Brasil não entra no cadastro.
+    _chega(settings, _msg(canal, "E1", "Hi", jid="14155550000@s.whatsapp.net"))
+    fora = _conversa(db, "14155550000@s.whatsapp.net")
+    assert (
+        "Adicionar este telefone"
+        not in client.get(f"/whatsapp/conversa/{fora.public_id}/dados").text
+    )
+    r = client.post(f"/whatsapp/conversa/{fora.public_id}/telefone-cliente", data=dados)
+    assert r.status_code == 422 and "Só o telefone do Brasil" in r.text
+
+
+def test_painel_galeria_de_midia_documentos_e_links(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(
+        settings,
+        _msg(canal, "T1", "Veja https://exemplo.com/a. E www.site.com.br"),
+        _msg(canal, "T2", "```https://codigo.com``` sem link"),
+    )
+    maria = _conversa(db)
+    quando = datetime(2026, 11, 18, 14, 0, tzinfo=UTC)
+
+    def arquivo(wa_id: str, kind: str, **extra: Any) -> WhatsAppMessage:
+        m = WhatsAppMessage(
+            chat_id=maria.id,
+            wa_id=wa_id,
+            from_me=False,
+            kind=kind,
+            status="received",
+            sent_at=quando,
+            **extra,
+        )
+        db.add(m)
+        return m
+
+    foto = arquivo("F1", "image", media_path="in/f1.jpg", mime_type="image/jpeg")
+    video = arquivo("V1", "video", media_path="in/v1.mp4", mime_type="video/mp4")
+    arquivo("F2", "image")  # não baixada: fora da galeria
+    arquivo("F3", "image", media_path="in/f3.jpg", deleted_at=quando)  # apagada: fora
+    pdf = arquivo(
+        "D1", "document", media_path="in/d1.pdf", file_name="contrato.pdf", file_size=2048
+    )
+    db.commit()
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{maria.public_id}"
+    # O painel mostra as últimas fotos e abre a galeria.
+    html = client.get(f"{url}/dados").text
+    assert f'hx-get="{url}/midia"' in html and f'src="{url}/arquivo/{foto.id}"' in html
+    midia = client.get(f"{url}/midia").text
+    assert 'aria-current="page">Mídia<' in midia
+    assert f"{url}/arquivo/{foto.id}" in midia and f"{url}/arquivo/{video.id}" in midia
+    # A foto (o link, o do visualizador e a imagem) e o vídeo (o link e o vídeo); nada mais.
+    assert midia.count(f"{url}/arquivo/") == 5
+    docs = client.get(f"{url}/midia?aba=documentos").text
+    assert f"{url}/arquivo/{pdf.id}" in docs and "contrato.pdf" in docs and "2 KB" in docs
+    links = client.get(f"{url}/midia?aba=links").text
+    assert 'href="https://exemplo.com/a"' in links and 'href="https://www.site.com.br"' in links
+    assert "codigo.com" not in links
+    # Aba desconhecida: a de mídia.
+    assert 'aria-current="page">Mídia<' in client.get(f"{url}/midia?aba=x").text
+    # Outra conversa vazia: os avisos.
+    _chega(settings, _msg(canal, "O1", "Oi", jid="5511888880000@s.whatsapp.net"))
+    outra = _conversa(db, "5511888880000@s.whatsapp.net")
+    base = f"/whatsapp/conversa/{outra.public_id}/midia"
+    assert "Nenhuma foto ou vídeo nesta conversa." in client.get(base).text
+    assert "Nenhum documento" in client.get(f"{base}?aba=documentos").text
+    assert "Nenhum link" in client.get(f"{base}?aba=links").text
+
+
+def test_painel_fixa_e_marca_como_nao_lida(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{maria.public_id}"
+    client.get(url)  # abrir lê
+    assert _nao_lidas(db, maria) == {}
+    html = client.get(f"{url}/dados").text
+    assert "Fixar conversa" in html and "Marcar como não lida" in html
+    assert "Bloquear a conversa" not in html  # só os responsáveis
+    # Fixar pelo painel: o painel volta com o Desafixar, e a lista se atualiza.
+    dados = {"csrf_token": token_csrf(client), "fixar": "1", "painel": "1"}
+    r = client.post(f"{url}/fixar", data=dados)
+    assert r.status_code == 200 and "Desafixar conversa" in r.text
+    assert r.headers["HX-Trigger"] == "whatsapp-lista"
+    assert db.scalar(select(WhatsAppPin).where(WhatsAppPin.user_id == ana.id)) is not None
+    r = client.post(f"{url}/fixar", data={**dados, "fixar": "0"})
+    assert "Fixar conversa" in r.text
+    # Não lida: só para ela, e a tela sai da conversa (para a lista do número).
+    dados = {"csrf_token": token_csrf(client), "volta": url}
+    r = client.post(f"{url}/nao-lida", data=dados, headers={"HX-Request": "true"})
+    assert (
+        r.status_code == 204 and r.headers["HX-Redirect"] == f"/whatsapp?numero={canal.public_id}"
+    )
+    assert _nao_lidas(db, maria) == {"ana@x.com": 1}
+    # De novo, ou com mensagens por ler, a conta não muda.
+    client.post(f"{url}/nao-lida", data=dados)
+    assert _nao_lidas(db, maria) == {"ana@x.com": 1}

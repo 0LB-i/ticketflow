@@ -274,6 +274,11 @@ EN: dict[str, str] = {
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",
     "A ponte do WhatsApp recusou o pedido.": "The WhatsApp bridge refused the request.",
     "Conversa não encontrada.": "Conversation not found.",
+    "Sem permissão para editar clientes.": "You don't have permission to edit clients.",
+    "Só o telefone do Brasil, com o DDD, entra no cadastro do cliente.": (
+        "Only a Brazilian phone, with the area code, goes into the client record."
+    ),
+    "O cliente já tem 20 telefones.": "The client already has 20 phones.",
     "Só os responsáveis pelo número escolhem o cliente da conversa.": (
         "Only the number's managers choose the conversation's client."
     ),

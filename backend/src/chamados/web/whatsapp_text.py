@@ -107,3 +107,14 @@ def whatsapp_text(text: str | None, inline: bool = False) -> Markup:
         html = pattern.sub(partial(_wrap, tag), html)
     html = re.sub(r"\x00(\d+)\x00", lambda m: pieces[int(m[1])], html)
     return Markup(html)  # noqa: S704 (o texto da pessoa foi escapado acima)
+
+
+def links(source: str) -> list[tuple[str, str]]:
+    """Os endereços do texto (como aparecem e o href), pela mesma regra que `whatsapp` os mostra
+    como link: fora dos blocos de código e sem a pontuação do fim. A galeria do painel."""
+    found = []
+    for match in _TOKENS.finditer(source):
+        if match["url"] is not None:
+            url, _ = _url(match["url"], source[match.start() - 1 : match.start()])
+            found.append((url, url if url.lower().startswith("http") else f"https://{url}"))
+    return found

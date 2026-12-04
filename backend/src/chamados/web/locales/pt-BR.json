@@ -1087,6 +1087,21 @@
       "participantes": "Participantes",
       "participantesN": "{n} participantes",
       "semNumero": "Número escondido",
+      "verFicha": "Abrir a ficha do cliente",
+      "telefoneAdicionar": "Adicionar este telefone a um cliente",
+      "telefoneAjuda": "O {telefone} entra no cadastro do cliente escolhido, e a conversa passa a ser dele.",
+      "escolherCliente": "Escolher o cliente…",
+      "telefoneSalvo": "Telefone adicionado ao cadastro de {cliente}.",
+      "chamados": "Chamados em andamento",
+      "abrirChamado": "Abrir chamado",
+      "semChamados": "Nenhum chamado em andamento.",
+      "verTodosChamados": "Ver todos os chamados do cliente",
+      "midia": "Mídia, documentos e links",
+      "buscarParticipante": "Buscar participante",
+      "abrirConversa": "Abrir a conversa",
+      "naoLida": "Marcar como não lida",
+      "bloquear": "Bloquear a conversa",
+      "bloquearAjuda": "Ela some da lista de todos que atendem este número; o WhatsApp não muda. A administração do número desbloqueia.",
       "admin": "Admin",
       "resultado": {
         "200": "Adicionado",
@@ -1095,6 +1110,15 @@
         "409": "Já está no grupo",
         "outro": "Não foi possível adicionar"
       }
+    },
+    "galeria": {
+      "voltar": "Voltar aos dados",
+      "midia": "Mídia",
+      "documentos": "Documentos",
+      "links": "Links",
+      "semMidia": "Nenhuma foto ou vídeo nesta conversa.",
+      "semDocumentos": "Nenhum documento nesta conversa.",
+      "semLinks": "Nenhum link nesta conversa."
     },
     "fixar": "Fixar conversa",
     "desafixar": "Desafixar conversa",

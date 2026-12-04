@@ -1087,6 +1087,21 @@
       "participantes": "Participants",
       "participantesN": "{n} participants",
       "semNumero": "Hidden number",
+      "verFicha": "Open the client record",
+      "telefoneAdicionar": "Add this phone to a client",
+      "telefoneAjuda": "{telefone} is added to the chosen client's record, and the chat becomes theirs.",
+      "escolherCliente": "Choose the client…",
+      "telefoneSalvo": "Phone added to {cliente}'s record.",
+      "chamados": "Tickets in progress",
+      "abrirChamado": "New ticket",
+      "semChamados": "No tickets in progress.",
+      "verTodosChamados": "See all of the client's tickets",
+      "midia": "Media, documents and links",
+      "buscarParticipante": "Search participants",
+      "abrirConversa": "Open the chat",
+      "naoLida": "Mark as unread",
+      "bloquear": "Block the chat",
+      "bloquearAjuda": "It disappears from the list of everyone who handles this number; WhatsApp doesn't change. The number's administration unblocks it.",
       "admin": "Admin",
       "resultado": {
         "200": "Added",
@@ -1095,6 +1110,15 @@
         "409": "Already in the group",
         "outro": "Could not add"
       }
+    },
+    "galeria": {
+      "voltar": "Back to the info",
+      "midia": "Media",
+      "documentos": "Documents",
+      "links": "Links",
+      "semMidia": "No photos or videos in this chat.",
+      "semDocumentos": "No documents in this chat.",
+      "semLinks": "No links in this chat."
     },
     "fixar": "Pin chat",
     "desafixar": "Unpin chat",

@@ -1,0 +1,84 @@
+{#- A galeria da conversa no painel lateral (web/whatsapp.py, GET /whatsapp/conversa/<id>/midia):
+    as abas Mídia (fotos e vídeos), Documentos e Links, os mais recentes primeiro. A seta volta aos
+    dados (whatsapp/_painel.html); a foto abre no visualizador da conversa (#ver-foto). -#}
+{% from "_icons.html" import icon %}
+{% from "whatsapp/_macros.html" import file_icon with context %}
+{%- set base = "/whatsapp/conversa/" ~ chat.public_id %}
+{%- set swap = 'hx-target="#painel" hx-swap="outerHTML"' %}
+<aside id="painel" aria-labelledby="painel-titulo" class="flex w-128 shrink-0 flex-col border-l border-border bg-surface">
+  <div class="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
+    <button type="button" hx-get="{{ base }}/dados" {{ swap | safe }} class="inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.galeria.voltar') }}" title="{{ t('whatsapp.galeria.voltar') }}">{{ icon("arrow-left") }}</button>
+    <h2 id="painel-titulo" class="flex-1 font-semibold">{{ t("whatsapp.painel.midia") }}</h2>
+    <button type="button" data-fecha-painel class="inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.painel.fechar') }}">{{ icon("x") }}</button>
+  </div>
+
+  <nav class="flex shrink-0 border-b border-border" aria-label="{{ t('whatsapp.painel.midia') }}">
+    {%- for aba in ("midia", "documentos", "links") %}
+    <a href="{{ base }}/midia?aba={{ aba }}" hx-get="{{ base }}/midia?aba={{ aba }}" {{ swap | safe }} class="flex-1 border-b-2 px-3 py-2.5 text-center text-sm font-medium {{ 'border-primary text-primary' if aba == tab else 'border-transparent text-muted hover:bg-surface-raised hover:text-fg' }}"{% if aba == tab %} aria-current="page"{% endif %}>{{ t("whatsapp.galeria." ~ aba) }}</a>
+    {%- endfor %}
+  </nav>
+
+  <div class="flex-1 overflow-y-auto p-4">
+    {%- if tab == "midia" %}
+    {%- if messages %}
+    <ul class="grid grid-cols-3 gap-2">
+      {%- for m in messages %}
+      {%- set url = base ~ "/arquivo/" ~ m.id %}
+      <li>
+        {%- if m.kind == "image" %}
+        <a href="{{ url }}" target="_blank" rel="noopener" data-ver-foto="{{ url }}?baixar=1" class="block hover:opacity-90" title="{{ day(m.sent_at) }}"><img src="{{ url }}" alt="{{ m.file_name or t('whatsapp.tipos.image') }}" loading="lazy" class="aspect-square w-full rounded-md bg-surface-raised object-cover"></a>
+        {%- else %}
+        {#- O vídeo abre numa aba nova; aqui, o primeiro quadro com o ícone por cima. #}
+        <a href="{{ url }}" target="_blank" rel="noopener" class="relative block hover:opacity-90" title="{{ day(m.sent_at) }}" aria-label="{{ t('whatsapp.tipos.' ~ m.kind) }}">
+          <video src="{{ url }}#t=0.1" preload="metadata" muted playsinline class="pointer-events-none aspect-square w-full rounded-md bg-surface-raised object-cover"></video>
+          <span class="absolute right-1.5 bottom-1.5 rounded bg-black/60 p-1 text-white">{{ icon("video", "size-4") }}</span>
+        </a>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="text-center text-muted">{{ t("whatsapp.galeria.semMidia") }}</p>
+    {%- endif %}
+
+    {%- elif tab == "documentos" %}
+    {%- if messages %}
+    <ul class="flex flex-col">
+      {%- for m in messages %}
+      <li class="border-b border-border">
+        <a href="{{ base }}/arquivo/{{ m.id }}" download class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised">
+          {{ file_icon(m.file_name, m.mime_type) }}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate font-medium">{{ m.file_name or t("whatsapp.tipos.document") }}</span>
+            <span class="text-sm text-muted">{% if m.file_size %}{{ size(m.file_size) }} · {% endif %}{{ day(m.sent_at) }}</span>
+          </span>
+          {{ icon("download", "size-4 shrink-0 text-muted") }}
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="text-center text-muted">{{ t("whatsapp.galeria.semDocumentos") }}</p>
+    {%- endif %}
+
+    {%- else %}
+    {%- if links %}
+    <ul class="flex flex-col">
+      {%- for url, href, m in links %}
+      <li class="border-b border-border">
+        <a href="{{ href }}" target="_blank" rel="noopener noreferrer" class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised">
+          <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-subtle text-primary">{{ icon("link", "size-4") }}</span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate text-primary">{{ url }}</span>
+            <span class="text-sm text-muted">{{ day(m.sent_at) }}</span>
+          </span>
+        </a>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- else %}
+    <p class="text-center text-muted">{{ t("whatsapp.galeria.semLinks") }}</p>
+    {%- endif %}
+    {%- endif %}
+  </div>
+</aside>

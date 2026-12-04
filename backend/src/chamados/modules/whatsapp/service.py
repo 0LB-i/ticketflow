@@ -45,7 +45,7 @@ from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 from starlette.concurrency import run_in_threadpool
 
-from chamados.core.permissions import Actor
+from chamados.core.permissions import Actor, P
 from chamados.core.text import LIKE_ESCAPE, contains_pattern
 from chamados.core.timezone import LOCAL_TZ
 from chamados.modules.audit.service import record
@@ -93,6 +93,10 @@ NOT_AN_IMAGE = "Escolha uma foto (JPG, PNG ou WebP)."
 NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
 NOT_CLIENT_MANAGER = "Só os responsáveis pelo número escolhem o cliente da conversa."
 CLIENT_NOT_FOUND = "Cliente não encontrado."
+NOT_CLIENT_EDITOR = "Sem permissão para editar clientes."
+PHONE_NOT_ADDABLE = "Só o telefone do Brasil, com o DDD, entra no cadastro do cliente."
+TOO_MANY_PHONES = "O cliente já tem 20 telefones."
+PHONES_MAX = 20  # como no cadastro (clients.router.ClientIn.phones)
 MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 NO_TARGET = "Escolha para quem encaminhar."
 NOT_FORWARDABLE = "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada."
@@ -932,6 +936,49 @@ async def set_chat_client(
     await db.commit()
 
 
+def phone_for_client(chat: WhatsAppChat) -> str | None:
+    """O telefone da conversa individual como o cadastro de clientes guarda (só os dígitos, com o
+    DDD, sem o 55); o de fora do Brasil, ou a conversa sem número, não tem."""
+    phone = phone_of(chat)
+    if phone is None or not phone.startswith("55"):
+        return None
+    digits = doc.normalize_phone(phone)
+    return digits if doc.valid_phone(digits) else None
+
+
+async def add_phone_to_client(
+    db: AsyncSession, auth: Auth, request: Request | None, chat: WhatsAppChat, client_id: uuid.UUID
+) -> Client:
+    """Põe o telefone da conversa no cadastro do cliente (o atalho do painel, quando o número não
+    bate com nenhum): daí em diante, a conversa é desse cliente. Só quem edita clientes."""
+    if P.CLIENT_MANAGE not in auth.actor.permissions:
+        raise HTTPException(403, NOT_CLIENT_EDITOR)
+    phone = phone_for_client(chat)
+    if phone is None:
+        raise HTTPException(422, PHONE_NOT_ADDABLE)
+    client = await db.scalar(
+        select(Client).where(Client.public_id == client_id, Client.is_active).with_for_update()
+    )
+    if client is None:
+        raise HTTPException(404, CLIENT_NOT_FOUND)
+    if phone in client.phones:
+        return client
+    if len(client.phones) >= PHONES_MAX:
+        raise HTTPException(422, TOO_MANY_PHONES)
+    client.phones = [*client.phones, phone]
+    record(
+        db,
+        "client.updated",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="client",
+        target_id=client.public_id,
+        after={"fields": ["phones"]},
+    )
+    await db.commit()
+    return client
+
+
 # Bloqueio --------------------------------------------------------------------------------------
 
 
@@ -1026,6 +1073,15 @@ async def pin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
     await db.commit()
 
 
+async def is_pinned(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> bool:
+    found = await db.scalar(
+        select(WhatsAppPin.chat_id).where(
+            WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chat.id
+        )
+    )
+    return found is not None
+
+
 async def unpin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
     await db.execute(
         delete(WhatsAppPin).where(WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chat.id)
@@ -1077,6 +1133,17 @@ async def _count_unread(
             set_={"count": WhatsAppUnread.count + n},
         )
     )
+
+
+async def mark_unread(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> None:
+    """Marca como não lida para `user_id` (o painel): a conversa volta com o aviso na lista, como
+    se uma mensagem tivesse chegado; as que já estavam por ler continuam contadas."""
+    await db.execute(
+        insert(WhatsAppUnread)
+        .values(user_id=user_id, chat_id=chat.id, count=1)
+        .on_conflict_do_nothing()
+    )
+    await db.commit()
 
 
 async def mark_read(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> bool:
@@ -1738,6 +1805,49 @@ def download_name(file_name: str | None, path: Path, mime: str | None) -> str:
 
 
 HAS_EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}$")
+
+
+# A galeria do painel: as fotos e os vídeos, os documentos e as mensagens com link da conversa,
+# os mais recentes primeiro (só os arquivos baixados, sem as apagadas).
+GALLERY = 120
+MEDIA_KINDS = ("image", "video", "gif")
+
+
+async def media_messages(
+    db: AsyncSession, chat: WhatsAppChat, kinds: Collection[str], limit: int = GALLERY
+) -> Sequence[WhatsAppMessage]:
+    return (
+        await db.scalars(
+            select(WhatsAppMessage)
+            .where(
+                WhatsAppMessage.chat_id == chat.id,
+                WhatsAppMessage.kind.in_(kinds),
+                WhatsAppMessage.media_path.is_not(None),
+                WhatsAppMessage.deleted_at.is_(None),
+            )
+            .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+            .limit(limit)
+        )
+    ).all()
+
+
+async def messages_with_links(
+    db: AsyncSession, chat: WhatsAppChat, limit: int = GALLERY
+) -> Sequence[WhatsAppMessage]:
+    """As mensagens que parecem ter um endereço (http ou www.): quem tira os links do texto é a
+    tela (web/whatsapp_text.links), com a mesma regra que os mostra como link."""
+    return (
+        await db.scalars(
+            select(WhatsAppMessage)
+            .where(
+                WhatsAppMessage.chat_id == chat.id,
+                WhatsAppMessage.deleted_at.is_(None),
+                or_(WhatsAppMessage.body.ilike("%http%"), WhatsAppMessage.body.ilike("%www.%")),
+            )
+            .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+            .limit(limit)
+        )
+    ).all()
 
 
 async def chat_media(
