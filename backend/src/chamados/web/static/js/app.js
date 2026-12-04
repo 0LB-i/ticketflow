@@ -606,9 +606,3 @@ document.addEventListener('htmx:load', (e) => {
   const n = Object.values(avisosDaAba).reduce((soma, avisos) => soma + avisos, 0)
   document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, '')
 })
-// Na tela do chat, a lista que volta mudada (200; sem mudança, 204) pode ter mudado as não lidas:
-// o aviso do menu pergunta de novo, sem esperar o minuto.
-document.addEventListener('htmx:afterRequest', (e) => {
-  const aviso = document.getElementById('aviso-chat')
-  if (aviso && e.detail.elt.id === 'conversas' && e.detail.xhr.status === 200) htmx.trigger(aviso, 'atualizar')
-})

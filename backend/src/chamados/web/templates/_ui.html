@@ -138,7 +138,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
       {%- if to == "/agenda" and alerts %}
       <span id="aviso-agenda" hx-get="/agenda/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
       {%- elif to == "/whatsapp" and alerts %}
-      <span id="aviso-chat" hx-get="/whatsapp/aviso" hx-trigger="load, every 60s, atualizar" hx-swap="outerHTML" class="ml-auto"></span>
+      <span id="aviso-chat" hx-get="/whatsapp/aviso" hx-trigger="load, every 60s, whatsapp-lista from:body" hx-swap="outerHTML" class="ml-auto"></span>
       {%- endif %}
     </a>
     {%- endfor %}

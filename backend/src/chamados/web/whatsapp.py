@@ -456,7 +456,8 @@ async def chat_page(
 @router.get(URL + "/aviso")
 async def unread_badge(page: PageDep, db: DB) -> Response:
     """A bolinha do WhatsApp no menu: as conversas com mensagem não lida, do WhatsApp e do chat
-    interno, perguntada a cada minuto e quando a lista da tela do chat volta mudada. O app.js soma
+    interno, perguntada a cada minuto e, na tela do chat, junto com a lista (o evento
+    whatsapp-lista, que ler uma conversa e os avisos do banco disparam). O app.js soma
     o número ao da agenda no título da aba. Sem sessão, como o aviso da agenda: o 286 faz o HTMX
     parar de perguntar."""
     if page.auth is None or page.auth.user.must_change_password or page.is_client:

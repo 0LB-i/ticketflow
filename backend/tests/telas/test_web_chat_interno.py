@@ -470,6 +470,9 @@ def test_o_aviso_do_menu_soma_as_nao_lidas_do_whatsapp_e_do_interno(
     entrar(client, "ana@x.com")
     html = client.get("/chamados").text
     assert html.count('id="aviso-chat"') == 1  # só no menu fixo, não na gaveta
+    # Na tela do chat, ele se atualiza junto com a lista (ler, os avisos do banco), além do minuto.
+    gatilho = 'hx-trigger="load, every 60s, whatsapp-lista from:body"'
+    assert gatilho in html and 'whatsapp-lista from:body"' in client.get("/whatsapp/aviso").text
     assert _aviso(client) == 3  # duas conversas do WhatsApp e uma do interno
 
     client.get(f"{URL}/{bia.public_id}")  # lida a do interno
