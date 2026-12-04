@@ -18,6 +18,9 @@ from chamados.core.permissions import P
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.organization.models import Team
+from chamados.modules.whatsapp import channels as whatsapp_channels
+from chamados.modules.whatsapp import ingest as whatsapp_ingest
+from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.bridge import BridgeError, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel
@@ -75,7 +78,7 @@ async def _list(
     status_code: int = 200,
 ) -> HTMLResponse:
     live, bridge_up = await _live(bridge)
-    channels = await service.all_channels(db)
+    channels = await whatsapp_channels.all_channels(db)
     return page.render(
         "admin/whatsapp.html",
         status_code=status_code,
@@ -103,7 +106,7 @@ async def create_channel(
 ) -> Response:
     check_csrf(page, csrf_token)
     try:
-        channel = await service.create_channel(
+        channel = await whatsapp_channels.create_channel(
             db, page.auth, page.request, name=nome, team_id=_uuid(grupo)
         )
     except HTTPException as exc:
@@ -129,9 +132,9 @@ async def _edit(
     public_id = _uuid(channel_id)
     if public_id is None:
         raise HTTPException(404)
-    channel = await service.channel_by_id(db, public_id)
+    channel = await whatsapp_channels.channel_by_id(db, public_id)
     live, bridge_up = await _live(bridge)
-    members = await service.team_members(db, channel.team_id)
+    members = await whatsapp_channels.team_members(db, channel.team_id)
     managers = {m.user_id for m in channel.managers}
     return page.render(
         "admin/whatsapp_edit.html",
@@ -175,10 +178,10 @@ async def save_channel(
     assinar: Field = "",
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     chosen = [u for u in (_uuid(r) for r in responsaveis or []) if u]
     try:
-        await service.update_channel(
+        await whatsapp_channels.update_channel(
             db,
             page.auth,
             page.request,
@@ -209,10 +212,10 @@ async def connect(
     channel_id: str, page: Admin, db: DB, bridge: BridgeDep, csrf_token: Field = ""
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     response = RedirectResponse(f"{URL}/{channel.public_id}", status_code=303)
     try:
-        await service.connect(db, bridge, channel)
+        await whatsapp_channels.connect(db, bridge, channel)
     except BridgeError as exc:
         page.flash(response, ("error", translate(str(exc), page.locale)))
     return response
@@ -223,7 +226,7 @@ async def unblock(
     channel_id: str, chat_id: str, page: Admin, db: DB, csrf_token: Field = ""
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     await service.unblock_chat(
         db, page.auth, page.request, channel, _uuid(chat_id) or uuid.UUID(int=0)
     )
@@ -250,13 +253,13 @@ async def _automatic(
     broadcast_error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     return page.render(
         "admin/whatsapp_automaticas.html",
         status_code=status_code,
         channel=channel,
-        groups=await service.count_groups(db, channel),
-        broadcasts=await service.broadcasts(db, channel),
+        groups=await whatsapp_channels.count_groups(db, channel),
+        broadcasts=await whatsapp_channels.broadcasts(db, channel),
         when=lambda value: format_datetime(page.locale, value),
         auto_form=auto_form
         or {
@@ -271,13 +274,13 @@ async def _automatic(
             "quando": "agora",
             "dia": "",
             "hora": "",
-            "intervalo": str(service.INTERVAL_DEFAULT),
+            "intervalo": str(whatsapp_channels.INTERVAL_DEFAULT),
         },
         broadcast_error=broadcast_error,
-        interval_min=service.INTERVAL_MIN,
+        interval_min=whatsapp_channels.INTERVAL_MIN,
         # A prévia: o tipo do arquivo já guardado da resposta e, com a assinatura ligada, o nome
         # que vai em cima da mensagem para os grupos (o de quem cria o envio).
-        stored_kind=service.kind_for(channel.auto_reply_media_mime)
+        stored_kind=whatsapp_messages.kind_for(channel.auto_reply_media_mime)
         if channel.auto_reply_media_path
         else None,
         signer=page.auth.user.display_name if channel.sign_messages else None,
@@ -295,17 +298,17 @@ async def preview_text(
 ) -> HTMLResponse:
     """O texto da prévia com a formatação do WhatsApp, a mesma do chat (só mostra; nada muda)."""
     check_csrf(page, csrf_token)
-    return HTMLResponse(whatsapp_text(texto[: service.AUTO_TEXT_MAX + 200]))
+    return HTMLResponse(whatsapp_text(texto[: whatsapp_channels.AUTO_TEXT_MAX + 200]))
 
 
 @router.get(URL + "/{channel_id}" + AUTOMATIC + "/arquivo")
 async def stored_media(channel_id: str, request: Request, page: Admin, db: DB) -> FileResponse:
     """O arquivo guardado da resposta automática, para a prévia."""
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
-    path = service.inside_media(
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    path = whatsapp_messages.inside_media(
         media_dir(request.app.state.settings), channel.auto_reply_media_path
     )
-    show = service.inline_mime(channel.auto_reply_media_mime)
+    show = whatsapp_messages.inline_mime(channel.auto_reply_media_mime)
     return FileResponse(
         path,
         media_type=show or "application/octet-stream",
@@ -316,13 +319,13 @@ async def stored_media(channel_id: str, request: Request, page: Admin, db: DB) -
 
 async def _media(
     request: Request, channel: WhatsAppChannel, arquivo: UploadFile | None
-) -> service.Media | None:
+) -> whatsapp_ingest.Media | None:
     """O arquivo escolhido, guardado na pasta media do WhatsApp (sem arquivo, None)."""
     if arquivo is None or not arquivo.filename:
         return None
-    upload = service.Upload(arquivo.filename, arquivo.content_type, arquivo.file)
+    upload = whatsapp_messages.Upload(arquivo.filename, arquivo.content_type, arquivo.file)
     media = media_dir(request.app.state.settings)
-    return await run_in_threadpool(service.store_media, media, channel, upload)
+    return await run_in_threadpool(whatsapp_ingest.store_media, media, channel, upload)
 
 
 @router.post(URL + "/{channel_id}/resposta-automatica")
@@ -339,9 +342,9 @@ async def auto_reply(
     arquivo: Upload = None,
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     try:
-        await service.set_auto_reply(
+        await whatsapp_channels.set_auto_reply(
             db,
             page.auth,
             page.request,
@@ -383,10 +386,10 @@ async def broadcast(
 ) -> Response:
     """A mensagem para todos os grupos do número: agora ou na data e hora escolhidas."""
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     try:
-        when = service.local_datetime(f"{dia}T{hora}") if quando == "agendar" else None
-        await service.create_broadcast(
+        when = whatsapp_channels.local_datetime(f"{dia}T{hora}") if quando == "agendar" else None
+        await whatsapp_channels.create_broadcast(
             db,
             page.auth,
             page.request,
@@ -417,10 +420,10 @@ async def cancel_broadcast(
     channel_id: str, broadcast_id: str, page: Admin, db: DB, csrf_token: Field = ""
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     response = RedirectResponse(f"{URL}/{channel.public_id}{AUTOMATIC}", status_code=303)
     try:
-        await service.cancel_broadcast(
+        await whatsapp_channels.cancel_broadcast(
             db, page.auth, page.request, channel, _uuid(broadcast_id) or uuid.UUID(int=0)
         )
     except HTTPException as exc:
@@ -435,10 +438,10 @@ async def disconnect(
     channel_id: str, page: Admin, db: DB, bridge: BridgeDep, csrf_token: Field = ""
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     response = RedirectResponse(f"{URL}/{channel.public_id}", status_code=303)
     try:
-        await service.disconnect(db, bridge, page.auth, page.request, channel)
+        await whatsapp_channels.disconnect(db, bridge, page.auth, page.request, channel)
     except BridgeError as exc:
         page.flash(response, ("error", translate(str(exc), page.locale)))
     else:
@@ -456,10 +459,10 @@ async def delete_channel(
     csrf_token: Field = "",
 ) -> Response:
     check_csrf(page, csrf_token)
-    channel = await service.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
+    channel = await whatsapp_channels.channel_by_id(db, _uuid(channel_id) or uuid.UUID(int=0))
     response = RedirectResponse(URL, status_code=303)
     try:
-        await service.delete_channel(
+        await whatsapp_channels.delete_channel(
             db, bridge, page.auth, page.request, channel, media_dir(request.app.state.settings)
         )
     except BridgeError as exc:

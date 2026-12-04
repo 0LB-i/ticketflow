@@ -70,6 +70,7 @@ from chamados.modules.tickets.schemas import (
     TicketUpdate,
     TransitionIn,
 )
+from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.bridge import BridgeError, get_bridge
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
@@ -805,7 +806,7 @@ def build(app: FastAPI) -> MCPServer:
                     seed = f"{auth.user.id}:{request_id}:{call_data}"
                     wa_id = "3EB0" + hashlib.sha256(seed.encode()).hexdigest()[:20].upper()
                 bridge = get_bridge(app.state.settings)
-                message = await whatsapp.send_text(
+                message = await whatsapp_messages.send_text(
                     db, bridge, auth, chat, text, reply_to_message_id, wa_id
                 )
                 return _wa_message(message, await whatsapp.replied(db, chat, [message]))
@@ -823,7 +824,7 @@ def build(app: FastAPI) -> MCPServer:
             chat, _ = await _wa_chat_of(db, auth, chat_id)
             await _wa_guard(db, auth, locale, chat, "edit", text)
             bridge = get_bridge(app.state.settings)
-            message = await whatsapp.edit_message(db, bridge, auth, chat, message_id, text)
+            message = await whatsapp_messages.edit_message(db, bridge, auth, chat, message_id, text)
             return {"id": message.id, "text": message.body, "edited": message.edited_at is not None}
 
     @server.tool(annotations=WRITE)
@@ -844,7 +845,7 @@ def build(app: FastAPI) -> MCPServer:
         async with call(ctx, "whatsapp.delete") as (db, auth, _):
             chat, _ = await _wa_chat_of(db, auth, chat_id)
             bridge = get_bridge(app.state.settings)
-            await whatsapp.delete_message(db, bridge, auth, chat, message_id)
+            await whatsapp_messages.delete_message(db, bridge, auth, chat, message_id)
             return {"id": message_id, "deleted": True}
 
     # --- chat interno -------------------------------------------------------------------------

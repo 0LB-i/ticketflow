@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from chamados.modules.whatsapp.service import download_name
+from chamados.modules.whatsapp.messages import download_name
 
 SALVO = Path("in/canal/3EB0ABC")
 

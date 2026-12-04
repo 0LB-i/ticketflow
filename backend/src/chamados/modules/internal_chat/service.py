@@ -28,16 +28,8 @@ from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.organization.models import Role
 from chamados.modules.whatsapp import service as whatsapp
-from chamados.modules.whatsapp.service import (
-    EPOCH,
-    MAX_TEXT,
-    Upload,
-    _copy,
-    coordinates,
-    disk_ok,
-    kind_for,
-    typed_contact,
-)
+from chamados.modules.whatsapp.messages import Upload, _copy, disk_ok, kind_for
+from chamados.modules.whatsapp.service import EPOCH, MAX_TEXT, coordinates, typed_contact
 
 PAGE = 60  # mensagens por vez na conversa aberta
 FOUND = 50  # mensagens achadas pela busca

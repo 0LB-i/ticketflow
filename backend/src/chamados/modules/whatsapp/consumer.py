@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from chamados.config import Settings
 from chamados.db import revision
-from chamados.modules.whatsapp import service
+from chamados.modules.whatsapp import ingest
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 
 log = structlog.get_logger(__name__)
@@ -44,7 +44,7 @@ async def drain(
         return 0
     try:
         async with sessionmaker() as db:
-            await service.ingest(db, events, media)
+            await ingest.ingest(db, events, media)
     except INVALID:
         # Um evento que o banco nunca aceita (ex.: texto com o caractere NUL) travaria o lote para
         # sempre, e nada mais entraria: grava um por um e descarta só o que falhar. Banco fora do
@@ -53,7 +53,7 @@ async def drain(
         for event in events:
             try:
                 async with sessionmaker() as db:
-                    await service.ingest(db, [event], media)
+                    await ingest.ingest(db, [event], media)
             except INVALID:
                 log.exception(
                     "whatsapp_evento_descartado", seq=event.get("seq"), tipo=event.get("type")

@@ -17,7 +17,9 @@ from chamados.db.session import make_sessionmaker
 from chamados.modules.jobs import service as jobs
 from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
-from chamados.modules.whatsapp import consumer, service
+from chamados.modules.whatsapp import consumer
+from chamados.modules.whatsapp import ingest as whatsapp_ingest
+from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from tests.apoio import rodar
@@ -94,7 +96,7 @@ def test_sem_gravar_nao_confirma(
     async def falha(_db: AsyncSession, _events: Any, _media: Path) -> None:
         raise RuntimeError("banco fora do ar")
 
-    monkeypatch.setattr(service, "ingest", falha)
+    monkeypatch.setattr(whatsapp_ingest, "ingest", falha)
 
     async def lote(sm: async_sessionmaker[AsyncSession]) -> int:
         return await consumer.drain(sm, ponte, media_dir(settings), 0)
@@ -201,7 +203,7 @@ def _pendente(db: Session, canal: WhatsAppChannel) -> WhatsAppMessage:
     db.flush()
     mensagem = WhatsAppMessage(
         chat_id=chat.id,
-        wa_id=service.new_wa_id(),
+        wa_id=whatsapp_messages.new_wa_id(),
         from_me=True,
         kind="text",
         body="Oi",
@@ -259,7 +261,7 @@ def test_entregue_que_chega_durante_o_envio_nao_volta_para_enviada(
                     await outra.commit()
 
         async with sm() as s:
-            await service.retry_send(s, PonteRapida(), mensagem.id)
+            await whatsapp_messages.retry_send(s, PonteRapida(), mensagem.id)
 
     rodar(settings, roda)
     db.expire_all()
@@ -282,7 +284,7 @@ def test_envio_demorado_nao_segura_transacao_aberta(db: Session, settings: Setti
         engine = create_engine(settings.database_url, idle_in_transaction="1s")
         try:
             async with make_sessionmaker(engine)() as s:
-                await service.retry_send(s, PonteLenta(), mensagem.id)
+                await whatsapp_messages.retry_send(s, PonteLenta(), mensagem.id)
         finally:
             await engine.dispose()
 

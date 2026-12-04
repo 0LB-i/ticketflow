@@ -26,7 +26,7 @@ from chamados.modules.identity.schemas import (
 )
 from chamados.modules.identity.token_access import ACTIONS, AREA_NEEDS, AREAS, owner_areas
 from chamados.modules.organization.models import Team
-from chamados.modules.whatsapp import service as whatsapp
+from chamados.modules.whatsapp import channels as whatsapp_channels
 from chamados.web.page import LoggedPage, check_csrf, requires, safe_next
 
 router = APIRouter()
@@ -55,8 +55,8 @@ def _reach_form(
 
 async def _whatsapp_options(db: DB) -> dict[str, Any]:
     """Os números e os grupos de cada um, para a escolha do alcance, e os nomes para o resumo."""
-    channels = await whatsapp.all_channels(db)
-    groups = [(c, await whatsapp.known_groups(db, c)) for c in channels]
+    channels = await whatsapp_channels.all_channels(db)
+    groups = [(c, await whatsapp_channels.known_groups(db, c)) for c in channels]
     return {
         "channels": channels,
         "groups": [(c, chats) for c, chats in groups if chats],

@@ -26,7 +26,7 @@ from chamados.modules.identity.models import User
 from chamados.modules.internal_chat import service
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
 from chamados.modules.quick_replies import service as quick_replies
-from chamados.modules.whatsapp import service as whatsapp
+from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.whatsapp import CONVERSATION_TARGETS, Labels, _filter, _order, _uuid
 
@@ -202,7 +202,7 @@ async def _conversation(
         "quick_replies": await quick_replies.list_for(db, me) if outside else [],
         # Editar: só o texto que a pessoa mandou, até 15 minutos depois do envio.
         "can_edit": lambda m: service.can_edit(m, me),
-        "inline": whatsapp.inline_mime,
+        "inline": whatsapp_messages.inline_mime,
         "draft": draft,
         "error": error,
     }
@@ -267,11 +267,11 @@ async def media(
     foto baixa."""
     message, _ = await service.message_for(db, page.auth.actor.user_id, message_id)
     path = service.message_file(_files(request), message)
-    show = whatsapp.inline_mime(message.mime_type)
+    show = whatsapp_messages.inline_mime(message.mime_type)
     return FileResponse(
         path,
         media_type=show or "application/octet-stream",
-        filename=whatsapp.download_name(message.file_name, path, message.mime_type),
+        filename=whatsapp_messages.download_name(message.file_name, path, message.mime_type),
         content_disposition_type="inline" if show and not baixar else "attachment",
         headers={"Cache-Control": "private, max-age=86400"},
     )
@@ -486,7 +486,7 @@ async def send(
     check_csrf(page, csrf_token)
     person = await _person(page, db, person_id)
     uploads = [
-        whatsapp.Upload(f.filename or "", f.content_type, f.file)
+        whatsapp_messages.Upload(f.filename or "", f.content_type, f.file)
         for f in [*(arquivos or []), *([gravacao] if gravacao else [])]
         if f.filename
     ]

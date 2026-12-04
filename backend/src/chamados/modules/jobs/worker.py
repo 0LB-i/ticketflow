@@ -27,12 +27,8 @@ from chamados.modules.notifications import handlers
 from chamados.modules.notifications.tasks import send_email
 from chamados.modules.whatsapp import consumer as whatsapp_consumer
 from chamados.modules.whatsapp.bridge import get_bridge
-from chamados.modules.whatsapp.service import (
-    give_up_send,
-    request_avatars,
-    retry_send,
-    run_broadcast,
-)
+from chamados.modules.whatsapp.channels import run_broadcast
+from chamados.modules.whatsapp.messages import give_up_send, request_avatars, retry_send
 
 log = structlog.get_logger(__name__)
 

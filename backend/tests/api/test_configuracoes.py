@@ -246,17 +246,34 @@ class _Constantes(dict[str, object]):
         return "{" + nome + "}"
 
 
+def _constantes_do_modulo(arvore: ast.Module) -> dict[str, object]:
+    return {
+        alvo.id: no.value.value
+        for no in arvore.body
+        if isinstance(no, ast.Assign) and isinstance(no.value, ast.Constant)
+        for alvo in no.targets
+        if isinstance(alvo, ast.Name)
+    }
+
+
 def _mensagens() -> set[str]:
     achadas: set[str] = set()
-    for arquivo in SRC.rglob("*.py"):
-        arvore = ast.parse(arquivo.read_text())
-        constantes = {
-            alvo.id: no.value.value
-            for no in arvore.body
-            if isinstance(no, ast.Assign) and isinstance(no.value, ast.Constant)
-            for alvo in no.targets
-            if isinstance(alvo, ast.Name)
-        }
+    arvores = {arquivo: ast.parse(arquivo.read_text()) for arquivo in SRC.rglob("*.py")}
+    # As constantes de cada módulo, pelo nome dele (chamados.modules.whatsapp.service).
+    por_modulo = {
+        ".".join(("chamados", *arquivo.relative_to(SRC).with_suffix("").parts)): (
+            _constantes_do_modulo(arvore)
+        )
+        for arquivo, arvore in arvores.items()
+    }
+    for arvore in arvores.values():
+        constantes = _constantes_do_modulo(arvore)
+        # As importadas de outro módulo do projeto (from chamados.… import CHANNEL_NOT_FOUND).
+        for no in arvore.body:
+            if isinstance(no, ast.ImportFrom) and no.module in por_modulo:
+                for nome in no.names:
+                    if nome.name in por_modulo[no.module]:
+                        constantes[nome.asname or nome.name] = por_modulo[no.module][nome.name]
         # Mensagens num dicionário do módulo (ex.: INACTIVE em tickets/service.py).
         dicionarios = {
             alvo.id: [str(v.value) for v in no.value.values if isinstance(v, ast.Constant)]

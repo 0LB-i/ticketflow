@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.whatsapp import service
+from chamados.modules.whatsapp import tags as whatsapp_tags
 from chamados.modules.whatsapp.models import (
     WhatsAppChannelManager,
     WhatsAppChat,
@@ -390,6 +391,8 @@ def test_a_janela_mostra_as_mais_recentes_e_as_que_tem_a_etiqueta(
         data={**dados, "nome": "VIP", "cor": "blue", "conversas": [str(maria.public_id)]},
     )
     vip = _etiqueta(db, "VIP")
+    # O limite da janela (tags) e o do aviso "Mostrando…" (a tela lê o da base).
+    monkeypatch.setattr(whatsapp_tags, "CHATS", 1)
     monkeypatch.setattr(service, "CHATS", 1)
     # Criar: só a mais recente (o João), e o aviso de que há outras.
     html = client.get("/whatsapp/etiquetas/editar", params={"numero": numero}).text
@@ -419,7 +422,7 @@ def test_o_nome_repetido_ao_mesmo_tempo_e_recusado(
     async def ninguem(*_: object) -> None:
         return None
 
-    monkeypatch.setattr(service, "_tag_named", ninguem)
+    monkeypatch.setattr(whatsapp_tags, "_tag_named", ninguem)
     r = client.post("/whatsapp/etiquetas", data={**dados, "nome": "vip", "cor": "red"})
     assert r.status_code == 422 and "Já existe uma etiqueta com este nome." in r.text
     assert 'name="numero"' in r.text  # a janela de criar, com o número
@@ -474,7 +477,7 @@ def test_mudar_as_etiquetas_atualiza_o_filtro_das_outras_telas(
         raise AssertionError("a atualização das linhas não busca as etiquetas")
 
     with monkeypatch.context() as m:
-        m.setattr(service, "tags", nao_busca)
+        m.setattr(whatsapp_tags, "tags", nao_busca)
         assert client.get(url).status_code == 204
     # Criar e apagar avisam as telas do número, como renomear.
     with _escuta(database_url) as escuta:
@@ -533,7 +536,7 @@ def test_a_busca_da_janela_acha_todas_e_guarda_o_que_foi_marcado(
         data={**dados, "nome": "VIP", "cor": "blue", "conversas": [str(joao.public_id)]},
     )
     vip = str(_etiqueta(db, "VIP").public_id)
-    monkeypatch.setattr(service, "CHATS", 1)
+    monkeypatch.setattr(whatsapp_tags, "CHATS", 1)
     # A janela só mostra o João (a que tem a etiqueta); a Maria, pela busca (sem acento, parte do
     # nome ou do número).
     url = "/whatsapp/etiquetas/conversas"
@@ -590,8 +593,8 @@ def test_a_lista_e_a_conversa_nao_buscam_as_etiquetas_a_parte(
     async def nao_busca(*_: object) -> None:
         raise AssertionError("as etiquetas vêm na consulta da lista")
 
-    monkeypatch.setattr(service, "tags", nao_busca)
-    monkeypatch.setattr(service, "chat_tags", nao_busca)
+    monkeypatch.setattr(whatsapp_tags, "tags", nao_busca)
+    monkeypatch.setattr(whatsapp_tags, "chat_tags", nao_busca)
     html = client.get("/whatsapp").text
     assert "Gerenciar etiquetas" in html
     assert "VIP" in html.split("Maria Cliente", 1)[1].split("</li>", 1)[0]

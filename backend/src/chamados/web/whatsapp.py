@@ -36,7 +36,10 @@ from chamados.modules.internal_chat import service as internal_chat
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.tickets import queries as ticket_queries
 from chamados.modules.tickets.schemas import TicketListItem
+from chamados.modules.whatsapp import messages as whatsapp_messages
+from chamados.modules.whatsapp import panel as whatsapp_panel
 from chamados.modules.whatsapp import push, service
+from chamados.modules.whatsapp import tags as whatsapp_tags
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from chamados.web.formatting import format_date, format_international_phone
@@ -272,7 +275,7 @@ async def _render(
     # A etiqueta do filtro (a aba). A de outro número, ou apagada, vale como Todas.
     tag = None
     if channel and filtro not in FILTERS:
-        tag = await service.find_tag(db, channel.id, uuid.UUID(filtro))
+        tag = await whatsapp_tags.find_tag(db, channel.id, uuid.UUID(filtro))
     if filtro not in FILTERS and tag is None:
         filtro = "todas"
     # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas. Sem a lista na
@@ -429,15 +432,15 @@ async def _conversation(
         "can_forward": not empty and await service.can_forward(db, chat),
         "forwardable": service.forwardable,
         # Apagar para todos: só as que a pessoa mandou, no prazo do WhatsApp.
-        "can_delete": lambda m: service.can_delete(m, page.auth.actor.user_id),
+        "can_delete": lambda m: whatsapp_messages.can_delete(m, page.auth.actor.user_id),
         # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
-        "can_edit": lambda m: service.can_edit(m, page.auth.actor.user_id),
+        "can_edit": lambda m: whatsapp_messages.can_edit(m, page.auth.actor.user_id),
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
         "quick_replies": (
             await quick_replies.list_for(db, page.auth.actor.user_id) if outside else []
         ),
         "version": service.version(messages),
-        "inline": service.inline_mime,
+        "inline": whatsapp_messages.inline_mime,
         "draft": draft,
         "error": error,
     }
@@ -624,12 +627,12 @@ async def _panel(
     *,
     ok: str | None = None,
     error: str | None = None,
-    added: list[service.Added] | None = None,
+    added: list[whatsapp_panel.Added] | None = None,
     editing: str | None = None,
     changed: bool = False,
     status_code: int = 200,
 ) -> HTMLResponse:
-    info = await service.chat_info(db, bridge, chat)
+    info = await whatsapp_panel.chat_info(db, bridge, chat)
     if info.error:
         info.error = translate(info.error, page.locale)
     clients = await service.chat_clients(db, chat)
@@ -653,10 +656,10 @@ async def _panel(
         phone_clients=active if phone else [],
         tickets=await _client_tickets(page, db, clients),
         tickets_shown=TICKETS_SHOWN,
-        etiquetas=await service.tags(db, chat.channel_id),
-        chat_etiquetas=(await service.chat_tags(db, [chat.id])).get(chat.id, []),
+        etiquetas=await whatsapp_tags.tags(db, chat.channel_id),
+        chat_etiquetas=(await whatsapp_tags.chat_tags(db, [chat.id])).get(chat.id, []),
         pinned=await service.is_pinned(db, page.auth.actor.user_id, chat),
-        photos=await service.media_messages(db, chat, ("image",), 4),
+        photos=await whatsapp_messages.media_messages(db, chat, ("image",), 4),
         ok=ok,
         error=error,
         added=added or [],
@@ -730,11 +733,13 @@ async def gallery(chat_id: str, page: LoggedPageDep, db: DB, aba: str = "") -> H
     messages: list[WhatsAppMessage] = []
     found: list[tuple[str, str, WhatsAppMessage]] = []
     if tab == "midia":
-        messages = list(await service.media_messages(db, chat, service.MEDIA_KINDS))
+        messages = list(
+            await whatsapp_messages.media_messages(db, chat, whatsapp_messages.MEDIA_KINDS)
+        )
     elif tab == "documentos":
-        messages = list(await service.media_messages(db, chat, ("document",)))
+        messages = list(await whatsapp_messages.media_messages(db, chat, ("document",)))
     else:
-        for m in await service.messages_with_links(db, chat):
+        for m in await whatsapp_messages.messages_with_links(db, chat):
             found += [(url, href, m) for url, href in links(m.body or "")]
     labels = Labels(page)
     return page.render(
@@ -742,7 +747,7 @@ async def gallery(chat_id: str, page: LoggedPageDep, db: DB, aba: str = "") -> H
         chat=chat,
         tab=tab,
         messages=messages,
-        links=found[: service.GALLERY],
+        links=found[: whatsapp_messages.GALLERY],
         day=lambda value: labels.day(value.astimezone(LOCAL_TZ).date()),
     )
 
@@ -810,7 +815,7 @@ async def forward_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResp
 @router.get(URL + "/novo-grupo/contatos")
 async def new_group_contacts(page: LoggedPageDep, db: DB, numero: str = "") -> HTMLResponse:
     """Os contatos do número na janela Novo grupo, quando ela abre."""
-    channel = await service.visible_channel(db, page.auth.actor, _uuid(numero))
+    channel = await whatsapp_panel.visible_channel(db, page.auth.actor, _uuid(numero))
     return page.render(
         "whatsapp/_novo.html",
         part="contatos",
@@ -833,8 +838,8 @@ async def new_chat(
     """Abre a conversa com um número (a nova entra na lista com a primeira mensagem)."""
     check_csrf(page, csrf_token)
     try:
-        channel = await service.visible_channel(db, page.auth.actor, _uuid(numero))
-        chat = await service.start_chat(db, bridge, channel, telefone, nome)
+        channel = await whatsapp_panel.visible_channel(db, page.auth.actor, _uuid(numero))
+        chat = await whatsapp_panel.start_chat(db, bridge, channel, telefone, nome)
     except (HTTPException, BridgeError) as exc:
         return page.render("whatsapp/_novo.html", part="erro", error=_error(page, exc))
     return _leave(page, f"{URL}/conversa/{chat.public_id}")
@@ -857,14 +862,14 @@ async def new_group(
     formulário."""
     check_csrf(page, csrf_token)
     photo = (
-        service.Upload(foto.filename, foto.content_type, foto.file)
+        whatsapp_messages.Upload(foto.filename, foto.content_type, foto.file)
         if foto is not None and foto.filename
         else None
     )
     try:
-        channel = await service.visible_channel(db, page.auth.actor, _uuid(numero))
+        channel = await whatsapp_panel.visible_channel(db, page.auth.actor, _uuid(numero))
         media = media_dir(request.app.state.settings)
-        new = await service.create_group(db, bridge, media, channel, nome, numeros, photo)
+        new = await whatsapp_panel.create_group(db, bridge, media, channel, nome, numeros, photo)
     except (HTTPException, BridgeError) as exc:
         return page.render("whatsapp/_novo.html", part="erro", error=_error(page, exc))
     chat = new.chat
@@ -898,7 +903,7 @@ async def display_name(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        await service.set_display_name(db, chat, nome)
+        await whatsapp_panel.set_display_name(db, chat, nome)
     except (HTTPException, BridgeError) as exc:
         return await _panel(
             page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="nome"
@@ -943,7 +948,7 @@ async def chat_tags(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     ids = [i for i in (_uuid(e) for e in etiquetas or []) if i is not None]
-    changed = await service.set_chat_tags(db, chat, ids)
+    changed = await whatsapp_tags.set_chat_tags(db, chat, ids)
     return await _panel(
         page, db, bridge, chat, ok=page.t("whatsapp.etiquetas.salvas"), changed=changed
     )
@@ -958,7 +963,7 @@ async def _tags_channel(page: LoggedPage, db: DB, numero: str) -> WhatsAppChanne
     """O número das etiquetas, de quem é responsável; senão (deixou de ser, o número sumiu), a
     janela com o aviso no lugar do conteúdo."""
     try:
-        return await service.tag_channel(db, page.auth.actor, _uuid(numero))
+        return await whatsapp_tags.tag_channel(db, page.auth.actor, _uuid(numero))
     except HTTPException as exc:
         return page.render(
             "whatsapp/_etiquetas.html",
@@ -982,7 +987,7 @@ async def _tags_dialog(
         "whatsapp/_etiquetas.html",
         status_code=status_code,
         channel=channel,
-        etiquetas=await service.tags(db, channel.id),
+        etiquetas=await whatsapp_tags.tags(db, channel.id),
         tg_ok=ok,
         tg_error=error,
     )
@@ -1009,12 +1014,12 @@ async def _tag_editor(
     conversas da lista, marcado como ela deixou; nas que a busca não mostra, em campos
     escondidos."""
     try:
-        tag = await service.channel_tag(db, channel, tag_id) if tag_id else None
+        tag = await whatsapp_tags.channel_tag(db, channel, tag_id) if tag_id else None
     except HTTPException as exc:
         return await _tags_dialog(
             page, db, channel, error=_error(page, exc), status_code=exc.status_code
         )
-    chats, more = await service.tag_chats(db, channel.id, tag.id if tag else None, q or None)
+    chats, more = await whatsapp_tags.tag_chats(db, channel.id, tag.id if tag else None, q or None)
     marked, before = marked or set(), before or set()
 
     def state(chat: WhatsAppChat, tagged: bool) -> tuple[WhatsAppChat, bool, bool]:
@@ -1118,7 +1123,9 @@ async def save_tag(
     add = [i for i in map(_uuid, marked - before) if i is not None]
     remove = [i for i in map(_uuid, before - marked) if i is not None]
     try:
-        await service.save_tag(db, page.auth, page.request, channel, nome, cor, tag_id, add, remove)
+        await whatsapp_tags.save_tag(
+            db, page.auth, page.request, channel, nome, cor, tag_id, add, remove
+        )
     except HTTPException as exc:
         return await _tag_editor(
             page,
@@ -1145,7 +1152,7 @@ async def delete_tag(
     if isinstance(channel, HTMLResponse):
         return channel
     try:
-        await service.delete_tag(
+        await whatsapp_tags.delete_tag(
             db, page.auth, page.request, channel, _uuid(tag_id) or uuid.UUID(int=0)
         )
     except HTTPException as exc:
@@ -1167,7 +1174,7 @@ async def group_name(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        await service.rename_group(db, bridge, chat, nome)
+        await whatsapp_panel.rename_group(db, bridge, chat, nome)
     except (HTTPException, BridgeError) as exc:
         return await _panel(
             page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="grupo"
@@ -1188,7 +1195,7 @@ async def group_add(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        added = await service.add_to_group(db, bridge, chat, numeros)
+        added = await whatsapp_panel.add_to_group(db, bridge, chat, numeros)
     except (HTTPException, BridgeError) as exc:
         return await _panel(
             page,
@@ -1218,7 +1225,7 @@ async def group_invite_send(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        await service.send_group_invite(db, bridge, chat, numero, codigo, vence)
+        await whatsapp_panel.send_group_invite(db, bridge, chat, numero, codigo, vence)
     except (HTTPException, BridgeError) as exc:
         return page.render("whatsapp/_convite_enviado.html", error=_error(page, exc))
     return page.render("whatsapp/_convite_enviado.html", error=None)
@@ -1248,7 +1255,7 @@ async def _invite(
 ) -> HTMLResponse:
     link, error = None, None
     try:
-        link = await service.invite_link(db, bridge, chat, reset=reset)
+        link = await whatsapp_panel.invite_link(db, bridge, chat, reset=reset)
     except (HTTPException, BridgeError) as exc:
         error = _error(page, exc)
     return page.render(
@@ -1268,7 +1275,7 @@ async def group_description(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        await service.set_group_description(db, bridge, chat, descricao)
+        await whatsapp_panel.set_group_description(db, bridge, chat, descricao)
     except (HTTPException, BridgeError) as exc:
         return await _panel(
             page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="descricao"
@@ -1291,7 +1298,7 @@ async def group_participant(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        await service.change_participant(
+        await whatsapp_panel.change_participant(
             db, bridge, page.auth, page.request, chat, participante, acao
         )
     except (HTTPException, BridgeError) as exc:
@@ -1308,7 +1315,7 @@ async def group_leave(
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     try:
-        await service.leave_group(db, bridge, page.auth, page.request, chat)
+        await whatsapp_panel.leave_group(db, bridge, page.auth, page.request, chat)
     except (HTTPException, BridgeError) as exc:
         return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
     return await _panel(page, db, bridge, chat, ok=page.t("whatsapp.painel.saiuDoGrupo"))
@@ -1328,12 +1335,12 @@ async def group_picture(
     chat = await _chat(page, db, chat_id)
     try:
         upload = (
-            service.Upload(foto.filename, foto.content_type, foto.file)
+            whatsapp_messages.Upload(foto.filename, foto.content_type, foto.file)
             if foto is not None and foto.filename
             else None
         )
         media = media_dir(request.app.state.settings)
-        await service.set_group_picture(db, bridge, media, chat, upload)
+        await whatsapp_panel.set_group_picture(db, bridge, media, chat, upload)
     except (HTTPException, BridgeError) as exc:
         return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
     ok = page.t("whatsapp.painel.fotoTrocada")
@@ -1423,7 +1430,9 @@ async def send_location(
         csrf_token,
         filtro,
         ordem,
-        lambda chat: service.send_location(db, bridge, page.auth, chat, latitude, longitude),
+        lambda chat: whatsapp_messages.send_location(
+            db, bridge, page.auth, chat, latitude, longitude
+        ),
     )
 
 
@@ -1448,7 +1457,7 @@ async def send_contact(
         csrf_token,
         filtro,
         ordem,
-        lambda chat: service.send_contact(
+        lambda chat: whatsapp_messages.send_contact(
             db,
             bridge,
             page.auth,
@@ -1477,7 +1486,7 @@ async def delete(
     chat = await _chat(page, db, chat_id)
     error = None
     try:
-        await service.delete_message(db, bridge, page.auth, chat, message_id)
+        await whatsapp_messages.delete_message(db, bridge, page.auth, chat, message_id)
     except (HTTPException, BridgeError) as exc:
         error = _error(page, exc)
     return await _render(
@@ -1510,7 +1519,7 @@ async def forward(
     url = volta if volta.startswith(URL) and "//" not in volta else f"{URL}/conversa/{chat_id}"
     response = RedirectResponse(url, status_code=303)
     try:
-        n = await service.forward(db, page.auth, chat, message_id, ids)
+        n = await whatsapp_messages.forward(db, page.auth, chat, message_id, ids)
     except HTTPException as exc:
         page.flash(response, ("error", page.api_message(exc)))
     else:
@@ -1534,10 +1543,10 @@ async def avatar(
     ar), a miniatura, sem guardar: da próxima vez tenta de novo."""
     chat = await _chat(page, db, chat_id)
     media = media_dir(request.app.state.settings)
-    path = service.inside_media(media, chat.avatar_path)
+    path = whatsapp_messages.inside_media(media, chat.avatar_path)
     cache = "private, max-age=31536000, immutable"
     if original:
-        full = await service.avatar_original(db, bridge, media, chat, path)
+        full = await whatsapp_messages.avatar_original(db, bridge, media, chat, path)
         if full is None:
             cache = "no-store"
         path = full or path
@@ -1558,12 +1567,12 @@ async def media(
     (o Baixar da mensagem), até a foto baixa."""
     chat = await _chat(page, db, chat_id)
     media = media_dir(request.app.state.settings)
-    message, path = await service.chat_media(db, media, chat, message_id)
-    show = service.inline_mime(message.mime_type)
+    message, path = await whatsapp_messages.chat_media(db, media, chat, message_id)
+    show = whatsapp_messages.inline_mime(message.mime_type)
     return FileResponse(
         path,
         media_type=show or "application/octet-stream",
-        filename=service.download_name(message.file_name, path, message.mime_type),
+        filename=whatsapp_messages.download_name(message.file_name, path, message.mime_type),
         content_disposition_type="inline" if show and not baixar else "attachment",
         # O arquivo de uma mensagem nunca muda: rolar ou reabrir a conversa não baixa de novo.
         headers={"Cache-Control": "private, max-age=31536000, immutable"},
@@ -1594,17 +1603,21 @@ async def send(
     reply_to = int(responde) if responde.isdigit() else None
     try:
         if edita.isdigit():
-            await service.edit_message(db, bridge, page.auth, chat, int(edita), texto)
+            await whatsapp_messages.edit_message(db, bridge, page.auth, chat, int(edita), texto)
         elif gravacao is not None and gravacao.filename:
-            recorded = service.Upload(gravacao.filename, gravacao.content_type, gravacao.file)
+            recorded = whatsapp_messages.Upload(
+                gravacao.filename, gravacao.content_type, gravacao.file
+            )
             media = media_dir(request.app.state.settings)
-            await service.send_voice(db, media, page.auth, chat, recorded, reply_to)
+            await whatsapp_messages.send_voice(db, media, page.auth, chat, recorded, reply_to)
         elif chosen:
-            uploads = [service.Upload(f.filename or "", f.content_type, f.file) for f in chosen]
+            uploads = [
+                whatsapp_messages.Upload(f.filename or "", f.content_type, f.file) for f in chosen
+            ]
             media = media_dir(request.app.state.settings)
-            await service.send_files(db, media, page.auth, chat, uploads, texto, reply_to)
+            await whatsapp_messages.send_files(db, media, page.auth, chat, uploads, texto, reply_to)
         else:
-            await service.send_text(db, bridge, page.auth, chat, texto, reply_to)
+            await whatsapp_messages.send_text(db, bridge, page.auth, chat, texto, reply_to)
     except (HTTPException, BridgeError) as exc:
         error = _error(page, exc)
         return await _render(

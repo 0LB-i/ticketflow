@@ -28,7 +28,10 @@ from chamados.modules.identity.models import ApiToken, User
 from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
 from chamados.modules.organization.models import TeamMember
-from chamados.modules.whatsapp import push, service
+from chamados.modules.whatsapp import channels as whatsapp_channels
+from chamados.modules.whatsapp import ingest as whatsapp_ingest
+from chamados.modules.whatsapp import messages as whatsapp_messages
+from chamados.modules.whatsapp import push
 from chamados.modules.whatsapp.bridge import DOWN, REFUSED, Bridge, BridgeError, media_dir
 from chamados.modules.whatsapp.models import (
     WhatsAppBroadcast,
@@ -242,7 +245,7 @@ def _numero(db: Session, nome_grupo: str = "Suporte", **extra: Any) -> WhatsAppC
 def _chega(settings: Settings, *eventos: dict[str, Any]) -> None:
     async def gravar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.ingest(s, list(eventos), media_dir(settings))
+            await whatsapp_ingest.ingest(s, list(eventos), media_dir(settings))
 
     rodar(settings, gravar)
 
@@ -893,7 +896,7 @@ def test_a_foto_do_contato_vem_da_ponte(
 
     async def pedir(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.request_avatars(s, ponte, canal.id)
+            await whatsapp_messages.request_avatars(s, ponte, canal.id)
 
     rodar(settings, pedir)
     assert ponte.fotos == [(canal.public_id, [CLIENTE])]
@@ -1817,7 +1820,7 @@ def test_envio_de_arquivos_vai_pela_fila_com_a_legenda_assinada(
     async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
             for m in (pdf, foto):
-                await service.retry_send(s, ponte, m.id)
+                await whatsapp_messages.retry_send(s, ponte, m.id)
 
     rodar(settings, enviar)
     primeiro, segundo = ponte.midias
@@ -1870,7 +1873,7 @@ def test_audio_gravado_vai_como_mensagem_de_voz_em_ogg(
 
     async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.retry_send(s, ponte, voz.id)
+            await whatsapp_messages.retry_send(s, ponte, voz.id)
 
     rodar(settings, enviar)
     enviada = ponte.midias[-1]
@@ -1895,7 +1898,7 @@ def test_disco_quase_cheio_recusa_o_arquivo(
     _chega(settings, _msg(canal, "M1", "Oi"))
     chat = _conversa(db)
     entrar(client, "ana@x.com")
-    monkeypatch.setattr(service, "disk_ok", lambda _path: False)
+    monkeypatch.setattr(whatsapp_messages, "disk_ok", lambda _path: False)
     r = client.post(
         f"/whatsapp/conversa/{chat.public_id}/enviar",
         data={"csrf_token": token_csrf(client), "texto": ""},
@@ -1929,7 +1932,7 @@ def test_sem_a_ponte_a_mensagem_espera_na_fila(
 
     async def reenviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.retry_send(s, ponte, mensagem.id)
+            await whatsapp_messages.retry_send(s, ponte, mensagem.id)
 
     rodar(settings, reenviar)
     db.expire_all()
@@ -2041,7 +2044,7 @@ def test_encaminhar_para_outras_conversas_do_numero(
 
     async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.retry_send(s, ponte, copia.id)
+            await whatsapp_messages.retry_send(s, ponte, copia.id)
 
     rodar(settings, enviar)
     # Vai como estava (sem a assinatura), marcada como encaminhada.
@@ -2452,7 +2455,7 @@ def test_resposta_automatica_fora_do_expediente_com_a_pausa(
         )
 
     # Fora do expediente: a primeira mensagem do cliente recebe; a seguinte, dentro da pausa, não.
-    monkeypatch.setattr(service, "in_team_hours", lambda *_: False)
+    monkeypatch.setattr(whatsapp_ingest, "in_team_hours", lambda *_: False)
     _chega(settings, _msg(canal, "A1", "Oi", ts=_agora()))
     _chega(settings, _msg(canal, "A2", "Alô?", ts=_agora()))
     (resposta,) = respostas()
@@ -2477,14 +2480,14 @@ def test_resposta_automatica_fora_do_expediente_com_a_pausa(
         _msg(canal, "V1", "De ontem", ts=_agora(60)),
     )
     assert len(respostas()) == 2
-    monkeypatch.setattr(service, "in_team_hours", lambda *_: True)
+    monkeypatch.setattr(whatsapp_ingest, "in_team_hours", lambda *_: True)
     _chega(settings, _msg(canal, "A4", "E agora?", ts=_agora()))
     assert len(respostas()) == 2
 
     # Vai sem a assinatura e aparece como resposta automática.
     async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.retry_send(s, ponte, resposta.id)
+            await whatsapp_messages.retry_send(s, ponte, resposta.id)
 
     rodar(settings, enviar)
     assert ponte.enviadas[-1][2] == "Já voltamos"
@@ -2535,7 +2538,7 @@ def test_mensagem_para_todos_os_grupos_agora_ou_agendada(
 
     async def disparar(sm: async_sessionmaker[AsyncSession], broadcast_id: int) -> None:
         async with sm() as s:
-            await service.run_broadcast(s, broadcast_id)
+            await whatsapp_channels.run_broadcast(s, broadcast_id)
 
     rodar(settings, lambda sm: disparar(sm, agora.id))
     db.expire_all()
@@ -2618,7 +2621,7 @@ def test_mensagens_automaticas_com_foto_video_ou_audio(
         settings.whatsapp_dir / "media" / str(canal.auto_reply_media_path)
     ).read_bytes() == b"OggS"
     assert "Arquivo: aviso.ogg" in client.get(f"{base}/automaticas").text
-    monkeypatch.setattr(service, "in_team_hours", lambda *_: False)
+    monkeypatch.setattr(whatsapp_ingest, "in_team_hours", lambda *_: False)
     _chega(settings, _msg(canal, "A1", "Oi", ts=_agora()))
     db.expire_all()
     texto, audio = db.scalars(
@@ -2651,7 +2654,7 @@ def test_mensagens_automaticas_com_foto_video_ou_audio(
 
     async def disparar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:
-            await service.run_broadcast(s, envio.id)
+            await whatsapp_channels.run_broadcast(s, envio.id)
 
     rodar(settings, disparar)
     grupo_wa = _conversa(db, GRUPO_WA)

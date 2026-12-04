@@ -85,7 +85,7 @@ class WhatsAppChannel(Base):
     )
 
     team: Mapped[Team] = relationship(lazy="joined")
-    # Só a administração do número usa (service.all_channels e channel_by_id carregam): a tela do
+    # Só a administração do número usa (channels.all_channels e channel_by_id carregam): a tela do
     # chat lê o número a cada atualização e não precisa dos responsáveis.
     managers: Mapped[list["WhatsAppChannelManager"]] = relationship(
         lazy="raise", cascade="all, delete-orphan"
@@ -306,7 +306,7 @@ BROADCAST_STATUSES = ("scheduled", "sent", "canceled")
 class WhatsAppBroadcast(Base):
     """Uma mensagem para todos os grupos do número, agora ou agendada (`scheduled_at`): na hora,
     a tarefa `whatsapp.broadcast` põe uma mensagem em cada grupo na fila, com um tempo sorteado
-    entre uma e outra, de 5 s (`service.INTERVAL_MIN`) a `interval_seconds` (o WhatsApp desconfia
+    entre uma e outra, de 5 s (`channels.INTERVAL_MIN`) a `interval_seconds` (o WhatsApp desconfia
     de muitas de uma vez; o 3 do CHECK é dos envios de antes do sorteio). `groups`: para quantos
     foi."""
 
