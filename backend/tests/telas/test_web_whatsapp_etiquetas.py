@@ -2,6 +2,7 @@
 responsáveis criam, editam e apagam; qualquer pessoa que atende o número as põe nas conversas, e
 a lista filtra por elas. A etiqueta Grupos é fixa: todo grupo a tem."""
 
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -177,7 +178,13 @@ def test_etiqueta_na_conversa_e_renomear_avisam_as_telas(
         # Renomear muda todas as conversas do número que a têm ("*").
         client.post(
             "/whatsapp/etiquetas",
-            data={**dados, "id": str(vip.public_id), "nome": "Cliente VIP", "cor": "violet"},
+            data={
+                **dados,
+                "id": str(vip.public_id),
+                "nome": "Cliente VIP",
+                "cor": "violet",
+                "conversas": [str(maria.public_id)],
+            },
         )
         assert _avisos(escuta) == [{"canal": canal.id, "conversa": "*"}]
     assert "Cliente VIP" in client.get("/whatsapp").text
@@ -205,3 +212,84 @@ def test_todo_grupo_tem_a_etiqueta_fixa_grupos(
     painel = client.get(f"/whatsapp/conversa/{_conversa(db, grupo).public_id}/dados").text
     assert "Grupos" in painel
     assert "Grupos" not in client.get(f"/whatsapp/conversa/{_conversa(db).public_id}/dados").text
+
+
+def test_criar_ou_editar_a_etiqueta_escolhe_os_contatos_e_os_grupos(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    db.add(WhatsAppChannelManager(channel_id=canal.id, user_id=ana.id))
+    db.commit()
+    grupo = "120363000000000000@g.us"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "J1", "Oi", jid=JOAO, sender=JOAO, push_name="João"),
+        _msg(canal, "G1", "Oi", jid=grupo, sender=JOAO, push_name="João", chat_name="Equipe"),
+    )
+    maria, equipe = _conversa(db), _conversa(db, grupo)
+    numero = str(canal.public_id)
+
+    # Só o responsável abre a edição.
+    entrar(client, "bia@x.com")
+    assert client.get("/whatsapp/etiquetas/editar", params={"numero": numero}).status_code == 403
+    client.post("/api/v1/auth/logout")
+
+    entrar(client, "ana@x.com")
+    # Criar: o nome, as cores (14) e as conversas do número, contatos e grupos.
+    html = client.get("/whatsapp/etiquetas/editar", params={"numero": numero}).text
+    assert "Nova etiqueta" in html and html.count('name="cor"') == 14
+    assert html.count('name="conversas"') == 3 and "Equipe" in html and "João" in html
+    dados = {"csrf_token": token_csrf(client), "numero": numero}
+    escolhidas = [str(maria.public_id), str(equipe.public_id)]
+    r = client.post(
+        "/whatsapp/etiquetas",
+        data={**dados, "nome": "Clientes", "cor": "pink", "conversas": escolhidas},
+    )
+    assert r.status_code == 200 and "Etiqueta salva." in r.text
+    clientes = _etiqueta(db, "Clientes")
+    assert clientes.color == "pink"
+    assert _lista(client, filtro=str(clientes.public_id)) == ["Equipe", "Maria Cliente"]
+    # Editar: as marcadas vêm primeiro e marcadas.
+    html = client.get(
+        "/whatsapp/etiquetas/editar", params={"numero": numero, "id": str(clientes.public_id)}
+    ).text
+    assert "Editar etiqueta" in html and 'value="Clientes"' in html
+    marcadas = re.findall(r'name="conversas" value="([^"]+)" checked', html)
+    assert sorted(marcadas) == sorted(escolhidas)
+    assert html.index(str(equipe.public_id)) < html.index("João")
+    # No erro, continua na edição com o que foi marcado.
+    r = client.post(
+        "/whatsapp/etiquetas",
+        data={
+            **dados,
+            "id": str(clientes.public_id),
+            "nome": " ",
+            "cor": "pink",
+            "conversas": [str(equipe.public_id)],
+        },
+    )
+    assert r.status_code == 422 and "Editar etiqueta" in r.text
+    assert re.findall(r'name="conversas" value="([^"]+)" checked', r.text) == [
+        str(equipe.public_id)
+    ]
+    # Desmarcar tira; a conversa de outro número é ignorada.
+    client.post(
+        "/whatsapp/etiquetas",
+        data={
+            **dados,
+            "id": str(clientes.public_id),
+            "nome": "Clientes",
+            "cor": "pink",
+            "conversas": [str(equipe.public_id), "00000000-0000-0000-0000-000000000000"],
+        },
+    )
+    assert _lista(client, filtro=str(clientes.public_id)) == ["Equipe"]
+    # Só as conversas mudaram: sem auditoria de edição.
+    acoes = db.scalars(select(AuditLog.action).where(AuditLog.action.like("whatsapp_tag.%"))).all()
+    assert acoes == ["whatsapp_tag.created"]
+    # A lista da janela volta (o Voltar).
+    html = client.get("/whatsapp/etiquetas", params={"numero": numero}).text
+    assert "Clientes" in html and 'name="conversas"' not in html

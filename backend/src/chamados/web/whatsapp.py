@@ -857,7 +857,8 @@ async def chat_tags(
 
 
 # As etiquetas do número (a janela "Gerenciar etiquetas", só dos responsáveis): cada ação devolve
-# o conteúdo da janela de novo (whatsapp/_etiquetas.html), como as mensagens rápidas.
+# o conteúdo da janela de novo (whatsapp/_etiquetas.html), como as mensagens rápidas. A janela
+# tem a lista das etiquetas e, ao criar ou editar uma, o nome, a cor e as conversas dela.
 
 
 async def _tags_dialog(
@@ -867,9 +868,9 @@ async def _tags_dialog(
     *,
     ok: str | None = None,
     error: str | None = None,
-    draft: dict[str, str] | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
+    """A lista das etiquetas."""
     return page.render(
         "whatsapp/_etiquetas.html",
         status_code=status_code,
@@ -877,8 +878,56 @@ async def _tags_dialog(
         etiquetas=await service.tags(db, channel.id),
         tg_ok=ok,
         tg_error=error,
-        tg_draft=draft or {},
     )
+
+
+async def _tag_editor(
+    page: LoggedPage,
+    db: DB,
+    channel: WhatsAppChannel,
+    tag_id: uuid.UUID | None,
+    *,
+    draft: dict[str, str] | None = None,
+    marked: set[str] | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    """Criar (sem `tag_id`) ou editar a etiqueta: o nome, a cor e as conversas do número (os
+    contatos e os grupos) para marcar. No erro, o que a pessoa mandou (`draft`, `marked`)."""
+    try:
+        tag = await service.channel_tag(db, channel, tag_id) if tag_id else None
+    except HTTPException as exc:
+        return await _tags_dialog(
+            page, db, channel, error=_error(page, exc), status_code=exc.status_code
+        )
+    chats = await service.tag_chats(db, channel.id, tag.id if tag else None)
+    if marked is not None:
+        chats = [(c, str(c.public_id) in marked) for c, _ in chats]
+    return page.render(
+        "whatsapp/_etiquetas.html",
+        status_code=status_code,
+        channel=channel,
+        tg_tag=tag,
+        tg_conversas=chats,
+        tg_draft=draft or {"nome": tag.name if tag else "", "cor": tag.color if tag else "green"},
+        tg_error=error,
+        chat_label=chat_label,
+        contact_label=contact_label,
+    )
+
+
+@router.get(URL + "/etiquetas")
+async def tags_list(page: LoggedPageDep, db: DB, numero: str = "") -> HTMLResponse:
+    """A lista das etiquetas (o Voltar da edição)."""
+    channel = await service.tag_channel(db, page.auth.actor, _uuid(numero))
+    return await _tags_dialog(page, db, channel)
+
+
+@router.get(URL + "/etiquetas/editar")
+async def tag_edit(page: LoggedPageDep, db: DB, numero: str = "", id: str = "") -> HTMLResponse:
+    """Criar (sem `id`) ou editar a etiqueta."""
+    channel = await service.tag_channel(db, page.auth.actor, _uuid(numero))
+    return await _tag_editor(page, db, channel, (_uuid(id) or uuid.UUID(int=0)) if id else None)
 
 
 @router.post(URL + "/etiquetas")
@@ -890,17 +939,26 @@ async def save_tag(
     id: Field = "",
     nome: Field = "",
     cor: Field = "",
+    conversas: Annotated[list[str] | None, Form()] = None,
 ) -> HTMLResponse:
-    """Cria a etiqueta do número (ou, com `id`, renomeia e troca a cor)."""
+    """Cria a etiqueta do número (ou, com `id`, renomeia e troca a cor), com as conversas
+    marcadas."""
     check_csrf(page, csrf_token)
     channel = await service.tag_channel(db, page.auth.actor, _uuid(numero))
     tag_id = (_uuid(id) or uuid.UUID(int=0)) if id else None
+    chats = [i for i in (_uuid(c) for c in conversas or []) if i is not None]
     try:
-        await service.save_tag(db, page.auth, page.request, channel, nome, cor, tag_id)
+        await service.save_tag(db, page.auth, page.request, channel, nome, cor, tag_id, chats)
     except HTTPException as exc:
-        draft = {"id": id, "nome": nome, "cor": cor}
-        return await _tags_dialog(
-            page, db, channel, error=_error(page, exc), draft=draft, status_code=exc.status_code
+        return await _tag_editor(
+            page,
+            db,
+            channel,
+            tag_id,
+            draft={"nome": nome, "cor": cor},
+            marked=set(conversas or []),
+            error=_error(page, exc),
+            status_code=exc.status_code,
         )
     return await _tags_dialog(page, db, channel, ok=page.t("whatsapp.etiquetas.salva"))
 

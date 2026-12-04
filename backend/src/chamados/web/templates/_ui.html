@@ -243,7 +243,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- endmacro %}
 
 {% macro badge(text, color="gray") -%}
-{%- set colors = {"green": "bg-green-bg text-green-fg", "teal": "bg-teal-bg text-teal-fg", "gray": "bg-gray-bg text-gray-fg", "blue": "bg-blue-bg text-blue-fg", "violet": "bg-violet-bg text-violet-fg", "red": "bg-red-bg text-red-fg"} -%}
+{%- set colors = {"green": "bg-green-bg text-green-fg", "teal": "bg-teal-bg text-teal-fg", "gray": "bg-gray-bg text-gray-fg", "blue": "bg-blue-bg text-blue-fg", "violet": "bg-violet-bg text-violet-fg", "red": "bg-red-bg text-red-fg", "orange": "bg-orange-bg text-orange-fg", "amber": "bg-amber-bg text-amber-fg", "yellow": "bg-yellow-bg text-yellow-fg", "lime": "bg-lime-bg text-lime-fg", "cyan": "bg-cyan-bg text-cyan-fg", "indigo": "bg-indigo-bg text-indigo-fg", "fuchsia": "bg-fuchsia-bg text-fuchsia-fg", "pink": "bg-pink-bg text-pink-fg"} -%}
 <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium {{ colors[color] }}">{{ text }}</span>
 {%- endmacro %}
 

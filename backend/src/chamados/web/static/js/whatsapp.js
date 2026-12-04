@@ -1236,7 +1236,7 @@ document.addEventListener('close', (e) => {
 
 // A janela das etiquetas: depois de criar, mudar ou apagar uma (data-etiquetas-mudaram), fechar
 // recarrega a página, para o filtro das abas, a lista e o painel mostrarem as etiquetas de agora.
-// Sem mudança, fechar só tira o aviso.
+// Sem mudança, fechar só tira o aviso e, no meio de criar ou editar uma (data-volta), volta à lista.
 document.addEventListener('htmx:afterSwap', (e) => {
   if (e.detail.target?.id !== 'etiquetas-conteudo') return
   const janela = document.getElementById('etiquetas')
@@ -1244,8 +1244,10 @@ document.addEventListener('htmx:afterSwap', (e) => {
 })
 document.addEventListener('close', (e) => {
   if (e.target.id !== 'etiquetas') return
-  if (e.target.dataset.mudou) location.reload()
-  else e.target.querySelectorAll('[data-etiqueta-aviso]').forEach((aviso) => aviso.remove())
+  if (e.target.dataset.mudou) return location.reload()
+  e.target.querySelectorAll('[data-etiqueta-aviso]').forEach((aviso) => aviso.remove())
+  const edicao = e.target.querySelector('[data-volta]')
+  if (edicao) htmx.ajax('GET', edicao.dataset.volta, { target: edicao, swap: 'outerHTML' })
 }, true)
 
 // Encaminhar (WhatsApp): o campo da janela filtra as conversas pelo nome ou número; as marcadas

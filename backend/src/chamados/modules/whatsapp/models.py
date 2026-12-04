@@ -180,7 +180,23 @@ class WhatsAppPin(Base):
     position: Mapped[int] = mapped_column(Integer)
 
 
-TAG_COLORS = ("green", "teal", "blue", "violet", "red", "gray")
+# As cores das etiquetas (as do badge(), _ui.html), na ordem do arco-íris, como na janela.
+TAG_COLORS = (
+    "red",
+    "orange",
+    "amber",
+    "yellow",
+    "lime",
+    "green",
+    "teal",
+    "cyan",
+    "blue",
+    "indigo",
+    "violet",
+    "fuchsia",
+    "pink",
+    "gray",
+)
 
 
 class WhatsAppTag(Base):
