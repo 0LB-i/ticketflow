@@ -2,6 +2,7 @@
 envio com o nome de quem respondeu e o que chega da ponte. A ponte é falsa (PonteFalsa)."""
 
 import json
+import os
 import re
 import subprocess
 import threading
@@ -83,6 +84,8 @@ class PonteFalsa(Bridge):
         self.criados: list[tuple[str, list[str]]] = []  # (nome, números)
         self.criar: dict[str, str] = {}  # o status de cada número ao criar o grupo
         self.recusa_foto = False
+        self.original: bytes | None = None  # a foto original que a ponte baixa (None: sem foto)
+        self.originais: list[str] = []  # de quem a ponte baixou a original
 
     def _confere(self) -> None:
         if self.fora:
@@ -187,6 +190,16 @@ class PonteFalsa(Bridge):
         if self.recusa_foto:
             raise BridgeError(REFUSED)
         self.fotos_do_grupo.append((jid, (self.media / path).read_bytes()))
+
+    async def avatar_full(self, channel: uuid.UUID, jid: str) -> str | None:
+        self._confere()
+        self.originais.append(jid)
+        if self.original is None:
+            return None
+        relative = f"avatars/c/{jid.split('@')[0]}.full.jpg"
+        (self.media / relative).parent.mkdir(parents=True, exist_ok=True)
+        (self.media / relative).write_bytes(self.original)
+        return relative
 
     async def lookup(self, channel: uuid.UUID, phone: str) -> str | None:
         self._confere()
@@ -823,6 +836,49 @@ def test_a_busca_do_topo_procura_conversas_e_mensagens(
     assert "Nada encontrado para “xyz%”." in html
 
 
+def test_abrir_a_foto_do_contato_mostra_a_original(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """A lista e o painel mostram a miniatura do WhatsApp; abrir a foto para ver (com zoom) mostra
+    a original, que a ponte baixa na primeira vez e fica guardada enquanto a miniatura não muda."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    maria = _conversa(db)
+    ponte.media = settings.whatsapp_dir / "media"
+    miniatura = ponte.media / "avatars" / "c" / "5511999990000.jpg"
+    miniatura.parent.mkdir(parents=True)
+    miniatura.write_bytes(b"\xff\xd8mini")
+    evento = {"type": "avatar", "channel": str(canal.public_id), "jid": CLIENTE}
+    _chega(settings, {**evento, "path": "avatars/c/5511999990000.jpg"})
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{maria.public_id}/foto"
+    painel = client.get(f"/whatsapp/conversa/{maria.public_id}/dados").text
+    assert re.search(r'data-ver-foto="[^"]+/foto\?v=\w+&amp;original=1"', painel)
+    # A ponte fora do ar: a miniatura, sem o navegador guardar (tenta de novo depois).
+    ponte.fora = True
+    r = client.get(url, params={"original": "1"})
+    assert r.content == b"\xff\xd8mini" and r.headers["cache-control"] == "no-store"
+    ponte.fora = False
+    # A original, baixada uma vez só.
+    ponte.original = b"\xff\xd8grande"
+    r = client.get(url, params={"original": "1"})
+    assert r.content == b"\xff\xd8grande"
+    assert r.headers["cache-control"] == "private, max-age=31536000, immutable"
+    assert client.get(url, params={"original": "1"}).content == b"\xff\xd8grande"
+    assert ponte.originais == [CLIENTE]
+    assert client.get(url).content == b"\xff\xd8mini"  # a lista continua com a miniatura
+    # A miniatura baixada de novo (a foto pode ter mudado): busca a original outra vez.
+    original = ponte.media / "avatars" / "c" / "5511999990000.full.jpg"
+    os.utime(miniatura, (original.stat().st_mtime + 10,) * 2)
+    ponte.original = b"\xff\xd8nova"
+    assert client.get(url, params={"original": "1"}).content == b"\xff\xd8nova"
+    # Sem foto no WhatsApp agora: fica a miniatura.
+    os.utime(miniatura, (original.stat().st_mtime + 10,) * 2)
+    ponte.original = None
+    assert client.get(url, params={"original": "1"}).content == b"\xff\xd8mini"
+
+
 def test_a_foto_do_contato_vem_da_ponte(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
@@ -981,7 +1037,7 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     url = f"/whatsapp/conversa/{grupo_wa.public_id}"
     html = client.get(f"{url}/dados").text
     # O clique na foto do grupo a amplia; o Pedro aparece com a foto da conversa com ele.
-    assert f'data-ver-foto="{url}/foto?v=abc"' in html
+    assert f'data-ver-foto="{url}/foto?v=abc&amp;original=1"' in html
     assert "Dados do grupo" in html and "Grupo da equipe" in html and "3 participantes" in html
     participantes = html.split('id="participantes"')[1]
     # Você e os admins primeiro; o nome que o TicketFlow conhece; o número escondido pelo LID.

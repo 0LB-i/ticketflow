@@ -14,6 +14,8 @@
 //   POST /channels/:id/revoke    { jid, id } apaga para todos uma mensagem nossa
 //   POST /channels/:id/edit      { jid, id, text } edita o texto de uma mensagem nossa
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
+//   POST /channels/:id/avatar-full { jid } baixa a foto do contato ou grupo em tamanho original
+//                                (a do evento `avatar` é a miniatura) e responde o caminho
 //   POST /channels/:id/info      { jid } o recado do contato, ou o grupo com os participantes
 //   POST /channels/:id/group-subject { jid, subject } renomeia o grupo (para todos)
 //   POST /channels/:id/group-add { jid, phones } adiciona participantes ao grupo (quem a
@@ -769,6 +771,28 @@ async function handle(req, res) {
         if (typeof jid === 'string') fetchAvatar(id, channel, jid);
       }
       return send(res, 200, { ok: true });
+    }
+    if (action === 'avatar-full') {
+      // Quem abre a foto para ver: a original, não a miniatura da lista. Fora da fila das
+      // miniaturas (é uma pessoa esperando), mas só uma por vez por pedido.
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const { jid } = await readJson(req);
+      if (typeof jid !== 'string' || !jid) return send(res, 400, { error: 'jid vazio' });
+      let url = null;
+      try {
+        url = await channel.sock.profilePictureUrl(jid, 'image');
+      } catch (error) {
+        if (![401, 403, 404].includes(error?.data)) throw error;
+      }
+      if (!url || !diskOk(DIR)) return send(res, 200, { path: null });
+      const response = await fetch(url, { signal: AbortSignal.timeout(AVATAR_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(`foto: HTTP ${response.status}`);
+      const relative = avatarPath(id, jid).replace(/\.jpg$/, '.full.jpg');
+      const file = path.join(MEDIA, relative);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, Buffer.from(await response.arrayBuffer()));
+      return send(res, 200, { path: relative });
     }
     if (action === 'lookup') {
       const channel = channels.get(id);

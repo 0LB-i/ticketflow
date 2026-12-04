@@ -201,6 +201,14 @@ class Bridge:
     async def group_leave(self, channel: uuid.UUID, jid: str) -> None:
         await self._request("POST", f"/channels/{channel}/group-leave", json={"jid": jid})
 
+    async def avatar_full(self, channel: uuid.UUID, jid: str) -> str | None:
+        """Baixa a foto do contato ou do grupo em tamanho original (a do evento `avatar` é a
+        miniatura): o caminho dela, relativo à pasta media; None sem foto (ou escondida)."""
+        result: dict[str, Any] = await self._request(
+            "POST", f"/channels/{channel}/avatar-full", json={"jid": jid}, seconds=40
+        )
+        return result.get("path") or None
+
     async def lookup(self, channel: uuid.UUID, phone: str) -> str | None:
         """O jid do número no WhatsApp (no Brasil, o celular antigo fica sem o 9); None: o número
         não tem WhatsApp."""

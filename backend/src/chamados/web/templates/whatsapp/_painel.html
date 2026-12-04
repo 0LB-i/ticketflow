@@ -45,7 +45,8 @@
         e o número ou, no grupo, os participantes. #}
     <div class="flex flex-col items-center gap-2 text-center">
       {%- if chat.avatar_path and chat.avatar_hash %}
-      {%- set foto = base ~ "/foto?v=" ~ chat.avatar_hash %}
+      {#- A janela mostra a foto em tamanho original (a do painel é a miniatura). #}
+      {%- set foto = base ~ "/foto?v=" ~ chat.avatar_hash ~ "&original=1" %}
       <a href="{{ foto }}" target="_blank" rel="noopener" data-ver-foto="{{ foto }}" class="rounded-full hover:opacity-90" aria-label="{{ t('whatsapp.painel.verFoto') }}" title="{{ t('whatsapp.painel.verFoto') }}">{{ chat_avatar(chat, "size-32 text-4xl", "size-14") }}</a>
       {%- else %}
       {{ chat_avatar(chat, "size-32 text-4xl", "size-14") }}

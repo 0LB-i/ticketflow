@@ -2464,6 +2464,36 @@ def inside_media(media: Path, relative: str | None) -> Path:
     return path
 
 
+def _saved_original(media: Path, avatar_path: str, preview: Path) -> Path | None:
+    """A original já baixada e mais nova que a miniatura, se houver (um stat de cada, no disco)."""
+    try:
+        full = inside_media(media, avatar_path.removesuffix(".jpg") + ".full.jpg")
+    except HTTPException:
+        return None
+    return full if full.stat().st_mtime >= preview.stat().st_mtime else None
+
+
+async def avatar_original(
+    db: AsyncSession, bridge: Bridge, media: Path, chat: WhatsAppChat, preview: Path
+) -> Path | None:
+    """A foto do contato ou do grupo em tamanho original, para ver com zoom (a da lista, `preview`,
+    é a miniatura do WhatsApp). A ponte a baixa na primeira vez e ela fica ao lado da miniatura
+    (`….full.jpg`), valendo enquanto a miniatura não muda (a ponte a baixa de novo de tempos em
+    tempos: se for depois da original, a original é buscada outra vez). None: a ponte não deu
+    (fora do ar, sem foto): fica a miniatura."""
+    full = _saved_original(media, chat.avatar_path or "", preview)
+    if full is not None:
+        return full
+    channel = await db.get(WhatsAppChannel, chat.channel_id)
+    if channel is None:
+        return None
+    try:
+        found = await bridge.avatar_full(channel.public_id, chat.jid)
+        return inside_media(media, found) if found else None
+    except (BridgeError, HTTPException):
+        return None
+
+
 # A foto de cada conversa é olhada de novo depois disto (a ponte também olha quem manda mensagem).
 AVATAR_EVERY = timedelta(days=3)
 AVATARS = 500  # por vez
