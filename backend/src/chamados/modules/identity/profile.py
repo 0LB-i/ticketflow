@@ -1,6 +1,6 @@
-"""Foto do perfil e aparência do chat (tela Meu perfil). A imagem enviada vira um WebP 256×256,
-recortado no centro: a foto do celular serve sem a pessoa diminuir antes, e os metadados (local,
-câmera) não ficam.
+"""Foto do perfil, aparência do chat e cores das telas (tela Meu perfil). A imagem enviada vira
+um WebP 256×256, recortado no centro: a foto do celular serve sem a pessoa diminuir antes, e os
+metadados (local, câmera) não ficam.
 """
 
 import hashlib
@@ -68,4 +68,11 @@ async def set_chat_look(db: AsyncSession, user: User, bubble: str, wallpaper: st
     custom = CUSTOM_COLOR.fullmatch(bubble)
     user.chat_bubble = bubble.upper() if custom else bubble if bubble in CHAT_BUBBLES else None
     user.chat_wallpaper = wallpaper if wallpaper in CHAT_WALLPAPERS else None
+    await db.commit()
+
+
+async def set_colors(db: AsyncSession, user: User, colors: dict[str, str] | None) -> None:
+    """As cores das telas da pessoa (marca, neutra e fundo, já conferidas); None volta às da
+    instalação."""
+    user.colors = colors
     await db.commit()

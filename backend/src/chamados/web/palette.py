@@ -1,4 +1,5 @@
-"""Paleta da interface a partir das 3 cores escolhidas pelo administrador (docs/17 §17.2).
+"""Paleta da interface a partir das 3 cores escolhidas pelo administrador (docs/17 §17.2) ou pela
+pessoa, em Meu perfil (por cima das da instalação).
 
 Marca (laranja), neutra (cinza) e fundo (branco). Os tons são ajustados automaticamente para
 manter o contraste mínimo da WCAG 2.1 AA (docs/17 §17.3): 4,5:1 para texto e 3:1 para bordas
@@ -6,6 +7,7 @@ de campos e contorno de foco. Sem personalização, vale a paleta original do do
 """
 
 import math
+import re
 from functools import lru_cache
 from typing import Literal
 
@@ -33,6 +35,8 @@ TOKENS = (
 )
 
 DEFAULT_COLORS: Colors = {"brand": "#F97316", "neutral": "#737373", "background": "#FFFFFF"}
+COLOR_FIELDS = ("brand", "neutral", "background")
+HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 # Combinações prontas da tela de Configurações; a primeira é o padrão. Sem vermelho nem rosa
 # na marca: confundiriam com o botão destrutivo (docs/17 §17.2).
@@ -277,6 +281,23 @@ def palette(colors: Colors | None) -> dict[Mode, Tokens]:
     return {"light": _derive(colors, "light"), "dark": _derive(colors, "dark")}
 
 
+def typed_colors(brand: str, neutral: str, background: str) -> Colors | None:
+    """As três cores digitadas, em maiúsculas; None se alguma não é #RRGGBB."""
+    typed = {"brand": brand.strip(), "neutral": neutral.strip(), "background": background.strip()}
+    if not all(HEX.match(v) for v in typed.values()):
+        return None
+    return {k: v.upper() for k, v in typed.items()}
+
+
+def preview_styles(colors: Colors) -> dict[Mode, str]:
+    """As variáveis CSS (--tf-*) de cada modo, para o atributo style das prévias das cores
+    (Configurações e Meu perfil)."""
+    return {
+        mode: ";".join(f"--tf-{t}:{tokens[t]}" for t in TOKENS)
+        for mode, tokens in palette(colors).items()
+    }
+
+
 def stylesheet(colors: Colors | None) -> str:
     """Folha que sobrepõe os tokens do input.css; vazia com as cores padrão.
 
@@ -292,9 +313,10 @@ def stylesheet(colors: Colors | None) -> str:
     )
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=64)
 def _stylesheet(brand: str, neutral: str, background: str) -> str:
-    """Toda tela embute a folha: derivar a paleta (~2 ms) uma vez por combinação de cores."""
+    """Toda tela embute a folha: derivar a paleta (~2 ms) uma vez por combinação de cores (a da
+    instalação e as escolhidas pelas pessoas)."""
     p = palette({"brand": brand, "neutral": neutral, "background": background})
     if p is DEFAULT_PALETTE:
         return ""

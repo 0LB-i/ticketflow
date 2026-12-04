@@ -1,6 +1,7 @@
-"""Meu perfil (menu do usuário, no canto de cima): nome de exibição, telefone, cargo, a foto, a
-aparência do chat e a troca da senha. Os dados e a senha passam pelas rotas da API (`PATCH /me`,
-`POST /me/password`); a foto e a aparência do chat, por `identity/profile.py`.
+"""Meu perfil (menu do usuário, no canto de cima): nome de exibição, telefone, cargo, a foto, as
+cores das telas, a aparência do chat e a troca da senha. Os dados e a senha passam pelas rotas da
+API (`PATCH /me`, `POST /me/password`); a foto, as cores e a aparência do chat, por
+`identity/profile.py`.
 """
 
 from dataclasses import dataclass
@@ -17,7 +18,14 @@ from chamados.modules.identity import router as api
 from chamados.modules.identity.models import User
 from chamados.modules.identity.schemas import ChangePasswordIn, MeUpdate
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
-from chamados.web.palette import bubble_stylesheet
+from chamados.web.palette import (
+    DEFAULT_COLORS,
+    PRESETS,
+    Colors,
+    bubble_stylesheet,
+    preview_styles,
+    typed_colors,
+)
 
 router = APIRouter()
 
@@ -57,6 +65,21 @@ class ProfileForm:
         return found
 
 
+def _installation_colors(page: LoggedPage) -> Colors:
+    colors = page.branding.colors
+    return {k: v.upper() for k, v in (colors.model_dump() if colors else DEFAULT_COLORS).items()}
+
+
+def _presets(page: LoggedPage, installation: Colors) -> list[tuple[str, Colors]]:
+    """As cores da instalação primeiro (escolhê-las volta a segui-las) e as prontas que não são
+    iguais a elas."""
+    return [(page.t("perfil.coresDoSistema"), installation)] + [
+        (page.t(f"configuracoes.predefinida.{id}"), colors)
+        for id, colors in PRESETS.items()
+        if colors != installation
+    ]
+
+
 async def _render(
     page: LoggedPage,
     db: DB,
@@ -64,9 +87,13 @@ async def _render(
     errors: dict[str, str] | None = None,
     password_error: str | None = None,
     status_code: int = 200,
+    typed: Colors | None = None,
 ) -> HTMLResponse:
+    """`typed`: as cores digitadas, só para a prévia (o HTMX troca só o #previa)."""
     bubble = page.auth.user.chat_bubble or ""
     custom = bubble if bubble.startswith("#") else profile.CUSTOM_DEFAULT
+    installation = _installation_colors(page)
+    colors = typed or page.auth.user.colors or installation
     return page.render(
         "profile.html",
         status_code=status_code,
@@ -77,14 +104,21 @@ async def _render(
         bubbles=profile.CHAT_BUBBLES,
         wallpapers=profile.CHAT_WALLPAPERS,
         custom_color=custom,
+        colors=colors,
+        presets=_presets(page, installation),
+        preview=preview_styles(colors),
         # A folha da cor do seletor, mesmo sem ela escolhida: marcar Personalizada já a mostra.
         bubble_css=bubble_stylesheet(custom),
     )
 
 
 @router.get("/perfil")
-async def profile_page(page: LoggedPageDep, db: DB) -> HTMLResponse:
-    return await _render(page, db, ProfileForm.of(page.auth.user))
+async def profile_page(
+    page: LoggedPageDep, db: DB, brand: str = "", neutral: str = "", background: str = ""
+) -> HTMLResponse:
+    """brand/neutral/background: a prévia das cores digitadas."""
+    typed = typed_colors(brand, neutral, background)
+    return await _render(page, db, ProfileForm.of(page.auth.user), typed=typed)
 
 
 @router.post("/perfil")
@@ -176,6 +210,29 @@ async def save_chat_look(
     check_csrf(page, csrf_token)
     await profile.set_chat_look(db, page.auth.user, cor if balao == "rgb" else balao, fundo)
     response = RedirectResponse(HOME + "#chat", status_code=303)
+    page.flash(response, ("success", page.t("comum.salvo")))
+    return response
+
+
+@router.post("/perfil/cores")
+async def save_colors(
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    brand: Field = "",
+    neutral: Field = "",
+    background: Field = "",
+) -> Response:
+    """As cores das telas só para a pessoa. Iguais às da instalação, grava nulo: volta a segui-las
+    (também quando o administrador as mudar). O papel Cliente não chega aqui (page.PROFILE)."""
+    check_csrf(page, csrf_token)
+    response = RedirectResponse(HOME + "#cores", status_code=303)
+    colors = typed_colors(brand, neutral, background)
+    if colors is None:
+        page.flash(response, ("error", page.t("configuracoes.hexInvalido")))
+        return response
+    mine = None if colors == _installation_colors(page) else colors
+    await profile.set_colors(db, page.auth.user, mine)
     page.flash(response, ("success", page.t("comum.salvo")))
     return response
 

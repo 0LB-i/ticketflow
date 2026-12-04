@@ -209,10 +209,53 @@ def test_cor_personalizada_do_balao(client: TestClient, db: Session) -> None:
     assert _usuario(db).chat_bubble == "azul"
 
 
+AZUL = {"brand": "#2563EB", "neutral": "#64748B", "background": "#FFFFFF"}
+
+
+def test_cores_das_telas(client: TestClient, db: Session) -> None:
+    """As cores escolhidas valem só para a pessoa, em todas as telas (a folha tf-cores). Iguais às
+    do sistema, grava nulo: volta a segui-las. Cor inválida não grava. A prévia vem das
+    digitadas."""
+    criar_usuario(db)
+    entrar(client)
+    html = client.get(URL).text
+    assert 'action="/perfil/cores"' in html and "Cores das telas" in html
+    # Sem escolha, as do sistema: a primeira combinação, marcada; a Padrão (igual) não se repete.
+    marcada = r'data-predefinida="[^"]*" aria-pressed="true"[^>]*>.*?Cores do sistema'
+    assert re.search(marcada, html, re.S)
+    assert "Padrão TicketFlow" not in html and 'id="tf-cores"' not in html
+    r = client.post(f"{URL}/cores", data=_form(client, **AZUL), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"{URL}#cores"
+    assert _usuario(db).colors == AZUL
+    html = client.get(URL).text
+    assert _aviso(html) == "Alterações salvas" and 'name="brand" value="#2563EB"' in html
+    html = client.get("/chamados").text
+    assert '<style id="tf-cores">html:root,.tema-claro{--tf-brand:#2563EB;' in html
+    # A prévia das digitadas, sem gravar.
+    verde = {"brand": "#16a34a", "neutral": "#71717a", "background": "#ffffff"}
+    previa = client.get(URL, params=verde)
+    assert 'name="brand" value="#16A34A"' in previa.text and "--tf-brand:#16A34A" in previa.text
+    assert _usuario(db).colors == AZUL
+    r = client.post(f"{URL}/cores", data=_form(client, **{**AZUL, "brand": "azul"}))
+    assert _aviso(r.text) == "Use o formato #RRGGBB." and _usuario(db).colors == AZUL
+    # As do sistema (as padrão): grava nulo e a folha some.
+    sistema = {"brand": "#f97316", "neutral": "#737373", "background": "#ffffff"}
+    client.post(f"{URL}/cores", data=_form(client, **sistema))
+    assert _usuario(db).colors is None
+    assert 'id="tf-cores"' not in client.get("/chamados").text
+
+
 def test_papel_cliente_abre_o_perfil(client: TestClient, db: Session) -> None:
-    """Sem o chat, sem a aparência dele."""
+    """Sem o chat, sem a aparência dele, e com as cores do sistema."""
     usuario_cliente(db, criar_cliente(db, "Padaria", "11222333000181"))
     entrar(client, "cli@x.com")
     r = client.get(URL, follow_redirects=False)
     assert r.status_code == 200 and "Meu perfil" in r.text
-    assert 'action="/perfil/chat"' not in r.text
+    assert 'action="/perfil/chat"' not in r.text and 'action="/perfil/cores"' not in r.text
+    r = client.post(f"{URL}/cores", data=_form(client, **AZUL), follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/painel"
+    cliente = db.scalar(select(User).where(User.email == "cli@x.com"))
+    assert cliente is not None and cliente.colors is None
+    cliente.colors = AZUL
+    db.commit()
+    assert 'id="tf-cores"' not in client.get("/painel").text

@@ -49,6 +49,9 @@ class User(Base):
     # conversa. Nulos: o balão na cor da marca e o fundo que segue o tema.
     chat_bubble: Mapped[str | None] = mapped_column(Text)
     chat_wallpaper: Mapped[str | None] = mapped_column(Text)
+    # As cores das telas escolhidas pela pessoa (Meu perfil): {"brand", "neutral", "background"}
+    # em #RRGGBB, por cima das da instalação (Configurações). Nulo: as da instalação.
+    colors: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     role_id: Mapped[int] = mapped_column(SmallInteger, ForeignKey("roles.id"))
     # A empresa (o cadastro de clientes) de quem tem o papel Cliente; nos outros papéis, nula.
     client_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("clients.id"), index=True)

@@ -6,7 +6,6 @@ chamada direta).
 Cada seção grava pela rota da API dela.
 """
 
-import re
 from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Annotated, Any
@@ -31,14 +30,19 @@ from chamados.modules.system.router import (
 from chamados.modules.system.work_hours import Schedule, WorkHoursIn, get_work_hours
 from chamados.web import work_hours
 from chamados.web.page import LoggedPage, check_csrf, requires
-from chamados.web.palette import DEFAULT_COLORS, PRESETS, TOKENS, Colors, palette
+from chamados.web.palette import (
+    COLOR_FIELDS,
+    DEFAULT_COLORS,
+    PRESETS,
+    Colors,
+    preview_styles,
+    typed_colors,
+)
 
 router = APIRouter()
 
 SettingsAdmin = Annotated[LoggedPage, requires(P.ADMIN_SETTINGS)]
 Field = Annotated[str, Form()]
-HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-COLOR_FIELDS = ("brand", "neutral", "background")
 KINDS = ("open", "waiting", "delivered", "closed", "canceled")
 PAGE_SIZES = (25, 50, 75, 100)  # as opções de TicketList.page_size; "todos" é o nulo
 ALL_TICKETS = "todos"
@@ -51,11 +55,6 @@ REPORT_FILTERS = {
     "status": "relatorios.status",
     "compare": "relatorios.comparacao.campo",
 }
-
-
-def _variables(tokens: dict[str, str]) -> str:
-    """Variáveis CSS (--tf-*) de um modo, para o atributo style da prévia."""
-    return ";".join(f"--tf-{t}:{tokens[t]}" for t in TOKENS)
 
 
 def format_date(locale: str, value: date) -> str:
@@ -97,10 +96,7 @@ async def settings_page(
     """brand/neutral/background: a prévia das cores digitadas (o HTMX troca só a prévia)."""
     branding = page.branding
     saved: Colors = branding.colors.model_dump() if branding.colors else dict(DEFAULT_COLORS)
-    typed = {"brand": brand, "neutral": neutral, "background": background}
-    colors = typed if all(HEX.match(v) for v in typed.values()) else saved
-    colors = {k: v.upper() for k, v in colors.items()}
-    preview = palette(colors)
+    colors = typed_colors(brand, neutral, background) or {k: v.upper() for k, v in saved.items()}
     statuses = (await catalog_api.list_statuses(page.auth, db)).items
     hours = await get_work_hours(db)
     shown = (await get_report_filters(db)).model_dump()
@@ -110,8 +106,8 @@ async def settings_page(
         default_locale=branding.default_locale,
         colors=colors,
         color_fields=COLOR_FIELDS,
-        presets=PRESETS,
-        preview={mode: _variables(tokens) for mode, tokens in preview.items()},
+        presets=[(page.t(f"configuracoes.predefinida.{id}"), c) for id, c in PRESETS.items()],
+        preview=preview_styles(colors),
         statuses=statuses,
         same_kind={s.id: sum(o.kind == s.kind for o in statuses) > 1 for s in statuses},
         counts={s.id: _count(page, s.ticket_count) for s in statuses},
@@ -163,12 +159,11 @@ async def save_branding(
 ) -> Response:
     """Idioma padrão e as três cores. As cores padrão gravam nulo (volta à paleta original)."""
     check_csrf(page, csrf_token)
-    typed = {"brand": brand, "neutral": neutral, "background": background}
-    if not all(HEX.match(v.strip()) for v in typed.values()):
+    upper = typed_colors(brand, neutral, background)
+    if upper is None:
         response = RedirectResponse(HOME, status_code=303)
         page.flash(response, ("error", page.t("configuracoes.hexInvalido")))
         return response
-    upper = {k: v.strip().upper() for k, v in typed.items()}
     colors: dict[str, Any] | None = None if upper == DEFAULT_COLORS else upper
     return await run(
         page,

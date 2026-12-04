@@ -106,8 +106,15 @@ class Page:
         """Só para mostrar ou esconder botões: quem decide é a rota (ARCHITECTURE 3.4)."""
         return self.auth is not None and permission in effective_permissions(self.auth.actor)
 
+    def personal_colors(self) -> dict[str, str] | None:
+        """As cores que a pessoa escolheu em Meu perfil; o papel Cliente fica com as da
+        instalação."""
+        if self.auth is None or self.is_client:
+            return None
+        return self.auth.user.colors
+
     def render(self, name: str, status_code: int = 200, **context: Any) -> HTMLResponse:
-        colors = self.branding.colors
+        installation = self.branding.colors
         flashes = _read_flash(self.request)
         response = templates.TemplateResponse(
             self.request,
@@ -118,7 +125,10 @@ class Page:
                 "locale": self.locale,
                 "timezone": LOCAL_TZ.key,
                 "branding": self.branding,
-                "colors_css": stylesheet(colors.model_dump() if colors else None),
+                # As cores da pessoa (Meu perfil) ou, sem elas, as da instalação.
+                "colors_css": stylesheet(
+                    self.personal_colors() or (installation.model_dump() if installation else None)
+                ),
                 # A cor personalizada do balão (Meu perfil), se houver.
                 "bubble_css": bubble_stylesheet(self.auth.user.chat_bubble if self.auth else None),
                 "csrf_token": self.request.cookies.get(

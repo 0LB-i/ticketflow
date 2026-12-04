@@ -1,14 +1,19 @@
 {#- Meu perfil (menu do usuário): à esquerda a foto e a conta (só leitura: o que muda é com a
-    administração); à direita os dados que a pessoa muda, a aparência do chat e a troca da senha.
-    A máscara do telefone é a do static/js/clientes.js. -#}
+    administração); à direita os dados que a pessoa muda, as cores das telas, a aparência do chat e
+    a troca da senha. A máscara do telefone é a do static/js/clientes.js; as combinações e o
+    seletor das cores, a do static/js/configuracoes.js (o mesmo bloco das Configurações). -#}
 {% extends "app.html" %}
 {% from "_ui.html" import alert, avatar, button_class, field with context %}
+{% from "_cores.html" import color_fields with context %}
 {% from "_icons.html" import icon %}
 
 {% block title %}{{ t("perfil.titulo") }}{% endblock %}
 
 {% block head %}
 <script src="{{ static('js/clientes.js') }}" defer></script>
+{%- if not page.is_client %}
+<script src="{{ static('js/configuracoes.js') }}" defer></script>
+{%- endif %}
 {% endblock %}
 
 {% block content %}
@@ -99,6 +104,23 @@
           <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
         </div>
       </form>
+
+      {#- As cores das telas só para a pessoa, por cima das da instalação (Configurações). A prévia é
+          pedida ao servidor enquanto se digita (o HTMX troca só o #previa); Salvar grava na conta.
+          O cliente fica com as da instalação. #}
+      {%- if not page.is_client %}
+      <form id="cores" method="post" action="/perfil/cores" hx-get="/perfil" hx-trigger="input changed[this.checkValidity()] delay:200ms" hx-params="brand,neutral,background" hx-target="#previa" hx-select="#previa" hx-swap="outerHTML" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md md:p-6" aria-labelledby="cores-titulo">
+        <div>
+          <h2 id="cores-titulo" class="font-semibold">{{ t("perfil.cores") }}</h2>
+          <p class="mt-1 text-muted">{{ t("perfil.coresDica") }}</p>
+        </div>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ color_fields(colors, presets, preview) }}
+        <div>
+          <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
+        </div>
+      </form>
+      {%- endif %}
 
       {#- Aparência do chat (WhatsApp e chat interno): escolher já mostra na prévia (app.js, pelo
           <html>); Salvar grava na conta. O cliente não tem o chat. #}

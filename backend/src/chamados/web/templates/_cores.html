@@ -1,0 +1,61 @@
+{#- As três cores das telas (marca, neutra e fundo): as combinações prontas, os campos com o
+    seletor e a prévia nos dois modos. Em Configurações (as da instalação) e em Meu perfil (as da
+    pessoa). O formulário em volta pede a prévia ao servidor enquanto se digita (o HTMX troca só o
+    #previa); as combinações e o seletor estão no static/js/configuracoes.js.
+    `presets`: pares (nome, cores); `preview`: o style de cada modo (palette.preview_styles). -#}
+{% from "_ui.html" import button_class, logo with context %}
+
+{% macro color_fields(colors, presets, preview) -%}
+<section class="flex flex-col gap-4">
+  <div class="flex flex-col gap-2" role="group" aria-labelledby="predefinidas-titulo">
+    <p id="predefinidas-titulo" class="font-medium">{{ t("configuracoes.predefinidas") }}</p>
+    <div class="flex flex-wrap gap-2">
+      {%- for name, preset in presets %}
+      <button type="button" data-predefinida="{{ preset | tojson | forceescape }}" aria-pressed="{{ 'true' if preset == colors else 'false' }}" class="inline-flex items-center gap-2 rounded-md border border-border-input bg-surface px-3 py-2 text-fg hover:bg-surface-raised aria-pressed:border-primary aria-pressed:bg-primary-subtle aria-pressed:font-semibold">
+        <span class="flex" aria-hidden="true">
+          {%- for key in ("brand", "neutral", "background") %}
+          <span class="-ml-1 size-5 rounded-full border border-border-input first:ml-0" style="background-color: {{ preset[key] }}"></span>
+          {%- endfor %}
+        </span>
+        {{ name }}
+      </button>
+      {%- endfor %}
+    </div>
+  </div>
+  <div class="grid gap-4 md:grid-cols-3">
+    {%- for key, label, hint in [("brand", "configuracoes.corMarca", "configuracoes.corMarcaDica"), ("neutral", "configuracoes.corNeutra", "configuracoes.corNeutraDica"), ("background", "configuracoes.corFundo", "configuracoes.corFundoDica")] %}
+    <div class="flex flex-col gap-1">
+      <label for="cor-{{ key }}" class="font-medium">{{ t(label) }}</label>
+      <div class="flex items-center gap-2">
+        <input type="color" value="{{ colors[key] | lower }}" data-seletor-de="cor-{{ key }}" aria-label="{{ t(label) }}" class="h-10 w-12 shrink-0 cursor-pointer rounded-md border border-border-input bg-surface p-1">
+        <input id="cor-{{ key }}" name="{{ key }}" value="{{ colors[key] }}" maxlength="7" spellcheck="false" required pattern="#[0-9A-Fa-f]{6}" aria-describedby="cor-{{ key }}-dica" class="h-10 w-full rounded-md border border-border-input bg-surface px-3 font-mono text-fg uppercase invalid:border-danger">
+      </div>
+      <p id="cor-{{ key }}-dica" class="text-muted">{{ t(hint) }} {{ t("configuracoes.hexInvalido") }}</p>
+    </div>
+    {%- endfor %}
+  </div>
+
+  <div id="previa" class="flex flex-col gap-4">
+    <div class="grid gap-4 md:grid-cols-2" role="group" aria-label="{{ t('configuracoes.previa') }}">
+      {%- for mode, label in [("light", "configuracoes.previaClaro"), ("dark", "configuracoes.previaEscuro")] %}
+      <div class="rounded-lg border border-border bg-bg p-4 text-fg{% if mode == 'dark' %} dark{% endif %}" style="{{ preview[mode] }}">
+        <p class="mb-3 text-xs font-semibold text-muted uppercase">{{ t(label) }}</p>
+        <div class="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 shadow-md">
+          {{ logo() }}
+          <span class="inline-flex w-fit rounded-md bg-primary-subtle px-3 py-1.5 font-medium text-primary">{{ t("menu.chamados") }}</span>
+          <p class="font-semibold">#1234 {{ t("configuracoes.previaTitulo") }}</p>
+          <p class="text-muted">{{ t("configuracoes.previaTexto") }}</p>
+          <span class="w-fit text-primary underline">{{ t("configuracoes.previaLink") }}</span>
+          <input type="text" placeholder="{{ t('configuracoes.previaCampo') }}" tabindex="-1" aria-hidden="true" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+          <div class="flex flex-wrap gap-2">
+            <span class="{{ button_class() }}">{{ t("configuracoes.previaBotao") }}</span>
+            <span class="{{ button_class('secondary') }}">{{ t("configuracoes.previaSecundario") }}</span>
+          </div>
+          <div class="rounded-md bg-surface-raised p-2 text-muted">{{ t("comum.carregando") }}</div>
+        </div>
+      </div>
+      {%- endfor %}
+    </div>
+  </div>
+</section>
+{%- endmacro %}
