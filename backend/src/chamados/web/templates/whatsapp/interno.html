@@ -50,7 +50,7 @@
     <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("interno.resultadoPessoas") }}</h2>
     {%- endif %}
     {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
-    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/interno/fixadas/ordem" data-csrf="{{ csrf_token }}">
+    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/interno/fixadas/ordem" data-csrf="{{ csrf_token }}" data-rascunho="{{ t('whatsapp.rascunho') }}">
       {%- for row in rows %}
       {%- set item = row.person %}
       {%- set current = person and person.id == item.id %}
@@ -65,8 +65,9 @@
               {%- endif %}
             </span>
             <span class="flex items-center gap-1">
-              {%- if row.status %}<span class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
-              <span class="texto-whatsapp truncate text-sm text-muted {{ 'italic' if row.last and row.last.deleted_at }}">
+              {#- Com rascunho, o whatsapp.js troca a última mensagem (data-previa) por "Rascunho: …". #}
+              {%- if row.status %}<span data-previa class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
+              <span data-previa class="texto-whatsapp truncate text-sm text-muted {{ 'italic' if row.last and row.last.deleted_at }}">
                 {%- if row.last and row.last.kind == "text" and not row.last.deleted_at %}{{ row.last.body | whatsapp(inline=True) }}
                 {%- elif row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
               </span>

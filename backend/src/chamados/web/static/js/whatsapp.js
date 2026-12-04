@@ -461,13 +461,14 @@ document.addEventListener('input', (e) => {
 // em edição não é rascunho: ao terminar ou desistir da edição, o rascunho volta ao campo.
 const RASCUNHO = 'tf-rascunho:'
 
-function chaveDoRascunho (form) {
-  return RASCUNHO + form.getAttribute('action')
+// O envio da conversa (o action do #escrever) é a chave: …/conversa/<id>/enviar ou …/interno/<id>/enviar.
+function lerRascunho (form) {
+  return lerRascunhoDe(form.getAttribute('action'))
 }
 
-function lerRascunho (form) {
+function lerRascunhoDe (envio) {
   try {
-    return sessionStorage.getItem(chaveDoRascunho(form)) || ''
+    return sessionStorage.getItem(RASCUNHO + envio) || ''
   } catch {
     return ''
   }
@@ -475,11 +476,46 @@ function lerRascunho (form) {
 
 function guardarRascunho (campo) {
   if (editando()) return
+  const chave = RASCUNHO + campo.form.getAttribute('action')
   try {
-    if (campo.value.trim()) sessionStorage.setItem(chaveDoRascunho(campo.form), campo.value)
-    else sessionStorage.removeItem(chaveDoRascunho(campo.form))
+    if (campo.value.trim()) sessionStorage.setItem(chave, campo.value)
+    else sessionStorage.removeItem(chave)
   } catch {}
+  marcarRascunhos()
 }
+
+// Na lista, a conversa com rascunho mostra "Rascunho: …" (como no WhatsApp) no lugar da última
+// mensagem e dos tiques (data-previa), que voltam quando o rascunho sai. As linhas que o servidor
+// manda de novo vêm sem ele: roda depois de cada troca (htmx:afterSettle, aplicarLinhas).
+function marcarRascunhos () {
+  const ul = document.getElementById('lista-conversas')
+  if (!ul?.dataset.rascunho) return
+  for (const link of ul.querySelectorAll(':scope > li > a')) {
+    const previas = link.querySelectorAll('[data-previa]')
+    const linha = previas[0]?.parentElement
+    if (!linha) continue
+    const texto = lerRascunhoDe(`${link.pathname}/enviar`).trim().replace(/\s+/g, ' ')
+    previas.forEach((el) => { el.hidden = Boolean(texto) })
+    let rascunho = linha.querySelector('[data-rascunho]')
+    if (!texto) {
+      rascunho?.remove()
+      continue
+    }
+    if (!rascunho) {
+      rascunho = document.createElement('span')
+      rascunho.dataset.rascunho = ''
+      rascunho.className = 'truncate text-sm text-muted'
+      const rotulo = document.createElement('span')
+      rotulo.className = 'font-semibold text-primary'
+      rotulo.textContent = `${ul.dataset.rascunho} `
+      rascunho.append(rotulo, document.createTextNode(''))
+      linha.prepend(rascunho)
+    }
+    if (rascunho.lastChild.data !== texto) rascunho.lastChild.data = texto
+  }
+}
+document.addEventListener('DOMContentLoaded', marcarRascunhos)
+document.addEventListener('htmx:afterSettle', marcarRascunhos)
 
 document.addEventListener('change', (e) => {
   if (e.target.matches?.('[data-anexos-entrada]')) {
@@ -728,6 +764,7 @@ function aplicarLinhas (conversas, html) {
   document.getElementById('abas-origem')?.replaceWith(resposta.content.getElementById('abas-origem'))
   conversas.dataset.lista = nova.dataset.lista
   marcarAberta()
+  marcarRascunhos()
 }
 
 // Responder: a mensagem escolhida aparece acima do campo e vai junto no envio (responde); o X

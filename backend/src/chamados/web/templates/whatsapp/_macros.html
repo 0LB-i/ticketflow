@@ -28,8 +28,9 @@
           <span class="ml-auto shrink-0 text-xs {{ 'font-semibold text-primary' if row.unread else 'text-muted' }}">{{ when(item.last_message_at) }}</span>
         </span>
         <span class="flex items-center gap-1">
-          {%- if row.last and row.last.from_me and not row.last.deleted_at %}<span class="shrink-0 text-muted">{{ ticks(row.last.status) }}</span>{% endif %}
-          <span class="texto-whatsapp truncate text-sm text-muted">
+          {#- Com rascunho, o whatsapp.js troca a última mensagem (data-previa) por "Rascunho: …". #}
+          {%- if row.last and row.last.from_me and not row.last.deleted_at %}<span data-previa class="shrink-0 text-muted">{{ ticks(row.last.status) }}</span>{% endif %}
+          <span data-previa class="texto-whatsapp truncate text-sm text-muted">
             {%- if row.last and row.last.deleted_at %}
             {{ t("interno.apagada") }}
             {%- elif row.last %}

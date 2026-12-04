@@ -67,7 +67,7 @@
     <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("whatsapp.resultadoConversas") }}</h2>
     {%- endif %}
     {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
-    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/fixadas/ordem" data-csrf="{{ csrf_token }}">
+    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/fixadas/ordem" data-csrf="{{ csrf_token }}" data-rascunho="{{ t('whatsapp.rascunho') }}">
       {%- for row in rows %}
       {{ chat_row(row) }}
       {%- endfor %}
