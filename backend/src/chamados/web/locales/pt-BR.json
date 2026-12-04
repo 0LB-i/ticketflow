@@ -1213,6 +1213,7 @@
     },
     "etiquetas": {
       "titulo": "Etiquetas",
+      "grupos": "Grupos",
       "filtrar": "Filtrar por etiqueta",
       "gerenciar": "Gerenciar etiquetas",
       "fechar": "Fechar",

@@ -1213,6 +1213,7 @@
     },
     "etiquetas": {
       "titulo": "Labels",
+      "grupos": "Groups",
       "filtrar": "Filter by label",
       "gerenciar": "Manage labels",
       "fechar": "Close",

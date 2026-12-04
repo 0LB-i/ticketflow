@@ -129,11 +129,12 @@
         {%- else %}{{ nomes_clientes }}{% endif -%}
       </dd></div>
       {#- As etiquetas da conversa (só no TicketFlow): qualquer pessoa que atende o número põe e
-          tira; o responsável cria as etiquetas do número (a janela fica no index.html). #}
+          tira; o responsável cria as etiquetas do número (a janela fica no index.html). O grupo
+          tem sempre a etiqueta fixa Grupos, que não se tira. #}
       <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.etiquetas.titulo") }}:</dt><dd class="min-w-0 flex-1">
         {%- if etiquetas %}
         {%- call(parte) editavel("etiquetas", base ~ "/etiquetas", t("whatsapp.etiquetas.trocar")) %}
-        {%- if parte == "ver" %}<span class="flex min-w-0 flex-wrap items-center gap-1">{{ tag_badges(chat_etiquetas) if chat_etiquetas else t("whatsapp.etiquetas.semEtiqueta") }}</span>
+        {%- if parte == "ver" %}<span class="flex min-w-0 flex-wrap items-center gap-1">{{ tag_badges(chat_etiquetas, grupo=chat.is_group) if chat_etiquetas or chat.is_group else t("whatsapp.etiquetas.semEtiqueta") }}</span>
         {%- else %}
         <fieldset class="flex flex-col gap-1">
           <legend class="sr-only">{{ t("whatsapp.etiquetas.titulo") }}</legend>
@@ -150,6 +151,7 @@
         {%- endif %}
         {%- endcall %}
         {%- else %}
+        {%- if chat.is_group %}<span class="mr-1 inline-flex">{{ tag_badges([], grupo=true) }}</span>{% endif %}
         <span class="text-muted">{{ t("whatsapp.etiquetas.nenhumaCriada") }}</span>
         {%- if manager %} <button type="button" data-abre-dialogo="etiquetas" class="font-medium text-primary hover:underline">{{ t("whatsapp.etiquetas.criarAgora") }}</button>{% endif %}
         {%- endif -%}

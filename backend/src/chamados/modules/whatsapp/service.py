@@ -216,9 +216,11 @@ def _list_page(
     search: str | None,
     where: Any = None,
     tag: int | None = None,
+    groups: bool = False,
 ) -> Any:
     """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas e as
-    não lidas de `user_id`; com `tag`, só as que têm a etiqueta."""
+    não lidas de `user_id`; com `tag`, só as que têm a etiqueta; com `groups`, só os grupos (a
+    etiqueta Grupos, fixa)."""
     page = (
         select(
             WhatsAppChat.id,
@@ -250,6 +252,8 @@ def _list_page(
         page = page.where(WhatsAppUnread.count.is_not(None))
     if where is not None:
         page = page.where(where)
+    if groups:
+        page = page.where(WhatsAppChat.is_group)
     if tag is not None:
         page = page.where(
             select(WhatsAppChatTag.chat_id)
@@ -295,19 +299,21 @@ async def list_chats(
     only: Collection[int] | None = None,
     where: Any = None,
     tag: int | None = None,
+    groups: bool = False,
 ) -> list[ChatRow]:
     """As conversas do número, da mais recente para trás (ou da mais antiga, `oldest_first`), com
     a última mensagem. As fixadas por `user_id` vêm antes, na ordem dela. `unread`: só as que
     `user_id` não leu (as fixadas também); `search`: só as que têm o texto no nome (o de exibição
     também) ou no número (sem diferença de acentos); `only`: dessas, só estas (as linhas que
     mudaram); `where`: uma condição a mais sobre as conversas (o alcance de um token do MCP);
-    `tag`: só as que têm a etiqueta. Cada linha vem com as etiquetas da conversa (`ChatRow.tags`).
+    `tag`: só as que têm a etiqueta; `groups`: só os grupos. Cada linha vem com as etiquetas da
+    conversa (`ChatRow.tags`).
 
     Primeiro as `CHATS` conversas da página (só a tabela das conversas), depois a última mensagem
     de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
     buscada para todas as conversas do número antes do LIMIT: a ordem começa pelas fixadas e não
     sai do índice."""
-    top = _list_page(channel, user_id, unread, oldest_first, search, where, tag)
+    top = _list_page(channel, user_id, unread, oldest_first, search, where, tag, groups)
     last = _last_message(top.c.id, WhatsAppMessage.id)
     message = aliased(WhatsAppMessage)
     query = (
@@ -352,6 +358,7 @@ async def list_state(
     oldest_first: bool = False,
     search: str | None = None,
     tag: int | None = None,
+    groups: bool = False,
 ) -> ListState:
     """Numa consulta só, sem montar as conversas: a atualização da lista compara as impressões e
     responde 204, ou só as linhas que mudaram. `internal_unread`: as não lidas do chat interno (a
@@ -359,7 +366,9 @@ async def list_state(
     rows: Any = null()
     manager: Any = false()
     if channel is not None:
-        top = _list_page(channel, actor.user_id, unread, oldest_first, search, tag=tag)
+        top = _list_page(
+            channel, actor.user_id, unread, oldest_first, search, tag=tag, groups=groups
+        )
         last = _last_message(
             top.c.id,
             WhatsAppMessage.id,

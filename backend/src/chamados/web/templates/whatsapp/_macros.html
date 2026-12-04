@@ -6,8 +6,10 @@
     painel, a etiqueta é o badge() da mesma cor. #}
 {%- set TAG_SWATCHES = {"green": "bg-green-fg", "teal": "bg-teal-fg", "blue": "bg-blue-fg", "violet": "bg-violet-fg", "red": "bg-red-fg", "gray": "bg-gray-fg"} %}
 
-{#- As etiquetas de uma conversa (a lista e o painel). `limite`: as primeiras, e "+n" as outras. #}
-{% macro tag_badges(tags, limite=none) -%}
+{#- As etiquetas de uma conversa (a lista e o painel). `limite`: as primeiras, e "+n" as outras.
+    `grupo`: antes delas, a etiqueta fixa Grupos (de todo grupo; não fica no banco). #}
+{% macro tag_badges(tags, limite=none, grupo=false) -%}
+{%- set tags = ([{"name": t("whatsapp.etiquetas.grupos"), "color": "gray"}] if grupo else []) + tags | list %}
 {%- set shown = tags[:limite] if limite else tags %}
 {%- for tag in shown %}{{ badge(tag.name, tag.color) }}{% endfor %}
 {%- if tags | length > shown | length %}<span class="text-xs text-muted" title="{{ tags[shown | length:] | map(attribute='name') | join(', ') }}">+{{ tags | length - shown | length }}</span>{% endif %}
@@ -55,8 +57,8 @@
           </span>
           {%- endif %}
         </span>
-        {%- if row.tags %}
-        <span class="mt-1 flex items-center gap-1 overflow-hidden">{{ tag_badges(row.tags, 3) }}</span>
+        {%- if row.tags or item.is_group %}
+        <span class="mt-1 flex items-center gap-1 overflow-hidden">{{ tag_badges(row.tags, 3, item.is_group) }}</span>
         {%- endif %}
       </span>
     </a>

@@ -180,13 +180,13 @@ def _bubbles(
     return bubbles
 
 
-FILTERS = ("todas", "nao_lidas")
+FILTERS = ("todas", "nao_lidas", "grupos")  # grupos: a etiqueta fixa, de todo número
 ORDERS = ("recentes", "antigas")
 
 
 def _filter(value: str | None) -> str:
-    """A aba da lista: Todas, Não lidas ou uma etiqueta (o id dela; `_render` confere que é do
-    número)."""
+    """A aba da lista: Todas, Não lidas, a etiqueta fixa Grupos ou uma das do número (o id dela;
+    `_render` confere que é do número)."""
     if value in FILTERS:
         return value
     tag = _uuid(value)
@@ -333,6 +333,7 @@ async def _render(
         oldest_first=oldest_first,
         search=search,
         tag=tag.id if tag else None,
+        groups=filtro == "grupos",
     )
     found = await service.search_messages(db, channel, q) if channel and q else []
     csrf = page.request.cookies.get(cookie_names(page.request.app.state.settings).csrf, "")
@@ -355,6 +356,7 @@ async def _render(
             search=search,
             only=changed,
             tag=tag.id if tag else None,
+            groups=filtro == "grupos",
         )
         if channel and changed != []
         else []

@@ -1,6 +1,6 @@
 """As etiquetas das conversas do WhatsApp (ARCHITECTURE.md 3.15): as do número, que só os
 responsáveis criam, editam e apagam; qualquer pessoa que atende o número as põe nas conversas, e
-a lista filtra por elas."""
+a lista filtra por elas. A etiqueta Grupos é fixa: todo grupo a tem."""
 
 from collections.abc import Iterator
 
@@ -59,9 +59,10 @@ def test_responsavel_cria_as_etiquetas_e_a_equipe_poe_nas_conversas(
     maria = _conversa(db)
     numero = str(canal.public_id)
 
-    # Sem etiquetas, quem não é responsável nem vê o filtro, e não cria.
+    # Sem etiquetas, quem não é responsável não gerencia nem cria.
     entrar(client, "bia@x.com")
-    assert "Filtrar por etiqueta" not in client.get("/whatsapp").text
+    html = client.get("/whatsapp").text
+    assert "Filtrar por etiqueta" in html and "Gerenciar etiquetas" not in html
     r = client.post(
         "/whatsapp/etiquetas",
         data={"csrf_token": token_csrf(client), "numero": numero, "nome": "X", "cor": "red"},
@@ -180,3 +181,27 @@ def test_etiqueta_na_conversa_e_renomear_avisam_as_telas(
         )
         assert _avisos(escuta) == [{"canal": canal.id, "conversa": "*"}]
     assert "Cliente VIP" in client.get("/whatsapp").text
+
+
+def test_todo_grupo_tem_a_etiqueta_fixa_grupos(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    grupo = "120363000000000000@g.us"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "G1", "Oi", jid=grupo, sender=JOAO, push_name="João", chat_name="Equipe"),
+    )
+    entrar(client, "bia@x.com")
+    # No filtro, sem ninguém criar: só os grupos.
+    html = client.get("/whatsapp").text
+    assert "?filtro=grupos&amp;" in html
+    assert _lista(client, filtro="grupos") == ["Equipe"]
+    # Na lista e no painel, o grupo mostra a etiqueta; a conversa com o contato, não.
+    assert "Grupos" in html.split("Equipe", 1)[1].split("</li>", 1)[0]
+    assert "Grupos" not in html.split("Maria Cliente", 1)[1].split("</li>", 1)[0]
+    painel = client.get(f"/whatsapp/conversa/{_conversa(db, grupo).public_id}/dados").text
+    assert "Grupos" in painel
+    assert "Grupos" not in client.get(f"/whatsapp/conversa/{_conversa(db).public_id}/dados").text
