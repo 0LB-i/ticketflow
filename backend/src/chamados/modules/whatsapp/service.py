@@ -40,6 +40,7 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy.dialects.postgresql import UUID, aggregate_order_by, insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
@@ -346,6 +347,7 @@ class ListState:
     manager: bool
     whatsapp_unread: int
     internal_unread: int
+    tags: str = ""  # a versão das etiquetas do número (`tags_version`)
 
 
 async def list_state(
@@ -365,7 +367,9 @@ async def list_state(
     aba Interno), que o módulo dele monta."""
     rows: Any = null()
     manager: Any = false()
+    tags: Any = literal("")
     if channel is not None:
+        tags = _tags_version(channel.id)
         top = _list_page(
             channel, actor.user_id, unread, oldest_first, search, tag=tag, groups=groups
         )
@@ -416,11 +420,34 @@ async def list_state(
                 manager,
                 unread_count(actor).scalar_subquery(),
                 internal_unread.scalar_subquery(),
+                tags,
             )
         )
     ).one()
     chats = [(int(chat_id), md5) for chat_id, md5 in row[0] or ()]
-    return ListState(chats, bool(row[1]), row[2] or 0, row[3] or 0)
+    return ListState(chats, bool(row[1]), row[2] or 0, row[3] or 0, row[4] or "")
+
+
+def tags_version(tags: Iterable[WhatsAppTag]) -> str:
+    """A versão das etiquetas do número (o filtro das abas mostra): muda ao criar, renomear, trocar
+    a cor ou apagar uma. A mesma conta do `_tags_version`, que o `list_state` faz no banco: a
+    atualização da lista compara as duas e, se mudou, volta inteira, com o filtro."""
+    text = "|".join(f"{t.public_id}:{t.name}:{t.color}" for t in sorted(tags, key=lambda t: t.id))
+    return hashlib.md5(text.encode(), usedforsecurity=False).hexdigest() if text else ""
+
+
+def _tags_version(channel_id: int) -> Any:
+    each = func.concat_ws(":", WhatsAppTag.public_id, WhatsAppTag.name, WhatsAppTag.color)
+    return (
+        select(
+            func.coalesce(
+                func.md5(func.string_agg(each, aggregate_order_by(literal("|"), WhatsAppTag.id))),
+                "",
+            )
+        )
+        .where(WhatsAppTag.channel_id == channel_id)
+        .scalar_subquery()
+    )
 
 
 def _tags_shown(chat_id: Any) -> Any:
@@ -1298,10 +1325,13 @@ async def tags(db: AsyncSession, channel_id: int) -> Sequence[WhatsAppTag]:
 
 
 async def tag_chats(
-    db: AsyncSession, channel_id: int, tag_id: int | None
-) -> list[tuple[WhatsAppChat, bool]]:
+    db: AsyncSession, channel_id: int, tag_id: int | None, limit: int | None = None
+) -> tuple[list[tuple[WhatsAppChat, bool]], bool]:
     """Para escolher as conversas da etiqueta (contatos e grupos): as da lista do número (com
-    mensagem, sem as bloqueadas), e se têm a etiqueta. Primeiro as que têm, depois pelo nome."""
+    mensagem, sem as bloqueadas) que já têm a etiqueta e as mais recentes, até `limit`; e se têm a
+    etiqueta. Na tela, primeiro as que têm, depois pelo nome. Devolve também se ficaram conversas
+    de fora (as outras recebem a etiqueta pelo painel)."""
+    limit = limit or CHATS
     has = (
         select(WhatsAppChatTag.chat_id)
         .where(WhatsAppChatTag.chat_id == WhatsAppChat.id, WhatsAppChatTag.tag_id == tag_id)
@@ -1309,17 +1339,23 @@ async def tag_chats(
         if tag_id is not None
         else false()
     ).label("tem")
-    name = func.lower(func.coalesce(WhatsAppChat.display_name, WhatsAppChat.name, WhatsAppChat.jid))
-    rows = await db.execute(
-        select(WhatsAppChat, has)
-        .where(
-            WhatsAppChat.channel_id == channel_id,
-            WhatsAppChat.last_message_at.is_not(None),
-            WhatsAppChat.blocked_at.is_(None),
+    rows = (
+        await db.execute(
+            select(WhatsAppChat, has)
+            .where(
+                WhatsAppChat.channel_id == channel_id,
+                WhatsAppChat.last_message_at.is_not(None),
+                WhatsAppChat.blocked_at.is_(None),
+            )
+            .order_by(has.desc(), WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
+            .limit(limit + 1)
         )
-        .order_by(has.desc(), name, WhatsAppChat.id)
+    ).all()
+    chats = [(chat, bool(tagged)) for chat, tagged in rows[:limit]]
+    chats.sort(
+        key=lambda r: (not r[1], (r[0].display_name or r[0].name or r[0].jid).lower(), r[0].id)
     )
-    return [(chat, bool(tagged)) for chat, tagged in rows]
+    return chats, len(rows) > limit
 
 
 async def chat_tags(db: AsyncSession, chat_ids: Collection[int]) -> dict[int, list[WhatsAppTag]]:
@@ -1352,15 +1388,29 @@ async def tag_channel(
     return channel
 
 
-async def channel_tag(db: AsyncSession, channel: WhatsAppChannel, tag_id: uuid.UUID) -> WhatsAppTag:
-    tag = await db.scalar(
+async def find_tag(db: AsyncSession, channel_id: int, tag_id: uuid.UUID) -> WhatsAppTag | None:
+    """A etiqueta do número (a de outro número, ou apagada: None)."""
+    return await db.scalar(
         select(WhatsAppTag).where(
-            WhatsAppTag.public_id == tag_id, WhatsAppTag.channel_id == channel.id
+            WhatsAppTag.public_id == tag_id, WhatsAppTag.channel_id == channel_id
         )
     )
+
+
+async def channel_tag(db: AsyncSession, channel: WhatsAppChannel, tag_id: uuid.UUID) -> WhatsAppTag:
+    tag = await find_tag(db, channel.id, tag_id)
     if tag is None:
         raise HTTPException(404, TAG_NOT_FOUND)
     return tag
+
+
+async def _tag_named(db: AsyncSession, channel_id: int, name: str) -> uuid.UUID | None:
+    """A etiqueta do número com este nome (sem diferença de maiúsculas), se houver."""
+    return await db.scalar(
+        select(WhatsAppTag.public_id).where(
+            WhatsAppTag.channel_id == channel_id, func.lower(WhatsAppTag.name) == name.lower()
+        )
+    )
 
 
 async def save_tag(
@@ -1371,12 +1421,14 @@ async def save_tag(
     name: str,
     color: str,
     tag_id: uuid.UUID | None = None,
-    chats: Collection[uuid.UUID] | None = None,
+    add: Collection[uuid.UUID] = (),
+    remove: Collection[uuid.UUID] = (),
 ) -> WhatsAppTag:
     """Cria a etiqueta do número (ou, com `tag_id`, renomeia e troca a cor). O nome não se repete
-    no número, sem diferença de maiúsculas. Com `chats`, as conversas dela passam a ser estas (as
-    de outro número são ignoradas; sem auditoria, como no painel). Quem chama confere o
-    responsável (`tag_channel`)."""
+    no número, sem diferença de maiúsculas. Põe a etiqueta nas conversas `add` e tira das `remove`
+    (só o que a pessoa mudou na janela: as outras ficam como estão, mesmo as que alguém mudou
+    pelo painel enquanto isso; as de outro número são ignoradas; sem auditoria, como no painel).
+    Quem chama confere o responsável (`tag_channel`)."""
     name = " ".join(name.split())
     if not name:
         raise HTTPException(422, TAG_NAME_REQUIRED)
@@ -1384,24 +1436,26 @@ async def save_tag(
         raise HTTPException(422, TAG_NAME_TOO_LONG)
     if color not in TAG_COLORS:
         raise HTTPException(422, TAG_COLOR_INVALID)
-    taken = await db.scalar(
-        select(WhatsAppTag.public_id).where(
-            WhatsAppTag.channel_id == channel.id, func.lower(WhatsAppTag.name) == name.lower()
-        )
-    )
+    taken = await _tag_named(db, channel.id, name)
     if taken is not None and taken != tag_id:
         raise HTTPException(422, TAG_NAME_TAKEN)
     after = {"name": name, "color": color}
-    if tag_id is None:
-        tag = WhatsAppTag(channel_id=channel.id, name=name, color=color)
-        db.add(tag)
-        await db.flush()
-        action, before = "whatsapp_tag.created", None
-    else:
-        tag = await channel_tag(db, channel, tag_id)
-        before = {"name": tag.name, "color": tag.color}
-        tag.name, tag.color = name, color
-        action = "whatsapp_tag.updated"
+    tag = await channel_tag(db, channel, tag_id) if tag_id else None
+    before = {"name": tag.name, "color": tag.color} if tag else None
+    # A mudança vai num SAVEPOINT (o begin_nested descarrega o que havia antes dele): se outra
+    # pessoa salvou o mesmo nome entre a conferência acima e agora, o índice único recusa e só
+    # o SAVEPOINT volta; o resto da sessão (o número) continua valendo para a resposta.
+    try:
+        async with db.begin_nested():
+            if tag is None:
+                tag = WhatsAppTag(channel_id=channel.id, name=name, color=color)
+                db.add(tag)
+            else:
+                tag.name, tag.color = name, color
+            await db.flush()
+    except IntegrityError as exc:
+        raise HTTPException(422, TAG_NAME_TAKEN) from exc
+    action = "whatsapp_tag.updated" if before else "whatsapp_tag.created"
     if before != after:
         record(
             db,
@@ -1413,43 +1467,33 @@ async def save_tag(
             before=before,
             after={"channel": str(channel.public_id), **after},
         )
-    if chats is not None:
-        await _set_tag_chats(db, channel, tag, chats)
+    await _set_tag_chats(db, channel, tag, add, remove)
     await db.commit()
     return tag
 
 
 async def _set_tag_chats(
-    db: AsyncSession, channel: WhatsAppChannel, tag: WhatsAppTag, chats: Collection[uuid.UUID]
+    db: AsyncSession,
+    channel: WhatsAppChannel,
+    tag: WhatsAppTag,
+    add: Collection[uuid.UUID],
+    remove: Collection[uuid.UUID],
 ) -> None:
-    wanted = set(
-        (
-            await db.scalars(
-                select(WhatsAppChat.id).where(
-                    WhatsAppChat.channel_id == channel.id, WhatsAppChat.public_id.in_(chats)
-                )
-            )
-        ).all()
-        if chats
-        else ()
-    )
-    current = set(
-        (
-            await db.scalars(
-                select(WhatsAppChatTag.chat_id).where(WhatsAppChatTag.tag_id == tag.id)
-            )
-        ).all()
-    )
-    if current - wanted:
+    def ids(chats: Collection[uuid.UUID]) -> Any:
+        return select(WhatsAppChat.id).where(
+            WhatsAppChat.channel_id == channel.id, WhatsAppChat.public_id.in_(chats)
+        )
+
+    if remove:
         await db.execute(
             delete(WhatsAppChatTag).where(
-                WhatsAppChatTag.tag_id == tag.id, WhatsAppChatTag.chat_id.in_(current - wanted)
+                WhatsAppChatTag.tag_id == tag.id, WhatsAppChatTag.chat_id.in_(ids(remove))
             )
         )
-    if wanted - current:
+    if add:
         await db.execute(
             insert(WhatsAppChatTag)
-            .values([{"chat_id": c, "tag_id": tag.id} for c in wanted - current])
+            .from_select(["chat_id", "tag_id"], select(ids(add).subquery().c.id, literal(tag.id)))
             .on_conflict_do_nothing()
         )
 
@@ -2705,6 +2749,17 @@ async def _ingest_lids(db: AsyncSession, channel: WhatsAppChannel, pairs: Iterab
             update(WhatsAppPin)
             .where(WhatsAppPin.chat_id == old.id, WhatsAppPin.user_id.not_in(both))
             .values(chat_id=chat.id)
+        )
+        # As etiquetas das duas ficam na do número (as do LID sairiam com ela, em cascata).
+        await db.execute(
+            insert(WhatsAppChatTag)
+            .from_select(
+                ["chat_id", "tag_id"],
+                select(literal(chat.id), WhatsAppChatTag.tag_id).where(
+                    WhatsAppChatTag.chat_id == old.id
+                ),
+            )
+            .on_conflict_do_nothing()
         )
         chat.name = chat.name or old.name
         chat.display_name = chat.display_name or old.display_name

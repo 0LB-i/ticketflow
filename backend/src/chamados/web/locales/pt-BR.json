@@ -1223,6 +1223,7 @@
       "conversasAjuda": "Marque os contatos e os grupos que têm esta etiqueta.",
       "buscarConversa": "Buscar contato ou grupo",
       "nenhumaConversa": "Este número ainda não tem conversas.",
+      "maisConversas": "Mostrando as {n} conversas mais recentes e as que já têm a etiqueta. As outras recebem a etiqueta pelo painel da conversa.",
       "nova": "Nova etiqueta",
       "nome": "Nome da etiqueta",
       "nomeExemplo": "Ex.: Orçamento",

@@ -1223,6 +1223,7 @@
       "conversasAjuda": "Check the contacts and groups that have this label.",
       "buscarConversa": "Search contact or group",
       "nenhumaConversa": "This number has no chats yet.",
+      "maisConversas": "Showing the {n} most recent chats and the ones that already have the label. Others get the label from the chat panel.",
       "nova": "New label",
       "nome": "Label name",
       "nomeExemplo": "E.g.: Quote",

@@ -732,6 +732,9 @@ document.addEventListener('htmx:configRequest', (e) => {
   const conversas = e.detail.elt
   if (conversas?.id !== 'conversas') return
   e.detail.parameters.lista = conversas.dataset.lista
+  // A versão das etiquetas do filtro: mudando, a lista volta inteira, com o filtro de agora.
+  const etiquetas = document.getElementById('filtros-whatsapp')?.dataset.etiquetas
+  if (etiquetas !== undefined) e.detail.parameters.etiquetas = etiquetas
   const linhas = [...document.querySelectorAll('#lista-conversas > li[data-v]')].map((li) => li.dataset.v)
   if (linhas.length && !listaInteira) e.detail.parameters.linhas = linhas.join('.')
   listaInteira = false
@@ -1369,7 +1372,10 @@ document.addEventListener('htmx:beforeSwap', (e) => {
   if (!alvo) return
   // O erro da janela das mensagens rápidas (atalho repetido, por exemplo) e o da das etiquetas
   // (nome repetido) aparecem nelas.
-  if (['rapidas-conteudo', 'etiquetas-conteudo'].includes(alvo.id) && e.detail.xhr.status === 422) {
+  // A das etiquetas também quando a etiqueta sumiu ou a pessoa deixou de ser responsável (404, 403).
+  const status = e.detail.xhr.status
+  if ((alvo.id === 'rapidas-conteudo' && status === 422) ||
+      (alvo.id === 'etiquetas-conteudo' && [403, 404, 422].includes(status))) {
     e.detail.shouldSwap = true
     e.detail.isError = false
   }

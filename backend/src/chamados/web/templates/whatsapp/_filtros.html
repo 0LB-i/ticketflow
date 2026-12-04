@@ -5,7 +5,9 @@
 {%- from "_icons.html" import icon %}
 {%- from "whatsapp/_macros.html" import TAG_SWATCHES %}
     {%- if channel %}
-    <nav id="filtros-whatsapp" aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
+    {#- `data-etiquetas`: a versão das etiquetas do número; a atualização da lista a leva e, se
+        mudou, volta inteira, com este filtro de agora (static/js/whatsapp.js). #}
+    <nav id="filtros-whatsapp" aria-label="{{ t('whatsapp.filtros') }}" data-etiquetas="{{ etiquetas_v }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
       {%- for key in ("todas", "nao_lidas") %}
       {%- set current = filtro == key %}
       {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}
@@ -22,7 +24,7 @@
           inverte a ordem. O responsável pelo número também as gerencia daqui (a janela fica no
           index.html). #}
       <details data-menu class="relative min-w-0 flex-1">
-        <summary class="flex w-full cursor-pointer list-none items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if etiqueta or filtro == 'grupos' else 'bg-surface-raised text-muted hover:text-fg' }} [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.etiquetas.filtrar') }}">
+        <summary class="flex w-full cursor-pointer list-none items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary hover:text-primary-hover' if etiqueta or filtro == 'grupos' else 'bg-surface-raised text-muted hover:text-fg' }} [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.etiquetas.filtrar') }}">
           {%- if filtro == "grupos" %}{{ icon("users-round", "size-4 shrink-0") }}<span class="truncate">{{ t("whatsapp.etiquetas.grupos") }}</span>{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4 shrink-0") }}
           {%- elif etiqueta %}<span class="size-2.5 shrink-0 rounded-full {{ TAG_SWATCHES[etiqueta.color] }}" aria-hidden="true"></span><span class="truncate">{{ etiqueta.name }}</span>{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4 shrink-0") }}
           {%- else %}{{ icon("tag", "size-4 shrink-0") }}<span class="truncate">{{ t("whatsapp.etiquetas.titulo") }}</span>{% endif %}
