@@ -340,7 +340,9 @@ web/
 ├── client_panel.py      o painel do papel Cliente (/painel), a única tela dele (3.4.1)
 ├── profile.py           Meu perfil (/perfil): nome de exibição, cargo, telefone, foto, cores das telas, aparência do chat e troca da senha
 ├── admin_tokens.py      tokens de API de todas as pessoas (admin.users): filtro por pessoa, revogar
-├── whatsapp.py          chat do WhatsApp (/whatsapp): as conversas, a conversa aberta, o envio, responder e encaminhar, as etiquetas (3.15)
+├── whatsapp.py          chat do WhatsApp (/whatsapp): as conversas, a conversa aberta, o envio, responder e encaminhar (3.15)
+├── whatsapp_panel.py    o painel lateral da conversa (dados, cliente, fixar, bloquear, o grupo) e o + da lista
+├── whatsapp_tags.py     as etiquetas: a janela de criar, editar e apagar e as da conversa
 ├── internal_chat.py     chat interno (/whatsapp/interno): as pessoas, a conversa, responder, encaminhar, apagar (3.15.1)
 ├── quick_replies.py     mensagens rápidas (/whatsapp/rapidas): a janela do menu Anexar, nas duas abas do chat (3.15)
 ├── admin_whatsapp.py    números do WhatsApp (admin.organization): cadastro, grupo, responsáveis, QR code, exclusão;
