@@ -1,7 +1,9 @@
 {#- O conteúdo da janela "Gerenciar etiquetas" (web/whatsapp.py, só os responsáveis pelo número).
     Na lista, cada etiqueta do número, que se edita ou apaga; criar ou editar (`tg_conversas`)
     mostra o nome, a cor e as conversas do número (os contatos e os grupos) para marcar; cada uma
-    leva se já tinha a etiqueta (`antes`), e salvar muda só as que a pessoa mexeu. Sem o número
+    leva se já tinha a etiqueta (`antes`), e salvar muda só as que a pessoa mexeu. A busca procura
+    entre todas as conversas do número no servidor e troca só a lista (`tg_so_conversas`), com o
+    que a pessoa já mudou: o que a busca não mostra vai em campos escondidos. Sem o número
     (quem deixou de ser responsável, o número que sumiu), só o aviso. Cada ação
     troca este conteúdo inteiro; `data-etiquetas-mudaram` faz a página recarregar ao fechar a
     janela, e `data-volta` volta à lista (static/js/whatsapp.js), para o filtro e o painel
@@ -13,7 +15,38 @@
 {%- set lista_url = "/whatsapp/etiquetas?numero=" ~ channel.public_id if channel %}
 {%- set editar_url = "/whatsapp/etiquetas/editar?numero=" ~ channel.public_id if channel %}
 
-{%- if not channel %}
+{#- As conversas para marcar (a janela de criar ou editar e a busca dela). #}
+{% macro conversas_lista() -%}
+<div id="etiqueta-conversas" class="flex min-h-0 flex-col gap-2">
+  <ul class="max-h-72 min-h-0 divide-y divide-border overflow-y-auto rounded-md border border-border">
+    {%- for c, marcada, antes in tg_conversas %}
+    {%- set nome = c.display_name or c.name %}
+    <li data-nome="{{ chat_label(c) }} {{ c.jid.split('@')[0] }}">
+      <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-raised">
+        <input type="checkbox" name="conversas" value="{{ c.public_id }}"{% if marcada %} checked{% endif %} class="size-4 shrink-0 accent-(--tf-primary)">
+        {%- if antes %}<input type="hidden" name="antes" value="{{ c.public_id }}">{% endif %}
+        {{ chat_avatar(c, "size-8", "size-4") }}
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate text-sm">{{ chat_label(c) }}</span>
+          {%- if c.is_group %}<span class="text-xs text-muted">{{ t("whatsapp.grupo") }}</span>
+          {%- elif nome %}<span class="text-xs text-muted">{{ contact_label(c.jid) }}</span>{% endif %}
+        </span>
+      </label>
+    </li>
+    {%- else %}
+    <li class="px-3 py-2 text-sm text-muted">{{ t("whatsapp.etiquetas.nadaEncontrado" if tg_q else "whatsapp.etiquetas.nenhumaConversa") }}</li>
+    {%- endfor %}
+  </ul>
+  {#- O que a pessoa marcou ou desmarcou nas conversas que a busca não mostra. #}
+  {%- for key in tg_poe %}<input type="hidden" name="conversas" value="{{ key }}">{% endfor %}
+  {%- for key in tg_tira %}<input type="hidden" name="antes" value="{{ key }}">{% endfor %}
+  {%- if tg_mais %}<p class="text-xs text-muted">{{ t("whatsapp.etiquetas.maisConversas", n=tg_mais) }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{%- if tg_so_conversas %}
+{{ conversas_lista() }}
+{%- elif not channel %}
 <div id="etiquetas-conteudo" class="flex min-h-0 flex-1 flex-col px-4 py-3"><div data-etiqueta-aviso>{{ alert(tg_error) }}</div></div>
 {%- elif tg_conversas is defined %}
 {%- set draft = tg_draft %}
@@ -45,36 +78,17 @@
         </span>
       </fieldset>
     </div>
-    {#- As conversas do número: as marcadas ficam com a etiqueta. O campo filtra pelo nome ou
-        número (data-filtra-conversas, whatsapp.js); as marcadas continuam marcadas escondidas. #}
+    {#- As conversas do número: as marcadas ficam com a etiqueta. O campo filtra na hora as da
+        tela (data-filtra-conversas, whatsapp.js) e busca entre todas no servidor. #}
     <fieldset class="flex min-h-0 flex-1 flex-col gap-2 px-4 py-3">
       <legend class="contents"><span class="text-sm font-medium">{{ t("whatsapp.etiquetas.conversas") }}</span></legend>
       <p class="text-xs text-muted">{{ t("whatsapp.etiquetas.conversasAjuda") }}</p>
       <label class="relative">
         <span class="sr-only">{{ t("whatsapp.etiquetas.buscarConversa") }}</span>
         {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
-        <input type="search" data-filtra-conversas data-filtra-lista="etiqueta-conversas" placeholder="{{ t('whatsapp.etiquetas.buscarConversa') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+        <input type="search" name="q" value="{{ tg_q }}" data-filtra-conversas data-filtra-lista="etiqueta-conversas" hx-post="/whatsapp/etiquetas/conversas" hx-trigger="input changed delay:300ms, search" hx-target="#etiqueta-conversas" hx-swap="outerHTML" hx-sync="this:replace" placeholder="{{ t('whatsapp.etiquetas.buscarConversa') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
       </label>
-      <ul id="etiqueta-conversas" class="max-h-72 min-h-0 divide-y divide-border overflow-y-auto rounded-md border border-border">
-        {%- for c, marcada, antes in tg_conversas %}
-        {%- set nome = c.display_name or c.name %}
-        <li data-nome="{{ chat_label(c) }} {{ c.jid.split('@')[0] }}">
-          <label class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-raised">
-            <input type="checkbox" name="conversas" value="{{ c.public_id }}"{% if marcada %} checked{% endif %} class="size-4 shrink-0 accent-(--tf-primary)">
-            {%- if antes %}<input type="hidden" name="antes" value="{{ c.public_id }}">{% endif %}
-            {{ chat_avatar(c, "size-8", "size-4") }}
-            <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-sm">{{ chat_label(c) }}</span>
-              {%- if c.is_group %}<span class="text-xs text-muted">{{ t("whatsapp.grupo") }}</span>
-              {%- elif nome %}<span class="text-xs text-muted">{{ contact_label(c.jid) }}</span>{% endif %}
-            </span>
-          </label>
-        </li>
-        {%- else %}
-        <li class="px-3 py-2 text-sm text-muted">{{ t("whatsapp.etiquetas.nenhumaConversa") }}</li>
-        {%- endfor %}
-      </ul>
-      {%- if tg_mais %}<p class="text-xs text-muted">{{ t("whatsapp.etiquetas.maisConversas", n=tg_mais) }}</p>{% endif %}
+      {{ conversas_lista() }}
     </fieldset>
     <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
       <button type="button" hx-get="{{ lista_url }}" {{ swap | safe }} class="{{ button_class('secondary', 'sm') }}">{{ t("whatsapp.etiquetas.voltar") }}</button>

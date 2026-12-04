@@ -195,13 +195,23 @@ def unread_count(actor: Actor) -> Select[int]:
     )
 
 
+class TagView(NamedTuple):
+    """Uma etiqueta como a lista e o filtro das abas a mostram: vem junto na consulta deles
+    (`_tags_json`), sem uma consulta a mais."""
+
+    id: int
+    public_id: uuid.UUID
+    name: str
+    color: str
+
+
 @dataclass
 class ChatRow:
     chat: WhatsAppChat
     last: WhatsAppMessage | None
     pinned: bool = False
     unread: int = 0  # as que a pessoa da lista não leu
-    tags: list[WhatsAppTag] = field(default_factory=list)
+    tags: list[TagView] = field(default_factory=list)
 
 
 def _list_order(position: Any, last_at: Any, chat_id: Any, oldest_first: bool) -> tuple[Any, ...]:
@@ -262,20 +272,24 @@ def _list_page(
             .exists()
         )
     if search:
-        term = contains_pattern(search)
-        page = page.where(
-            func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
-            | func.unaccent(WhatsAppChat.display_name).ilike(
-                func.unaccent(term), escape=LIKE_ESCAPE
-            )
-            | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
-            | (
-                WhatsAppChat.jid.ilike(contains_pattern(digits), escape=LIKE_ESCAPE)
-                if (digits := phone_digits(search))
-                else false()
-            )
-        )
+        page = page.where(_chat_search(search))
     return page.subquery()
+
+
+def _chat_search(search: str) -> Any:
+    """As conversas com o texto no nome (o de exibição também) ou no número, sem diferença de
+    acentos: a busca da lista e a da janela das etiquetas."""
+    term = contains_pattern(search)
+    return (
+        func.unaccent(WhatsAppChat.name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
+        | func.unaccent(WhatsAppChat.display_name).ilike(func.unaccent(term), escape=LIKE_ESCAPE)
+        | WhatsAppChat.jid.ilike(term, escape=LIKE_ESCAPE)
+        | (
+            WhatsAppChat.jid.ilike(contains_pattern(digits), escape=LIKE_ESCAPE)
+            if (digits := phone_digits(search))
+            else false()
+        )
+    )
 
 
 def _last_message(chat_id: Any, *columns: Any) -> Any:
@@ -308,7 +322,7 @@ async def list_chats(
     também) ou no número (sem diferença de acentos); `only`: dessas, só estas (as linhas que
     mudaram); `where`: uma condição a mais sobre as conversas (o alcance de um token do MCP);
     `tag`: só as que têm a etiqueta; `groups`: só os grupos. Cada linha vem com as etiquetas da
-    conversa (`ChatRow.tags`).
+    conversa (`ChatRow.tags`, na mesma consulta).
 
     Primeiro as `CHATS` conversas da página (só a tabela das conversas), depois a última mensagem
     de cada uma (LATERAL: uma leitura do índice por conversa). Juntas, a última mensagem seria
@@ -318,7 +332,7 @@ async def list_chats(
     last = _last_message(top.c.id, WhatsAppMessage.id)
     message = aliased(WhatsAppMessage)
     query = (
-        select(WhatsAppChat, message, top.c.position, top.c.unread)
+        select(WhatsAppChat, message, top.c.position, top.c.unread, _tags_json(chat_id=top.c.id))
         .select_from(top)
         .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
         .outerjoin(last, true())
@@ -327,14 +341,10 @@ async def list_chats(
     )
     if only is not None:
         query = query.where(top.c.id.in_(only))
-    rows = [
-        ChatRow(chat, msg, position is not None, unread)
-        for chat, msg, position, unread in await db.execute(query)
+    return [
+        ChatRow(chat, msg, position is not None, unread, _tag_views(tags))
+        for chat, msg, position, unread, tags in await db.execute(query)
     ]
-    tags = await chat_tags(db, [row.chat.id for row in rows])
-    for row in rows:
-        row.tags = tags.get(row.chat.id, [])
-    return rows
 
 
 @dataclass
@@ -347,7 +357,8 @@ class ListState:
     manager: bool
     whatsapp_unread: int
     internal_unread: int
-    tags: str = ""  # a versão das etiquetas do número (`tags_version`)
+    # As etiquetas do número (o filtro das abas e a versão dele, `tags_version`).
+    tags: list[TagView] = field(default_factory=list)
 
 
 async def list_state(
@@ -367,9 +378,9 @@ async def list_state(
     aba Interno), que o módulo dele monta."""
     rows: Any = null()
     manager: Any = false()
-    tags: Any = literal("")
+    tags: Any = null()
     if channel is not None:
-        tags = _tags_version(channel.id)
+        tags = _tags_json(channel_id=channel.id)
         top = _list_page(
             channel, actor.user_id, unread, oldest_first, search, tag=tag, groups=groups
         )
@@ -425,29 +436,55 @@ async def list_state(
         )
     ).one()
     chats = [(int(chat_id), md5) for chat_id, md5 in row[0] or ()]
-    return ListState(chats, bool(row[1]), row[2] or 0, row[3] or 0, row[4] or "")
+    return ListState(chats, bool(row[1]), row[2] or 0, row[3] or 0, _tag_views(row[4]))
 
 
-def tags_version(tags: Iterable[WhatsAppTag]) -> str:
+def tags_version(tags: Iterable[WhatsAppTag | TagView]) -> str:
     """A versão das etiquetas do número (o filtro das abas mostra): muda ao criar, renomear, trocar
-    a cor ou apagar uma. A mesma conta do `_tags_version`, que o `list_state` faz no banco: a
-    atualização da lista compara as duas e, se mudou, volta inteira, com o filtro."""
+    a cor ou apagar uma. A atualização da lista compara a da tela com a de agora e, se mudou, volta
+    inteira, com o filtro."""
     text = "|".join(f"{t.public_id}:{t.name}:{t.color}" for t in sorted(tags, key=lambda t: t.id))
     return hashlib.md5(text.encode(), usedforsecurity=False).hexdigest() if text else ""
 
 
-def _tags_version(channel_id: int) -> Any:
-    each = func.concat_ws(":", WhatsAppTag.public_id, WhatsAppTag.name, WhatsAppTag.color)
-    return (
-        select(
-            func.coalesce(
-                func.md5(func.string_agg(each, aggregate_order_by(literal("|"), WhatsAppTag.id))),
-                "",
-            )
-        )
-        .where(WhatsAppTag.channel_id == channel_id)
-        .scalar_subquery()
+def _tags_json(*, chat_id: Any = None, channel_id: Any = None) -> Any:
+    """As etiquetas da conversa (`chat_id`) ou do número (`channel_id`), pelo nome, como JSON numa
+    subconsulta (`_tag_views` as lê): vêm na consulta da lista, sem outra."""
+    each = func.json_build_array(
+        WhatsAppTag.id, WhatsAppTag.public_id, WhatsAppTag.name, WhatsAppTag.color
     )
+    query = select(
+        func.json_agg(aggregate_order_by(each, func.lower(WhatsAppTag.name), WhatsAppTag.id))
+    )
+    if chat_id is not None:
+        query = query.select_from(WhatsAppChatTag).join(
+            WhatsAppTag, WhatsAppTag.id == WhatsAppChatTag.tag_id
+        )
+        query = query.where(WhatsAppChatTag.chat_id == chat_id)
+    else:
+        query = query.where(WhatsAppTag.channel_id == channel_id)
+    return query.scalar_subquery()
+
+
+def _tag_views(data: Any) -> list[TagView]:
+    return [TagView(int(i), uuid.UUID(p), name, color) for i, p, name, color in data or ()]
+
+
+async def screen_tags(
+    db: AsyncSession, user_id: int, channel_id: int
+) -> tuple[bool, list[TagView]]:
+    """Ao abrir uma conversa (o _trecho.html): se a pessoa é responsável pelo número e as
+    etiquetas dele (o filtro das abas), numa consulta só."""
+    manager = (
+        select(WhatsAppChannelManager.user_id)
+        .where(
+            WhatsAppChannelManager.channel_id == channel_id,
+            WhatsAppChannelManager.user_id == user_id,
+        )
+        .exists()
+    )
+    row = (await db.execute(select(manager, _tags_json(channel_id=channel_id)))).one()
+    return bool(row[0]), _tag_views(row[1])
 
 
 def _tags_shown(chat_id: Any) -> Any:
@@ -1325,12 +1362,17 @@ async def tags(db: AsyncSession, channel_id: int) -> Sequence[WhatsAppTag]:
 
 
 async def tag_chats(
-    db: AsyncSession, channel_id: int, tag_id: int | None, limit: int | None = None
+    db: AsyncSession,
+    channel_id: int,
+    tag_id: int | None,
+    search: str | None = None,
+    limit: int | None = None,
 ) -> tuple[list[tuple[WhatsAppChat, bool]], bool]:
     """Para escolher as conversas da etiqueta (contatos e grupos): as da lista do número (com
     mensagem, sem as bloqueadas) que já têm a etiqueta e as mais recentes, até `limit`; e se têm a
-    etiqueta. Na tela, primeiro as que têm, depois pelo nome. Devolve também se ficaram conversas
-    de fora (as outras recebem a etiqueta pelo painel)."""
+    etiqueta. `search`: só as com o texto no nome ou no número (como a busca da lista), entre
+    todas. Na tela, primeiro as que têm, depois pelo nome. Devolve também se ficaram conversas de
+    fora (a busca as acha)."""
     limit = limit or CHATS
     has = (
         select(WhatsAppChatTag.chat_id)
@@ -1346,6 +1388,7 @@ async def tag_chats(
                 WhatsAppChat.channel_id == channel_id,
                 WhatsAppChat.last_message_at.is_not(None),
                 WhatsAppChat.blocked_at.is_(None),
+                _chat_search(search) if search else true(),
             )
             .order_by(has.desc(), WhatsAppChat.last_message_at.desc(), WhatsAppChat.id.desc())
             .limit(limit + 1)

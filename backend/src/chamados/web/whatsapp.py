@@ -311,19 +311,20 @@ async def _render(
         "etiqueta": tag,
     }
 
-    async def with_tags() -> dict[str, object]:
-        """As etiquetas do número e a versão delas: só onde o filtro das abas aparece (a página, o
-        _trecho.html e a lista inteira), não na atualização das linhas."""
-        tags = list(await service.tags(db, channel.id)) if channel else []
+    def with_tags(tags: list[service.TagView]) -> dict[str, object]:
+        """As etiquetas do número e a versão delas, onde o filtro das abas aparece (a página, o
+        _trecho.html e a lista inteira). Vêm na consulta da lista (`list_state`) ou, ao abrir uma
+        conversa, com o responsável (`screen_tags`)."""
         return {**screen, "etiquetas": tags, "etiquetas_v": service.tags_version(tags)}
 
     if chat is not None and only_chat:
+        # O "Gerenciar etiquetas" do filtro (whatsapp/_filtros.html), só dos responsáveis.
+        manager, tags = await service.screen_tags(db, page.auth.actor.user_id, chat.channel_id)
         response = page.render(
             "whatsapp/_trecho.html",
             status_code=status_code,
-            **await with_tags(),
-            # O "Gerenciar etiquetas" do filtro (whatsapp/_filtros.html), só dos responsáveis.
-            manager=await service.is_manager(db, page.auth.actor.user_id, chat.channel_id),
+            **with_tags(tags),
+            manager=manager,
             **await _conversation(page, db, chat, messages, draft, error),
         )
         if list_changed:
@@ -348,7 +349,7 @@ async def _render(
     lista = list_version(state, keys, found, labels.today)
     # As etiquetas do número mudaram (criar, renomear, trocar a cor, apagar): a lista volta
     # inteira, com o filtro das abas de agora (a etiqueta escolhida pode ter sido apagada).
-    tags_changed = known_tags is not None and known_tags != state.tags
+    tags_changed = known_tags is not None and known_tags != service.tags_version(state.tags)
     if known_list is not None and known_list == lista and not tags_changed:
         return Response(status_code=204)  # a atualização da lista: nada mudou
     # A atualização da lista, com as linhas que a tela tem (`known_rows`): só as que mudaram
@@ -389,7 +390,7 @@ async def _render(
     return page.render(
         "whatsapp/index.html",
         status_code=status_code,
-        **await with_tags(),
+        **with_tags(state.tags),
         **(
             await _conversation(page, db, chat, messages, draft, error, empty=only_list)
             if chat
@@ -914,33 +915,51 @@ async def _tag_editor(
     channel: WhatsAppChannel,
     tag_id: uuid.UUID | None,
     *,
+    q: str = "",
     draft: dict[str, str] | None = None,
     marked: set[str] | None = None,
     before: set[str] | None = None,
+    only_chats: bool = False,
     error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
     """Criar (sem `tag_id`) ou editar a etiqueta: o nome, a cor e as conversas do número (os
-    contatos e os grupos) para marcar. Cada conversa leva se já tinha a etiqueta (`antes`): salvar
-    muda só as que a pessoa marcou ou desmarcou. No erro, o que a pessoa mandou (`draft`, `marked`,
-    `before`)."""
+    contatos e os grupos) para marcar; `q` busca entre todas (`only_chats`: só a lista, a busca da
+    janela). Cada conversa leva se já tinha a etiqueta (`antes`): salvar muda só as que a pessoa
+    marcou ou desmarcou. O que a pessoa já tinha mudado (`marked`, `before`) continua: nas
+    conversas da lista, marcado como ela deixou; nas que a busca não mostra, em campos
+    escondidos."""
     try:
         tag = await service.channel_tag(db, channel, tag_id) if tag_id else None
     except HTTPException as exc:
         return await _tags_dialog(
             page, db, channel, error=_error(page, exc), status_code=exc.status_code
         )
-    chats, more = await service.tag_chats(db, channel.id, tag.id if tag else None)
-    shown = [(c, tagged, tagged) for c, tagged in chats]
-    if marked is not None and before is not None:
-        shown = [(c, str(c.public_id) in marked, str(c.public_id) in before) for c, _, _ in shown]
+    chats, more = await service.tag_chats(db, channel.id, tag.id if tag else None, q or None)
+    marked, before = marked or set(), before or set()
+
+    def state(chat: WhatsAppChat, tagged: bool) -> tuple[WhatsAppChat, bool, bool]:
+        key = str(chat.public_id)
+        if key in before:
+            return chat, key in marked, True
+        if key in marked:
+            return chat, True, False
+        return chat, tagged, tagged
+
+    shown = [state(c, tagged) for c, tagged in chats]
+    keys = {str(c.public_id) for c, _ in chats}
     return page.render(
         "whatsapp/_etiquetas.html",
         status_code=status_code,
         channel=channel,
         tg_tag=tag,
+        tg_q=q,
         tg_conversas=shown,
-        tg_mais=service.CHATS if more else 0,  # as que ficaram de fora: pelo painel
+        # As mudanças nas conversas que a busca não mostra (vão junto ao salvar).
+        tg_poe=sorted(marked - before - keys),
+        tg_tira=sorted(before - marked - keys),
+        tg_mais=service.CHATS if more else 0,  # as que ficaram de fora: a busca as acha
+        tg_so_conversas=only_chats,
         tg_draft=draft or {"nome": tag.name if tag else "", "cor": tag.color if tag else "green"},
         tg_error=error,
         chat_label=chat_label,
@@ -966,6 +985,35 @@ async def tag_edit(page: LoggedPageDep, db: DB, numero: str = "", id: str = "") 
     return await _tag_editor(page, db, channel, (_uuid(id) or uuid.UUID(int=0)) if id else None)
 
 
+@router.post(URL + "/etiquetas/conversas")
+async def tag_chats_search(
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    numero: Field = "",
+    id: Field = "",
+    q: Field = "",
+    conversas: Annotated[list[str] | None, Form()] = None,
+    antes: Annotated[list[str] | None, Form()] = None,
+) -> HTMLResponse:
+    """A busca da janela da etiqueta, entre todas as conversas do número: só a lista, com o que a
+    pessoa já marcou ou desmarcou (o formulário vai junto)."""
+    check_csrf(page, csrf_token)
+    channel = await _tags_channel(page, db, numero)
+    if isinstance(channel, HTMLResponse):
+        return channel
+    return await _tag_editor(
+        page,
+        db,
+        channel,
+        (_uuid(id) or uuid.UUID(int=0)) if id else None,
+        q=q.strip(),
+        marked=set(conversas or []),
+        before=set(antes or []),
+        only_chats=True,
+    )
+
+
 @router.post(URL + "/etiquetas")
 async def save_tag(
     page: LoggedPageDep,
@@ -975,6 +1023,7 @@ async def save_tag(
     id: Field = "",
     nome: Field = "",
     cor: Field = "",
+    q: Field = "",
     conversas: Annotated[list[str] | None, Form()] = None,
     antes: Annotated[list[str] | None, Form()] = None,
 ) -> HTMLResponse:
@@ -997,6 +1046,7 @@ async def save_tag(
             db,
             channel,
             tag_id,
+            q=q.strip(),
             draft={"nome": nome, "cor": cor},
             marked=marked,
             before=before,

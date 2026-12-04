@@ -394,7 +394,7 @@ def test_a_janela_mostra_as_mais_recentes_e_as_que_tem_a_etiqueta(
     # Criar: só a mais recente (o João), e o aviso de que há outras.
     html = client.get("/whatsapp/etiquetas/editar", params={"numero": numero}).text
     assert html.count('name="conversas"') == 1 and "João" in html
-    assert "Mostrando as 1 conversas mais recentes" in html
+    assert "Mostrando 1 conversas" in html
     # Editar: a que tem a etiqueta vem antes, mesmo sendo mais antiga.
     html = client.get(
         "/whatsapp/etiquetas/editar", params={"numero": numero, "id": str(vip.public_id)}
@@ -513,3 +513,91 @@ def test_juntar_a_conversa_do_lid_mantem_as_etiquetas(db: Session, settings: Set
         {"type": "lids", "channel": str(canal.public_id), "lids": [{"lid": lid, "pn": CLIENTE}]},
     )
     assert _tem(db, vip) == {CLIENTE} and _tem(db, urgente) == {CLIENTE}
+
+
+def test_a_busca_da_janela_acha_todas_e_guarda_o_que_foi_marcado(
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    ponte: PonteFalsa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Com mais conversas que a janela mostra, a busca procura entre todas no servidor; o que a
+    pessoa marcou ou desmarcou antes de buscar vai junto ao salvar."""
+    _, maria, numero = _responsavel_com_conversas(db, settings)
+    joao = _conversa(db, JOAO)
+    entrar(client, "ana@x.com")
+    dados = {"csrf_token": token_csrf(client), "numero": numero}
+    client.post(
+        "/whatsapp/etiquetas",
+        data={**dados, "nome": "VIP", "cor": "blue", "conversas": [str(joao.public_id)]},
+    )
+    vip = str(_etiqueta(db, "VIP").public_id)
+    monkeypatch.setattr(service, "CHATS", 1)
+    # A janela só mostra o João (a que tem a etiqueta); a Maria, pela busca (sem acento, parte do
+    # nome ou do número).
+    url = "/whatsapp/etiquetas/conversas"
+    for q in ("maria", "99999"):
+        r = client.post(url, data={**dados, "id": vip, "q": q})
+        assert r.status_code == 200 and r.text.lstrip().startswith('<div id="etiqueta-conversas"')
+        assert re.findall(r'name="conversas" value="([^"]+)"', r.text) == [str(maria.public_id)]
+    assert "Nenhuma conversa encontrada." in client.post(url, data={**dados, "q": "zzz"}).text
+    # Desmarcou o João e buscou a Maria: o João vai escondido, desmarcado.
+    r = client.post(url, data={**dados, "id": vip, "q": "maria", "antes": [str(joao.public_id)]})
+    assert re.findall(r'type="hidden" name="antes" value="([^"]+)"', r.text) == [
+        str(joao.public_id)
+    ]
+    assert 'name="conversas" value="' + str(joao.public_id) not in r.text
+    # Marcou a Maria (na busca) e buscou o João: a Maria vai escondida, marcada.
+    r = client.post(
+        url,
+        data={**dados, "id": vip, "q": "joão", "conversas": [str(maria.public_id)]},
+    )
+    assert f'type="hidden" name="conversas" value="{maria.public_id}"' in r.text
+    # Salvar com a lista da busca e o que ficou escondido: a Maria ganha, o João perde.
+    client.post(
+        "/whatsapp/etiquetas",
+        data={
+            **dados,
+            "id": vip,
+            "nome": "VIP",
+            "cor": "blue",
+            "q": "maria",
+            "conversas": [str(maria.public_id)],
+            "antes": [str(joao.public_id)],
+        },
+    )
+    assert _tem(db, _etiqueta(db, "VIP")) == {CLIENTE}
+
+
+def test_a_lista_e_a_conversa_nao_buscam_as_etiquetas_a_parte(
+    client: TestClient,
+    db: Session,
+    settings: Settings,
+    ponte: PonteFalsa,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """As etiquetas de cada linha e as do número (o filtro) vêm nas consultas da lista e da
+    conversa aberta, sem outra."""
+    _, maria, numero = _responsavel_com_conversas(db, settings)
+    entrar(client, "ana@x.com")
+    dados = {"csrf_token": token_csrf(client), "numero": numero}
+    client.post(
+        "/whatsapp/etiquetas",
+        data={**dados, "nome": "VIP", "cor": "blue", "conversas": [str(maria.public_id)]},
+    )
+
+    async def nao_busca(*_: object) -> None:
+        raise AssertionError("as etiquetas vêm na consulta da lista")
+
+    monkeypatch.setattr(service, "tags", nao_busca)
+    monkeypatch.setattr(service, "chat_tags", nao_busca)
+    html = client.get("/whatsapp").text
+    assert "Gerenciar etiquetas" in html
+    assert "VIP" in html.split("Maria Cliente", 1)[1].split("</li>", 1)[0]
+    trecho = client.get(
+        f"/whatsapp/conversa/{maria.public_id}",
+        headers={"HX-Request": "true", "HX-Target": "conversa"},
+    ).text
+    assert 'id="filtros-whatsapp"' in trecho and "Gerenciar etiquetas" in trecho
+    assert re.search(r'data-etiquetas="\w+"', trecho)
