@@ -1,5 +1,17 @@
 {#- Peças da tela do WhatsApp usadas na lista, na conversa e no painel lateral. -#}
 {% from "_icons.html" import icon %}
+{% from "_ui.html" import badge %}
+
+{#- As cores das etiquetas (whatsapp_tags.color): a bolinha de escolher e do filtro; na lista e no
+    painel, a etiqueta é o badge() da mesma cor. #}
+{%- set TAG_SWATCHES = {"green": "bg-green-fg", "teal": "bg-teal-fg", "blue": "bg-blue-fg", "violet": "bg-violet-fg", "red": "bg-red-fg", "gray": "bg-gray-fg"} %}
+
+{#- As etiquetas de uma conversa (a lista e o painel). `limite`: as primeiras, e "+n" as outras. #}
+{% macro tag_badges(tags, limite=none) -%}
+{%- set shown = tags[:limite] if limite else tags %}
+{%- for tag in shown %}{{ badge(tag.name, tag.color) }}{% endfor %}
+{%- if tags | length > shown | length %}<span class="text-xs text-muted" title="{{ tags[shown | length:] | map(attribute='name') | join(', ') }}">+{{ tags | length - shown | length }}</span>{% endif %}
+{%- endmacro %}
 
 {#- A foto do contato ou do grupo, quando a ponte achou; senão a inicial (ou o ícone do grupo). #}
 {% macro chat_avatar(item, size="size-10", icon_size="size-5") -%}
@@ -43,6 +55,9 @@
           </span>
           {%- endif %}
         </span>
+        {%- if row.tags %}
+        <span class="mt-1 flex items-center gap-1 overflow-hidden">{{ tag_badges(row.tags, 3) }}</span>
+        {%- endif %}
       </span>
     </a>
     <div class="absolute top-1/2 right-2 flex -translate-y-1/2 items-center">
@@ -435,6 +450,20 @@
       <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("whatsapp.contato.enviar") }}</button>
     </div>
   </form>
+</dialog>
+{%- endmacro %}
+
+{#- A janela "Gerenciar etiquetas" do número (o filtro das etiquetas e o painel abrem; só os
+    responsáveis): o conteúdo é o whatsapp/_etiquetas.html. #}
+{% macro tags_dialog() -%}
+<dialog id="etiquetas" aria-labelledby="etiquetas-titulo" class="m-auto w-full max-w-xl rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+  <div class="flex max-h-[85dvh] flex-col">
+    <div class="flex items-center border-b border-border px-4 py-3">
+      <h2 id="etiquetas-titulo" class="flex-1 font-semibold">{{ t("whatsapp.etiquetas.gerenciar") }}</h2>
+      <button type="button" data-fecha-dialogo class="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.etiquetas.fechar') }}">{{ icon("x", "size-4") }}</button>
+    </div>
+    {% include "whatsapp/_etiquetas.html" %}
+  </div>
 </dialog>
 {%- endmacro %}
 

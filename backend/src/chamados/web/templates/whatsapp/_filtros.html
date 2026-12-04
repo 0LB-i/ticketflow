@@ -1,6 +1,8 @@
-{#- As abas Todas e Não lidas da lista (no index.html; voltam no _trecho.html, porque o endereço
-    delas leva a conversa aberta). -#}
+{#- As abas Todas e Não lidas da lista e o filtro por etiqueta (no index.html; voltam no
+    _trecho.html, porque o endereço delas leva a conversa aberta). A etiqueta é uma aba a mais
+    (`filtro` com o id dela), como as listas do WhatsApp. -#}
 {%- from "_icons.html" import icon %}
+{%- from "whatsapp/_macros.html" import TAG_SWATCHES %}
     {%- if channel %}
     <nav id="filtros-whatsapp" aria-label="{{ t('whatsapp.filtros') }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
       {%- for key in ("todas", "nao_lidas") %}
@@ -15,5 +17,33 @@
         {%- if current %}{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4") }}<span class="sr-only">{{ t("whatsapp.ordem." ~ ordem) }}</span>{% endif -%}
       </a>
       {%- endfor %}
+      {#- As etiquetas do número: escolher uma filtra a lista; de novo, inverte a ordem. O
+          responsável pelo número também as gerencia daqui (a janela fica no index.html). #}
+      {%- if etiquetas or manager %}
+      <details data-menu class="relative min-w-0 flex-1">
+        <summary class="flex w-full cursor-pointer list-none items-center justify-center gap-1 rounded-full px-3 py-1.5 text-sm font-medium {{ 'bg-primary-subtle text-primary' if etiqueta else 'bg-surface-raised text-muted hover:text-fg' }} [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.etiquetas.filtrar') }}">
+          {%- if etiqueta %}<span class="size-2.5 shrink-0 rounded-full {{ TAG_SWATCHES[etiqueta.color] }}" aria-hidden="true"></span><span class="truncate">{{ etiqueta.name }}</span>{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4 shrink-0") }}
+          {%- else %}{{ icon("tag", "size-4 shrink-0") }}<span class="truncate">{{ t("whatsapp.etiquetas.titulo") }}</span>{% endif %}
+        </summary>
+        <div role="menu" class="absolute top-full right-0 z-20 mt-1 flex max-h-80 min-w-52 flex-col overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-lg">
+          {%- for e in etiquetas %}
+          {%- set current = etiqueta and etiqueta.id == e.id %}
+          {%- set next_order = ("antigas" if ordem == "recentes" else "recentes") if current else ordem %}
+          {%- set query = "?filtro=" ~ e.public_id ~ "&ordem=" ~ next_order ~ busca %}
+          {%- set url = ("/whatsapp/conversa/" ~ chat.public_id ~ query) if chat else ("/whatsapp" ~ query ~ "&numero=" ~ channel.public_id) %}
+          <a href="{{ url }}" role="menuitem" class="flex items-center gap-3 rounded px-3 py-2 text-sm {{ 'bg-primary-subtle text-primary' if current else 'hover:bg-surface-raised' }}"{% if current %} aria-current="page" title="{{ t('whatsapp.ordem.' ~ ordem) }}"{% endif %}>
+            <span class="size-3 shrink-0 rounded-full {{ TAG_SWATCHES[e.color] }}" aria-hidden="true"></span>
+            <span class="min-w-0 flex-1 truncate">{{ e.name }}</span>
+            {%- if current %}{{ icon("arrow-down" if ordem == "recentes" else "arrow-up", "size-4 shrink-0") }}{% endif %}
+          </a>
+          {%- else %}
+          <p class="px-3 py-2 text-sm text-muted">{{ t("whatsapp.etiquetas.nenhumaCriada") }}</p>
+          {%- endfor %}
+          {%- if manager %}
+          <button type="button" role="menuitem" data-abre-dialogo="etiquetas" class="mt-1 flex items-center gap-3 rounded border-t border-border px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4 text-primary") }}{{ t("whatsapp.etiquetas.gerenciar") }}</button>
+          {%- endif %}
+        </div>
+      </details>
+      {%- endif %}
     </nav>
     {%- endif %}

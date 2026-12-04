@@ -293,6 +293,16 @@ EN: dict[str, str] = {
     "Só os responsáveis pelo número escolhem o cliente da conversa.": (
         "Only the number's managers choose the conversation's client."
     ),
+    "Só os responsáveis pelo número criam, editam e apagam etiquetas.": (
+        "Only the number's managers create, edit and delete labels."
+    ),
+    "Informe o nome da etiqueta.": "Enter the label name.",
+    "O nome da etiqueta passou do limite de 40 caracteres.": (
+        "The label name is over the 40-character limit."
+    ),
+    "Já existe uma etiqueta com este nome.": "A label with this name already exists.",
+    "Escolha uma das cores.": "Choose one of the colors.",
+    "Etiqueta não encontrada.": "Label not found.",
     "A mensagem não saiu: ela cita o que não é do cliente desta conversa. Tire e mande de novo:": (
         "The message was not sent: it mentions what doesn't belong to this conversation's client. "
         "Remove it and send again:"

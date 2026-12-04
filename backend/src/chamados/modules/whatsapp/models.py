@@ -180,6 +180,46 @@ class WhatsAppPin(Base):
     position: Mapped[int] = mapped_column(Integer)
 
 
+TAG_COLORS = ("green", "teal", "blue", "violet", "red", "gray")
+
+
+class WhatsAppTag(Base):
+    """Etiqueta das conversas de um número (só no TicketFlow, não no WhatsApp): a mesma para todos
+    que atendem o número. Só os responsáveis pelo número criam, editam e apagam."""
+
+    __tablename__ = "whatsapp_tags"
+    __table_args__ = (
+        CheckConstraint("length(name) BETWEEN 1 AND 40", name="name"),
+        CheckConstraint(f"color IN {TAG_COLORS}", name="color"),
+        # O nome não se repete no número (sem diferença de maiúsculas).
+        Index(
+            "whatsapp_tags_channel_name_key", "channel_id", func.lower(text("name")), unique=True
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    public_id: Mapped[uuid.UUID] = mapped_column(
+        UUID, unique=True, server_default=text("gen_random_uuid()")
+    )
+    channel_id: Mapped[int] = mapped_column(ForeignKey("whatsapp_channels.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    color: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WhatsAppChatTag(Base):
+    """As etiquetas de cada conversa (qualquer pessoa que atende o número põe e tira)."""
+
+    __tablename__ = "whatsapp_chat_tags"
+
+    chat_id: Mapped[int] = mapped_column(
+        ForeignKey("whatsapp_chats.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag_id: Mapped[int] = mapped_column(
+        ForeignKey("whatsapp_tags.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class WhatsAppMessage(Base):
     """Mensagem de uma conversa. `wa_id` é o id do WhatsApp (o das enviadas daqui é gerado pelo
     TicketFlow antes do envio, e a cópia que a ponte devolve é ignorada pelo índice único).

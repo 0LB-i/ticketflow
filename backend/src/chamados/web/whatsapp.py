@@ -1,12 +1,13 @@
-"""Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do
-WhatsApp Web, com as abas Todas e Não lidas (clicar de novo na aba aberta inverte a ordem), as
-conversas fixadas de cada pessoa (no topo, na ordem que ela arrasta), a busca (a do topo da
-tela, aqui só no WhatsApp: conversas pelo nome ou número e mensagens pelo texto), as fotos dos
-contatos e dos grupos, o envio de texto, de arquivos (respondendo a uma mensagem), de contatos e
-da localização, encaminhar para outras conversas do número, apagar para todos, editar e os ticks. A
-conversa aberta e a lista se atualizam pelos avisos do banco (SSE, `GET /whatsapp/eventos`,
-`modules/whatsapp/push`), com uma reserva a cada 60 s: a conversa pela `versao` e a lista pela
-impressão (`lista`), 204 sem mudança. As regras ficam em `modules/whatsapp/service`.
+"""Chat do WhatsApp (/whatsapp): as conversas dos números dos grupos da pessoa, no jeito do WhatsApp
+Web, com as abas Todas e Não lidas e o filtro por etiqueta (clicar de novo na aba aberta inverte a
+ordem), as etiquetas de cada número (só no TicketFlow), as conversas fixadas de cada pessoa (no
+topo, na ordem que ela arrasta), a busca (a do topo da tela, aqui só no WhatsApp: conversas pelo
+nome ou número e mensagens pelo texto), as fotos dos contatos e dos grupos, o envio de texto, de
+arquivos (respondendo a uma mensagem), de contatos e da localização, encaminhar para outras
+conversas do número, apagar para todos, editar e os ticks. A conversa aberta e a lista se atualizam
+pelos avisos do banco (SSE, `GET /whatsapp/eventos`, `modules/whatsapp/push`), com uma reserva a
+cada 60 s: a conversa pela `versao` e a lista pela impressão (`lista`), 204 sem mudança. As regras
+ficam em `modules/whatsapp/service`.
 """
 
 import hashlib
@@ -184,7 +185,12 @@ ORDERS = ("recentes", "antigas")
 
 
 def _filter(value: str | None) -> str:
-    return value if value in FILTERS else "todas"
+    """A aba da lista: Todas, Não lidas ou uma etiqueta (o id dela; `_render` confere que é do
+    número)."""
+    if value in FILTERS:
+        return value
+    tag = _uuid(value)
+    return str(tag) if tag else "todas"
 
 
 def _order(value: str | None) -> str:
@@ -262,6 +268,12 @@ async def _render(
             channel = next((c for c in channels if c.id == chat.channel_id), None)
         elif channels:
             channel = next((c for c in channels if c.public_id == channel_id), channels[0])
+    # As etiquetas do número (o filtro das abas). A etiqueta de outro número, ou apagada, vale
+    # como Todas.
+    tags = list(await service.tags(db, channel.id)) if channel else []
+    tag = next((t for t in tags if str(t.public_id) == filtro), None)
+    if filtro not in FILTERS and tag is None:
+        filtro = "todas"
     # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas. Sem a lista na
     # resposta, ela se atualiza na hora (o número de não lidas dela e o da aba WhatsApp). A
     # pré-carga (o mouse parado sobre a conversa na lista, PRELOADED) não marca: quem a usa, ao
@@ -295,12 +307,16 @@ async def _render(
         "when": labels.when,
         "contact_label": contact_label,
         "chat_label": chat_label,
+        "etiquetas": tags,
+        "etiqueta": tag,
     }
     if chat is not None and only_chat:
         response = page.render(
             "whatsapp/_trecho.html",
             status_code=status_code,
             **screen,
+            # O "Gerenciar etiquetas" do filtro (whatsapp/_filtros.html), só dos responsáveis.
+            manager=await service.is_manager(db, page.auth.actor.user_id, chat.channel_id),
             **await _conversation(page, db, chat, messages, draft, error),
         )
         if list_changed:
@@ -316,6 +332,7 @@ async def _render(
         unread=unread,
         oldest_first=oldest_first,
         search=search,
+        tag=tag.id if tag else None,
     )
     found = await service.search_messages(db, channel, q) if channel and q else []
     csrf = page.request.cookies.get(cookie_names(page.request.app.state.settings).csrf, "")
@@ -337,6 +354,7 @@ async def _render(
             oldest_first=oldest_first,
             search=search,
             only=changed,
+            tag=tag.id if tag else None,
         )
         if channel and changed != []
         else []
@@ -619,6 +637,8 @@ async def _panel(
         phone_clients=active if phone else [],
         tickets=await _client_tickets(page, db, clients),
         tickets_shown=TICKETS_SHOWN,
+        etiquetas=await service.tags(db, chat.channel_id),
+        chat_etiquetas=(await service.chat_tags(db, [chat.id])).get(chat.id, []),
         pinned=await service.is_pinned(db, page.auth.actor.user_id, chat),
         photos=await service.media_messages(db, chat, ("image",), 4),
         ok=ok,
@@ -813,6 +833,92 @@ async def chat_client(
             page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="cliente"
         )
     return await _panel(page, db, bridge, chat, ok=page.t("whatsapp.painel.clienteSalvo"))
+
+
+@router.post(URL + "/conversa/{chat_id}/etiquetas")
+async def chat_tags(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    etiquetas: Annotated[list[str] | None, Form()] = None,
+) -> HTMLResponse:
+    """As etiquetas da conversa (qualquer pessoa que atende o número): as marcadas no painel."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    ids = [i for i in (_uuid(e) for e in etiquetas or []) if i is not None]
+    changed = await service.set_chat_tags(db, chat, ids)
+    return await _panel(
+        page, db, bridge, chat, ok=page.t("whatsapp.etiquetas.salvas"), changed=changed
+    )
+
+
+# As etiquetas do número (a janela "Gerenciar etiquetas", só dos responsáveis): cada ação devolve
+# o conteúdo da janela de novo (whatsapp/_etiquetas.html), como as mensagens rápidas.
+
+
+async def _tags_dialog(
+    page: LoggedPage,
+    db: DB,
+    channel: WhatsAppChannel,
+    *,
+    ok: str | None = None,
+    error: str | None = None,
+    draft: dict[str, str] | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    return page.render(
+        "whatsapp/_etiquetas.html",
+        status_code=status_code,
+        channel=channel,
+        etiquetas=await service.tags(db, channel.id),
+        tg_ok=ok,
+        tg_error=error,
+        tg_draft=draft or {},
+    )
+
+
+@router.post(URL + "/etiquetas")
+async def save_tag(
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    numero: Field = "",
+    id: Field = "",
+    nome: Field = "",
+    cor: Field = "",
+) -> HTMLResponse:
+    """Cria a etiqueta do número (ou, com `id`, renomeia e troca a cor)."""
+    check_csrf(page, csrf_token)
+    channel = await service.tag_channel(db, page.auth.actor, _uuid(numero))
+    tag_id = (_uuid(id) or uuid.UUID(int=0)) if id else None
+    try:
+        await service.save_tag(db, page.auth, page.request, channel, nome, cor, tag_id)
+    except HTTPException as exc:
+        draft = {"id": id, "nome": nome, "cor": cor}
+        return await _tags_dialog(
+            page, db, channel, error=_error(page, exc), draft=draft, status_code=exc.status_code
+        )
+    return await _tags_dialog(page, db, channel, ok=page.t("whatsapp.etiquetas.salva"))
+
+
+@router.post(URL + "/etiquetas/{tag_id}/apagar")
+async def delete_tag(
+    tag_id: str, page: LoggedPageDep, db: DB, csrf_token: Field = "", numero: Field = ""
+) -> HTMLResponse:
+    """Apaga a etiqueta do número: sai de todas as conversas."""
+    check_csrf(page, csrf_token)
+    channel = await service.tag_channel(db, page.auth.actor, _uuid(numero))
+    try:
+        await service.delete_tag(
+            db, page.auth, page.request, channel, _uuid(tag_id) or uuid.UUID(int=0)
+        )
+    except HTTPException as exc:
+        return await _tags_dialog(
+            page, db, channel, error=_error(page, exc), status_code=exc.status_code
+        )
+    return await _tags_dialog(page, db, channel, ok=page.t("whatsapp.etiquetas.apagada"))
 
 
 @router.post(URL + "/conversa/{chat_id}/grupo/nome")

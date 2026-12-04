@@ -1234,6 +1234,20 @@ document.addEventListener('close', (e) => {
   if (form) limparFormRapida(form)
 }, true)
 
+// A janela das etiquetas: depois de criar, mudar ou apagar uma (data-etiquetas-mudaram), fechar
+// recarrega a página, para o filtro das abas, a lista e o painel mostrarem as etiquetas de agora.
+// Sem mudança, fechar só tira o aviso.
+document.addEventListener('htmx:afterSwap', (e) => {
+  if (e.detail.target?.id !== 'etiquetas-conteudo') return
+  const janela = document.getElementById('etiquetas')
+  if (janela?.querySelector('[data-etiquetas-mudaram]')) janela.dataset.mudou = '1'
+})
+document.addEventListener('close', (e) => {
+  if (e.target.id !== 'etiquetas') return
+  if (e.target.dataset.mudou) location.reload()
+  else e.target.querySelectorAll('[data-etiqueta-aviso]').forEach((aviso) => aviso.remove())
+}, true)
+
 // Encaminhar (WhatsApp): o campo da janela filtra as conversas pelo nome ou número; as marcadas
 // continuam marcadas mesmo escondidas. O mesmo filtra os participantes do grupo no painel.
 // Um telefone digitado (+55 11 9…, (11) 9…) vale pelos dígitos, como quer que a tela o mostre.
@@ -1351,8 +1365,9 @@ const rolagem = {}
 document.addEventListener('htmx:beforeSwap', (e) => {
   const alvo = e.detail.target
   if (!alvo) return
-  // O erro da janela das mensagens rápidas (atalho repetido, por exemplo) aparece nela.
-  if (alvo.id === 'rapidas-conteudo' && e.detail.xhr.status === 422) {
+  // O erro da janela das mensagens rápidas (atalho repetido, por exemplo) e o da das etiquetas
+  // (nome repetido) aparecem nelas.
+  if (['rapidas-conteudo', 'etiquetas-conteudo'].includes(alvo.id) && e.detail.xhr.status === 422) {
     e.detail.shouldSwap = true
     e.detail.isError = false
   }

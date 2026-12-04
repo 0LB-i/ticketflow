@@ -10,7 +10,7 @@
     atualiza (HX-Trigger). Com erro, o campo (`editing`) volta aberto. -#}
 {% from "_ui.html" import alert, badge, button_class, status_badge with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import chat_avatar with context %}
+{% from "whatsapp/_macros.html" import chat_avatar, tag_badges, TAG_SWATCHES with context %}
 {%- set base = "/whatsapp/conversa/" ~ chat.public_id %}
 {%- set swap = 'hx-target="#painel" hx-swap="outerHTML"' %}
 
@@ -127,6 +127,32 @@
         {%- endif %}
         {%- endcall %}
         {%- else %}{{ nomes_clientes }}{% endif -%}
+      </dd></div>
+      {#- As etiquetas da conversa (só no TicketFlow): qualquer pessoa que atende o número põe e
+          tira; o responsável cria as etiquetas do número (a janela fica no index.html). #}
+      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.etiquetas.titulo") }}:</dt><dd class="min-w-0 flex-1">
+        {%- if etiquetas %}
+        {%- call(parte) editavel("etiquetas", base ~ "/etiquetas", t("whatsapp.etiquetas.trocar")) %}
+        {%- if parte == "ver" %}<span class="flex min-w-0 flex-wrap items-center gap-1">{{ tag_badges(chat_etiquetas) if chat_etiquetas else t("whatsapp.etiquetas.semEtiqueta") }}</span>
+        {%- else %}
+        <fieldset class="flex flex-col gap-1">
+          <legend class="sr-only">{{ t("whatsapp.etiquetas.titulo") }}</legend>
+          {%- set marcadas = chat_etiquetas | map(attribute="id") | list %}
+          {%- for e in etiquetas %}
+          <label class="flex cursor-pointer items-center gap-2 rounded px-1 py-1 hover:bg-surface-raised">
+            <input type="checkbox" name="etiquetas" value="{{ e.public_id }}"{% if e.id in marcadas %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+            <span class="size-3 shrink-0 rounded-full {{ TAG_SWATCHES[e.color] }}" aria-hidden="true"></span>
+            <span class="min-w-0 truncate">{{ e.name }}</span>
+          </label>
+          {%- endfor %}
+        </fieldset>
+        {%- if manager %}<button type="button" data-abre-dialogo="etiquetas" class="self-start text-sm font-medium text-primary hover:underline">{{ t("whatsapp.etiquetas.gerenciar") }}</button>{% endif %}
+        {%- endif %}
+        {%- endcall %}
+        {%- else %}
+        <span class="text-muted">{{ t("whatsapp.etiquetas.nenhumaCriada") }}</span>
+        {%- if manager %} <button type="button" data-abre-dialogo="etiquetas" class="font-medium text-primary hover:underline">{{ t("whatsapp.etiquetas.criarAgora") }}</button>{% endif %}
+        {%- endif -%}
       </dd></div>
       <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.mensagens") }}:</dt><dd class="min-w-0">{{ t("whatsapp.painel.mensagensDesde", n=info.messages, dia=day(info.first_at)) if info.first_at else info.messages }}</dd></div>
     </dl>

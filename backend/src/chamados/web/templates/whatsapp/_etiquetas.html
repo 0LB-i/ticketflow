@@ -1,0 +1,60 @@
+{#- O conteúdo da janela "Gerenciar etiquetas" (web/whatsapp.py, só os responsáveis pelo número):
+    o formulário de criar e, embaixo, cada etiqueta do número, que se renomeia, troca de cor ou
+    apaga ali mesmo. Cada ação troca este conteúdo inteiro; `data-etiquetas-mudaram` faz a página
+    recarregar ao fechar a janela (static/js/whatsapp.js), para o filtro e o painel mostrarem as
+    etiquetas novas. -#}
+{% from "_ui.html" import alert, button_class with context %}
+{% from "_icons.html" import icon %}
+{% from "whatsapp/_macros.html" import TAG_SWATCHES %}
+{%- set draft = tg_draft or {} %}
+{%- set swap = 'hx-target="#etiquetas-conteudo" hx-swap="outerHTML"' %}
+
+{#- Os campos de uma etiqueta: o nome e as cores (bolinhas). #}
+{% macro tag_fields(nome, cor, rotulo) -%}
+<input type="text" name="nome" value="{{ nome }}" maxlength="40" required autocomplete="off" aria-label="{{ rotulo }}" placeholder="{{ t('whatsapp.etiquetas.nomeExemplo') }}" class="h-9 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+<span role="radiogroup" aria-label="{{ t('whatsapp.etiquetas.cor') }}" class="flex shrink-0 items-center gap-1">
+  {%- for key, swatch in TAG_SWATCHES.items() %}
+  <label class="inline-flex cursor-pointer rounded-full p-0.5 hover:bg-surface-raised" title="{{ t('whatsapp.etiquetas.cores.' ~ key) }}">
+    <input type="radio" name="cor" value="{{ key }}" required{% if cor == key %} checked{% endif %} class="peer sr-only">
+    <span class="size-5 rounded-full {{ swatch }} ring-offset-2 ring-offset-surface peer-checked:ring-2 peer-checked:ring-fg peer-focus-visible:outline-2 peer-focus-visible:outline-focus"></span>
+    <span class="sr-only">{{ t("whatsapp.etiquetas.cores." ~ key) }}</span>
+  </label>
+  {%- endfor %}
+</span>
+{%- endmacro %}
+
+<div id="etiquetas-conteudo" class="flex min-h-0 flex-1 flex-col"{% if tg_ok %} data-etiquetas-mudaram{% endif %}>
+  <div class="flex flex-col gap-3 border-b border-border px-4 py-3">
+    {%- if tg_error or tg_ok %}<div data-etiqueta-aviso>{{ alert(tg_error) if tg_error else alert(tg_ok, "success") }}</div>{% endif %}
+    {%- set novo = draft if not draft.id else {} %}
+    <form method="post" action="/whatsapp/etiquetas" hx-post="/whatsapp/etiquetas" {{ swap | safe }} class="flex items-center gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="numero" value="{{ channel.public_id }}">
+      {{ tag_fields(novo.nome or "", novo.cor or "green", t("whatsapp.etiquetas.nova")) }}
+      <button type="submit" class="{{ button_class('primary', 'sm') }} shrink-0">{{ t("whatsapp.etiquetas.criar") }}</button>
+    </form>
+  </div>
+  {%- if etiquetas %}
+  <ul class="max-h-96 shrink-0 divide-y divide-border overflow-y-auto">
+    {%- for e in etiquetas %}
+    {%- set editando = draft.id == e.public_id | string %}
+    <li class="flex items-center gap-2 px-4 py-2">
+      <form method="post" action="/whatsapp/etiquetas" hx-post="/whatsapp/etiquetas" {{ swap | safe }} class="flex min-w-0 flex-1 items-center gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="numero" value="{{ channel.public_id }}">
+        <input type="hidden" name="id" value="{{ e.public_id }}">
+        {{ tag_fields(draft.nome if editando else e.name, draft.cor if editando else e.color, t("whatsapp.etiquetas.nome")) }}
+        <button type="submit" class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" title="{{ t('whatsapp.etiquetas.salvar') }}" aria-label="{{ t('whatsapp.etiquetas.salvar') }} {{ e.name }}">{{ icon("check", "size-4") }}</button>
+      </form>
+      <form method="post" action="/whatsapp/etiquetas/{{ e.public_id }}/apagar" hx-post="/whatsapp/etiquetas/{{ e.public_id }}/apagar" {{ swap | safe }} hx-confirm="{{ t('whatsapp.etiquetas.confirmarApagar', nome=e.name) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="numero" value="{{ channel.public_id }}">
+        <button type="submit" class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-danger hover:bg-surface-raised" title="{{ t('whatsapp.etiquetas.apagar') }}" aria-label="{{ t('whatsapp.etiquetas.apagar') }} {{ e.name }}">{{ icon("trash", "size-4") }}</button>
+      </form>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <p class="px-4 py-3 text-sm text-muted">{{ t("whatsapp.etiquetas.nenhumaCriada") }}</p>
+  {%- endif %}
+</div>

@@ -1211,6 +1211,35 @@
       "buscando": "Buscando a localização…",
       "erro": "Não foi possível obter a localização. Confira se o navegador tem permissão para usá-la."
     },
+    "etiquetas": {
+      "titulo": "Etiquetas",
+      "filtrar": "Filtrar por etiqueta",
+      "gerenciar": "Gerenciar etiquetas",
+      "fechar": "Fechar",
+      "nova": "Nome da etiqueta nova",
+      "nome": "Nome da etiqueta",
+      "nomeExemplo": "Ex.: Orçamento",
+      "cor": "Cor",
+      "cores": {
+        "green": "Verde",
+        "teal": "Verde-água",
+        "blue": "Azul",
+        "violet": "Roxo",
+        "red": "Vermelho",
+        "gray": "Cinza"
+      },
+      "criar": "Criar",
+      "salvar": "Salvar",
+      "apagar": "Apagar",
+      "confirmarApagar": "Apagar a etiqueta \"{nome}\"? Ela sai de todas as conversas.",
+      "salva": "Etiqueta salva.",
+      "apagada": "Etiqueta apagada.",
+      "salvas": "Etiquetas da conversa salvas.",
+      "trocar": "Trocar as etiquetas",
+      "semEtiqueta": "Nenhuma",
+      "nenhumaCriada": "Este número ainda não tem etiquetas.",
+      "criarAgora": "Criar etiquetas"
+    },
     "rapidas": {
       "titulo": "Mensagens rápidas",
       "atalho": "Atalho",

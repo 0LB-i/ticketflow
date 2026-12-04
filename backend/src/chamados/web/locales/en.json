@@ -1211,6 +1211,35 @@
       "buscando": "Getting the location…",
       "erro": "Could not get the location. Check that the browser is allowed to use it."
     },
+    "etiquetas": {
+      "titulo": "Labels",
+      "filtrar": "Filter by label",
+      "gerenciar": "Manage labels",
+      "fechar": "Close",
+      "nova": "New label name",
+      "nome": "Label name",
+      "nomeExemplo": "E.g.: Quote",
+      "cor": "Color",
+      "cores": {
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "violet": "Purple",
+        "red": "Red",
+        "gray": "Gray"
+      },
+      "criar": "Create",
+      "salvar": "Save",
+      "apagar": "Delete",
+      "confirmarApagar": "Delete the label \"{nome}\"? It will be removed from every conversation.",
+      "salva": "Label saved.",
+      "apagada": "Label deleted.",
+      "salvas": "Conversation labels saved.",
+      "trocar": "Change the labels",
+      "semEtiqueta": "None",
+      "nenhumaCriada": "This number has no labels yet.",
+      "criarAgora": "Create labels"
+    },
     "rapidas": {
       "titulo": "Quick replies",
       "atalho": "Shortcut",

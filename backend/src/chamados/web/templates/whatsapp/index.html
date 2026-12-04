@@ -1,12 +1,12 @@
 {#- Chat do WhatsApp, no jeito do WhatsApp Web, ocupando a área inteira: as conversas à esquerda (com
-    as abas Todas e Não lidas; clicar de novo na aba aberta inverte a ordem; as fixadas da pessoa
+    as abas Todas e Não lidas e o filtro por etiqueta; clicar de novo na aba aberta inverte a ordem; as fixadas da pessoa
     no topo, na ordem que ela arrasta) e a conversa aberta à direita, com responder, copiar e
     encaminhar no menu de cada mensagem. A lista (#conversas) e as
     mensagens (#mensagens) se atualizam sozinhas (web/whatsapp.py); o campo de escrever fica fora
     delas, para não perder o que está sendo digitado. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import chat_avatar, chat_row, emoji_template, sources with context %}
+{% from "whatsapp/_macros.html" import chat_avatar, chat_row, emoji_template, sources, tags_dialog with context %}
 
 {% block title %}{{ chat and chat_label(chat) or t("whatsapp.titulo") }}{% endblock %}
 
@@ -99,6 +99,10 @@
   {% include "whatsapp/_conversa.html" %}
   {#- O painel lateral entra aqui (o nome da conversa no topo abre). #}
   <div id="painel" hidden></div>
+  {#- As etiquetas do número: só os responsáveis gerenciam (o filtro e o painel abrem a janela). #}
+  {%- if channel and manager %}
+  {{ tags_dialog() }}
+  {%- endif %}
   {{ emoji_template() }}
 </div>
 {% endblock %}
