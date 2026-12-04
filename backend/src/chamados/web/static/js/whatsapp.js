@@ -896,8 +896,9 @@ document.addEventListener('click', (e) => {
 })
 
 // A foto da mensagem abre na própria tela, na janela #ver-foto (com o Ctrl, ou o botão do meio, abre
-// numa aba nova, como um link). Lá, o zoom: a roda do mouse aproxima onde está o cursor, o clique na
-// foto aproxima (e volta), os botões e as teclas + - 0; aproximada, a foto arrasta. O clique fora
+// numa aba nova, como um link). Lá, o zoom: a roda do mouse aproxima pelo centro (a foto não anda
+// para os lados), o clique na foto aproxima onde clicou (e volta), os botões e as teclas + - 0;
+// aproximada, a foto arrasta. O clique fora
 // da foto fecha (apertado e solto no fundo, sem arrastar).
 const ZOOM_MIN = 1
 const ZOOM_MAX = 8
@@ -928,7 +929,7 @@ function mostrarZoom (animar) {
 // A roda só na janela (passive: false): no documento, toda rolagem da tela esperaria o JS.
 function rodaDaFoto (e) {
   e.preventDefault()
-  zoomPara(foto.escala * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY, false)
+  zoomPara(foto.escala * Math.exp(-e.deltaY * 0.0015), null, null, false)
 }
 
 // Muda o zoom mantendo parado o ponto da tela (px, py); sem ponto, o centro.
