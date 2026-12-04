@@ -26,7 +26,7 @@ Princípios, escolhas de tecnologia e arquitetura-alvo. Para o mapa do código c
 | Autenticação | E-mail e senha (Argon2id) + sessão no servidor; TOTP para MFA | A primeira instalação não tem diretório de contas; SSO fica para o futuro |
 | Interface web | Jinja2 + HTMX + Tailwind CSS (binário standalone, sem Node), JavaScript puro sem build | Telas renderizadas pelo próprio FastAPI, uma linguagem só. Ver [ADR 0011](adr/0011-interface-web-no-servidor.md) (substitui os ADRs 0007 e 0008, da SPA em Vue) |
 | Editor de texto | Tiptap gravando Markdown; exibição com `markdown-it-py` sem HTML bruto | Formatação sem o usuário saber Markdown (questão 4, decidida em 2026-10-10) |
-| Idiomas | Catálogos JSON das telas (`web/locales/`) e catálogo de mensagens da API (`core/i18n.py`); português e inglês | Idioma padrão nas Configurações; cada pessoa escolhe o seu |
+| Idiomas | Catálogos JSON das telas e dos relatórios (`core/locales/`) e catálogo de mensagens da API (`core/i18n.py`); português e inglês | Idioma padrão nas Configurações; cada pessoa escolhe o seu |
 | IA (futuro) | Cliente HTTP genérico no formato compatível com OpenAI | Sem acoplamento a provedor ou modelo. Ver [ADR 0004](adr/0004-ia-api-generica-e-assistiva.md) |
 | Gerência de pacotes | uv | Rápido, lockfile reprodutível |
 | Qualidade (backend) | ruff, mypy (strict), pytest com PostgreSQL real (16 e 17) | Ver [12.7](12-processo-de-desenvolvimento.md#127-estratégia-de-testes) |

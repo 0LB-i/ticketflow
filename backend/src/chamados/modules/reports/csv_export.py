@@ -9,6 +9,7 @@ import io
 from datetime import date, datetime
 from typing import Literal
 
+from chamados.core.catalog import catalog
 from chamados.core.i18n import Locale
 from chamados.modules.reports import builder
 from chamados.modules.reports.builder import (
@@ -36,27 +37,19 @@ FILE_NAMES: dict[Table, str] = {
     "tasks": "tarefas",
 }
 
+# Os textos próprios do CSV. Os nomes das medidas e os dias da semana são os da tela
+# (relatorios.medidas e relatorios.expedientes.dias, `_texts`); os daqui que têm o mesmo nome
+# valem no lugar deles (a mediana líquida e a reabertura: o cabeçalho ganha " (min)" ou é em %).
 TEXTS: dict[Locale, dict[str, str]] = {
     "pt-BR": {
         "person": "Pessoa",
         "client": "Cliente",
-        "hours": "Horas",
-        "overtime": "Horas extras",
-        "regular": "Horas no expediente",
-        "in_plan": "Horas no plano",
-        "excess": "Horas excedentes",
-        "discounted": "Horas descontadas",
-        "charged": "Horas a cobrar",
-        "tasks": "Tarefas",
-        "opened": "Chamados registrados",
-        "closed": "Chamados concluídos",
         "when": "Quando",
         "ticket": "Chamado",
         "title": "Título",
         "time": "Tempo",
         "outside": "Fora do expediente",
         "work_hours": "Expediente",
-        "days": "seg|ter|qua|qui|sex|sáb|dom",
         "minutes": "{column} (min)",
         "before": "{column}, antes",
         "change": "Variação de {column} (%)",
@@ -70,9 +63,6 @@ TEXTS: dict[Locale, dict[str, str]] = {
         "week": "Semana",
         "age": "Idade",
         "ages": "até 1 dia|1 a 3 dias|3 a 7 dias|mais de 7 dias",
-        "canceled": "Chamados cancelados",
-        "backlog": "Em aberto no fim",
-        "lead_time": "Mediana até a conclusão",
         "net_lead_time": "Mediana até a conclusão, líquida",
         "reopen_rate": "Reabertura (%)",
         "people": "Responsáveis",
@@ -88,23 +78,12 @@ TEXTS: dict[Locale, dict[str, str]] = {
     "en": {
         "person": "Person",
         "client": "Client",
-        "hours": "Hours",
-        "overtime": "Overtime",
-        "regular": "Regular hours",
-        "in_plan": "Hours within plan",
-        "excess": "Hours over plan",
-        "discounted": "Discounted hours",
-        "charged": "Hours to bill",
-        "tasks": "Tasks",
-        "opened": "Tickets opened",
-        "closed": "Tickets closed",
         "when": "When",
         "ticket": "Ticket",
         "title": "Title",
         "time": "Time",
         "outside": "Outside working hours",
         "work_hours": "Working hours",
-        "days": "Mon|Tue|Wed|Thu|Fri|Sat|Sun",
         "minutes": "{column} (min)",
         "before": "{column}, before",
         "change": "Change in {column} (%)",
@@ -118,9 +97,6 @@ TEXTS: dict[Locale, dict[str, str]] = {
         "week": "Week",
         "age": "Age",
         "ages": "up to 1 day|1 to 3 days|3 to 7 days|over 7 days",
-        "canceled": "Tickets canceled",
-        "backlog": "Open at the end",
-        "lead_time": "Median time to close",
         "net_lead_time": "Median time to close, net",
         "reopen_rate": "Reopened (%)",
         "people": "Assignees",
@@ -144,6 +120,11 @@ def _text(value: str) -> str:
     return f"'{value}" if value.startswith(FORMULA_START) else value
 
 
+def _texts(locale: Locale) -> dict[str, str]:
+    reports = catalog(locale)["relatorios"]
+    return {**reports["medidas"], "days": reports["expedientes"]["dias"], **TEXTS[locale]}
+
+
 def _hours(minutes: int | None, pt: bool) -> list[str | int]:
     """O tempo em horas decimais (para somar na planilha) e em minutos; sem ele, as duas vazias."""
     if minutes is None:
@@ -163,7 +144,7 @@ def _moment(value: datetime, pt: bool) -> str:
 
 
 def render(report: Report, table: Table, locale: Locale) -> bytes:
-    t = TEXTS[locale]
+    t = _texts(locale)
     pt = locale == "pt-BR"
 
     def time(key: str) -> list[str]:
@@ -240,7 +221,7 @@ def render_block(
     (CSV_COLUMNS: o chamado é o número e o título; os tempos, em horas e em minutos).
     `previous`: o bloco no período comparado; cada medida ganha o valor de antes e a variação
     (em %, ou em pontos nas porcentagens), as mesmas da tela (`builder.matching`)."""
-    t = TEXTS[locale]
+    t = _texts(locale)
     pt = locale == "pt-BR"
 
     rows: list[list[str | int]] = []
@@ -330,7 +311,7 @@ def render_block(
 def render_tickets(data: Facts, tickets: list[TicketFact], kind: str, locale: Locale) -> bytes:
     """Os chamados por trás de um número (detalhar): os de `kind` (opened, closed, canceled ou
     backlog), com as colunas de cada um (§14.5)."""
-    t = TEXTS[locale]
+    t = _texts(locale)
     pt = locale == "pt-BR"
 
     def timed(key: str) -> list[str]:

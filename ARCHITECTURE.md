@@ -78,6 +78,7 @@ chamados/
 ├── core/                peças sem domínio, usadas por todos os módulos
 │   ├── errors.py        respostas de erro RFC 9457, traduzidas pelo idioma da requisição
 │   ├── i18n.py          idiomas (pt-BR, en), Accept-Language e catálogo de mensagens
+│   ├── catalog.py       translate(): os textos das telas e dos relatórios, de core/locales/ (4.3)
 │   ├── permissions.py   catálogo de permissões, papéis, Actor e can()
 │   ├── text.py          texto dos formulários: optional_text() e required_text()
 │   ├── timezone.py      LOCAL_TZ: o fuso da máquina (TZ ou /etc/localtime; sem eles, UTC)
@@ -347,7 +348,6 @@ web/
 ├── errors.py            páginas de erro fora de /api (error.html), no lugar do JSON da API
 ├── formatting.py        datas, "há 3 dias", duração, tamanho e os campos de data e hora (fuso da máquina)
 ├── markdown.py          render_markdown(): markdown-it-py, sem HTML bruto (filtro `markdown`)
-├── i18n.py              translate(): os catálogos de web/locales/ (4.3)
 ├── palette.py           paleta derivada das 3 cores (4.2)
 ├── templating.py        ambiente Jinja2, static() (endereço com a data do arquivo) e CachedStaticFiles
 ├── locales/             pt-BR.json e en.json, com as mesmas chaves (4.3)
@@ -529,7 +529,7 @@ Os itens do menu lateral (`side_nav()` em `_ui.html`) aparecem conforme `page.ca
 
 ### 4.3 Idiomas
 
-- Os catálogos ficam em `web/locales/pt-BR.json` e `web/locales/en.json`, com **as mesmas chaves e os mesmos marcadores** (`{nome}`); o `tests/unidade/test_web_i18n.py` confere.
+- Os catálogos ficam em `core/locales/pt-BR.json` e `core/locales/en.json` (lidos por `core/catalog.py`), com **as mesmas chaves e os mesmos marcadores** (`{nome}`); o `tests/unidade/test_web_i18n.py` confere. Ficam em `core/` porque o CSV e o PDF da API (`modules/reports`) também usam os nomes das medidas, o "Expediente usado" e os dias da semana (`relatorios.*`); os textos só deles ficam em `TEXTS` (csv_export) e `HOURS_TEXTS` (model_pdf).
 - **Nenhum texto fixo** nos templates: tudo via `t("chave", nome=…)`. Sem a chave no idioma, vale o português; sem ela em nenhum, aparece a própria chave.
 - O idioma é o da pessoa ou o padrão do sistema (3.11). Datas e números são formatados no servidor (`web/formatting.py`); o fuso é o da máquina (`core/timezone.py`: o `TZ` do ambiente ou o `/etc/localtime`, lido ao subir), e a página o passa ao `chamado.js` em `<meta name="fuso">`.
 
@@ -662,7 +662,7 @@ O Claude Code nunca reinicia os serviços ([CLAUDE.md](CLAUDE.md)); na produçã
 **Nova tela** (3.11)
 1. Rota em `web/<área>.py` com `PageDep` ou `LoggedPageDep`, chamando a função da API ou o service (nenhuma regra na tela); router incluído em `web/__init__.py`. Se chama rota de administração da API, `requires(P.X)`.
 2. Template em `web/templates/<área>/`, estendendo `app.html` (com menu) ou `card.html`; só os macros de `_ui.html` e tokens de cor. Campos de um modo que não está em uso vão num `<fieldset disabled>`.
-3. Textos em `web/locales/pt-BR.json` **e** `en.json`.
+3. Textos em `core/locales/pt-BR.json` **e** `en.json`.
 4. Classes novas do Tailwind: `scripts/css.sh` (ou o `ticketflow-css.service`) gera o `app.css` de novo.
 5. Teste em `tests/telas/test_web_<área>.py`, conferindo o HTML, os redirecionamentos e as permissões (inclusive quem tenta entrar sem a permissão).
 

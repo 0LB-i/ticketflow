@@ -1,4 +1,4 @@
-"""Catálogos de idioma das telas do servidor (web/locales/)."""
+"""Catálogos de idioma das telas do servidor (core/locales/)."""
 
 import json
 import os
@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from chamados.web import i18n
-from chamados.web.i18n import LOCALES_DIR, translate
+from chamados.core import catalog as i18n
+from chamados.core.catalog import LOCALES_DIR, translate
 
 
 def _flatten(obj: dict[str, Any], prefix: str = "") -> dict[str, list[str]]:

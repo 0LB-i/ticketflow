@@ -54,7 +54,7 @@ Uma tarefa só fica `feito` quando:
 - [ ] **Testes de permissão** para qualquer endpoint novo ou alterado
 - [ ] Migração Alembic reversível (`downgrade`) e compatível com a versão anterior da aplicação
 - [ ] OpenAPI atualizada (campos novos aditivos; mudança incompatível só em `/api/v2`)
-- [ ] Textos das telas em `web/locales/`, em português **e** inglês, sem texto fixo no código; mensagens de erro novas da API no catálogo de `core/i18n.py`
+- [ ] Textos das telas em `core/locales/`, em português **e** inglês, sem texto fixo no código; mensagens de erro novas da API no catálogo de `core/i18n.py`
 - [ ] Acessibilidade verificada: navegação por teclado, foco visível, rótulos
 - [ ] Documentação em `docs/` atualizada quando a regra de negócio mudou; [ARCHITECTURE.md](../ARCHITECTURE.md) atualizado quando a estrutura mudou (módulo, camada ou regra nova)
 - [ ] **Revisão:** sem um segundo desenvolvedor, a mudança passa pelo `/code-review` do Claude Code; mudanças em login, permissões ou anexos passam também pelo `/security-review`

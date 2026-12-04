@@ -1,7 +1,8 @@
-"""Textos das telas do servidor, nos dois idiomas (pt-BR e en).
+"""Textos das telas do servidor e dos relatórios em CSV e PDF, nos dois idiomas (pt-BR e en).
 
-Os catálogos ficam em `web/locales/` (`pt-BR.json` e `en.json`), com as mesmas chaves e os
-mesmos marcadores nos dois idiomas (tests/test_web_i18n.py).
+Os catálogos ficam em `core/locales/` (`pt-BR.json` e `en.json`), com as mesmas chaves e os
+mesmos marcadores nos dois idiomas (tests/unidade/test_web_i18n.py). Ficam em core/, e não em
+web/, porque os relatórios (modules/reports) também os usam.
 """
 
 import json

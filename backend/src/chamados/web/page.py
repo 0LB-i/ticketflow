@@ -12,6 +12,7 @@ from urllib.parse import urlencode, urlsplit
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from chamados.core.catalog import translate
 from chamados.core.i18n import LOCALES
 from chamados.core.i18n import translate as translate_api
 from chamados.core.permissions import CLIENT_ROLE, P, can, effective_permissions
@@ -21,7 +22,6 @@ from chamados.modules.identity.deps import Auth, SettingsDep, session_auth
 from chamados.modules.identity.sessions import cookie_names, csrf_ok, load_session
 from chamados.modules.system.router import Branding, load_branding
 from chamados.web.formatting import format_ago, format_datetime, format_duration, format_size
-from chamados.web.i18n import translate
 from chamados.web.palette import bubble_stylesheet, stylesheet
 from chamados.web.templating import templates
 

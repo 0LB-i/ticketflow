@@ -4,8 +4,8 @@
 O desenho recebe os textos prontos, já traduzidos e formatados por quem chama (a tela,
 web/reports_downloads.py, que é quem sabe o idioma e o formato das horas). A exceção é o PDF da
 API (`GET /reports/pdf`), que não passa pela tela: `render_hours` monta os blocos fixos dele a
-partir do `service.build`, com os textos de `HOURS_TEXTS` (os módulos não dependem de web/, onde
-estão os catálogos da tela). Os gráficos são desenhados no próprio ReportLab, em vetor, como os
+partir do `service.build`, com os textos de `HOURS_TEXTS` e os do catálogo da tela
+(core/locales). Os gráficos são desenhados no próprio ReportLab, em vetor, como os
 da tela e com as mesmas cores de série do modo claro (`Series`, web/palette.py). A fonte é a
 Liberation Sans, que vem junto (fonts/), sem pacotes do sistema. A página é A4 em pé; o rodapé
 de cada uma, com o número dela, vem em `Page`.
@@ -42,6 +42,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from chamados.core.catalog import catalog, translate
 from chamados.core.i18n import Locale
 from chamados.modules.reports.schemas import Report
 from chamados.modules.reports.service import TZ, Filters, ScheduleUse, describe_use
@@ -508,9 +509,8 @@ def _heading(logo: bytes | None, width: float, company: list[str] | None = None)
 
 # --- O PDF da API (§14.7) --------------------------------------------------------------------
 
-# Os textos do PDF da API, no idioma do `locale` (ou do Accept-Language). Ficam aqui, e não nos
-# catálogos da tela (web/locales), porque os módulos não dependem de web/; são poucos e só deste
-# PDF.
+# Os textos próprios do PDF da API, no idioma do `locale` (ou do Accept-Language). Os nomes das
+# medidas, o "Expediente usado" e os dias da semana são os da tela (core/locales: relatorios.*).
 HOURS_TEXTS: dict[Locale, dict[str, str]] = {
     "pt-BR": {
         "title": "Relatório de horas",
@@ -525,11 +525,6 @@ HOURS_TEXTS: dict[Locale, dict[str, str]] = {
         "generated": "Gerado em {when}",
         "page": "Página {n} de {total}",
         "continued": "{titulo} (continuação)",
-        "hours": "Horas",
-        "overtime": "Horas extras",
-        "tasks": "Tarefas",
-        "opened": "Chamados registrados",
-        "closed": "Chamados concluídos",
         "by_person": "Por pessoa",
         "by_client": "Por cliente",
         "overtime_tasks": "Tarefas fora do expediente",
@@ -540,7 +535,6 @@ HOURS_TEXTS: dict[Locale, dict[str, str]] = {
         "outside": "Fora do expediente",
         "empty": "Nada no período.",
         "cut": "Mostrando as {n} primeiras de {total} tarefas. O CSV traz todas.",
-        "weekdays": "seg,ter,qua,qui,sex,sáb,dom",
     },
     "en": {
         "title": "Hours report",
@@ -555,11 +549,6 @@ HOURS_TEXTS: dict[Locale, dict[str, str]] = {
         "generated": "Generated on {when}",
         "page": "Page {n} of {total}",
         "continued": "{titulo} (continued)",
-        "hours": "Hours",
-        "overtime": "Overtime",
-        "tasks": "Tasks",
-        "opened": "Tickets opened",
-        "closed": "Tickets closed",
         "by_person": "By person",
         "by_client": "By client",
         "overtime_tasks": "Tasks outside working hours",
@@ -570,35 +559,6 @@ HOURS_TEXTS: dict[Locale, dict[str, str]] = {
         "outside": "Outside working hours",
         "empty": "Nothing in this period.",
         "cut": "Showing the first {n} of {total} tasks. The CSV has all of them.",
-        "weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
-    },
-}
-# O "Expediente usado" do PDF da API (`service.describe_use`), com as chaves do catálogo da tela
-# (relatorios.expedientes.*).
-USE_TEXTS: dict[Locale, dict[str, str]] = {
-    "pt-BR": {
-        "instalacao": "o da instalação ({horario})",
-        "aPartir": "a partir de {data}, {horario}",
-        "grupo1": "o do grupo {grupo} (1 pessoa)",
-        "grupoN": "o do grupo {grupo} ({n} pessoas)",
-        "outroGrupo1": "o de outro grupo (1 pessoa)",
-        "outroGrupoN": "o de outro grupo ({n} pessoas)",
-        "proprio1": "o próprio de {nomes}",
-        "proprioN": "o próprio de {n} pessoas ({nomes})",
-        "mais": "mais {n}",
-        "e": "{inicio} e {fim}",
-    },
-    "en": {
-        "instalacao": "the default hours ({horario})",
-        "aPartir": "from {data}, {horario}",
-        "grupo1": "team {grupo}'s hours (1 person)",
-        "grupoN": "team {grupo}'s hours ({n} people)",
-        "outroGrupo1": "another team's hours (1 person)",
-        "outroGrupoN": "another team's hours ({n} people)",
-        "proprio1": "{nomes}'s own hours",
-        "proprioN": "own hours for {n} people ({nomes})",
-        "mais": "{n} more",
-        "e": "{inicio} and {fim}",
     },
 }
 HOURS_LISTED = 200  # as tarefas fora do expediente no PDF, como a lista da tela
@@ -629,12 +589,13 @@ def render_hours(
     relatórios, os dados da empresa, o período, os filtros e o expediente usado no cabeçalho
     (`use`), os totais, por pessoa, por cliente e as tarefas fora do expediente (as
     `HOURS_LISTED` primeiras, com a nota), em A4 em pé."""
-    t = HOURS_TEXTS[locale]
+    reports = catalog(locale)["relatorios"]
+    t = {**reports["medidas"], **HOURS_TEXTS[locale]}
     wh = report.work_hours
     work = describe_use(
         use,
-        lambda key, **values: USE_TEXTS[locale][key].format(**values),
-        t["weekdays"].split(","),
+        lambda key, **values: translate(locale, f"relatorios.expedientes.{key}", **values),
+        reports["expedientes"]["dias"].split("|"),
         lambda day: _day(day, locale),
     )
     if wh.holidays:
