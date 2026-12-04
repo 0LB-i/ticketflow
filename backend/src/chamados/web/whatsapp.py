@@ -578,7 +578,6 @@ async def _panel(
     changed: bool = False,
     status_code: int = 200,
 ) -> HTMLResponse:
-    labels = Labels(page)
     info = await service.chat_info(db, bridge, chat)
     if info.error:
         info.error = translate(info.error, page.locale)
@@ -602,7 +601,8 @@ async def _panel(
         changed=changed,
         contact_label=contact_label,
         chat_label=chat_label,
-        day=lambda value: labels.day(value.astimezone(LOCAL_TZ).date()),
+        # A data simples, sem o "Hoje" da conversa: "2 desde 04/12/2026".
+        day=lambda value: format_date(page.locale, value.astimezone(LOCAL_TZ).date()),
     )
     if changed:
         response.headers.update(LIST_CHANGED)

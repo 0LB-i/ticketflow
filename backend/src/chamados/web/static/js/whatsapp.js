@@ -432,6 +432,7 @@ function iniciar () {
   observarMensagens()
   const campo = document.querySelector('[data-envia-com-enter]')
   if (campo) {
+    if (!campo.value) campo.value = lerRascunho(campo.form)
     ajustarAltura(campo)
     campo.focus()
   }
@@ -449,8 +450,36 @@ document.addEventListener('keydown', (e) => {
 })
 
 document.addEventListener('input', (e) => {
-  if (e.target.matches?.('[data-envia-com-enter]')) ajustarAltura(e.target)
+  if (!e.target.matches?.('[data-envia-com-enter]')) return
+  ajustarAltura(e.target)
+  guardarRascunho(e.target)
 })
+
+// Rascunho: o texto digitado e não enviado fica guardado na aba (sessionStorage, por conversa) e
+// volta ao abrir a conversa de novo, depois de ir a outra conversa ou a outra tela. Sai ao enviar,
+// ao fechar o navegador e no logoff (a tela de entrar apaga todos, app.js). O texto da mensagem
+// em edição não é rascunho: ao terminar ou desistir da edição, o rascunho volta ao campo.
+const RASCUNHO = 'tf-rascunho:'
+
+function chaveDoRascunho (form) {
+  return RASCUNHO + form.getAttribute('action')
+}
+
+function lerRascunho (form) {
+  try {
+    return sessionStorage.getItem(chaveDoRascunho(form)) || ''
+  } catch {
+    return ''
+  }
+}
+
+function guardarRascunho (campo) {
+  if (editando()) return
+  try {
+    if (campo.value.trim()) sessionStorage.setItem(chaveDoRascunho(campo.form), campo.value)
+    else sessionStorage.removeItem(chaveDoRascunho(campo.form))
+  } catch {}
+}
 
 document.addEventListener('change', (e) => {
   if (e.target.matches?.('[data-anexos-entrada]')) {
@@ -711,7 +740,8 @@ function limparResposta () {
 }
 
 // Editar (nas duas abas): o texto da mensagem escolhida vai para o campo, com a faixa "Editando"; o
-// envio edita em vez de mandar outra. Desistir (o X ou o Esc) limpa o campo.
+// envio edita em vez de mandar outra. Desistir (o X ou o Esc) devolve ao campo o rascunho (ou o
+// deixa limpo).
 function editando () {
   return Boolean(document.querySelector('[data-edita]')?.value)
 }
@@ -724,7 +754,7 @@ function limparEdicao ({ limparCampo = false } = {}) {
   document.getElementById('editando').hidden = true
   const texto = document.querySelector('[data-envia-com-enter]')
   if (texto && estava && limparCampo) {
-    texto.value = ''
+    texto.value = lerRascunho(texto.form)
     ajustarAltura(texto)
   }
 }
@@ -959,6 +989,7 @@ document.addEventListener('click', (e) => {
   if (campo.maxLength > 0 && campo.value.length + emoji.length > campo.maxLength) return
   campo.setRangeText(emoji, campo.selectionStart, campo.selectionEnd, 'end')
   ajustarAltura(campo)
+  guardarRascunho(campo)
   campo.focus()
 })
 
@@ -1099,6 +1130,7 @@ function usarSugestao (i) {
   if (!item) return
   campo.setRangeText(item.texto, inicio, fim, 'end')
   ajustarAltura(campo)
+  guardarRascunho(campo)
   campo.focus()
 }
 
@@ -1206,6 +1238,18 @@ document.addEventListener('click', (e) => {
   if (fechar) fechar.closest('#painel').hidden = true
 })
 
+// O Esc também fecha o painel, menos com o foco num campo (no de escrever, o Esc desiste da
+// resposta), numa janela ou num menu, que fecham antes. Com o foco no painel, ele volta ao nome
+// da conversa no topo.
+document.addEventListener('keydown', (e) => {
+  const painel = document.getElementById('painel')
+  if (e.key !== 'Escape' || e.defaultPrevented || !painel || painel.hidden) return
+  if (e.target.closest?.('input, textarea, select, [contenteditable], dialog, details[data-menu]')) return
+  const dentro = painel.contains(e.target)
+  painel.hidden = true
+  if (dentro) document.querySelector('#conversa [hx-get$="/dados"]')?.focus()
+})
+
 // Os dados que se editam no painel (o nome, o cliente, o nome do grupo): o lápis troca o texto
 // pelo formulário, com o cursor no campo; Cancelar ou Esc voltam ao texto, com o valor de antes.
 function editarCampo (campo, editando) {
@@ -1309,6 +1353,8 @@ document.addEventListener('htmx:afterRequest', (e) => {
   const gravado = form.querySelector('[data-gravacao]')
   if (gravado) gravado.value = ''
   if (!e.detail.successful) return
+  // A edição enviada devolve o rascunho ao campo; o texto enviado era o rascunho.
+  const editou = editando()
   form.reset()
   limparResposta()
   limparEdicao()
@@ -1316,6 +1362,8 @@ document.addEventListener('htmx:afterRequest', (e) => {
   if (entrada) mostrarAnexos(entrada)
   const campo = form.querySelector('[data-envia-com-enter]')
   if (campo) {
+    if (editou) campo.value = lerRascunho(form)
+    else guardarRascunho(campo)
     ajustarAltura(campo)
     campo.focus()
   }

@@ -814,7 +814,10 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     html = client.get(f"{url}/dados").text
     assert 'id="painel"' in html and "Dados do contato" in html
     assert "+55 (11) 99999-0000" in html and "Disponível" in html and "Maria Cliente" in html
-    assert 'Mensagens guardadas:</dt><dd class="min-w-0">2<' in html
+    # As mensagens guardadas e desde quando, numa linha só (a data simples, sem o "Hoje").
+    assert re.search(r'Mensagens guardadas:</dt><dd class="min-w-0">2 desde \d\d/\d\d/\d{4}<', html)
+    # Sem foto, não há o que ampliar.
+    assert "data-ver-foto" not in html
     # O número só embaixo do nome (sem a linha Telefone); o nome de exibição fica atrás do lápis.
     assert html.count("+55 (11) 99999-0000") == 1
     assert "Telefone:" not in html and 'aria-label="Editar o nome de exibição"' in html
@@ -901,9 +904,16 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
         ],
     }
     ponte.media = settings.whatsapp_dir / "media"
+    # As fotos do grupo e da conversa com o Pedro.
+    conversa_pedro = _conversa(db, pedro)
+    grupo_wa.avatar_path, grupo_wa.avatar_hash = "avatars/g.jpg", "abc"
+    conversa_pedro.avatar_path, conversa_pedro.avatar_hash = "avatars/p.jpg", "def"
+    db.commit()
     entrar(client, "ana@x.com")
     url = f"/whatsapp/conversa/{grupo_wa.public_id}"
     html = client.get(f"{url}/dados").text
+    # O clique na foto do grupo a amplia; o Pedro aparece com a foto da conversa com ele.
+    assert f'data-ver-foto="{url}/foto?v=abc"' in html
     assert "Dados do grupo" in html and "Grupo da equipe" in html and "3 participantes" in html
     participantes = html.split('id="participantes"')[1]
     # Você e os admins primeiro; o nome que o TicketFlow conhece; o número escondido pelo LID.
@@ -913,6 +923,7 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
         < participantes.index("Número escondido")
     )
     assert "+55 (11) 77777-0000" in participantes and "Admin" in participantes
+    assert f'src="/whatsapp/conversa/{conversa_pedro.public_id}/foto?v=def"' in participantes
     # Para adicionar, os contatos do número que ainda não estão no grupo.
     escolher = html.split('id="contato-do-grupo"')[1].split("</select>")[0]
     assert '<option value="5511999990000">Maria Cliente · +55 (11) 99999-0000</option>' in escolher

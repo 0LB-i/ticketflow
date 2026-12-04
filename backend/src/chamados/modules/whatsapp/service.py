@@ -629,6 +629,7 @@ class Participant:
     name: str | None  # o nome conhecido no TicketFlow (de exibição, do contato ou o pushName)
     admin: str | None  # admin, superadmin
     me: bool  # o próprio número
+    chat: WhatsAppChat | None = None  # a conversa com ele aqui (a foto, no painel)
 
 
 class Contact(NamedTuple):
@@ -693,7 +694,7 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
         info.created = _timestamp(data["created"])
     if chat.is_group:
         raw = [p for p in data.get("participants") or [] if isinstance(p, dict) and p.get("jid")]
-        names = await _known_names(db, chat, raw)
+        names, chats = await _known_names(db, chat, raw)
         info.participants = sorted(
             (
                 Participant(
@@ -702,6 +703,7 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
                     name=names.get(str(p.get("phone") or p["jid"])),
                     admin=p.get("admin"),
                     me=bool(p.get("me")),
+                    chat=chats.get(str(p.get("phone") or p["jid"])),
                 )
                 for p in raw
             ),
@@ -776,26 +778,30 @@ def _last_names(
 
 async def _known_names(
     db: AsyncSession, chat: WhatsAppChat, participants: list[dict[str, Any]]
-) -> dict[str, str]:
+) -> tuple[dict[str, str], dict[str, WhatsAppChat]]:
     """Os nomes que o TicketFlow conhece dos participantes: o da conversa com cada um (de exibição
-    ou do contato) e, sem ela, o último nome com que mandou mensagem no grupo."""
+    ou do contato) e, sem ela, o último nome com que mandou mensagem no grupo. E a conversa com
+    cada um, pela foto (a bloqueada, não: a foto dela não abre)."""
     jids = {str(p.get("phone") or p["jid"]) for p in participants}
     names: dict[str, str] = {}
+    found: dict[str, WhatsAppChat] = {}
     if not jids:
-        return names
+        return names, found
     rows = await db.execute(_last_names(jids, chat_id=chat.id))
     for jid, name in rows:
         if jid and name:
             names[jid] = name
-    chats = await db.execute(
-        select(WhatsAppChat.jid, WhatsAppChat.display_name, WhatsAppChat.name).where(
+    chats = await db.scalars(
+        select(WhatsAppChat).where(
             WhatsAppChat.channel_id == chat.channel_id, WhatsAppChat.jid.in_(jids)
         )
     )
-    for jid, display, name in chats:
-        if known := display or name:
-            names[jid] = known
-    return names
+    for c in chats:
+        if known := c.display_name or c.name:
+            names[c.jid] = known
+        if c.blocked_at is None:
+            found[c.jid] = c
+    return names, found
 
 
 async def set_display_name(db: AsyncSession, chat: WhatsAppChat, value: str) -> None:

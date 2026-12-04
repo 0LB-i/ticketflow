@@ -101,6 +101,16 @@ if (botaoMenu) {
   })
 }
 
+// A tela de entrar (depois do logoff ou da sessão expirada) apaga os rascunhos do chat
+// (static/js/whatsapp.js): o próximo a entrar nesta aba não os vê.
+if (document.querySelector('form[action="/login"]')) {
+  try {
+    for (const chave of Object.keys(sessionStorage)) {
+      if (chave.startsWith('tf-rascunho:')) sessionStorage.removeItem(chave)
+    }
+  } catch {}
+}
+
 // Diálogos nativos (<dialog>): o botão com data-abre-dialogo="id" abre; data-fecha-dialogo e o
 // clique fora (no fundo escurecido) fecham. Esc o navegador já trata.
 document.addEventListener('click', (e) => {

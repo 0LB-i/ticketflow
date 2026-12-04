@@ -38,9 +38,15 @@
   </div>
 
   <div class="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
-    {#- Foto, nome (o de exibição, com o lápis) e o número ou, no grupo, os participantes. #}
+    {#- Foto (o clique amplia, na janela #ver-foto da conversa), nome (o de exibição, com o lápis)
+        e o número ou, no grupo, os participantes. #}
     <div class="flex flex-col items-center gap-2 text-center">
+      {%- if chat.avatar_path and chat.avatar_hash %}
+      {%- set foto = base ~ "/foto?v=" ~ chat.avatar_hash %}
+      <a href="{{ foto }}" target="_blank" rel="noopener" data-ver-foto="{{ foto }}" class="rounded-full hover:opacity-90" aria-label="{{ t('whatsapp.painel.verFoto') }}" title="{{ t('whatsapp.painel.verFoto') }}">{{ chat_avatar(chat, "size-32 text-4xl", "size-14") }}</a>
+      {%- else %}
       {{ chat_avatar(chat, "size-32 text-4xl", "size-14") }}
+      {%- endif %}
       {%- if chat.is_group and info.can_edit %}
       <form method="post" action="{{ base }}/grupo/foto" enctype="multipart/form-data" hx-post="{{ base }}/grupo/foto" hx-encoding="multipart/form-data" hx-trigger="change" {{ swap | safe }}>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -107,8 +113,7 @@
         {%- endcall %}
         {%- else %}{{ nomes_clientes }}{% endif -%}
       </dd></div>
-      {%- if info.first_at %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.desde") }}:</dt><dd class="min-w-0">{{ day(info.first_at) }}</dd></div>{% endif %}
-      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.mensagens") }}:</dt><dd class="min-w-0">{{ info.messages }}</dd></div>
+      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.mensagens") }}:</dt><dd class="min-w-0">{{ t("whatsapp.painel.mensagensDesde", n=info.messages, dia=day(info.first_at)) if info.first_at else info.messages }}</dd></div>
     </dl>
 
     {%- if chat.is_group and info.participants is not none %}
@@ -151,7 +156,11 @@
       <ul id="participantes" class="flex flex-col">
         {%- for p in info.participants %}
         <li class="flex items-center gap-3 border-b border-border py-2">
+          {#- A foto da conversa com a pessoa, quando há; sem ela, a inicial. #}
+          {%- if p.chat %}{{ chat_avatar(p.chat, "size-9", "size-4") }}
+          {%- else %}
           <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">{{ (p.name or "#")[:1] | upper }}</span>
+          {%- endif %}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate font-medium">{{ t("whatsapp.voce") if p.me else (p.name or (contact_label(p.phone) if p.phone else t("whatsapp.painel.semNumero"))) }}</span>
             {%- if p.phone and (p.name or p.me) %}<span class="truncate text-sm text-muted">{{ contact_label(p.phone) }}</span>{% endif %}
