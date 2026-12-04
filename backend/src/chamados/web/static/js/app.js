@@ -596,30 +596,28 @@ if (usaJanelas) {
 }
 
 // Avisos do menu (os trechos #aviso-agenda e #aviso-chat, as conversas não lidas do WhatsApp e do
-// chat interno, perguntados a cada minuto): a soma vai para o começo do título da aba,
-// "(3) Chamados · TicketFlow", como nos aplicativos de mensagem, e o mesmo número no ícone da aba.
+// chat interno, perguntados a cada minuto): havendo algum, o ícone da aba ganha a bolinha
+// vermelha, como nos aplicativos de mensagem (o título fica como está, sem o número).
 const avisosDaAba = {}
 document.addEventListener('htmx:load', (e) => {
   const aviso = e.detail.elt
   if (!['aviso-agenda', 'aviso-chat'].includes(aviso.id) || !('avisos' in aviso.dataset)) return
   avisosDaAba[aviso.id] = Number(aviso.dataset.avisos)
-  const n = Object.values(avisosDaAba).reduce((soma, avisos) => soma + avisos, 0)
-  document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, '')
-  marcarFavicon(n)
+  marcarFavicon(Object.values(avisosDaAba).some((avisos) => avisos > 0))
 })
 
-// O ícone da aba com a bolinha vermelha e o número (acima de 9, "9+"), desenhado num canvas por
-// cima do favicon de sempre; sem avisos, volta o de sempre. A imagem carrega uma vez, na primeira
-// bolinha, e desenha o número mais recente (os avisos podem mudar enquanto ela carrega).
+// A bolinha vermelha no canto de cima do ícone, desenhada num canvas por cima do favicon de
+// sempre; sem avisos, volta o de sempre. A imagem carrega uma vez, na primeira bolinha (os avisos
+// podem acabar enquanto ela carrega: aí não desenha).
 const favicon = document.querySelector('link[rel="icon"]')
 const faviconDeSempre = favicon && { href: favicon.href, type: favicon.type }
 let faviconImagem = null
-let faviconNumero = 0
+let faviconComAviso = false
 
-function marcarFavicon (n) {
-  if (!favicon) return
-  faviconNumero = n
-  if (!n) {
+function marcarFavicon (comAviso) {
+  if (!favicon || comAviso === faviconComAviso) return
+  faviconComAviso = comAviso
+  if (!comAviso) {
     Object.assign(favicon, faviconDeSempre)
     return
   }
@@ -633,26 +631,20 @@ function marcarFavicon (n) {
 }
 
 function desenharFavicon () {
-  if (!faviconNumero) return
+  if (!faviconComAviso) return
   const lado = 64
   const tela = document.createElement('canvas')
   tela.width = tela.height = lado
   const g = tela.getContext('2d')
   g.drawImage(faviconImagem, 0, 0, lado, lado)
-  // A bolinha no canto de cima, com a borda branca para destacar do fundo do ícone.
+  // A borda branca destaca a bolinha do fundo do ícone.
   g.beginPath()
-  g.arc(43, 21, 19, 0, 2 * Math.PI)
+  g.arc(48, 16, 14, 0, 2 * Math.PI)
   g.fillStyle = '#dc2626'
   g.fill()
   g.lineWidth = 4
   g.strokeStyle = '#fff'
   g.stroke()
-  const texto = faviconNumero > 9 ? '9+' : String(faviconNumero)
-  g.fillStyle = '#fff'
-  g.font = `bold ${texto.length > 1 ? 22 : 28}px system-ui, sans-serif`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText(texto, 43, 23)
   favicon.type = 'image/png'
   favicon.href = tela.toDataURL('image/png')
 }
