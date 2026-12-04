@@ -73,14 +73,16 @@
   {%- endif %}
 
   {%- if view == "mes" %}
-  <div class="overflow-hidden rounded-lg border border-border bg-surface shadow-md">
+  {#- As semanas dividem a altura da tela (no monitor grande, sem a metade de baixo vazia); na tela
+      baixa, cada dia fica com a altura mínima e a página rola. #}
+  <div class="flex min-h-[calc(100dvh-10rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md">
     <div class="grid grid-cols-7 bg-surface-raised text-sm text-muted">
       {%- for name in weekdays %}
       <div class="px-2 py-1.5 font-medium">{{ name }}</div>
       {%- endfor %}
     </div>
     {%- for week in weeks %}
-    <div class="grid grid-cols-7 border-t border-border">
+    <div class="grid flex-1 grid-cols-7 border-t border-border">
       {%- for d in week %}
       <div class="group flex min-h-28 min-w-0 flex-col gap-0.5 border-border p-1 not-first:border-l {{ 'bg-surface-raised/50 text-muted' if not d.in_month }}">
         <div class="flex items-center justify-between">
@@ -127,19 +129,22 @@
       </div>
       {%- endfor %}
     </div>
-    {#- A grade rola por dentro (o dia tem as 24 horas) e abre na `scroll_hour` (agenda.js). #}
-    <div data-grade class="relative max-h-[calc(100dvh-16rem)] overflow-y-auto border-t border-border [scrollbar-gutter:stable]">
-    <div class="grid {{ cols }}">
-      <div>
+    {#- A grade rola por dentro (o dia tem as 24 horas) e abre na `scroll_hour` (agenda.js). Ocupa
+        a altura que sobra da tela: as horas têm no mínimo 3rem e se esticam até preenchê-la (no
+        monitor grande, a semana sem o vazio embaixo). Os compromissos ficam no lugar: a posição
+        deles é em % da coluna. #}
+    <div data-grade class="relative h-[calc(100dvh-16rem)] min-h-72 overflow-y-auto border-t border-border [scrollbar-gutter:stable]">
+    <div class="grid min-h-full {{ cols }}">
+      <div class="flex flex-col">
         {%- for h in hours %}
-        <div class="h-12 pr-2 text-right text-xs text-muted tabular-nums"{% if h == scroll_hour %} data-rolar-ate{% endif %}>{{ "%02d:00" | format(h) }}</div>
+        <div class="min-h-12 flex-1 pr-2 text-right text-xs text-muted tabular-nums"{% if h == scroll_hour %} data-rolar-ate{% endif %}>{{ "%02d:00" | format(h) }}</div>
         {%- endfor %}
       </div>
       {%- for d in days %}
-      <div class="relative min-w-0 border-l border-border" data-dia="{{ d.day.isoformat() }}" data-de="{{ hours.start }}" data-ate="{{ hours.stop }}">
+      <div class="relative flex min-w-0 flex-col border-l border-border" data-dia="{{ d.day.isoformat() }}" data-de="{{ hours.start }}" data-ate="{{ hours.stop }}">
         {%- for h in hours %}
         {%- set at = d.day.isoformat() ~ "T" ~ "%02d:00" | format(h) %}
-        {% call open_panel(url(view, day, novo="1", inicio=at), "block h-12 border-border hover:bg-surface-raised" ~ (" border-t" if not loop.first else ""), t("agenda.novoAs", hora="%02d:00" | format(h))) %}{% endcall %}
+        {% call open_panel(url(view, day, novo="1", inicio=at), "block min-h-12 flex-1 border-border hover:bg-surface-raised" ~ (" border-t" if not loop.first else ""), t("agenda.novoAs", hora="%02d:00" | format(h))) %}{% endcall %}
         {%- endfor %}
         {#- Os compromissos usam 85% da largura, cada um com no máximo 16rem (no dia, a coluna é
             larga): o resto fica livre para clicar e criar outro no mesmo horário. Os que se

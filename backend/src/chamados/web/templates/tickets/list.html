@@ -96,7 +96,11 @@
   </div>
   {%- endif %}
 
-  <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  {#- relative: os textos sr-only (absolute) ficam presos na caixa que rola; sem ele, escapam dela e
+      a página inteira rola para o lado. Num notebook (1366 px, com o menu aberto) a tabela cabe
+      sem rolar: o Início aparece a partir de 1536 px e os títulos compridos do cabeçalho quebram em duas
+      linhas. Com espaço sobrando, o título e o cliente se alargam. #}
+  <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
     <table class="w-full border-collapse text-left">
       <caption class="sr-only">{{ t("chamados.abas." ~ view) }}</caption>
       <thead class="bg-surface-raised whitespace-nowrap text-muted">
@@ -110,13 +114,13 @@
           </th>
           {%- endif %}
           <th scope="col" class="px-3 py-2 font-medium">{{ t("chamados.numero") }}</th>
-          {{ sortable("titulo", t("chamados.tituloColuna"), "min-w-64") }}
-          {{ sortable("cliente", t("chamado.cliente"), "hidden min-w-48 md:table-cell") }}
-          {{ sortable("inicio", t("chamado.inicio"), "hidden xl:table-cell") }}
+          {{ sortable("titulo", t("chamados.tituloColuna"), "min-w-52") }}
+          {{ sortable("cliente", t("chamado.cliente"), "hidden min-w-40 md:table-cell") }}
+          {{ sortable("inicio", t("chamado.inicio"), "hidden 2xl:table-cell") }}
           <th scope="col" class="px-3 py-2 font-medium">{{ t("chamados.status") }}</th>
           {{ sortable("responsavel", t("chamado.responsavel"), "hidden sm:table-cell") }}
-          {{ sortable("movimentacao", t("chamados.ultimaAlteracao"), "hidden md:table-cell") }}
-          {{ sortable("horas", t("chamados.totalHoras"), "hidden text-right md:table-cell") }}
+          {{ sortable("movimentacao", t("chamados.ultimaAlteracao"), "hidden whitespace-normal md:table-cell") }}
+          {{ sortable("horas", t("chamados.totalHoras"), "hidden whitespace-normal text-right md:table-cell") }}
           <th scope="col" class="w-px px-3 py-2 text-right font-medium"><span class="sr-only">{{ t("chamados.editarColuna") }}</span></th>
         </tr>
       </thead>
@@ -141,7 +145,7 @@
             </span>
           </td>
           <td class="hidden px-3 py-2 md:table-cell">{{ ticket.client.name if ticket.client else "—" }}</td>
-          <td class="hidden px-3 py-2 whitespace-nowrap tabular-nums xl:table-cell">{{ datetime(ticket.started_at) }}</td>
+          <td class="hidden px-3 py-2 whitespace-nowrap tabular-nums 2xl:table-cell">{{ datetime(ticket.started_at) }}</td>
           <td class="px-3 py-2">{{ status_badge(ticket.status.kind, ticket.status.name) }}</td>
           <td class="hidden px-3 py-2 sm:table-cell">{{ ticket.assignee.display_name }}</td>
           <td class="hidden px-3 py-2 whitespace-nowrap md:table-cell"><span title="{{ datetime(ticket.updated_at) }}">{{ ago(ticket.updated_at) }}</span></td>

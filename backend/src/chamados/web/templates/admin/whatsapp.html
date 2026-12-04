@@ -11,7 +11,7 @@
   <h1 class="text-xl font-semibold">{{ t("whatsappAdmin.titulo") }}</h1>
   {%- if not bridge_up %}{{ alert(t("whatsappAdmin.ponteFora")) }}{% endif %}
 
-  <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
     <table class="w-full border-collapse text-left">
       <caption class="sr-only">{{ t("whatsappAdmin.titulo") }}</caption>
       <thead class="bg-surface-raised text-muted">

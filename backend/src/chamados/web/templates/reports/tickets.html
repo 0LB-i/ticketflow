@@ -28,7 +28,7 @@
   {{ alert(error) }}
   {%- else %}
   <p class="text-muted">{{ t("relatorios.chamados.quantos", n=count) }}{% if count > rows | length %} {{ t("relatorios.chamados.cortada", n=rows | length) }}{% endif %}</p>
-  <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
     <table class="w-full border-collapse text-left">
       <caption class="sr-only">{{ title }}</caption>
       <thead class="bg-surface-raised text-muted">

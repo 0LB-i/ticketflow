@@ -4,7 +4,7 @@
 {#- `admin_areas` (a criação): as áreas que só o papel Administrador alcança; a linha aparece com ele
     (`data-se-papel`, app.js) e, escondida, as caixas ficam desligadas (não vão no formulário). -#}
 {% macro permission_matrix(areas, actions, selected, admin_areas=(), role="admin") -%}
-<div class="overflow-x-auto">
+<div class="relative overflow-x-auto">
   <table class="w-full max-w-2xl border-collapse text-left">
     <caption class="sr-only">{{ t("tokens.permissoes") }}</caption>
     <thead class="text-muted">

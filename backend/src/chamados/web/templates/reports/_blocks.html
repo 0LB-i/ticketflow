@@ -62,7 +62,7 @@
     com o cabeçalho fixo: o `sticky` fica preso ao contêiner que rola, e o overflow-x-auto já
     era um. #}
 {% macro table(caption, columns, empty, count, foot=None, titles=None, numeric=(), foot_label=None) -%}
-<div class="max-h-[70vh] overflow-auto rounded-md border border-border print:max-h-none print:overflow-visible">
+<div class="relative max-h-[70vh] overflow-auto rounded-md border border-border print:max-h-none print:overflow-visible">
   <table class="w-full border-collapse text-left">
     <caption class="sr-only">{{ caption }}</caption>
     <thead class="sticky top-0 z-10 bg-surface-raised text-muted">

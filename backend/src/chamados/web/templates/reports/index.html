@@ -61,7 +61,7 @@
   {#- Os filtros são aplicados ao mudar (static/js/app.js; as etiquetas, no chamado.js); a aba
       continua. Pelo HTMX, esperando as escolhas seguidas (600 ms), com o endereço na barra (o
       link continua valendo e o Voltar, também); um pedido novo cancela o anterior. #}
-  <form method="get" action="/relatorios" data-envia-ao-mudar hx-get="/relatorios" hx-trigger="submit delay:600ms" hx-push-url="true" hx-sync="this:replace" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 print:hidden">
+  <form method="get" action="/relatorios" data-envia-ao-mudar hx-get="/relatorios" hx-trigger="submit delay:600ms" hx-push-url="true" hx-sync="this:replace" class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3 print:hidden">
     <input type="hidden" name="aba" value="{{ tab }}">
     {%- if origin %}
     {#- Mexer nos outros filtros mantém a trilha do detalhar. #}

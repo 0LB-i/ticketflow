@@ -1148,7 +1148,8 @@ def test_lista_de_tarefas_em_paginas(
 
     # O cabeçalho das tabelas fica fixo ao rolar, e os números, à direita.
     assert '<thead class="sticky top-0 z-10' in r.text
-    assert 'class="max-h-[70vh] overflow-auto' in r.text and "overflow-x-auto" not in r.text
+    assert 'class="relative max-h-[70vh] overflow-auto' in r.text
+    assert "overflow-x-auto" not in r.text
     assert '<th scope="col" class="px-3 py-2 font-medium text-right">Tempo</th>' in r.text
     r = client.get("/relatorios/blocos", params=_um_dia(dia))
     assert '<th scope="col" class="px-3 py-2 font-medium text-right">Horas</th>' in r.text
