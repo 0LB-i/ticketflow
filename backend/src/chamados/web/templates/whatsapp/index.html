@@ -103,6 +103,9 @@
   {%- if channel and manager %}
   {{ tags_dialog() }}
   {%- endif %}
+  {%- if channel %}
+  {% include "whatsapp/_novo.html" %}
+  {%- endif %}
   {{ emoji_template() }}
 </div>
 {% endblock %}

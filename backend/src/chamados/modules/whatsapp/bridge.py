@@ -201,6 +201,28 @@ class Bridge:
     async def group_leave(self, channel: uuid.UUID, jid: str) -> None:
         await self._request("POST", f"/channels/{channel}/group-leave", json={"jid": jid})
 
+    async def lookup(self, channel: uuid.UUID, phone: str) -> str | None:
+        """O jid do número no WhatsApp (no Brasil, o celular antigo fica sem o 9); None: o número
+        não tem WhatsApp."""
+        result: dict[str, Any] = await self._request(
+            "POST", f"/channels/{channel}/lookup", json={"phone": phone}
+        )
+        return result.get("jid") or None
+
+    async def group_create(
+        self, channel: uuid.UUID, subject: str, phones: list[str]
+    ) -> dict[str, Any]:
+        """Cria o grupo com os números: o `jid` do grupo (None: nenhum tem WhatsApp) e cada
+        número com o `status` (200 entrou, 404 sem WhatsApp, 403 a privacidade barrou, com o
+        `invite`)."""
+        result: dict[str, Any] = await self._request(
+            "POST",
+            f"/channels/{channel}/group-create",
+            json={"subject": subject, "phones": phones},
+            seconds=60,
+        )
+        return result
+
     async def group_picture(self, channel: uuid.UUID, jid: str, path: str) -> None:
         """Troca a foto do grupo por um arquivo da pasta `media` (o caminho é relativo a ela)."""
         await self._request(

@@ -282,6 +282,14 @@ EN: dict[str, str] = {
         "WhatsApp didn't make the change: check that the person is still in the group."
     ),
     "Convite inválido.": "Invalid invite.",
+    "Informe o telefone com o código do país e o DDD.": (
+        "Enter the phone number with the country and area codes."
+    ),
+    "Este número não tem WhatsApp.": "This number doesn't have WhatsApp.",
+    "Nenhum dos números tem WhatsApp.": "None of the numbers have WhatsApp.",
+    "A conversa com este número foi bloqueada por um responsável pelo número.": (
+        "The conversation with this number was blocked by one of the number's managers."
+    ),
     "Só os responsáveis pelo número tiram o número de um grupo.": (
         "Only the number's managers can make it leave a group."
     ),

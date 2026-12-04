@@ -10,7 +10,7 @@
     atualiza (HX-Trigger). Com erro, o campo (`editing`) volta aberto. -#}
 {% from "_ui.html" import alert, badge, button_class, status_badge with context %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import chat_avatar, tag_badges, TAG_SWATCHES with context %}
+{% from "whatsapp/_macros.html" import chat_avatar, contact_picker, tag_badges, TAG_SWATCHES with context %}
 {%- set base = "/whatsapp/conversa/" ~ chat.public_id %}
 {%- set swap = 'hx-target="#painel" hx-swap="outerHTML"' %}
 
@@ -241,14 +241,7 @@
           {#- Os contatos do número que ainda não estão no grupo: escolher põe o número no campo
               (static/js/whatsapp.js), que também aceita números digitados. #}
           {%- if info.contacts %}
-          <label for="contato-do-grupo" class="sr-only">{{ t("whatsapp.painel.escolherContato") }}</label>
-          <select id="contato-do-grupo" data-poe-numero="numeros" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">
-            <option value="">{{ t("whatsapp.painel.escolherContato") }}</option>
-            {%- for c in info.contacts %}
-            {%- set nome = c.display_name or c.name or info.contact_names.get(c.jid) %}
-            <option value="{{ c.jid.split('@')[0] }}">{% if nome %}{{ nome }} · {% endif %}{{ contact_label(c.jid) }}</option>
-            {%- endfor %}
-          </select>
+          {{ contact_picker("contatos-do-grupo", "numeros", info.contacts, info.contact_names) }}
           {%- endif %}
           <label for="numeros" class="sr-only">{{ t("whatsapp.painel.numeros") }}</label>
           <textarea id="numeros" name="numeros" rows="2" required placeholder="5511999990000, 5521988880000" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted"></textarea>

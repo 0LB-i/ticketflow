@@ -1049,6 +1049,22 @@
       "todas": "Todas",
       "nao_lidas": "Não lidas"
     },
+    "novo": {
+      "menu": "Nova conversa ou grupo",
+      "conversa": "Nova conversa",
+      "grupo": "Novo grupo",
+      "nome": "Nome (opcional, só no TicketFlow)",
+      "abrirConversa": "Abrir conversa",
+      "nomeGrupo": "Nome do grupo",
+      "participantes": "Participantes",
+      "numerosDica": "Escolha contatos ou digite os números com o código do país e o DDD, separados por vírgula.",
+      "criar": "Criar grupo",
+      "criado": "Grupo “{nome}” criado.",
+      "abrirGrupo": "Abrir o grupo",
+      "naoEntraram": "Nem todos entraram:",
+      "foto": "Foto do grupo (opcional)",
+      "fotoNaoTrocada": "A foto não foi colocada: {erro} Dá para trocá-la nos dados do grupo."
+    },
     "buscar": "Buscar conversas e mensagens",
     "nadaEncontrado": "Nada encontrado para “{q}”.",
     "resultadoConversas": "Conversas",
@@ -1083,6 +1099,7 @@
       "mensagensDesde": "{n} desde {dia}",
       "adicionar": "Adicionar participantes",
       "escolherContato": "Escolher um contato…",
+      "buscarContato": "Buscar por nome ou número",
       "adicionarBotao": "Adicionar",
       "numeros": "Números para adicionar",
       "participantes": "Participantes",
@@ -1133,6 +1150,7 @@
       "resultado": {
         "200": "Adicionado",
         "403": "A privacidade da pessoa só aceita convite",
+        "404": "Não tem WhatsApp",
         "408": "Saiu do grupo há pouco",
         "409": "Já está no grupo",
         "outro": "Não foi possível adicionar"

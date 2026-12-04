@@ -454,6 +454,42 @@
 </dialog>
 {%- endmacro %}
 
+{#- Escolher um contato do número para um grupo (o novo e o Adicionar do painel): o campo filtra
+    pelo nome ou pelo número, e cada clique põe ou tira o número do campo `campo` (static/js/whatsapp.js,
+    data-poe-numero; os que estão no campo ficam marcados, e o Enter escolhe o primeiro da busca).
+    A lista fica aberta para escolher vários; fecha com o clique fora ou o Esc. `contacts`: as conversas ou os `Contact` (jid, nome
+    de exibição, nome); `names`, o nome dos que não têm nenhum. Abre dentro da página, sem cobrir o
+    que vem depois (na janela, não sai dela). #}
+{% macro contact_picker(lista, campo, contacts, names={}) -%}
+<details data-menu data-escolhe-contato class="group/contato rounded-md border border-border-input">
+  <summary class="flex h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-3 text-sm text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden">
+    {{- t("whatsapp.painel.escolherContato") }}{{ icon("chevron-down", "size-4 group-open/contato:rotate-180") -}}
+  </summary>
+  <div class="flex flex-col border-t border-border">
+    <label class="relative px-2 pt-2">
+      <span class="sr-only">{{ t("whatsapp.painel.buscarContato") }}</span>
+      {{ icon("search", "pointer-events-none absolute top-1/2 left-5 mt-1 size-4 -translate-y-1/2 text-muted") }}
+      <input type="search" data-filtra-conversas data-filtra-lista="{{ lista }}" placeholder="{{ t('whatsapp.painel.buscarContato') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+    </label>
+    <ul id="{{ lista }}" class="max-h-56 overflow-y-auto py-1">
+      {%- for c in contacts %}
+      {%- set phone = c.jid.split("@")[0] %}
+      {%- set nome = c.display_name or c.name or names.get(c.jid) %}
+      <li data-nome="{{ nome or '' }} {{ phone }}">
+        <button type="button" data-poe-numero="{{ campo }}" value="{{ phone }}" aria-pressed="false" class="group/item flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-raised aria-pressed:bg-primary-subtle">
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate">{{ nome or (phone | telefone) }}</span>
+            {%- if nome %}<span class="text-xs text-muted">{{ phone | telefone }}</span>{% endif %}
+          </span>
+          {{ icon("check", "hidden size-4 shrink-0 text-primary group-aria-pressed/item:block") }}
+        </button>
+      </li>
+      {%- endfor %}
+    </ul>
+  </div>
+</details>
+{%- endmacro %}
+
 {#- A janela "Gerenciar etiquetas" do número (o filtro das etiquetas e o painel abrem; só os
     responsáveis): o conteúdo é o whatsapp/_etiquetas.html. #}
 {% macro tags_dialog() -%}

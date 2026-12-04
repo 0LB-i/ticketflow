@@ -98,6 +98,10 @@ DESCRIPTION_TOO_LONG = "A descrição passou do limite de 2048 caracteres."
 PARTICIPANT_INVALID = "Participante ou ação inválidos."
 PARTICIPANT_REFUSED = "O WhatsApp não fez a mudança: confira se a pessoa ainda está no grupo."
 INVITE_INVALID = "Convite inválido."
+PHONE_INVALID = "Informe o telefone com o código do país e o DDD."
+NOT_ON_WHATSAPP = "Este número não tem WhatsApp."
+NONE_ON_WHATSAPP = "Nenhum dos números tem WhatsApp."
+CHAT_BLOCKED = "A conversa com este número foi bloqueada por um responsável pelo número."
 NOT_LEAVE_MANAGER = "Só os responsáveis pelo número tiram o número de um grupo."
 NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
 NOT_CLIENT_MANAGER = "Só os responsáveis pelo número escolhem o cliente da conversa."
@@ -670,14 +674,14 @@ def phone_of(chat: WhatsAppChat) -> str | None:
     return user if server == "s.whatsapp.net" and user.isdigit() else None
 
 
-async def contacts(db: AsyncSession, chat: WhatsAppChat) -> Sequence[WhatsAppChat]:
-    """Os contatos do número para mandar como contato: as conversas individuais com o telefone à
-    vista (sem as bloqueadas), da mais recente para trás."""
+async def contacts(db: AsyncSession, channel_id: int) -> Sequence[WhatsAppChat]:
+    """Os contatos do número (para mandar como contato, para um grupo novo): as conversas
+    individuais com o telefone à vista (sem as bloqueadas), da mais recente para trás."""
     return (
         await db.scalars(
             select(WhatsAppChat)
             .where(
-                WhatsAppChat.channel_id == chat.channel_id,
+                WhatsAppChat.channel_id == channel_id,
                 WhatsAppChat.jid.like("%@s.whatsapp.net"),
                 WhatsAppChat.blocked_at.is_(None),
             )
@@ -1094,12 +1098,18 @@ async def leave_group(
     await db.commit()
 
 
+def _photo_mime(upload: "Upload | None") -> str | None:
+    if upload is None:
+        return None
+    return upload.content_type or mimetypes.guess_type(upload.name or "")[0]
+
+
 async def set_group_picture(
     db: AsyncSession, bridge: Bridge, media: Path, chat: WhatsAppChat, upload: "Upload | None"
 ) -> None:
     """Troca a foto do grupo no WhatsApp (a ponte busca a nova foto e manda o evento `avatar`)."""
     _group_of(chat)
-    mime = upload and (upload.content_type or mimetypes.guess_type(upload.name or "")[0])
+    mime = _photo_mime(upload)
     if upload is None or mime not in GROUP_PHOTOS:
         raise HTTPException(422, NOT_AN_IMAGE)
     if not disk_ok(media):
@@ -1111,6 +1121,91 @@ async def set_group_picture(
         await bridge.group_picture(channel.public_id, chat.jid, str(relative))
     finally:
         (media / relative).unlink(missing_ok=True)
+
+
+# Nova conversa e novo grupo (o + da lista) ------------------------------------------------------
+
+
+async def visible_channel(
+    db: AsyncSession, actor: Actor, public_id: uuid.UUID | None
+) -> WhatsAppChannel:
+    """O número, se é de um grupo da pessoa."""
+    channel = None
+    if public_id is not None:
+        channel = await db.scalar(visible(actor).where(WhatsAppChannel.public_id == public_id))
+    if channel is None:
+        raise HTTPException(404, CHANNEL_NOT_FOUND)
+    return channel
+
+
+async def start_chat(
+    db: AsyncSession, bridge: Bridge, channel: WhatsAppChannel, phone: str, name: str
+) -> WhatsAppChat:
+    """A conversa com um número (a que já existe, ou uma nova, sem mensagens: entra na lista com a
+    primeira). O jid vem do WhatsApp, que sabe se o número tem conta (e, no Brasil, se o celular
+    antigo ficou sem o 9). `name`, se veio, vira o nome de exibição."""
+    digits, name = re.sub(r"\D", "", phone), " ".join(name.split())
+    if not 10 <= len(digits) <= 15:
+        raise HTTPException(422, PHONE_INVALID)
+    if len(name) > NAME_MAX:
+        raise HTTPException(422, NAME_TOO_LONG)
+    jid = await bridge.lookup(channel.public_id, digits)
+    if jid is None:
+        raise HTTPException(422, NOT_ON_WHATSAPP)
+    chat = await _chat(db, channel, jid, None, {})
+    if chat.blocked_at is not None:
+        raise HTTPException(422, CHAT_BLOCKED)
+    if name:
+        chat.display_name = name
+    await db.commit()
+    return chat
+
+
+class NewGroup(NamedTuple):
+    chat: WhatsAppChat
+    added: list[Added]
+    photo_error: str | None  # a foto que não deu para pôr (o grupo já foi criado)
+
+
+async def create_group(
+    db: AsyncSession,
+    bridge: Bridge,
+    media: Path,
+    channel: WhatsAppChannel,
+    subject: str,
+    value: str,
+    photo: "Upload | None" = None,
+) -> NewGroup:
+    """Cria o grupo no WhatsApp, com o nosso número de admin, e a conversa dele (já na lista, como
+    no WhatsApp), com a foto, se veio. Devolve cada número com o `status`: 200 entrou, 404 sem
+    WhatsApp, 403 a privacidade só aceita convite (com o convite para mandar)."""
+    subject = subject.strip()
+    if not subject:
+        raise HTTPException(422, GROUP_NAME_REQUIRED)
+    if len(subject) > NAME_MAX:
+        raise HTTPException(422, GROUP_NAME_TOO_LONG)
+    phones = parse_phones(value)
+    if not phones:
+        raise HTTPException(422, NO_PHONES)
+    # A foto errada recusa antes de criar o grupo.
+    if photo is not None and _photo_mime(photo) not in GROUP_PHOTOS:
+        raise HTTPException(422, NOT_AN_IMAGE)
+    result = await bridge.group_create(channel.public_id, subject, phones)
+    jid = str(result.get("jid") or "")
+    if not jid.endswith("@g.us"):
+        raise HTTPException(422, NONE_ON_WHATSAPP)
+    by_phone = {str(r.get("phone")): r for r in result.get("results") or []}
+    chat = await _chat(db, channel, jid, subject, {})
+    chat.name = str(result.get("subject") or subject)
+    chat.last_message_at = datetime.now(UTC)
+    await db.commit()
+    photo_error = None
+    if photo is not None:
+        try:
+            await set_group_picture(db, bridge, media, chat, photo)
+        except (HTTPException, BridgeError) as exc:
+            photo_error = str(exc.detail if isinstance(exc, HTTPException) else exc)
+    return NewGroup(chat, [_added(phone, by_phone.get(phone, {})) for phone in phones], photo_error)
 
 
 # Cliente da conversa ---------------------------------------------------------------------------

@@ -846,6 +846,12 @@ document.addEventListener('click', (e) => {
   if (abre) carregarAoAbrir(document.getElementById(abre.dataset.abreDialogo))
 })
 
+// O grupo novo em que alguém não entrou: fechar a janela abre o grupo (o close não sobe).
+document.addEventListener('close', (e) => {
+  const url = e.target.querySelector?.('[data-vai-ao-fechar]')?.dataset.vaiAoFechar
+  if (url) location.href = url
+}, true)
+
 document.addEventListener('click', (e) => {
   const editar = e.target.closest?.('[data-editar]')
   if (editar) {
@@ -1259,8 +1265,9 @@ document.addEventListener('close', (e) => {
 function filtrarConversas (campo) {
   const termo = campo.value.trim().toLocaleLowerCase()
   const digitos = /^[\d\s()+.-]+$/.test(termo) ? termo.replace(/\D/g, '') : ''
-  // Na janela Encaminhar, as conversas do formulário; no painel, a lista de `data-filtra-lista`.
-  const area = campo.form || document.getElementById(campo.dataset.filtraLista)
+  // A lista de `data-filtra-lista` (os participantes e os contatos para o grupo) ou, na janela
+  // Encaminhar, as conversas do formulário.
+  const area = document.getElementById(campo.dataset.filtraLista) || campo.form
   area.querySelectorAll('li[data-nome]').forEach((item) => {
     const nome = item.dataset.nome.toLocaleLowerCase()
     const acha = nome.includes(termo) || (digitos && nome.replace(/\D/g, '').includes(digitos))
@@ -1333,16 +1340,63 @@ document.addEventListener('keydown', (e) => {
   editarCampo(campo, false)
 })
 
-// Adicionar ao grupo: o contato escolhido na lista entra no campo dos números (junto com os que
-// já estavam), e a lista volta ao "Escolher um contato".
+// Escolher contatos para o grupo (o novo e o Adicionar do painel, contact_picker): o clique põe o
+// número no campo dos números (junto com os digitados) ou tira, se já estava; os que estão no
+// campo ficam marcados. A lista continua aberta, com a busca limpa, para escolher o próximo.
+function numerosDoCampo (campo) {
+  return campo.value.split(/[,;\n]+/).map((n) => n.trim()).filter(Boolean)
+}
+function marcarEscolhidos (seletor) {
+  seletor.querySelectorAll('button[data-poe-numero]').forEach((botao) => {
+    const campo = document.getElementById(botao.dataset.poeNumero)
+    const tem = numerosDoCampo(campo).some((n) => n.replace(/\D/g, '') === botao.value)
+    botao.setAttribute('aria-pressed', String(tem))
+  })
+}
+function limparBusca (seletor) {
+  const filtro = seletor.querySelector('[data-filtra-conversas]')
+  filtro.value = ''
+  filtrarConversas(filtro)
+  filtro.focus()
+}
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest?.('button[data-poe-numero]')
+  if (!botao) return
+  const campo = document.getElementById(botao.dataset.poeNumero)
+  const numeros = numerosDoCampo(campo)
+  const resto = numeros.filter((n) => n.replace(/\D/g, '') !== botao.value)
+  if (resto.length === numeros.length) resto.push(botao.value)
+  campo.value = resto.join(', ')
+  const seletor = botao.closest('[data-escolhe-contato]')
+  marcarEscolhidos(seletor)
+  limparBusca(seletor)
+})
+document.addEventListener('toggle', (e) => {
+  if (!e.target.matches?.('details[data-escolhe-contato]') || !e.target.open) return
+  marcarEscolhidos(e.target)
+  limparBusca(e.target)
+}, true)
+// Na busca, o Enter escolhe o primeiro que aparece; o Esc fecha só a lista (o app.js), não a janela
+// (na captura: antes do app.js fechar a lista).
+document.addEventListener('keydown', (e) => {
+  const seletor = e.target.closest?.('details[data-escolhe-contato][open]')
+  if (!seletor) return
+  if (e.key === 'Escape') e.preventDefault()
+  if (e.key === 'Enter' && e.target.matches('[data-filtra-conversas]')) {
+    const primeiro = [...seletor.querySelectorAll('li[data-nome]')].find((li) => !li.hidden)
+    primeiro?.querySelector('button').click()
+  }
+}, true)
+
+// A foto do grupo novo: a escolhida aparece no círculo.
 document.addEventListener('change', (e) => {
-  const lista = e.target.closest?.('[data-poe-numero]')
-  if (!lista?.value) return
-  const campo = document.getElementById(lista.dataset.poeNumero)
-  const numeros = campo.value.split(/[,;\n]+/).map((n) => n.trim()).filter(Boolean)
-  if (!numeros.includes(lista.value)) numeros.push(lista.value)
-  campo.value = numeros.join(', ')
-  lista.value = ''
+  if (!e.target.matches?.('[data-mostra-foto]')) return
+  const previa = e.target.closest('label').querySelector('[data-previa-foto]')
+  if (previa.src) URL.revokeObjectURL(previa.src)
+  const arquivo = e.target.files[0]
+  previa.hidden = !arquivo
+  if (arquivo) previa.src = URL.createObjectURL(arquivo)
+  else previa.removeAttribute('src')
 })
 
 // Sem texto, sem arquivo e sem áudio gravado, não envia.

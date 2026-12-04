@@ -1049,6 +1049,22 @@
       "todas": "All",
       "nao_lidas": "Unread"
     },
+    "novo": {
+      "menu": "New chat or group",
+      "conversa": "New chat",
+      "grupo": "New group",
+      "nome": "Name (optional, only in TicketFlow)",
+      "abrirConversa": "Open chat",
+      "nomeGrupo": "Group name",
+      "participantes": "Participants",
+      "numerosDica": "Pick contacts or type the numbers with the country and area codes, separated by commas.",
+      "criar": "Create group",
+      "criado": "Group “{nome}” created.",
+      "abrirGrupo": "Open the group",
+      "naoEntraram": "Not everyone joined:",
+      "foto": "Group photo (optional)",
+      "fotoNaoTrocada": "The photo wasn't set: {erro} You can change it in the group's details."
+    },
     "buscar": "Search chats and messages",
     "nadaEncontrado": "Nothing found for “{q}”.",
     "resultadoConversas": "Chats",
@@ -1083,6 +1099,7 @@
       "mensagensDesde": "{n} since {dia}",
       "adicionar": "Add participants",
       "escolherContato": "Choose a contact…",
+      "buscarContato": "Search by name or number",
       "adicionarBotao": "Add",
       "numeros": "Numbers to add",
       "participantes": "Participants",
@@ -1133,6 +1150,7 @@
       "resultado": {
         "200": "Added",
         "403": "Their privacy only allows invites",
+        "404": "Doesn't have WhatsApp",
         "408": "Left the group recently",
         "409": "Already in the group",
         "outro": "Could not add"

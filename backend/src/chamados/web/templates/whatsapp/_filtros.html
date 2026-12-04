@@ -55,5 +55,15 @@
           {%- endif %}
         </div>
       </details>
+      {#- Nova conversa e novo grupo: as janelas ficam no index.html (whatsapp/_novo.html). #}
+      <details data-menu class="relative shrink-0">
+        <summary class="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.novo.menu') }}" aria-label="{{ t('whatsapp.novo.menu') }}">
+          {{- icon("plus", "size-5") -}}
+        </summary>
+        <div role="menu" class="absolute top-full right-0 z-20 mt-1 flex min-w-44 flex-col rounded-md border border-border bg-surface p-1 shadow-lg">
+          <button type="button" role="menuitem" data-abre-dialogo="nova-conversa" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("user", "size-4 text-primary") }}{{ t("whatsapp.novo.conversa") }}</button>
+          <button type="button" role="menuitem" data-abre-dialogo="novo-grupo" class="flex items-center gap-3 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("users", "size-4 text-primary") }}{{ t("whatsapp.novo.grupo") }}</button>
+        </div>
+      </details>
     </nav>
     {%- endif %}

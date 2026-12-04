@@ -789,7 +789,7 @@ async def contact_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResp
     chat = await _chat(page, db, chat_id)
     return page.render(
         "whatsapp/_contatos.html",
-        contacts=await service.contacts(db, chat),
+        contacts=await service.contacts(db, chat.channel_id),
         phone_of=service.phone_of,
         chat_label=chat_label,
     )
@@ -805,6 +805,85 @@ async def forward_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResp
         chat_label=chat_label,
         contact_label=contact_label,
     )
+
+
+@router.get(URL + "/novo-grupo/contatos")
+async def new_group_contacts(page: LoggedPageDep, db: DB, numero: str = "") -> HTMLResponse:
+    """Os contatos do número na janela Novo grupo, quando ela abre."""
+    channel = await service.visible_channel(db, page.auth.actor, _uuid(numero))
+    return page.render(
+        "whatsapp/_novo.html",
+        part="contatos",
+        contacts=await service.contacts(db, channel.id),
+        phone_of=service.phone_of,
+        chat_label=chat_label,
+    )
+
+
+@router.post(URL + "/nova-conversa")
+async def new_chat(
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    numero: Field = "",
+    telefone: Field = "",
+    nome: Field = "",
+) -> Response:
+    """Abre a conversa com um número (a nova entra na lista com a primeira mensagem)."""
+    check_csrf(page, csrf_token)
+    try:
+        channel = await service.visible_channel(db, page.auth.actor, _uuid(numero))
+        chat = await service.start_chat(db, bridge, channel, telefone, nome)
+    except (HTTPException, BridgeError) as exc:
+        return page.render("whatsapp/_novo.html", part="erro", error=_error(page, exc))
+    return _leave(page, f"{URL}/conversa/{chat.public_id}")
+
+
+@router.post(URL + "/novo-grupo")
+async def new_group(
+    request: Request,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    numero: Field = "",
+    nome: Field = "",
+    numeros: Field = "",
+    foto: Annotated[UploadFile | None, File()] = None,
+) -> Response:
+    """Cria o grupo (com a foto, se veio) e abre a conversa dele. Se alguém não entrou, ou a foto
+    não foi, a janela mostra (com Enviar convite, para quem a privacidade barrou) no lugar do
+    formulário."""
+    check_csrf(page, csrf_token)
+    photo = (
+        service.Upload(foto.filename, foto.content_type, foto.file)
+        if foto is not None and foto.filename
+        else None
+    )
+    try:
+        channel = await service.visible_channel(db, page.auth.actor, _uuid(numero))
+        media = media_dir(request.app.state.settings)
+        new = await service.create_group(db, bridge, media, channel, nome, numeros, photo)
+    except (HTTPException, BridgeError) as exc:
+        return page.render("whatsapp/_novo.html", part="erro", error=_error(page, exc))
+    chat = new.chat
+    url = f"{URL}/conversa/{chat.public_id}"
+    if not new.photo_error and all(a.status == "200" for a in new.added):
+        return _leave(page, url)
+    response = page.render(
+        "whatsapp/_novo.html",
+        part="criado",
+        chat=chat,
+        added=new.added,
+        photo_error=new.photo_error and translate(new.photo_error, page.locale),
+        url=url,
+        chat_label=chat_label,
+    )
+    response.headers.update(
+        {"HX-Retarget": "#novo-grupo-conteudo", "HX-Reswap": "innerHTML", **LIST_CHANGED}
+    )
+    return response
 
 
 @router.post(URL + "/conversa/{chat_id}/nome-exibicao")

@@ -27,6 +27,10 @@
 //   POST /channels/:id/group-invite-send { jid, phone, code, expiration } manda à pessoa o
 //                                convite que o group-add devolveu
 //   POST /channels/:id/group-leave { jid } o número sai do grupo
+//   POST /channels/:id/lookup    { phone } o jid do número no WhatsApp (null: não tem WhatsApp)
+//   POST /channels/:id/group-create { subject, phones } cria o grupo; cada número volta com o
+//                                status (404: sem WhatsApp; 403: a privacidade barrou, com o
+//                                `invite` para mandar)
 //   POST /channels/:id/send-media { jid, path, kind, mime, file_name, caption, id, quoted, forwarded }
 //                                envia um arquivo da pasta media (o caminho é relativo a ela)
 //   GET  /events?after=N&wait=S  eventos depois de N (espera até S segundos se não houver)
@@ -765,6 +769,47 @@ async function handle(req, res) {
         if (typeof jid === 'string') fetchAvatar(id, channel, jid);
       }
       return send(res, 200, { ok: true });
+    }
+    if (action === 'lookup') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const phone = String((await readJson(req)).phone || '').replace(/\D/g, '');
+      if (!phone) return send(res, 400, { error: 'número vazio' });
+      const [found] = (await channel.sock.onWhatsApp(phone)) || [];
+      return send(res, 200, { jid: found?.exists ? found.jid : null });
+    }
+    if (action === 'group-create') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const body = await readJson(req);
+      const subject = String(body.subject || '');
+      const phones = [...new Set((Array.isArray(body.phones) ? body.phones : []).map((p) => String(p).replace(/\D/g, '')).filter(Boolean))];
+      if (!subject || !phones.length) return send(res, 400, { error: 'nome e números são obrigatórios' });
+      // O jid de cada número pelo WhatsApp (no Brasil, o celular antigo fica sem o 9).
+      const jids = new Map();
+      for (const phone of phones) {
+        const [found] = (await channel.sock.onWhatsApp(phone)) || [];
+        if (found?.exists) jids.set(phone, found.jid);
+      }
+      if (!jids.size) return send(res, 200, { jid: null, results: phones.map((phone) => ({ phone, status: '404', invite: null })) });
+      const meta = await channel.sock.groupCreate(subject, [...jids.values()]);
+      rememberGroup(channel, meta);
+      // A Baileys não devolve o erro de quem não entrou (a privacidade só aceita convite): quem
+      // falta vai de novo pelo adicionar, que traz o status e o convite.
+      const inside = new Set(meta.participants.flatMap((p) => [p.id, p.phoneNumber]).filter(Boolean));
+      const missing = [...jids.values()].filter((jid) => !inside.has(jid));
+      const added = new Map();
+      if (missing.length) {
+        const results = await channel.sock.groupParticipantsUpdate(meta.id, missing, 'add');
+        for (const { status, jid: who, content } of results) added.set(who, { status: String(status) === '409' ? '200' : String(status), invite: addInvite(content) });
+        forgetGroup(channel, meta.id);
+      }
+      const results = phones.map((phone) => {
+        const jid = jids.get(phone);
+        if (!jid) return { phone, status: '404', invite: null };
+        return { phone, status: '200', invite: null, ...added.get(jid) };
+      });
+      return send(res, 200, { jid: meta.id, subject: meta.subject || subject, results });
     }
     if (action === 'send-media') {
       const channel = channels.get(id);

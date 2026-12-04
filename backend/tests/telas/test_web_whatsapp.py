@@ -28,7 +28,7 @@ from chamados.modules.jobs import worker
 from chamados.modules.jobs.models import Job
 from chamados.modules.organization.models import TeamMember
 from chamados.modules.whatsapp import push, service
-from chamados.modules.whatsapp.bridge import DOWN, Bridge, BridgeError, media_dir
+from chamados.modules.whatsapp.bridge import DOWN, REFUSED, Bridge, BridgeError, media_dir
 from chamados.modules.whatsapp.models import (
     WhatsAppBroadcast,
     WhatsAppChannel,
@@ -79,6 +79,10 @@ class PonteFalsa(Bridge):
         self.convites: list[tuple[str, bool]] = []  # (grupo, redefinir)
         self.convites_enviados: list[tuple[str, str, str, int]] = []
         self.saidas: list[str] = []
+        self.no_whatsapp: dict[str, str] = {}  # o número digitado → o jid no WhatsApp
+        self.criados: list[tuple[str, list[str]]] = []  # (nome, números)
+        self.criar: dict[str, str] = {}  # o status de cada número ao criar o grupo
+        self.recusa_foto = False
 
     def _confere(self) -> None:
         if self.fora:
@@ -180,7 +184,31 @@ class PonteFalsa(Bridge):
 
     async def group_picture(self, channel: uuid.UUID, jid: str, path: str) -> None:
         self._confere()
+        if self.recusa_foto:
+            raise BridgeError(REFUSED)
         self.fotos_do_grupo.append((jid, (self.media / path).read_bytes()))
+
+    async def lookup(self, channel: uuid.UUID, phone: str) -> str | None:
+        self._confere()
+        return self.no_whatsapp.get(phone)
+
+    async def group_create(
+        self, channel: uuid.UUID, subject: str, phones: list[str]
+    ) -> dict[str, Any]:
+        self._confere()
+        self.criados.append((subject, phones))
+        results = [
+            {
+                "phone": p,
+                "status": self.criar.get(p, "200"),
+                "invite": {"code": f"cod{p[-4:]}", "expiration": 1767225600}
+                if self.criar.get(p) == "403"
+                else None,
+            }
+            for p in phones
+        ]
+        tem = any(r["status"] != "404" for r in results)
+        return {"jid": GRUPO_WA if tem else None, "subject": subject, "results": results}
 
 
 @pytest.fixture
@@ -968,10 +996,12 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert f'href="/whatsapp/conversa/{conversa_pedro.public_id}"' in participantes
     assert participantes.count("<a href=") == 1 and "Buscar participante" not in html
     # Para adicionar, os contatos do número que ainda não estão no grupo.
-    escolher = html.split('id="contato-do-grupo"')[1].split("</select>")[0]
-    assert '<option value="5511999990000">Maria Cliente · +55 (11) 99999-0000</option>' in escolher
+    escolher = html.split('id="contatos-do-grupo"')[1].split("</ul>")[0]
+    assert 'data-filtra-lista="contatos-do-grupo"' in html
+    assert 'data-nome="Maria Cliente 5511999990000"' in escolher
     assert "Pedro" not in escolher
-    assert '<option value="5511444440000">Rita · +55 (11) 44444-0000</option>' in escolher
+    assert 'data-nome="Rita 5511444440000"' in escolher
+    assert 'data-poe-numero="numeros" value="5511444440000"' in escolher
     assert "Só o pessoal do TicketFlow vê" not in html
     # O nosso número é admin: troca a foto, renomeia e adiciona (fechado até clicar).
     assert "Trocar a foto do grupo" in html and 'aria-label="Renomear o grupo"' in html
@@ -2932,3 +2962,137 @@ def test_painel_sair_do_grupo(
     assert saiu is not None and saiu.actor_user_id == ana.id
     # A conversa continua na lista.
     assert _lista(client) == ["Equipe"]
+
+
+def test_nova_conversa_pelo_mais_com_o_numero_do_whatsapp(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    entrar(client, "ana@x.com")
+    html = client.get("/whatsapp").text
+    assert 'data-abre-dialogo="nova-conversa"' in html and 'id="nova-conversa"' in html
+    assert 'data-abre-dialogo="novo-grupo"' in html and 'id="novo-grupo"' in html
+    csrf = token_csrf(client)
+    dados = {"csrf_token": csrf, "numero": str(canal.public_id), "nome": "Maria da Silva"}
+    r = client.post("/whatsapp/nova-conversa", data={**dados, "telefone": "1234"})
+    assert "Informe o telefone com o código do país e o DDD." in r.text
+    r = client.post("/whatsapp/nova-conversa", data={**dados, "telefone": "+55 11 98888-0000"})
+    assert "Este número não tem WhatsApp." in r.text
+    # O WhatsApp diz o jid certo (o celular antigo, sem o 9).
+    ponte.no_whatsapp = {"5511988880000": "551188880000@s.whatsapp.net"}
+    r = client.post(
+        "/whatsapp/nova-conversa",
+        data={**dados, "telefone": "+55 (11) 98888-0000"},
+        headers={"HX-Request": "true"},
+    )
+    nova = _conversa(db, "551188880000@s.whatsapp.net")
+    assert (
+        r.status_code == 204 and r.headers["HX-Redirect"] == f"/whatsapp/conversa/{nova.public_id}"
+    )
+    assert nova.display_name == "Maria da Silva" and not nova.is_group
+    assert client.get(f"/whatsapp/conversa/{nova.public_id}").status_code == 200
+    # Sem mensagem, ainda não aparece na lista.
+    assert _lista(client) == []
+    # A que já existe abre ela mesma; sem o nome, o de exibição fica.
+    r = client.post(
+        "/whatsapp/nova-conversa",
+        data={**dados, "nome": "", "telefone": "5511988880000"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == f"/whatsapp/conversa/{nova.public_id}"
+    assert db.scalar(select(func.count()).select_from(WhatsAppChat)) == 1
+    assert _conversa(db, nova.jid).display_name == "Maria da Silva"
+    # A bloqueada pelo responsável não abre.
+    db.execute(update(WhatsAppChat).values(blocked_at=func.now()))
+    db.commit()
+    r = client.post("/whatsapp/nova-conversa", data={**dados, "telefone": "5511988880000"})
+    assert "foi bloqueada por um responsável" in r.text
+    # O número de outro grupo não; sem a ponte, o aviso.
+    outro = _numero(db, "Financeiro")
+    r = client.post(
+        "/whatsapp/nova-conversa",
+        data={**dados, "numero": str(outro.public_id), "telefone": "5511977770000"},
+    )
+    assert "Número do WhatsApp não encontrado." in r.text
+    ponte.fora = True
+    r = client.post("/whatsapp/nova-conversa", data={**dados, "telefone": "5511977770000"})
+    assert "A ponte do WhatsApp não está rodando." in r.text
+    assert (
+        client.post("/whatsapp/nova-conversa", data={**dados, "csrf_token": ""}).status_code == 403
+    )
+
+
+def test_novo_grupo_pelo_mais_com_os_contatos_e_o_convite(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    entrar(client, "ana@x.com")
+    # Os contatos do número, quando a janela abre.
+    r = client.get("/whatsapp/novo-grupo/contatos", params={"numero": str(canal.public_id)})
+    assert 'data-filtra-lista="novo-grupo-contatos"' in r.text
+    assert 'data-nome="Maria Cliente 5511999990000"' in r.text
+    assert 'data-poe-numero="novo-grupo-numeros" value="5511999990000"' in r.text
+    csrf = token_csrf(client)
+    dados = {"csrf_token": csrf, "numero": str(canal.public_id), "nome": " Projeto X "}
+    r = client.post("/whatsapp/novo-grupo", data={**dados, "nome": "", "numeros": "5511999990000"})
+    assert "Informe o nome do grupo." in r.text
+    r = client.post("/whatsapp/novo-grupo", data={**dados, "numeros": "abc"})
+    assert "Informe os números com o código do país e o DDD." in r.text
+    ponte.criar = {"5511999990000": "404"}
+    r = client.post("/whatsapp/novo-grupo", data={**dados, "numeros": "5511999990000"})
+    assert "Nenhum dos números tem WhatsApp." in r.text and _lista(client) == ["Maria Cliente"]
+    # Todos entraram: abre o grupo, que já aparece na lista.
+    ponte.criar = {}
+    r = client.post(
+        "/whatsapp/novo-grupo",
+        data={**dados, "numeros": "5511999990000, 5521988880000"},
+        headers={"HX-Request": "true"},
+    )
+    grupo_wa = _conversa(db, GRUPO_WA)
+    assert (
+        r.status_code == 204
+        and r.headers["HX-Redirect"] == f"/whatsapp/conversa/{grupo_wa.public_id}"
+    )
+    assert ponte.criados[-1] == ("Projeto X", ["5511999990000", "5521988880000"])
+    assert grupo_wa.is_group and grupo_wa.name == "Projeto X"
+    assert _lista(client) == ["Projeto X", "Maria Cliente"]
+    # Quem não entrou aparece na janela, com o convite para quem a privacidade barrou.
+    ponte.criar = {"5521988880000": "403", "5531977770000": "404"}
+    numeros = "5511999990000; 5521988880000\n5531977770000"
+    r = client.post(
+        "/whatsapp/novo-grupo", data={**dados, "numeros": numeros}, headers={"HX-Request": "true"}
+    )
+    assert r.headers["HX-Retarget"] == "#novo-grupo-conteudo"
+    assert r.headers["HX-Trigger"] == "whatsapp-lista"
+    assert f'data-vai-ao-fechar="/whatsapp/conversa/{grupo_wa.public_id}"' in r.text
+    assert r.text.count("Enviar convite") == 1 and '"codigo": "cod0000"' in r.text
+    assert "Não tem WhatsApp" in r.text and "Adicionado" in r.text
+    r = client.post(
+        f"/whatsapp/conversa/{grupo_wa.public_id}/grupo/convidar",
+        data={"csrf_token": csrf, "numero": "5521988880000", "codigo": "cod0000", "vence": "1"},
+    )
+    assert "Convite enviado" in r.text
+    assert ponte.convites_enviados == [(GRUPO_WA, "5521988880000", "cod0000", 1)]
+    # Com a foto: o grupo já sai com ela (o arquivo passa pela pasta media e é apagado).
+    ponte.criar, ponte.media = {}, settings.whatsapp_dir / "media"
+    criados = len(ponte.criados)
+    texto = {"foto": ("a.txt", b"oi", "text/plain")}
+    r = client.post("/whatsapp/novo-grupo", data={**dados, "numeros": "5511999990000"}, files=texto)
+    assert "Escolha uma foto (JPG, PNG ou WebP)." in r.text and len(ponte.criados) == criados
+    foto = {"foto": ("capa.png", b"\x89PNGcapa", "image/png")}
+    r = client.post(
+        "/whatsapp/novo-grupo",
+        data={**dados, "numeros": "5511999990000"},
+        files=foto,
+        headers={"HX-Request": "true"},
+    )
+    assert r.status_code == 204 and ponte.fotos_do_grupo == [(GRUPO_WA, b"\x89PNGcapa")]
+    assert not list((ponte.media / "out").rglob("foto-*"))
+    # A ponte não pôs a foto: o grupo foi criado, e a janela avisa.
+    ponte.recusa_foto = True
+    r = client.post("/whatsapp/novo-grupo", data={**dados, "numeros": "5511999990000"}, files=foto)
+    assert "A foto não foi colocada: A ponte do WhatsApp recusou o pedido." in r.text
+    assert "Nem todos entraram" not in r.text and len(ponte.criados) == criados + 2

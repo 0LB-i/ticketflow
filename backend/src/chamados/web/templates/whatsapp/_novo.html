@@ -1,0 +1,117 @@
+{#- Nova conversa e novo grupo (o + ao lado das abas, whatsapp/_filtros.html): as duas janelas,
+    no index.html, fora da lista (que se atualiza sozinha). Dar certo leva à conversa
+    (HX-Redirect); o erro aparece na janela (`part` "erro", no [data-erro]), sem perder o que foi
+    digitado. No grupo, quem não entrou (sem WhatsApp, ou a privacidade só aceita convite) aparece
+    no lugar do formulário (`part` "criado", com Enviar convite), e fechar a janela abre o grupo;
+    também a foto que a ponte não conseguiu pôr. Os contatos do número vêm quando a janela do
+    grupo abre (`part` "contatos"). -#}
+{%- from "_ui.html" import button_class %}
+{%- from "_icons.html" import icon %}
+{%- from "whatsapp/_macros.html" import contact_picker with context %}
+
+{%- macro cabecalho(id, titulo) -%}
+<div class="flex items-center border-b border-border px-4 py-3">
+  <h2 id="{{ id }}-titulo" class="flex-1 font-semibold">{{ titulo }}</h2>
+  <button type="button" data-fecha-dialogo class="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('comum.fechar') }}" title="{{ t('comum.fechar') }}">{{ icon("x", "size-4") }}</button>
+</div>
+{%- endmacro %}
+
+{%- macro rodape(enviar) -%}
+<div class="flex justify-end gap-2 border-t border-border px-4 py-3">
+  <button type="button" data-fecha-dialogo class="{{ button_class('ghost', 'sm') }}">{{ t("comum.cancelar") }}</button>
+  <button type="submit" class="{{ button_class('primary', 'sm') }}">{{ enviar }}</button>
+</div>
+{%- endmacro %}
+
+{%- if part == "erro" %}
+<p class="text-sm text-danger" role="alert">{{ error }}</p>
+
+{%- elif part == "contatos" %}
+{%- if contacts %}
+{{ contact_picker("novo-grupo-contatos", "novo-grupo-numeros", contacts) }}
+{%- endif %}
+
+{%- elif part == "criado" %}
+<div data-vai-ao-fechar="{{ url }}" class="flex flex-col">
+  <div class="flex flex-col gap-3 px-4 py-3">
+    <p role="status">{{ t("whatsapp.novo.criado", nome=chat_label(chat)) }}</p>
+    {%- if photo_error %}
+    <p class="text-sm text-danger" role="alert">{{ t("whatsapp.novo.fotoNaoTrocada", erro=photo_error) }}</p>
+    {%- endif %}
+    {%- if added | rejectattr("status", "eq", "200") | list %}
+    <p>{{ t("whatsapp.novo.naoEntraram") }}</p>
+    <ul class="flex flex-col gap-1 text-sm">
+      {%- for a in added %}
+      <li class="flex items-center justify-between gap-2"><span>{{ a.phone | telefone }}</span>
+        <span class="flex items-center gap-2 text-right">
+          <span class="{{ 'text-green-fg' if a.status == '200' else 'text-danger' }}">{{ t("whatsapp.painel.resultado." ~ (a.status if a.status in ("200", "403", "404", "408") else "outro")) }}</span>
+          {%- if a.invite %}
+          <button type="button" hx-post="/whatsapp/conversa/{{ chat.public_id }}/grupo/convidar" hx-vals='{{ {"csrf_token": csrf_token, "numero": a.phone, "codigo": a.invite[0], "vence": a.invite[1] | string} | tojson }}' hx-target="this" hx-swap="outerHTML" class="{{ button_class('secondary', 'sm') }}">{{ t("whatsapp.painel.enviarConvite") }}</button>
+          {%- endif %}
+        </span>
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </div>
+  <div class="flex justify-end border-t border-border px-4 py-3">
+    <a href="{{ url }}" class="{{ button_class('primary', 'sm') }}">{{ t("whatsapp.novo.abrirGrupo") }}</a>
+  </div>
+</div>
+
+{%- else %}
+{%- set campo = "h-9 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted" %}
+<dialog id="nova-conversa" aria-labelledby="nova-conversa-titulo" class="m-auto w-full max-w-md rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+  {{ cabecalho("nova-conversa", t("whatsapp.novo.conversa")) }}
+  <form method="post" action="/whatsapp/nova-conversa" hx-post="/whatsapp/nova-conversa" hx-target="find [data-erro]" hx-swap="innerHTML" class="flex flex-col">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="numero" value="{{ channel.public_id }}">
+    <div class="flex flex-col gap-3 px-4 py-3">
+      <label class="flex flex-col gap-1 text-sm">{{ t("whatsapp.contato.telefone") }}
+        <input type="tel" name="telefone" required maxlength="30" autofocus placeholder="+55 11 99999-0000" class="{{ campo }}">
+      </label>
+      <label class="flex flex-col gap-1 text-sm">{{ t("whatsapp.novo.nome") }}
+        <input type="text" name="nome" maxlength="100" class="{{ campo }}">
+      </label>
+      <div data-erro></div>
+    </div>
+    {{ rodape(t("whatsapp.novo.abrirConversa")) }}
+  </form>
+</dialog>
+
+<dialog id="novo-grupo" aria-labelledby="novo-grupo-titulo" class="m-auto w-full max-w-md rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+  {{ cabecalho("novo-grupo", t("whatsapp.novo.grupo")) }}
+  <div id="novo-grupo-conteudo">
+    <form method="post" action="/whatsapp/novo-grupo" enctype="multipart/form-data" hx-post="/whatsapp/novo-grupo" hx-encoding="multipart/form-data" hx-target="find [data-erro]" hx-swap="innerHTML" hx-disinherit="hx-target" class="flex flex-col">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="numero" value="{{ channel.public_id }}">
+      <div class="flex flex-col gap-3 px-4 py-3">
+        {#- A foto do grupo (opcional): o círculo abre o seletor e mostra a escolhida
+            (static/js/whatsapp.js, data-mostra-foto). #}
+        <div class="flex flex-col items-center gap-1">
+          <label class="relative flex size-24 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-surface-raised text-muted hover:text-primary hover:ring-2 hover:ring-primary" title="{{ t('whatsapp.novo.foto') }}">
+            {{- icon("image", "size-8") }}
+            <img data-previa-foto alt="" class="absolute inset-0 size-full object-cover" hidden>
+            <span class="sr-only">{{ t("whatsapp.novo.foto") }}</span>
+            <input type="file" name="foto" accept="image/jpeg,image/png,image/webp" data-mostra-foto class="sr-only">
+          </label>
+          <span class="text-xs text-muted">{{ t("whatsapp.novo.foto") }}</span>
+        </div>
+        <label class="flex flex-col gap-1 text-sm">{{ t("whatsapp.novo.nomeGrupo") }}
+          <input type="text" name="nome" required maxlength="100" autofocus class="{{ campo }}">
+        </label>
+        <fieldset class="flex flex-col gap-2">
+          <legend class="mb-1 text-sm">{{ t("whatsapp.novo.participantes") }}</legend>
+          {#- Escolher contatos põe os números no campo (contact_picker, em whatsapp/_macros.html). #}
+          <div hx-get="/whatsapp/novo-grupo/contatos?numero={{ channel.public_id }}" hx-trigger="abrir once" hx-swap="outerHTML" data-carrega-ao-abrir></div>
+          <label for="novo-grupo-numeros" class="sr-only">{{ t("whatsapp.painel.numeros") }}</label>
+          <textarea id="novo-grupo-numeros" name="numeros" rows="3" required placeholder="5511999990000, 5521988880000" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted"></textarea>
+          <p class="text-xs text-muted">{{ t("whatsapp.novo.numerosDica") }}</p>
+        </fieldset>
+        <div data-erro></div>
+      </div>
+      {{ rodape(t("whatsapp.novo.criar")) }}
+    </form>
+  </div>
+</dialog>
+{%- endif %}
