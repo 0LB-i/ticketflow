@@ -149,7 +149,12 @@
   {{ download_button(url) }}
 </div>
 {%- elif m.kind in ("audio", "voice") and show %}
-<audio src="{{ url }}" controls preload="none" class="w-72 max-w-full"></audio>
+{#- Pelo id, a troca das mensagens (enviar, chegar mensagem) devolve o mesmo áudio ao balão novo, sem
+    parar; ao trocar de conversa, o que está tocando vai para o audio_dock() (static/js/whatsapp.js). #}
+<div id="audio-{{ m.id }}" data-audio class="flex items-center gap-2">
+  <audio src="{{ url }}" controls preload="none" class="w-72 max-w-full min-w-0"></audio>
+  <button type="button" data-velocidade title="{{ t('whatsapp.audio.velocidade') }}" aria-label="{{ t('whatsapp.audio.velocidade') }}" class="h-7 min-w-11 shrink-0 rounded-full bg-surface-raised px-2 text-xs font-semibold text-muted tabular-nums hover:bg-border hover:text-fg">1×</button>
+</div>
 {%- else %}
 <a href="{{ url }}" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 hover:bg-border" download>
   {{ file_icon(m.file_name, m.mime_type) }}
@@ -361,6 +366,22 @@
 <input type="file" name="gravacao" data-gravacao hidden>
 <button type="submit" data-enviar class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
 <button type="button" data-gravar data-erro="{{ t('whatsapp.gravacao.erro') }}" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.gravar') }}" title="{{ t('whatsapp.gravacao.gravar') }}">{{ icon("mic", "size-5") }}</button>
+{%- endmacro %}
+
+{#- O áudio que continua tocando depois de sair da conversa dele, no canto de baixo da lista (fora
+    do que se troca): o nome da conversa, o áudio com a velocidade e o X, que para. Só aparece com
+    um áudio dentro; voltando à conversa, ele volta ao balão (static/js/whatsapp.js). Vale para o
+    WhatsApp e para o chat interno. #}
+{% macro audio_dock() -%}
+<div class="relative w-0 shrink-0">
+  <div id="audio-tocando" role="region" aria-label="{{ t('whatsapp.audio.tocando') }}" class="absolute bottom-3 left-3 z-20 hidden w-[22.5rem] flex-col gap-1 rounded-md border border-border bg-surface p-2 shadow-lg has-[[data-audio]]:flex">
+    <div class="flex items-center gap-2 pl-1">
+      {{ icon("mic", "size-4 shrink-0 text-muted") }}
+      <span data-audio-de class="min-w-0 flex-1 truncate text-sm font-semibold"></span>
+      <button type="button" data-audio-fecha title="{{ t('whatsapp.audio.fechar') }}" aria-label="{{ t('whatsapp.audio.fechar') }}" class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg">{{ icon("x", "size-4") }}</button>
+    </div>
+  </div>
+</div>
 {%- endmacro %}
 
 {#- Gravando: no lugar da linha do campo de escrever, a lixeira (desiste), o tempo e o enviar. #}

@@ -1298,6 +1298,11 @@
       "erro": "Couldn't use the microphone. It only works over HTTPS and with the browser's permission.",
       "gravando": "Recording audio",
       "gravar": "Record audio"
+    },
+    "audio": {
+      "fechar": "Stop the audio",
+      "tocando": "Audio playing",
+      "velocidade": "Audio speed"
     }
   },
   "interno": {

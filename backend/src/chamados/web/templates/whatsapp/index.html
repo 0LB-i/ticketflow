@@ -6,7 +6,7 @@
     delas, para não perder o que está sendo digitado. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import chat_avatar, chat_row, emoji_template, sources, tags_dialog with context %}
+{% from "whatsapp/_macros.html" import audio_dock, chat_avatar, chat_row, emoji_template, sources, tags_dialog with context %}
 
 {% block title %}{{ chat and chat_label(chat) or t("whatsapp.titulo") }}{% endblock %}
 
@@ -29,6 +29,7 @@
 {#- data-avisos: o SSE que avisa quando a lista ou a conversa aberta mudam (static/js/whatsapp.js);
     as atualizações de 60 s ficam de reserva. #}
 <div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface"{% if channel %} data-avisos="/whatsapp/eventos"{% endif %}>
+  {{ audio_dock() }}
   {#- Conversas #}
   {#- A atualização da lista leva a conversa aberta do #conversa (#conversa-aberta): trocar de
       conversa troca só o #conversa, e o endereço daqui não muda. Só ela: os links da lista não

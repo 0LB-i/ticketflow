@@ -1298,6 +1298,11 @@
       "erro": "Não foi possível usar o microfone. Ele só funciona com HTTPS e com a permissão do navegador.",
       "gravando": "Gravando áudio",
       "gravar": "Gravar áudio"
+    },
+    "audio": {
+      "fechar": "Parar o áudio",
+      "tocando": "Áudio tocando",
+      "velocidade": "Velocidade do áudio"
     }
   },
   "interno": {

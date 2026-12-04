@@ -405,6 +405,7 @@ document.addEventListener('click', (e) => {
     // O htmx:afterSwap devolve a lista a rolagem.lista, que o htmx.swap não guarda (sem beforeSwap).
     const lista = document.querySelector('[data-mantem-rolagem]')
     if (lista) rolagem.lista = lista.scrollTop
+    guardarAudio(document.getElementById('conversa'))
     htmx.swap('#conversa', html, { swapStyle: 'outerHTML', settleDelay: 20 }, {
       select: '#conversa',
       selectOOB: '#busca-whatsapp,#filtros-whatsapp,#painel',
@@ -1489,3 +1490,78 @@ document.addEventListener('htmx:afterRequest', (e) => {
 
 // Na abertura, as fotos também empurram a conversa: fica no fim depois que carregam.
 window.addEventListener('load', seguirOFim)
+
+// Áudio: continua tocando ao enviar, ao chegar mensagem e ao trocar de conversa. Antes de cada troca
+// (no fim do arquivo: depois dos outros htmx:beforeSwap, que decidem se ela acontece; e a troca da
+// pré-carga), o que está tocando vai para o #audio-tocando (audio_dock(), fora do que se troca), e
+// os pausados no meio ficam guardados (audiosGuardados). Logo depois da troca (htmx:afterSwap,
+// antes de a tela se redesenhar), o que vem com o mesmo id (audio-<mensagem>) no #mensagens novo dá
+// lugar ao guardado: o mesmo elemento, tocando ou onde parou. Sem ele (outra conversa), o que toca
+// continua no #audio-tocando, que só aparece com um áudio dentro. Não pelo hx-preserve: o htmx o
+// move com o moveBefore, e o Chrome deixa os controles do áudio em branco.
+// Um áudio ou vídeo por vez (abaixo). A velocidade (data-velocidade: 1×, 1,5×, 2× e
+// 0,5×) vale para todos e fica guardada no navegador.
+const VELOCIDADES = [1, 1.5, 2, 0.5]
+let velocidade = 1
+try { velocidade = Number(localStorage.getItem('audio-velocidade')) || 1 } catch {}
+let audiosGuardados = []
+
+function guardarAudio (alvo) {
+  const tocando = document.getElementById('audio-tocando')
+  if (!alvo || !tocando) return
+  for (const caixa of alvo.querySelectorAll('[data-audio]')) {
+    const audio = caixa.querySelector('audio')
+    if (audio.paused) {
+      if (audio.currentTime > 0) audiosGuardados.push(caixa)
+      continue
+    }
+    tocando.querySelector('[data-audio]')?.remove()
+    tocando.querySelector('[data-audio-de]').textContent = document.getElementById('conversa-titulo')?.textContent ?? ''
+    tocando.append(caixa)
+  }
+}
+document.addEventListener('htmx:beforeSwap', (e) => {
+  if (e.detail.shouldSwap) guardarAudio(e.detail.target)
+})
+
+function devolverAudios () {
+  const mensagens = document.getElementById('mensagens')
+  for (const caixa of [...audiosGuardados, document.querySelector('#audio-tocando [data-audio]')]) {
+    const lugar = caixa && mensagens?.querySelector(`#${caixa.id}`)
+    if (lugar && lugar !== caixa) lugar.replaceWith(caixa)
+  }
+  audiosGuardados = []
+}
+document.addEventListener('htmx:afterSwap', devolverAudios)
+
+function mostrarVelocidade () {
+  const texto = `${velocidade.toLocaleString(document.documentElement.lang || undefined)}×`
+  for (const botao of document.querySelectorAll('[data-velocidade]')) botao.textContent = texto
+}
+document.addEventListener('DOMContentLoaded', mostrarVelocidade)
+document.addEventListener('htmx:afterSettle', mostrarVelocidade)
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-velocidade]')) {
+    velocidade = VELOCIDADES[(VELOCIDADES.indexOf(velocidade) + 1) % VELOCIDADES.length]
+    try { localStorage.setItem('audio-velocidade', velocidade) } catch {}
+    for (const audio of document.querySelectorAll('audio')) audio.playbackRate = velocidade
+    mostrarVelocidade()
+  } else if (e.target.closest('[data-audio-fecha]')) {
+    const guardado = document.querySelector('#audio-tocando [data-audio]')
+    guardado?.querySelector('audio').pause()
+    guardado?.remove()
+  }
+})
+
+// play e ended não sobem: na captura. Um áudio ou vídeo por vez: o que começa pausa os outros. Os
+// GIFs (o <video> mudo, em loop e sem controles) ficam de fora: nem pausam nem são pausados.
+const TOCAVEIS = 'audio, video[controls]'
+document.addEventListener('play', (e) => {
+  if (!e.target.matches?.(TOCAVEIS)) return
+  if (e.target.tagName === 'AUDIO') e.target.playbackRate = velocidade
+  for (const outro of document.querySelectorAll(TOCAVEIS)) if (outro !== e.target) outro.pause()
+}, true)
+document.addEventListener('ended', (e) => {
+  if (e.target.closest?.('#audio-tocando')) e.target.closest('[data-audio]').remove()
+}, true)

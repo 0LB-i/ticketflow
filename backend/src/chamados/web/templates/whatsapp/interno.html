@@ -7,7 +7,7 @@
     static/js/whatsapp.js serve às duas. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import interno_snippet as snippet, person_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import audio_dock, interno_snippet as snippet, person_avatar, sources, ticks with context %}
 
 {% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
 
@@ -28,6 +28,7 @@
 {#- data-avisos: o SSE que avisa quando a lista ou a conversa aberta mudam (static/js/whatsapp.js);
     data-avisos-interno: o aviso do chat interno atualiza também a conversa aberta. #}
 <div id="whatsapp" class="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden bg-surface" data-avisos="/whatsapp/eventos" data-avisos-interno>
+  {{ audio_dock() }}
   {#- Pessoas #}
   {#- A atualização da lista leva a pessoa aberta do #conversa (#conversa-aberta): trocar de
       conversa não troca a lista. #}
