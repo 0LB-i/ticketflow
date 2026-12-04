@@ -220,6 +220,9 @@ def test_cores_das_telas(client: TestClient, db: Session) -> None:
     entrar(client)
     html = client.get(URL).text
     assert 'action="/perfil/cores"' in html and "Cores das telas" in html
+    # As cores e o chat vêm fechados (retráteis); depois de salvar, o #cores ou o #chat os abre.
+    assert '<details id="cores" data-retratil class=' in html
+    assert '<details id="chat" data-retratil class=' in html
     # Sem escolha, as do sistema: a primeira combinação, marcada; a Padrão (igual) não se repete.
     marcada = r'data-predefinida="[^"]*" aria-pressed="true"[^>]*>.*?Cores do sistema'
     assert re.search(marcada, html, re.S)

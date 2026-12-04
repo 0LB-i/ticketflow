@@ -48,6 +48,11 @@ document.addEventListener('click', (e) => {
 sistemaEscuro.addEventListener('change', () => aplicarTema(temaSalvo()))
 aplicarTema(temaSalvo())
 
+// Blocos retráteis (<details data-retratil>, Meu perfil): vêm fechados; o endereço com o id de um
+// (#cores, #chat, depois de salvar) já o abre.
+const retratil = location.hash && document.getElementById(location.hash.slice(1))
+if (retratil?.matches('details[data-retratil]')) retratil.open = true
+
 // Aparência do chat (Meu perfil): a cor do balão e o fundo escolhidos já aparecem nas prévias dos
 // dois temas ([data-previa]) e no <html>, onde o servidor os põe depois de salvar (base.html). Sem
 // salvar, recarregar desfaz.

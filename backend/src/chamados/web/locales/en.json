@@ -86,7 +86,6 @@
     "trocarSenha": "Change password",
     "chat": "Chat appearance",
     "cores": "Screen colors",
-    "coresDica": "They apply only to you, over the system colors. Choose \"System colors\" to follow the administrator's colors again.",
     "coresDoSistema": "System colors",
     "balao": "Color of your messages",
     "balaoPadrao": "Default (system color)",
