@@ -1,6 +1,6 @@
 """As etiquetas das conversas do WhatsApp (ARCHITECTURE.md 3.15): as do número, que só os
 responsáveis criam, editam e apagam; qualquer pessoa que atende o número as põe nas conversas, e
-a lista filtra por elas. A etiqueta Grupos é fixa: todo grupo a tem."""
+a lista filtra por elas. A etiqueta Grupos é fixa: filtra os grupos."""
 
 import re
 from collections.abc import Iterator
@@ -190,7 +190,7 @@ def test_etiqueta_na_conversa_e_renomear_avisam_as_telas(
     assert "Cliente VIP" in client.get("/whatsapp").text
 
 
-def test_todo_grupo_tem_a_etiqueta_fixa_grupos(
+def test_a_etiqueta_fixa_grupos_filtra_os_grupos(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
     criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
@@ -206,12 +206,10 @@ def test_todo_grupo_tem_a_etiqueta_fixa_grupos(
     html = client.get("/whatsapp").text
     assert "?filtro=grupos&amp;" in html
     assert _lista(client, filtro="grupos") == ["Equipe"]
-    # Na lista e no painel, o grupo mostra a etiqueta; a conversa com o contato, não.
-    assert "Grupos" in html.split("Equipe", 1)[1].split("</li>", 1)[0]
-    assert "Grupos" not in html.split("Maria Cliente", 1)[1].split("</li>", 1)[0]
+    # Na lista e no painel, não: o grupo já se vê pelo ícone.
+    assert "Grupos" not in html.split("Equipe", 1)[1].split("</li>", 1)[0]
     painel = client.get(f"/whatsapp/conversa/{_conversa(db, grupo).public_id}/dados").text
-    assert "Grupos" in painel
-    assert "Grupos" not in client.get(f"/whatsapp/conversa/{_conversa(db).public_id}/dados").text
+    assert "Grupos" not in painel
 
 
 def test_criar_ou_editar_a_etiqueta_escolhe_os_contatos_e_os_grupos(
