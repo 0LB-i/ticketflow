@@ -815,6 +815,11 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     assert 'id="painel"' in html and "Dados do contato" in html
     assert "+55 (11) 99999-0000" in html and "Disponível" in html and "Maria Cliente" in html
     assert 'Mensagens guardadas:</dt><dd class="min-w-0">2<' in html
+    # O número só embaixo do nome (sem a linha Telefone); o nome de exibição fica atrás do lápis.
+    assert html.count("+55 (11) 99999-0000") == 1
+    assert "Telefone:" not in html and 'aria-label="Editar o nome de exibição"' in html
+    assert '<form method="post" action="' + url + '/nome-exibicao"' in html
+    assert html.split(f'action="{url}/nome-exibicao"')[1].split(">")[0].endswith(" hidden")
     # O nome de exibição troca o nome na lista, no topo e na busca (só no TicketFlow).
     dados = {"csrf_token": token_csrf(client), "nome": "  Maria (financeiro) "}
     r = client.post(f"{url}/nome-exibicao", data=dados)
@@ -828,6 +833,8 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     dados["nome"] = "x" * 101
     r = client.post(f"{url}/nome-exibicao", data=dados)
     assert r.status_code == 422 and "limite de 100 caracteres" in r.text
+    # O campo volta aberto, para corrigir.
+    assert not r.text.split(f'action="{url}/nome-exibicao"')[1].split(">")[0].endswith(" hidden")
     # Vazio volta ao nome do WhatsApp.
     dados["nome"] = ""
     client.post(f"{url}/nome-exibicao", data=dados)
@@ -912,6 +919,9 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert "Pedro" not in escolher
     assert '<option value="5511444440000">Rita · +55 (11) 44444-0000</option>' in escolher
     assert "Só o pessoal do TicketFlow vê" not in html
+    # O nosso número é admin: troca a foto, renomeia e adiciona (fechado até clicar).
+    assert "Trocar a foto do grupo" in html and 'aria-label="Renomear o grupo"' in html
+    assert '<details class="group rounded-md border border-border">' in html
     csrf = token_csrf(client)
     # Renomear: muda no WhatsApp e aqui.
     r = client.post(f"{url}/grupo/nome", data={"csrf_token": csrf, "nome": " Equipe de suporte "})
@@ -926,6 +936,7 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert "+55 (11) 96666-0000" in adicionados and "Adicionado" in adicionados
     assert "+55 (21) 98888-0000" in adicionados and "só aceita convite" in adicionados
     assert "+12<" not in adicionados  # curto demais: não é número
+    assert '<details class="group rounded-md border border-border" open>' in r.text
     r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": "abc"})
     assert r.status_code == 422 and "código do país" in r.text
     # Trocar a foto: só imagem; o arquivo vai para a ponte e não fica na pasta.
@@ -945,9 +956,26 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     ponte.group_subject = recusa  # type: ignore[method-assign,assignment]
     r = client.post(f"{url}/grupo/nome", data={"csrf_token": csrf, "nome": "Outro"})
     assert r.status_code == 422 and "precisa ser administrador" in r.text
+    assert not r.text.split(f'action="{url}/grupo/nome"')[1].split(">")[0].endswith(" hidden")
     # Sem o token CSRF, nada muda.
     r = client.post(f"{url}/grupo/nome", data={"nome": "Outro"})
     assert r.status_code == 403
+    # Sem ser admin, num grupo em que só os admins mudam os dados e adicionam: nada disso aparece.
+    participantes = ponte.dados["participants"]
+    participantes[2]["admin"] = None
+    ponte.dados |= {"restrict": True, "member_add": False}
+    html = client.get(f"{url}/dados").text
+    assert "Trocar a foto do grupo" not in html and "Renomear o grupo" not in html
+    assert "Equipe de suporte" in html and "Adicionar participantes" not in html
+    # Se o grupo deixa todos adicionarem, adicionar volta.
+    ponte.dados["member_add"] = True
+    html = client.get(f"{url}/dados").text
+    assert "Adicionar participantes" in html and "Renomear o grupo" not in html
+    # Fora do grupo, nada.
+    participantes[2]["me"] = False
+    ponte.dados |= {"restrict": False}
+    html = client.get(f"{url}/dados").text
+    assert "Adicionar participantes" not in html and "Renomear o grupo" not in html
     # Quem não é do grupo do número não abre o painel.
     client.post("/api/v1/auth/logout")
     criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})

@@ -561,7 +561,8 @@ async def reorder_pins(
 
 # Painel lateral (o nome da conversa no topo abre): os dados do contato ou do grupo, o nome de
 # exibição e, no grupo, renomear, adicionar participantes e trocar a foto. As ações devolvem o
-# painel de novo, com o aviso, e atualizam a lista e o nome no topo.
+# painel de novo, com o aviso, e atualizam a lista e o nome no topo. Com erro, ou depois de
+# adicionar, o campo da ação (`editing`) volta aberto.
 
 
 async def _panel(
@@ -573,6 +574,7 @@ async def _panel(
     ok: str | None = None,
     error: str | None = None,
     added: list[tuple[str, str]] | None = None,
+    editing: str | None = None,
     changed: bool = False,
     status_code: int = 200,
 ) -> HTMLResponse:
@@ -596,6 +598,7 @@ async def _panel(
         ok=ok,
         error=error,
         added=added or [],
+        editing=editing,
         changed=changed,
         contact_label=contact_label,
         chat_label=chat_label,
@@ -667,7 +670,9 @@ async def display_name(
     try:
         await service.set_display_name(db, chat, nome)
     except (HTTPException, BridgeError) as exc:
-        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+        return await _panel(
+            page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="nome"
+        )
     ok = page.t("whatsapp.painel.nomeSalvo")
     return await _panel(page, db, bridge, chat, ok=ok, changed=True)
 
@@ -689,7 +694,9 @@ async def chat_client(
     try:
         await service.set_chat_client(db, page.auth, page.request, chat, client)
     except HTTPException as exc:
-        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+        return await _panel(
+            page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="cliente"
+        )
     return await _panel(page, db, bridge, chat, ok=page.t("whatsapp.painel.clienteSalvo"))
 
 
@@ -707,7 +714,9 @@ async def group_name(
     try:
         await service.rename_group(db, bridge, chat, nome)
     except (HTTPException, BridgeError) as exc:
-        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+        return await _panel(
+            page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="grupo"
+        )
     ok = page.t("whatsapp.painel.grupoRenomeado")
     return await _panel(page, db, bridge, chat, ok=ok, changed=True)
 
@@ -726,8 +735,16 @@ async def group_add(
     try:
         added = await service.add_to_group(db, bridge, chat, numeros)
     except (HTTPException, BridgeError) as exc:
-        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
-    return await _panel(page, db, bridge, chat, added=added)
+        return await _panel(
+            page,
+            db,
+            bridge,
+            chat,
+            error=_error(page, exc),
+            status_code=422,
+            editing="participantes",
+        )
+    return await _panel(page, db, bridge, chat, added=added, editing="participantes")
 
 
 @router.post(URL + "/conversa/{chat_id}/grupo/foto")

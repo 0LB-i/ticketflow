@@ -1206,6 +1206,30 @@ document.addEventListener('click', (e) => {
   if (fechar) fechar.closest('#painel').hidden = true
 })
 
+// Os dados que se editam no painel (o nome, o cliente, o nome do grupo): o lápis troca o texto
+// pelo formulário, com o cursor no campo; Cancelar ou Esc voltam ao texto, com o valor de antes.
+function editarCampo (campo, editando) {
+  const form = campo.querySelector('form')
+  campo.querySelector('[data-campo-ver]').hidden = editando
+  form.hidden = !editando
+  if (editando) {
+    form.querySelector('input:not([type=hidden]), select')?.focus()
+  } else {
+    form.reset()
+    campo.querySelector('[data-edita-campo]').focus()
+  }
+}
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest?.('[data-edita-campo], [data-cancela-campo]')
+  if (botao) editarCampo(botao.closest('[data-campo]'), botao.matches('[data-edita-campo]'))
+})
+document.addEventListener('keydown', (e) => {
+  const campo = e.key === 'Escape' && e.target.closest?.('[data-campo] form')?.closest('[data-campo]')
+  if (!campo) return
+  e.preventDefault()
+  editarCampo(campo, false)
+})
+
 // Adicionar ao grupo: o contato escolhido na lista entra no campo dos números (junto com os que
 // já estavam), e a lista volta ao "Escolher um contato".
 document.addEventListener('change', (e) => {

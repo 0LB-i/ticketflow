@@ -655,6 +655,10 @@ class ChatInfo:
     # Dos contatos sem nome guardado: o último nome com que mandaram mensagem (num grupo, talvez).
     contact_names: dict[str, str] = field(default_factory=dict)
     admin: bool = False  # o nosso número é admin do grupo
+    # O que o nosso número pode no grupo, como no WhatsApp: trocar o nome, a descrição e a foto
+    # (os admins ou, se o grupo deixa, todos) e adicionar participantes (idem).
+    can_edit: bool = False
+    can_add: bool = False
     live: bool = False
     error: str | None = None
 
@@ -712,6 +716,11 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
             ),
         )
         info.admin = any(p.me and p.admin for p in info.participants)
+        member = any(p.me for p in info.participants)
+        info.can_edit = member and (info.admin or not data.get("restrict"))
+        info.can_add = member and (info.admin or bool(data.get("member_add")))
+        if not info.can_add:
+            return info
         inside = {p.phone for p in info.participants if p.phone}
         # Só as colunas que a lista usa: são todas as conversas individuais do número.
         candidates = await db.execute(
