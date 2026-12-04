@@ -217,12 +217,12 @@ def test_admin_muda_grupos_e_permissoes_e_o_valor_continua(client: TestClient, d
     assert f'href="{url}"' in client.get("/admin/tokens").text
     r = client.get(url)
     assert r.status_code == 200
-    assert "Colaborador" in r.text
+    assert '<option value="agent" selected>Colaborador</option>' in r.text
     assert 'value="tickets.view" data-coluna="view" checked' in r.text
     assert 'value="tickets.edit" data-coluna="edit" aria' in r.text
-    # Só as áreas da integração (um Colaborador), não as de quem edita
-    assert 'name="permissoes" value="chat.view"' in r.text
-    assert 'name="permissoes" value="users.view"' not in r.text
+    # Como na criação: as áreas de administrador ficam escondidas e desligadas com Colaborador
+    assert 'name="permissoes" value="chat.view" data-coluna="view" aria' in r.text
+    assert 'value="users.view" data-coluna="view" data-se-papel="admin" hidden disabled' in r.text
     # "Todas as áreas" marca a coluna; vem marcada só com a coluna toda (aqui, nenhuma)
     assert 'data-marca-coluna="view" aria' in r.text
 
@@ -264,6 +264,58 @@ def test_admin_muda_grupos_e_permissoes_e_o_valor_continua(client: TestClient, d
     assert pela_api.get("/api/v1/tickets").status_code == 403
     assert pela_api.get("/api/v1/reports/options").status_code == 200
     assert client.get("/admin/tokens/nao-existe").status_code == 404
+
+
+def test_admin_muda_o_papel_da_integracao(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    entrar(client, "adm@x.com")
+    ti = str(grupo(db, "TI").public_id)
+    status, texto = _criar(client, db, ["tickets.view"])
+    assert status == 201
+    valor = TOKEN.search(texto)
+    assert valor is not None
+    url = f"/admin/tokens/{_token_de(db, 'Hermes').public_id}"
+    dados = {"csrf_token": token_csrf(client), "team_ids": [ti]}
+
+    # Colaborador para Administrador, com as áreas de administrador
+    r = client.post(
+        url,
+        data={**dados, "role": "admin", "permissoes": ["tickets.view", "users.view"]},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    db.expire_all()
+    token = _token_de(db, "Hermes")
+    assert token.user.role.code == "admin"
+    assert token.permissions == ["tickets.view", "users.view"]
+    html = client.get(url).text
+    assert '<option value="admin" selected>Administrador</option>' in html
+    assert 'value="users.view" data-coluna="view" data-se-papel="admin" checked' in html
+    pela_api = outra_sessao(client)
+    pela_api.headers["Authorization"] = f"Bearer {valor.group(1)}"
+    assert pela_api.get("/api/v1/users").status_code == 200
+    log = db.scalar(
+        select(AuditLog).where(AuditLog.action == "api_token.updated").order_by(AuditLog.id)
+    )
+    assert log is not None and log.before is not None and log.after is not None
+    assert (log.before["role"], log.after["role"]) == ("agent", "admin")
+
+    # De volta a Colaborador: a área de administrador não fica
+    r = client.post(url, data={**dados, "role": "agent", "permissoes": ["users.view"]})
+    assert r.status_code == 422 and "Marque só as áreas" in r.text
+    assert '<option value="agent" selected>Colaborador</option>' in r.text
+    r = client.post(url, data={**dados, "role": "agent", "permissoes": ["tickets.view"]})
+    db.expire_all()
+    assert _token_de(db, "Hermes").user.role.code == "agent"
+    assert pela_api.get("/api/v1/users").status_code == 403
+
+    # Pela API, sem `role` o papel continua
+    r = client.patch(
+        f"/api/v1/admin/api-tokens/{token.public_id}", json={"permissions": ["reports.view"]}
+    )
+    assert r.status_code == 204
+    db.expire_all()
+    assert _token_de(db, "Hermes").user.role.code == "agent"
 
 
 def test_revogar_desativa_a_integracao(client: TestClient, db: Session) -> None:

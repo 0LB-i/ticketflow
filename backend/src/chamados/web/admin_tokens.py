@@ -1,11 +1,11 @@
 """Tokens de API (docs/05), só para quem administra os usuários. Cada token é uma integração (ex.:
 um assistente de IA): criar com o nome, o papel (Colaborador ou Administrador), os grupos e as
-permissões por área; ver os ativos; mudar os grupos, as permissões e o alcance no WhatsApp
-(`/admin/tokens/{id}`); revogar (a integração é desativada). A tabela de permissões mostra só as
-áreas que a integração pode usar: na criação, as de administrador aparecem com o papel
-Administrador (`data-se-papel`, app.js); na edição, as da conta. O valor do token aparece uma vez
-só, na própria resposta da criação (sem redirecionar: um aviso no cookie o guardaria no
-navegador). Os dados vêm de `identity/admin_tokens.py`."""
+permissões por área; ver os ativos; mudar o papel, os grupos, as permissões e o alcance no WhatsApp
+(`/admin/tokens/{id}`); revogar (a integração é desativada). Na tabela de permissões, as áreas de
+administrador aparecem só com o papel Administrador (`data-se-papel`, app.js), na criação e na
+edição; na edição, Clientes só se os grupos da integração cadastram clientes. O valor do token
+aparece uma vez só, na própria resposta da criação (sem redirecionar: um aviso no cookie o
+guardaria no navegador). Os dados vêm de `identity/admin_tokens.py`."""
 
 import uuid
 from datetime import UTC, datetime
@@ -16,10 +16,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from chamados.core.permissions import P
+from chamados.core.permissions import Actor, P
 from chamados.db.session import DB
 from chamados.modules.identity import admin_tokens as api
-from chamados.modules.identity.deps import actor_of
 from chamados.modules.identity.schemas import (
     ApiTokenCreated,
     ApiTokenIn,
@@ -178,6 +177,7 @@ async def _edit_page(
     db: DB,
     token_id: str,
     *,
+    role: str | None = None,
     selected: list[str] | None = None,
     teams: list[str] | None = None,
     reach: dict[str, Any] | None = None,
@@ -189,17 +189,23 @@ async def _edit_page(
     except ValueError:
         raise HTTPException(404) from None
     out = api.token_out(token)
+    # As áreas que a integração alcança com os grupos dela e o papel Administrador; as de
+    # administrador só aparecem com ele escolhido (`admin_areas`).
+    manages_clients = any(m.team.manages_clients for m in token.user.memberships)
+    as_admin = Actor(user_id=0, role="admin", manages_clients=manages_clients)
     return page.render(
         "admin/token_edit.html",
         status_code=status_code,
         token=out,
+        role=out.integration.role if role is None else role,
+        role_options=[(r, page.t(f"usuarios.papeis.{r}")) for r in ROLES],
         selected=token.permissions if selected is None else selected,
         teams=[str(t.id) for t in out.integration.teams] if teams is None else teams,
         team_options=await _team_options(db),
         reach=out.whatsapp.model_dump(mode="json") if reach is None else reach,
         error=error,
-        # As áreas que a integração pode usar (o papel e os grupos dela).
-        areas=owner_areas(actor_of(token.user)),
+        areas=owner_areas(as_admin),
+        admin_areas=ADMIN_AREAS,
         actions=ACTIONS,
         **await _whatsapp_options(db),
     )
@@ -217,6 +223,7 @@ async def save_permissions(
     db: DB,
     request: Request,
     csrf_token: Field = "",
+    role: Field = "",
     team_ids: Checks = None,
     permissoes: Checks = None,
     whatsapp_numeros: Checks = None,
@@ -226,7 +233,12 @@ async def save_permissions(
     check_csrf(page, csrf_token)
     permissoes, team_ids = permissoes or [], team_ids or []
     reach = _reach_form(whatsapp_numeros, whatsapp_conversas, whatsapp_grupos)
-    form: dict[str, Any] = {"selected": permissoes, "teams": team_ids, "reach": reach}
+    form: dict[str, Any] = {
+        "role": role or None,
+        "selected": permissoes,
+        "teams": team_ids,
+        "reach": reach,
+    }
     error = (
         page.t("tokens.semGrupo")
         if not team_ids
@@ -238,7 +250,12 @@ async def save_permissions(
         return await _edit_page(page, db, token_id, **form, error=error, status_code=422)
     try:
         data = ApiTokenPermissionsIn.model_validate(
-            {"permissions": permissoes, "whatsapp": reach, "team_ids": team_ids}
+            {
+                "permissions": permissoes,
+                "whatsapp": reach,
+                "team_ids": team_ids,
+                "role": role or None,
+            }
         )
         token = uuid.UUID(token_id)
     except (ValidationError, ValueError):

@@ -1,23 +1,22 @@
-{#- Uma integração (token de API, admin.users): os grupos, as permissões (só as áreas que ela pode
-    usar) e o alcance no WhatsApp; o valor continua o mesmo. -#}
+{#- Uma integração (token de API, admin.users): o papel, os grupos, as permissões (as áreas de
+    administrador só com o papel Administrador, como na criação) e o alcance no WhatsApp; o valor
+    continua o mesmo. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, button_class, checkbox with context %}
+{% from "_ui.html" import alert, button_class, checkbox, select_field with context %}
 {% from "admin/_token_permissoes.html" import permission_matrix, whatsapp_reach with context %}
 
 {% block title %}{{ t("tokens.editarTitulo", nome=token.name) }}{% endblock %}
 
 {% block content %}
 <div class="mx-auto flex max-w-pagina flex-col gap-6">
-  <div class="flex flex-col gap-1">
-    <h1 class="text-xl font-semibold">{{ t("tokens.editarTitulo", nome=token.name) }}</h1>
-    <p class="text-muted">{{ t("usuarios.papeis." ~ token.integration.role) }}</p>
-  </div>
+  <h1 class="text-xl font-semibold">{{ t("tokens.editarTitulo", nome=token.name) }}</h1>
 
   <section class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="permissoes">
     <h2 id="permissoes" class="font-semibold">{{ t("tokens.permissoes") }}</h2>
     {%- if error %}{{ alert(error) }}{% endif %}
-    <form method="post" action="/admin/tokens/{{ token.id }}" class="flex flex-col gap-4">
+    <form method="post" action="/admin/tokens/{{ token.id }}" data-por-papel class="flex flex-col gap-4">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="w-48">{{ select_field("role", t("tokens.papel"), role_options, role) }}</div>
       <fieldset class="flex flex-col gap-2">
         <legend class="mb-1 font-medium">{{ t("tokens.grupos") }}</legend>
         <p class="text-sm text-muted">{{ t("tokens.gruposDica") }}</p>
@@ -25,7 +24,7 @@
         {{ checkbox("team_ids", name, value in teams, value) }}
         {%- endfor %}
       </fieldset>
-      {{ permission_matrix(areas, actions, selected) }}
+      {{ permission_matrix(areas, actions, selected, admin_areas, role) }}
       {{ whatsapp_reach(channels, groups, reach) }}
       <div class="flex gap-2">
         <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>

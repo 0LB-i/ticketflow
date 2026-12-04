@@ -223,8 +223,8 @@ async def get_api_token(token_id: uuid.UUID, _: Admin, db: DB) -> AdminApiTokenO
 async def update_api_token(
     token_id: uuid.UUID, data: ApiTokenPermissionsIn, auth: Admin, db: DB, request: Request
 ) -> None:
-    """Muda as permissões do token e, com `whatsapp` e `team_ids`, o alcance no WhatsApp e os
-    grupos da integração; o valor continua o mesmo."""
+    """Muda as permissões do token e, com `whatsapp`, `team_ids` e `role`, o alcance no WhatsApp,
+    os grupos e o papel da integração; o valor continua o mesmo."""
     token = await active_token(db, token_id)
     user = token.user
     if not data.permissions:
@@ -234,7 +234,9 @@ async def update_api_token(
         if data.team_ids is not None
         else [m.team for m in user.memberships]
     )
-    _check_areas(user.role.code, teams, data.permissions)
+    before_role = user.role.code
+    role = data.role or before_role
+    _check_areas(role, teams, data.permissions)
     current_reach = whatsapp_reach(token)
     reach = await _checked_reach(db, data.whatsapp) if data.whatsapp else current_reach
     before_teams = sorted(m.team.name for m in user.memberships)
@@ -248,8 +250,10 @@ async def update_api_token(
             TeamMember(team=t, role="member") for t in teams if t.id not in current
         ]
     after_teams = sorted(t.name for t in teams)
-    changed = (data.permissions, reach, after_teams)
-    if changed != (token.permissions, current_reach, before_teams):
+    if role != before_role:
+        user.role = (await db.scalars(select(Role).where(Role.code == role))).one()
+    changed = (data.permissions, reach, after_teams, role)
+    if changed != (token.permissions, current_reach, before_teams, before_role):
         set_api_token_permissions(
             db,
             token,
@@ -258,6 +262,7 @@ async def update_api_token(
             request=request,
             whatsapp=reach,
             teams=(before_teams, after_teams),
+            role=(before_role, role),
         )
     await db.commit()
 

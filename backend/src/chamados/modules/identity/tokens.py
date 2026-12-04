@@ -138,9 +138,11 @@ def set_api_token_permissions(
     request: Request | None = None,
     whatsapp: WhatsAppReach | None = None,
     teams: tuple[list[str], list[str]] | None = None,
+    role: tuple[str, str] | None = None,
 ) -> None:
     """Muda o que o token pode fazer e, com `whatsapp`, o alcance no WhatsApp (o valor continua o
-    mesmo), com a auditoria; `teams`: os grupos da integração antes e depois, para ela."""
+    mesmo), com a auditoria; `teams` e `role`: os grupos e o papel da integração antes e depois,
+    para ela."""
     reach = whatsapp or whatsapp_reach(token)
     before: dict[str, object] = {
         "token": str(token.public_id),
@@ -154,6 +156,8 @@ def set_api_token_permissions(
     }
     if teams:
         before["teams"], after["teams"] = teams
+    if role:
+        before["role"], after["role"] = role
     token.permissions = permissions
     _set_reach(token, reach)
     record(

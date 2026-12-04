@@ -116,6 +116,9 @@ class ApiTokenPermissionsIn(BaseModel):
     team_ids: list[uuid.UUID] | None = Field(
         default=None, description="os grupos da integração; sem eles, continuam os que eram"
     )
+    role: Literal["agent", "admin"] | None = Field(
+        default=None, description="o papel da integração; sem ele, continua o que era"
+    )
 
     @field_validator("permissions")
     @classmethod
