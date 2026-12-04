@@ -144,19 +144,30 @@ def _text(value: str) -> str:
     return f"'{value}" if value.startswith(FORMULA_START) else value
 
 
+def _hours(minutes: int | None, pt: bool) -> list[str | int]:
+    """O tempo em horas decimais (para somar na planilha) e em minutos; sem ele, as duas vazias."""
+    if minutes is None:
+        return ["", ""]
+    decimal = f"{minutes / 60:.2f}"
+    return [decimal.replace(".", ",") if pt else decimal, minutes]
+
+
+def _day(value: date | datetime, pt: bool) -> str:
+    return value.strftime("%d/%m/%Y" if pt else "%Y-%m-%d")
+
+
+def _moment(value: datetime, pt: bool) -> str:
+    """A data e a hora, no fuso da máquina."""
+    local = value.astimezone(TZ)
+    return f"{_day(local, pt)} {local:%H:%M}"
+
+
 def render(report: Report, table: Table, locale: Locale) -> bytes:
     t = TEXTS[locale]
     pt = locale == "pt-BR"
 
     def time(key: str) -> list[str]:
         return [t[key], t["minutes"].format(column=t[key])]
-
-    def hours(minutes: int) -> list[str | int]:
-        decimal = f"{minutes / 60:.2f}"
-        return [decimal.replace(".", ",") if pt else decimal, minutes]
-
-    def when(moment: datetime) -> str:
-        return moment.astimezone(TZ).strftime("%d/%m/%Y %H:%M" if pt else "%Y-%m-%d %H:%M")
 
     head: list[str]
     rows: list[list[str | int]]
@@ -165,8 +176,8 @@ def render(report: Report, table: Table, locale: Locale) -> bytes:
         rows = [
             [
                 _text(p.name),
-                *hours(p.minutes),
-                *hours(p.overtime_minutes),
+                *_hours(p.minutes, pt),
+                *_hours(p.overtime_minutes, pt),
                 p.tasks,
                 p.tickets_closed,
             ]
@@ -179,11 +190,11 @@ def render(report: Report, table: Table, locale: Locale) -> bytes:
         rows = [
             [
                 _text(c.name or t["no_client"]),
-                *hours(c.minutes),
+                *_hours(c.minutes, pt),
                 c.tickets_opened,
                 c.tickets_closed,
-                *hours(c.in_plan_minutes),
-                *hours(c.excess_minutes),
+                *_hours(c.in_plan_minutes, pt),
+                *_hours(c.excess_minutes, pt),
             ]
             for c in report.clients
         ]
@@ -195,13 +206,13 @@ def render(report: Report, table: Table, locale: Locale) -> bytes:
         head += [*time("time"), *time("outside"), t["work_hours"]]
         rows = [
             [
-                when(r.done_at),
+                _moment(r.done_at, pt),
                 _text(r.person),
                 r.ticket_number,
                 _text(r.ticket_title),
                 _text(r.client or t["no_client"]),
-                *hours(r.minutes),
-                *hours(r.overtime_minutes),
+                *_hours(r.minutes, pt),
+                *_hours(r.overtime_minutes, pt),
                 describe(r.schedule, days) if r.schedule else "",
             ]
             for r in (report.tasks if table == "tasks" else report.overtime_tasks)
@@ -232,10 +243,6 @@ def render_block(
     t = TEXTS[locale]
     pt = locale == "pt-BR"
 
-    def hours(minutes: int) -> list[str | int]:
-        decimal = f"{minutes / 60:.2f}"
-        return [decimal.replace(".", ",") if pt else decimal, minutes]
-
     rows: list[list[str | int]] = []
     if result.is_list:
         heads: dict[TaskColumn, list[str]] = {
@@ -252,16 +259,12 @@ def render_block(
         for task in result.tasks:
             client = data.clients.get(task.client_id) if task.client_id else None
             cells: dict[TaskColumn, list[str | int]] = {
-                "when": [
-                    task.done_at.astimezone(TZ).strftime(
-                        "%d/%m/%Y %H:%M" if pt else "%Y-%m-%d %H:%M"
-                    )
-                ],
+                "when": [_moment(task.done_at, pt)],
                 "person": [_text(data.users[task.author_id].display_name)],
                 "ticket": [task.ticket_number, _text(task.ticket_title)],
                 "client": [_text(client.label if client else t["no_client"])],
-                "time": hours(task.minutes),
-                "overtime": hours(task.overtime),
+                "time": _hours(task.minutes, pt),
+                "overtime": _hours(task.overtime, pt),
             }
             schedule = data.calendar.schedule(task.author_id, task.day)
             rows.append(
@@ -288,7 +291,7 @@ def render_block(
         if value is None:  # mediana ou porcentagem sem nenhum chamado
             return ["", ""] if m in timed else [""]
         if m in timed:
-            return hours(value)
+            return _hours(value, pt)
         if m in PERCENT:
             return [decimal(value / 100)]
         return [value]
@@ -308,11 +311,10 @@ def render_block(
                 cells += [*cell(m, before), change(m, v[m], before)]
         return cells
 
-    day_format = "%d/%m/%Y" if pt else "%Y-%m-%d"
     for i, row in enumerate(result.rows):
         old = builder.matching(previous, i, row) if previous else None
         if isinstance(row.key, date):
-            label = row.key.strftime(day_format)
+            label = _day(row.key, pt)
         elif result.dimension == "age" and isinstance(row.key, int):
             label = t["ages"].split("|")[row.key]
         elif row.key == OTHERS:
@@ -330,13 +332,6 @@ def render_tickets(data: Facts, tickets: list[TicketFact], kind: str, locale: Lo
     backlog), com as colunas de cada um (§14.5)."""
     t = TEXTS[locale]
     pt = locale == "pt-BR"
-    moment = "%d/%m/%Y %H:%M" if pt else "%Y-%m-%d %H:%M"
-
-    def hours(minutes: int | None) -> list[str | int]:
-        if minutes is None:
-            return ["", ""]
-        decimal = f"{minutes / 60:.2f}"
-        return [decimal.replace(".", ",") if pt else decimal, minutes]
 
     def timed(key: str) -> list[str]:
         return [t[key], t["minutes"].format(column=t[key])]
@@ -360,15 +355,15 @@ def render_tickets(data: Facts, tickets: list[TicketFact], kind: str, locale: Lo
             _text(data.teams[ticket.team_id].name),
             _text(data.statuses[ticket.status_id].name),
             _text(", ".join(people)),
-            ticket.created_at.astimezone(TZ).strftime(moment),
+            _moment(ticket.created_at, pt),
         ]
-        finished = ticket.finished_at.astimezone(TZ).strftime(moment) if ticket.finished_at else ""
+        finished = _moment(ticket.finished_at, pt) if ticket.finished_at else ""
         if kind == "closed":
-            row += [finished, *hours(ticket.lead), *hours(ticket.net_lead)]
+            row += [finished, *_hours(ticket.lead, pt), *_hours(ticket.net_lead, pt)]
             row.append(t["yes"] if ticket.reopened else t["no"])
         elif kind == "canceled":
             row.append(finished)
         elif kind == "backlog":
-            row += hours(ticket.age)
+            row += _hours(ticket.age, pt)
         rows.append(row)
     return _write(head, rows, pt)
