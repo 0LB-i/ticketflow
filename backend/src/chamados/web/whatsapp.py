@@ -589,7 +589,7 @@ async def _panel(
     *,
     ok: str | None = None,
     error: str | None = None,
-    added: list[tuple[str, str]] | None = None,
+    added: list[service.Added] | None = None,
     editing: str | None = None,
     changed: bool = False,
     status_code: int = 200,
@@ -859,6 +859,118 @@ async def group_add(
             editing="participantes",
         )
     return await _panel(page, db, bridge, chat, added=added, editing="participantes")
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/convidar")
+async def group_invite_send(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    numero: Field = "",
+    codigo: Field = "",
+    vence: Field = "",
+) -> HTMLResponse:
+    """Manda o convite a quem a privacidade não deixou adicionar (o botão no resultado do
+    Adicionar): só a linha dessa pessoa muda, e o resultado das outras continua na tela."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await service.send_group_invite(db, bridge, chat, numero, codigo, vence)
+    except (HTTPException, BridgeError) as exc:
+        return page.render("whatsapp/_convite_enviado.html", error=_error(page, exc))
+    return page.render("whatsapp/_convite_enviado.html", error=None)
+
+
+@router.get(URL + "/conversa/{chat_id}/grupo/convite")
+async def group_invite_link(
+    chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep
+) -> HTMLResponse:
+    """O link de convite do grupo (o painel pede quando a pessoa abre "Link de convite")."""
+    chat = await _chat(page, db, chat_id)
+    return await _invite(page, db, bridge, chat)
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/convite/redefinir")
+async def group_invite_reset(
+    chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep, csrf_token: Field = ""
+) -> HTMLResponse:
+    """Um link de convite novo: o antigo para de funcionar."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    return await _invite(page, db, bridge, chat, reset=True)
+
+
+async def _invite(
+    page: LoggedPage, db: DB, bridge: Bridge, chat: WhatsAppChat, *, reset: bool = False
+) -> HTMLResponse:
+    link, error = None, None
+    try:
+        link = await service.invite_link(db, bridge, chat, reset=reset)
+    except (HTTPException, BridgeError) as exc:
+        error = _error(page, exc)
+    return page.render(
+        "whatsapp/_convite_link.html", chat=chat, link=link, reset=reset, error=error
+    )
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/descricao")
+async def group_description(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    descricao: Field = "",
+) -> HTMLResponse:
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await service.set_group_description(db, bridge, chat, descricao)
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(
+            page, db, bridge, chat, error=_error(page, exc), status_code=422, editing="descricao"
+        )
+    ok = page.t("whatsapp.painel.descricaoSalva")
+    return await _panel(page, db, bridge, chat, ok=ok)
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/participante")
+async def group_participant(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    participante: Field = "",
+    acao: Field = "",
+) -> HTMLResponse:
+    """Tira do grupo, promove a admin ou tira de admin (o menu de cada participante)."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await service.change_participant(
+            db, bridge, page.auth, page.request, chat, participante, acao
+        )
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    ok = page.t(f"whatsapp.painel.participanteFeito.{acao}")
+    return await _panel(page, db, bridge, chat, ok=ok)
+
+
+@router.post(URL + "/conversa/{chat_id}/grupo/sair")
+async def group_leave(
+    chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep, csrf_token: Field = ""
+) -> HTMLResponse:
+    """O número sai do grupo (só os responsáveis): a conversa fica, com o aviso no painel."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    try:
+        await service.leave_group(db, bridge, page.auth, page.request, chat)
+    except (HTTPException, BridgeError) as exc:
+        return await _panel(page, db, bridge, chat, error=_error(page, exc), status_code=422)
+    return await _panel(page, db, bridge, chat, ok=page.t("whatsapp.painel.saiuDoGrupo"))
 
 
 @router.post(URL + "/conversa/{chat_id}/grupo/foto")

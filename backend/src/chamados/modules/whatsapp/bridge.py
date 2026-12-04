@@ -158,6 +158,49 @@ class Bridge:
         )
         return result
 
+    async def group_participants(
+        self, channel: uuid.UUID, jid: str, participants: list[str], action: str
+    ) -> list[dict[str, Any]]:
+        """Remove, promove a admin ou tira de admin (`action`: remove, promote, demote); cada um
+        volta com o `status` do WhatsApp (200 deu certo)."""
+        result: list[dict[str, Any]] = await self._request(
+            "POST",
+            f"/channels/{channel}/group-participants",
+            json={"jid": jid, "participants": participants, "action": action},
+        )
+        return result
+
+    async def group_description(self, channel: uuid.UUID, jid: str, description: str) -> None:
+        """Muda a descrição do grupo (vazia: apaga)."""
+        await self._request(
+            "POST",
+            f"/channels/{channel}/group-description",
+            json={"jid": jid, "description": description},
+        )
+
+    async def group_invite(self, channel: uuid.UUID, jid: str, *, reset: bool = False) -> str:
+        """O código do link de convite do grupo (`reset`: um novo, e o antigo para de valer)."""
+        result: dict[str, Any] = await self._request(
+            "POST", f"/channels/{channel}/group-invite", json={"jid": jid, "reset": reset}
+        )
+        code = result.get("code")
+        if not code:
+            raise BridgeError(REFUSED)
+        return str(code)
+
+    async def group_invite_send(
+        self, channel: uuid.UUID, jid: str, phone: str, code: str, expiration: int
+    ) -> None:
+        """Manda à pessoa o convite que o adicionar devolveu (a privacidade dela barrou)."""
+        await self._request(
+            "POST",
+            f"/channels/{channel}/group-invite-send",
+            json={"jid": jid, "phone": phone, "code": code, "expiration": expiration},
+        )
+
+    async def group_leave(self, channel: uuid.UUID, jid: str) -> None:
+        await self._request("POST", f"/channels/{channel}/group-leave", json={"jid": jid})
+
     async def group_picture(self, channel: uuid.UUID, jid: str, path: str) -> None:
         """Troca a foto do grupo por um arquivo da pasta `media` (o caminho é relativo a ela)."""
         await self._request(

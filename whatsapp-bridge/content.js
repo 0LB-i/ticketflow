@@ -286,6 +286,10 @@ function describe(content) {
         latitude: Number.isFinite(inner.degreesLatitude) ? inner.degreesLatitude : null,
         longitude: Number.isFinite(inner.degreesLongitude) ? inner.degreesLongitude : null,
       };
+    // O convite para um grupo (o que mandamos a quem a privacidade não deixa adicionar, ou o que
+    // chega): o nome do grupo e o recado.
+    case 'groupInviteMessage':
+      return { kind: 'text', text: lines(bold(`Convite para o grupo ${inner.groupName || ''}`.trim()), inner.caption) };
     case 'contactMessage':
       return { kind: 'contact', text: inner.displayName || null, phone: vcardPhone(inner.vcard) };
     case 'contactsArrayMessage': {
@@ -509,6 +513,21 @@ function receiptsStatus(receipts) {
   if (receipts.some((r) => Number(r?.readTimestamp) || Number(r?.playedTimestamp))) return 'read';
   if (receipts.some((r) => Number(r?.receiptTimestamp))) return 'delivered';
   return null;
+}
+
+// O convite que o WhatsApp devolve ao adicionar quem a privacidade só deixa entrar por convite
+// (o participante com o `add_request`): o código e quando vence, para mandar à pessoa.
+export function addInvite(participant) {
+  const nodes = Array.isArray(participant?.content) ? participant.content : [];
+  const request = nodes.find((node) => node?.tag === 'add_request');
+  const code = request?.attrs?.code;
+  return code ? { code, expiration: Number(request.attrs.expiration) || 0 } : null;
+}
+
+// O erro de quem não está mais no grupo (saiu ou foi tirado): o WhatsApp recusa os dados dele.
+export function notMember(error) {
+  const status = error?.output?.statusCode ?? error?.data;
+  return [401, 403, 404].includes(status);
 }
 
 export function isGroup(jid) {

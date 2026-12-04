@@ -1103,6 +1103,32 @@
       "naoLida": "Marcar como não lida",
       "bloquear": "Bloquear a conversa",
       "bloquearAjuda": "Ela some da lista de todos que atendem este número; o WhatsApp não muda. A administração do número desbloqueia.",
+      "foraDoGrupo": "O número não está mais neste grupo: os participantes e os dados do WhatsApp não aparecem.",
+      "editarDescricao": "Editar a descrição",
+      "semDescricao": "Sem descrição",
+      "descricaoSalva": "Descrição do grupo alterada no WhatsApp.",
+      "enviarConvite": "Enviar convite",
+      "conviteEnviado": "Convite enviado",
+      "linkConvite": "Link de convite",
+      "carregando": "Carregando…",
+      "linkRedefinido": "Link redefinido: o anterior não funciona mais.",
+      "redefinirLink": "Redefinir o link",
+      "confirmarRedefinir": "Redefinir o link de convite? O link atual para de funcionar para todos.",
+      "opcoesParticipante": "Opções de {nome}",
+      "confirmarRemover": "Tirar {nome} do grupo?",
+      "participanteAcao": {
+        "promote": "Promover a admin",
+        "demote": "Tirar de admin",
+        "remove": "Tirar do grupo"
+      },
+      "participanteFeito": {
+        "promote": "Promovido a admin.",
+        "demote": "Não é mais admin.",
+        "remove": "Tirado do grupo."
+      },
+      "sairDoGrupo": "Sair do grupo",
+      "confirmarSair": "Tirar o número deste grupo? Ele deixa de receber as mensagens do grupo; a conversa continua aqui, com o que já chegou. Para voltar, alguém do grupo precisa adicionar o número de novo.",
+      "saiuDoGrupo": "O número saiu do grupo.",
       "admin": "Admin",
       "resultado": {
         "200": "Adicionado",

@@ -1,0 +1,7 @@
+{#- O resultado do "Enviar convite" de um número barrado pela privacidade (web/whatsapp.py, POST
+    /whatsapp/conversa/<id>/grupo/convidar): troca só o botão dessa linha. -#}
+{%- if error %}
+<span class="text-danger" role="alert">{{ error }}</span>
+{%- else %}
+<span class="font-medium text-green-fg" role="status">{{ t("whatsapp.painel.conviteEnviado") }}</span>
+{%- endif %}

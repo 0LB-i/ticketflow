@@ -90,6 +90,11 @@ GROUP_NAME_REQUIRED = "Informe o nome do grupo."
 GROUP_NAME_TOO_LONG = "O nome do grupo passou do limite de 100 caracteres."
 NO_PHONES = "Informe os números com o código do país e o DDD."
 NOT_AN_IMAGE = "Escolha uma foto (JPG, PNG ou WebP)."
+DESCRIPTION_TOO_LONG = "A descrição passou do limite de 2048 caracteres."
+PARTICIPANT_INVALID = "Participante ou ação inválidos."
+PARTICIPANT_REFUSED = "O WhatsApp não fez a mudança: confira se a pessoa ainda está no grupo."
+INVITE_INVALID = "Convite inválido."
+NOT_LEAVE_MANAGER = "Só os responsáveis pelo número tiram o número de um grupo."
 NOT_MANAGER = "Só os responsáveis pelo número bloqueiam conversas."
 NOT_CLIENT_MANAGER = "Só os responsáveis pelo número escolhem o cliente da conversa."
 CLIENT_NOT_FOUND = "Cliente não encontrado."
@@ -664,6 +669,7 @@ class ChatInfo:
     # (os admins ou, se o grupo deixa, todos) e adicionar participantes (idem).
     can_edit: bool = False
     can_add: bool = False
+    left: bool = False  # o número não está mais no grupo (saiu ou foi tirado)
     live: bool = False
     error: str | None = None
 
@@ -692,6 +698,9 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
         info.error = str(e)
         return info
     info.live = True
+    if chat.is_group and data.get("left"):
+        info.left = True
+        return info
     info.about = data.get("about")
     info.description = data.get("description")
     if data.get("created"):
@@ -843,9 +852,18 @@ def parse_phones(value: str) -> list[str]:
     return list(dict.fromkeys(p for p in parts if len(p) >= 8))
 
 
+class Added(NamedTuple):
+    """Um número que se tentou pôr no grupo, com o `status` do WhatsApp e, quando a privacidade
+    só deixa entrar por convite (403), o convite para mandar (o código e quando vence)."""
+
+    phone: str
+    status: str
+    invite: tuple[str, int] | None = None
+
+
 async def add_to_group(
     db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, value: str
-) -> list[tuple[str, str]]:
+) -> list[Added]:
     """Adiciona os números ao grupo. Devolve cada número com o `status` do WhatsApp: 200 entrou,
     403 a privacidade da pessoa só aceita convite, 408 saiu há pouco, 409 já estava."""
     _group_of(chat)
@@ -854,8 +872,115 @@ async def add_to_group(
         raise HTTPException(422, NO_PHONES)
     channel = await _channel_of(db, chat)
     results = await bridge.group_add(channel.public_id, chat.jid, phones)
-    by_phone = {str(r.get("jid") or "").split("@")[0]: str(r.get("status")) for r in results}
-    return [(phone, by_phone.get(phone, "500")) for phone in phones]
+    by_phone = {str(r.get("jid") or "").split("@")[0]: r for r in results}
+    return [_added(phone, by_phone.get(phone, {})) for phone in phones]
+
+
+def _added(phone: str, result: dict[str, Any]) -> Added:
+    """O número com o resultado da ponte: o `status` e, se veio, o convite."""
+    invite = result.get("invite") if isinstance(result.get("invite"), dict) else None
+    code = invite and invite.get("code")
+    return Added(
+        phone,
+        str(result.get("status", "500")),
+        (str(code), int(invite.get("expiration") or 0)) if invite and code else None,
+    )
+
+
+async def send_group_invite(
+    db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, phone: str, code: str, expiration: str
+) -> None:
+    """Manda à pessoa, na conversa dela, o convite que o adicionar devolveu (a privacidade dela
+    não deixou pôr direto no grupo)."""
+    _group_of(chat)
+    digits = re.sub(r"\D", "", phone)
+    if len(digits) < 8 or not re.fullmatch(r"[\w-]{4,64}", code):
+        raise HTTPException(422, INVITE_INVALID)
+    channel = await _channel_of(db, chat)
+    when = int(expiration) if expiration.isdigit() else 0
+    await bridge.group_invite_send(channel.public_id, chat.jid, digits, code, when)
+
+
+PARTICIPANT_ACTIONS = ("remove", "promote", "demote")
+DESCRIPTION_MAX = 2048  # o do WhatsApp
+INVITE_URL = "https://chat.whatsapp.com/"
+
+
+async def change_participant(
+    db: AsyncSession,
+    bridge: Bridge,
+    auth: Auth,
+    request: Request | None,
+    chat: WhatsAppChat,
+    participant: str,
+    action: str,
+) -> None:
+    """Tira do grupo (`remove`), promove a admin (`promote`) ou tira de admin (`demote`); o
+    WhatsApp só deixa o admin. Tirar alguém fica na auditoria."""
+    _group_of(chat)
+    if action not in PARTICIPANT_ACTIONS or not re.fullmatch(
+        r"\d+@(s\.whatsapp\.net|lid)", participant
+    ):
+        raise HTTPException(422, PARTICIPANT_INVALID)
+    channel = await _channel_of(db, chat)
+    results = await bridge.group_participants(channel.public_id, chat.jid, [participant], action)
+    if not results or any(str(r.get("status")) != "200" for r in results):
+        raise HTTPException(422, PARTICIPANT_REFUSED)
+    if action == "remove":
+        record(
+            db,
+            "whatsapp_chat.participant_removed",
+            request=request,
+            actor_user_id=auth.user.id,
+            target_type="whatsapp_chat",
+            target_id=chat.public_id,
+            after={"participant": participant},
+        )
+        await db.commit()
+
+
+async def set_group_description(
+    db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, value: str
+) -> None:
+    """Muda a descrição do grupo no WhatsApp, para todos (vazia: apaga)."""
+    _group_of(chat)
+    description = value.replace("\r\n", "\n").strip()
+    if len(description) > DESCRIPTION_MAX:
+        raise HTTPException(422, DESCRIPTION_TOO_LONG)
+    channel = await _channel_of(db, chat)
+    await bridge.group_description(channel.public_id, chat.jid, description)
+
+
+async def invite_link(
+    db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, *, reset: bool = False
+) -> str:
+    """O link de convite do grupo (só o admin vê). `reset`: um link novo, e o antigo para de
+    funcionar."""
+    _group_of(chat)
+    channel = await _channel_of(db, chat)
+    return INVITE_URL + await bridge.group_invite(channel.public_id, chat.jid, reset=reset)
+
+
+async def leave_group(
+    db: AsyncSession, bridge: Bridge, auth: Auth, request: Request | None, chat: WhatsAppChat
+) -> None:
+    """O número sai do grupo (só os responsáveis pelo número). A conversa fica, com o que já
+    chegou; o painel avisa que o número não está mais nele."""
+    _group_of(chat)
+    if not await is_manager(db, auth.user.id, chat.channel_id):
+        raise HTTPException(403, NOT_LEAVE_MANAGER)
+    channel = await _channel_of(db, chat)
+    await bridge.group_leave(channel.public_id, chat.jid)
+    record(
+        db,
+        "whatsapp_chat.left_group",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="whatsapp_chat",
+        target_id=chat.public_id,
+        after={"jid": chat.jid},
+    )
+    await db.commit()
 
 
 async def set_group_picture(

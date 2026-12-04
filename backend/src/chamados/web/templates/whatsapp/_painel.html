@@ -3,8 +3,9 @@
     galeria, whatsapp/_galeria.html), no grupo os participantes (os que têm conversa aqui abrem
     ela) e, no fim, fixar, marcar como não lida e bloquear (só os responsáveis). O que se muda
     fica atrás do lápis (`editavel`): o nome de exibição (só do TicketFlow), o cliente e, no
-    grupo, o nome do grupo (para todos), a foto e adicionar participantes, que só aparecem quando
-    o nosso número pode (info.can_edit, info.can_add). Os formulários trocam o painel inteiro
+    grupo, o nome e a descrição do grupo (para todos), a foto e adicionar participantes, que só
+    aparecem quando o nosso número pode (info.can_edit, info.can_add); com ele admin, o link de
+    convite e o menu de cada participante. Fora do grupo (info.left), o aviso. Os formulários trocam o painel inteiro
     (#painel); depois de mudar o nome, o topo da conversa muda junto (hx-swap-oob) e a lista se
     atualiza (HX-Trigger). Com erro, o campo (`editing`) volta aberto. -#}
 {% from "_ui.html" import alert, badge, button_class, status_badge with context %}
@@ -77,6 +78,7 @@
     {%- if ok %}{{ alert(ok, "success") }}{% endif %}
     {%- if error %}{{ alert(error) }}{% endif %}
     {%- if info.error %}{{ alert(info.error, "info") }}{% endif %}
+    {%- if info.left %}{{ alert(t("whatsapp.painel.foraDoGrupo"), "info") }}{% endif %}
 
     {#- Os dados. #}
     <dl class="flex flex-col gap-2">
@@ -93,7 +95,15 @@
         {%- endcall %}
         {%- else %}{{ chat.name }}{% endif -%}
       </dd></div>
-      {%- if info.description %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.descricao") }}:</dt><dd class="min-w-0 break-words whitespace-pre-wrap">{{ info.description }}</dd></div>{% endif %}
+      {#- A descrição do grupo: também muda para todos (vazia, apaga). #}
+      {%- if info.can_edit %}
+      <div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.descricao") }}:</dt><dd class="min-w-0 flex-1">
+        {%- call(parte) editavel("descricao", base ~ "/grupo/descricao", t("whatsapp.painel.editarDescricao")) %}
+        {%- if parte == "ver" %}<span class="min-w-0 flex-1 break-words whitespace-pre-wrap{{ ' text-muted' if not info.description }}">{{ info.description or t("whatsapp.painel.semDescricao") }}</span>
+        {%- else %}<textarea name="descricao" rows="4" maxlength="2048" aria-label="{{ t('whatsapp.painel.descricao') }}" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg">{{ info.description or '' }}</textarea>{% endif %}
+        {%- endcall %}
+      </dd></div>
+      {%- elif info.description %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.descricao") }}:</dt><dd class="min-w-0 break-words whitespace-pre-wrap">{{ info.description }}</dd></div>{% endif %}
       {%- if info.created %}<div class="flex gap-1.5"><dt class="shrink-0 text-muted">{{ t("whatsapp.painel.criado") }}:</dt><dd class="min-w-0">{{ day(info.created) }}</dd></div>{% endif %}
       {%- endif %}
       {#- O cliente da conversa: o que a assistente de IA pode citar nela (os chamados e os
@@ -219,12 +229,30 @@
           <button type="submit" class="{{ button_class('primary', 'sm') }} self-end">{{ t("whatsapp.painel.adicionarBotao") }}</button>
           {%- if added %}
           <ul id="adicionados" class="flex flex-col gap-1 text-sm" role="status">
-            {%- for phone, status in added %}
-            <li class="flex justify-between gap-2"><span>{{ phone | telefone }}</span><span class="{{ 'text-green-fg' if status == '200' else 'text-danger' }}">{{ t("whatsapp.painel.resultado." ~ (status if status in ("200", "403", "408", "409") else "outro")) }}</span></li>
+            {%- for a in added %}
+            <li class="flex items-center justify-between gap-2"><span>{{ a.phone | telefone }}</span>
+              <span class="flex items-center gap-2 text-right">
+                <span class="{{ 'text-green-fg' if a.status == '200' else 'text-danger' }}">{{ t("whatsapp.painel.resultado." ~ (a.status if a.status in ("200", "403", "408", "409") else "outro")) }}</span>
+                {#- Barrado pela privacidade: o convite vai na conversa da pessoa (só a linha muda). #}
+                {%- if a.invite %}
+                <button type="button" hx-post="{{ base }}/grupo/convidar" hx-vals='{{ {"csrf_token": csrf_token, "numero": a.phone, "codigo": a.invite[0], "vence": a.invite[1] | string} | tojson }}' hx-target="this" hx-swap="outerHTML" class="{{ button_class('secondary', 'sm') }}">{{ t("whatsapp.painel.enviarConvite") }}</button>
+                {%- endif %}
+              </span>
+            </li>
             {%- endfor %}
           </ul>
           {%- endif %}
         </form>
+      </details>
+      {%- endif %}
+      {#- O link de convite (só o admin vê): vem quando a pessoa abre (whatsapp/_convite_link.html),
+          com Copiar e Redefinir. #}
+      {%- if info.admin %}
+      <details class="group rounded-md border border-border" hx-get="{{ base }}/grupo/convite" hx-trigger="toggle once" hx-target="find [data-convite]">
+        <summary class="flex cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 font-medium text-primary hover:bg-surface-raised group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+          {{- icon("link", "size-4") }}{{ t("whatsapp.painel.linkConvite") -}}
+        </summary>
+        <div data-convite class="flex flex-col gap-2 border-t border-border p-3 text-sm text-muted">{{ t("whatsapp.painel.carregando") }}</div>
       </details>
       {%- endif %}
       {#- Nos grupos grandes, o campo filtra pelo nome ou pelo número (static/js/whatsapp.js). #}
@@ -235,8 +263,10 @@
         <input type="search" data-filtra-conversas data-filtra-lista="participantes" placeholder="{{ t('whatsapp.painel.buscarParticipante') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
       </label>
       {%- endif %}
-      {#- Quem tem conversa aqui abre ela, como um clique na lista (troca só o #conversa). #}
-      <ul id="participantes" class="flex flex-col" hx-boost="true" hx-target="#conversa" hx-select="#conversa" hx-swap="outerHTML" hx-select-oob="#busca-whatsapp,#filtros-whatsapp,#painel">
+      {#- Quem tem conversa aqui abre ela, como um clique na lista (troca só o #conversa). Com o
+          nosso número admin, o menu de cada um (menos o nosso e o de quem criou o grupo): tirar do
+          grupo e promover ou tirar de admin. #}
+      <ul id="participantes" class="flex flex-col">
         {%- for p in info.participants %}
         {%- set nome = t("whatsapp.voce") if p.me else (p.name or (contact_label(p.phone) if p.phone else t("whatsapp.painel.semNumero"))) %}
         {%- set linha %}
@@ -251,11 +281,27 @@
           </span>
           {%- if p.admin %}{{ badge(t("whatsapp.painel.admin"), "green") }}{% endif %}
         {%- endset %}
-        <li data-nome="{{ nome }} {{ contact_label(p.phone) if p.phone else '' }}" class="border-b border-border">
+        <li data-nome="{{ nome }} {{ contact_label(p.phone) if p.phone else '' }}" class="flex items-center gap-1 border-b border-border">
           {%- if p.chat and not p.me %}
-          <a href="/whatsapp/conversa/{{ p.chat.public_id }}" class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised" title="{{ t('whatsapp.painel.abrirConversa') }}">{{ linha }}</a>
+          {%- set conversa = "/whatsapp/conversa/" ~ p.chat.public_id %}
+          <a href="{{ conversa }}" hx-get="{{ conversa }}" hx-target="#conversa" hx-select="#conversa" hx-swap="outerHTML" hx-select-oob="#busca-whatsapp,#filtros-whatsapp,#painel" hx-push-url="true" class="-ml-2 flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised" title="{{ t('whatsapp.painel.abrirConversa') }}">{{ linha }}</a>
           {%- else %}
-          <div class="flex items-center gap-3 py-2">{{ linha }}</div>
+          <div class="flex min-w-0 flex-1 items-center gap-3 py-2">{{ linha }}</div>
+          {%- endif %}
+          {%- if info.admin and not p.me and p.admin != "superadmin" %}
+          <details data-menu class="relative">
+            <summary class="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.painel.opcoesParticipante', nome=nome) }}" aria-label="{{ t('whatsapp.painel.opcoesParticipante', nome=nome) }}">{{ icon("ellipsis", "size-4") }}</summary>
+            <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-48 rounded-md border border-border bg-surface p-1 shadow-lg">
+              {%- for acao in (["demote"] if p.admin else ["promote"]) + ["remove"] %}
+              <form method="post" action="{{ base }}/grupo/participante" hx-post="{{ base }}/grupo/participante" {{ swap | safe }}{% if acao == "remove" %} hx-confirm="{{ t('whatsapp.painel.confirmarRemover', nome=nome) }}"{% endif %}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="participante" value="{{ p.jid }}">
+                <input type="hidden" name="acao" value="{{ acao }}">
+                <button type="submit" role="menuitem" class="flex w-full items-center rounded px-3 py-2 text-left text-sm hover:bg-surface-raised{{ ' text-danger' if acao == 'remove' }}">{{ t("whatsapp.painel.participanteAcao." ~ acao) }}</button>
+              </form>
+              {%- endfor %}
+            </div>
+          </details>
           {%- endif %}
         </li>
         {%- endfor %}
@@ -264,8 +310,8 @@
     {%- endif %}
 
     {#- O que a pessoa faz com a conversa: fixar (só para ela) e marcar como não lida (sai da
-        conversa, que aberta seria lida de novo); bloquear, à parte, só os responsáveis. Sair
-        volta para onde a tela estava (#volta-whatsapp, no #conversa). #}
+        conversa, que aberta seria lida de novo); à parte, só os responsáveis, sair do grupo e
+        bloquear. Sair da conversa volta para onde a tela estava (#volta-whatsapp, no #conversa). #}
     <section class="flex flex-col border-t border-border pt-4">
       <form method="post" action="{{ base }}/fixar" hx-post="{{ base }}/fixar" {{ swap | safe }}>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -280,6 +326,13 @@
     </section>
     {%- if manager %}
     <section class="flex flex-col gap-1 border-t border-border pt-4">
+      {#- Sair do grupo: o número deixa de receber as mensagens dele (a conversa fica). #}
+      {%- if chat.is_group and info.participants and info.participants | selectattr("me") | list %}
+      <form method="post" action="{{ base }}/grupo/sair" hx-post="{{ base }}/grupo/sair" {{ swap | safe }} hx-confirm="{{ t('whatsapp.painel.confirmarSair') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="-mx-2 flex w-full items-center gap-3 rounded-md px-2 py-2 text-left font-medium text-danger hover:bg-red-bg">{{ icon("log-out", "size-5") }}{{ t("whatsapp.painel.sairDoGrupo") }}</button>
+      </form>
+      {%- endif %}
       <form method="post" action="{{ base }}/bloquear" hx-post="{{ base }}/bloquear" hx-include="#volta-whatsapp" hx-swap="none" hx-confirm="{{ t('whatsapp.confirmarBloqueio') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit" class="-mx-2 flex w-full items-center gap-3 rounded-md px-2 py-2 text-left font-medium text-danger hover:bg-red-bg">{{ icon("ban", "size-5") }}{{ t("whatsapp.painel.bloquear") }}</button>

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { proto } from '@whiskeysockets/baileys';
 
-import { authorJids, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
+import { addInvite, authorJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -412,4 +412,20 @@ test('enquete: a pergunta, as opções e o aviso de mais de uma', () => {
     'poll',
     '*Cor?*\n\n○ Azul',
   ]);
+});
+
+test('convite de grupo: o que chega e o que o adicionar devolve', () => {
+  const convite = messageEvent('c1', {
+    key: key(),
+    message: { groupInviteMessage: { groupName: 'Equipe', caption: 'Entre aqui', inviteCode: 'X' } },
+  });
+  assert.equal(convite.kind, 'text');
+  assert.equal(convite.text, '*Convite para o grupo Equipe*\n\nEntre aqui');
+  const barrado = { tag: 'participant', attrs: { error: '403' }, content: [{ tag: 'add_request', attrs: { code: 'AbC1', expiration: '1767225600' } }] };
+  assert.deepEqual(addInvite(barrado), { code: 'AbC1', expiration: 1767225600 });
+  assert.equal(addInvite({ tag: 'participant', attrs: {} }), null);
+  assert.equal(addInvite(undefined), null);
+  assert.equal(notMember({ output: { statusCode: 403 } }), true);
+  assert.equal(notMember({ data: 404 }), true);
+  assert.equal(notMember({ output: { statusCode: 500 } }), false);
 });

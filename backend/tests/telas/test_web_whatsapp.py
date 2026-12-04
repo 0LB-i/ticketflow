@@ -73,6 +73,12 @@ class PonteFalsa(Bridge):
         self.adicionar: dict[str, str] = {}
         self.fotos_do_grupo: list[tuple[str, bytes]] = []
         self.media = Path()
+        self.participantes: list[tuple[str, list[str], str]] = []  # (grupo, quem, ação)
+        self.resposta_participantes = "200"
+        self.descricoes: list[tuple[str, str]] = []
+        self.convites: list[tuple[str, bool]] = []  # (grupo, redefinir)
+        self.convites_enviados: list[tuple[str, str, str, int]] = []
+        self.saidas: list[str] = []
 
     def _confere(self) -> None:
         if self.fora:
@@ -135,8 +141,42 @@ class PonteFalsa(Bridge):
     ) -> list[dict[str, Any]]:
         self._confere()
         return [
-            {"jid": f"{p}@s.whatsapp.net", "status": self.adicionar.get(p, "200")} for p in phones
+            {
+                "jid": f"{p}@s.whatsapp.net",
+                "status": self.adicionar.get(p, "200"),
+                # A privacidade barrou: o convite para mandar.
+                "invite": {"code": f"cod{p[-4:]}", "expiration": 1767225600}
+                if self.adicionar.get(p) == "403"
+                else None,
+            }
+            for p in phones
         ]
+
+    async def group_participants(
+        self, channel: uuid.UUID, jid: str, participants: list[str], action: str
+    ) -> list[dict[str, Any]]:
+        self._confere()
+        self.participantes.append((jid, participants, action))
+        return [{"jid": p, "status": self.resposta_participantes} for p in participants]
+
+    async def group_description(self, channel: uuid.UUID, jid: str, description: str) -> None:
+        self._confere()
+        self.descricoes.append((jid, description))
+
+    async def group_invite(self, channel: uuid.UUID, jid: str, *, reset: bool = False) -> str:
+        self._confere()
+        self.convites.append((jid, reset))
+        return "NovoCodigo" if reset else "Codigo123"
+
+    async def group_invite_send(
+        self, channel: uuid.UUID, jid: str, phone: str, code: str, expiration: int
+    ) -> None:
+        self._confere()
+        self.convites_enviados.append((jid, phone, code, expiration))
+
+    async def group_leave(self, channel: uuid.UUID, jid: str) -> None:
+        self._confere()
+        self.saidas.append(jid)
 
     async def group_picture(self, channel: uuid.UUID, jid: str, path: str) -> None:
         self._confere()
@@ -2749,3 +2789,146 @@ def test_painel_fixa_e_marca_como_nao_lida(
     # De novo, ou com mensagens por ler, a conta não muda.
     client.post(f"{url}/nao-lida", data=dados)
     assert _nao_lidas(db, maria) == {"ana@x.com": 1}
+
+
+def _grupo_com_admin(
+    db: Session, settings: Settings, ponte: PonteFalsa
+) -> tuple[WhatsAppChannel, WhatsAppChat, str]:
+    """O grupo com o nosso número admin, o Pedro (admin), o Caio e quem criou o grupo."""
+    canal = _numero(db)
+    pedro = "5511777770000@s.whatsapp.net"
+    _chega(settings, _msg(canal, "G1", "Bom dia", jid=GRUPO_WA, sender=pedro, chat_name="Equipe"))
+    ponte.dados = {
+        "subject": "Equipe",
+        "description": "Grupo da equipe",
+        "participants": [
+            {"jid": pedro, "phone": pedro, "admin": "admin", "me": False},
+            {"jid": "77@lid", "phone": None, "admin": None, "me": False},
+            {"jid": "88@lid", "phone": None, "admin": "superadmin", "me": False},
+            {"jid": "5511555550000@s.whatsapp.net", "phone": None, "admin": "admin", "me": True},
+        ],
+    }
+    return canal, _conversa(db, GRUPO_WA), pedro
+
+
+def test_painel_do_grupo_participantes_e_descricao(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    _, grupo_wa, pedro = _grupo_com_admin(db, settings, ponte)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{grupo_wa.public_id}"
+    html = client.get(f"{url}/dados").text
+    # O menu de cada um: o Pedro (admin) sai de admin; o 77 vira admin; quem criou o grupo e o
+    # nosso número ficam sem menu.
+    participantes = html.split('id="participantes"')[1]
+    assert participantes.count("<details data-menu") == 2
+    assert f'value="{pedro}"' in participantes and 'value="77@lid"' in participantes
+    assert 'value="88@lid"' not in participantes
+    assert "Tirar de admin" in participantes and "Promover a admin" in participantes
+    csrf = token_csrf(client)
+    dados = {"csrf_token": csrf, "participante": "77@lid", "acao": "promote"}
+    r = client.post(f"{url}/grupo/participante", data=dados)
+    assert r.status_code == 200 and "Promovido a admin." in r.text
+    r = client.post(
+        f"{url}/grupo/participante", data={**dados, "participante": pedro, "acao": "remove"}
+    )
+    assert r.status_code == 200 and "Tirado do grupo." in r.text
+    assert ponte.participantes == [(GRUPO_WA, ["77@lid"], "promote"), (GRUPO_WA, [pedro], "remove")]
+    tirado = db.scalar(
+        select(AuditLog).where(AuditLog.action == "whatsapp_chat.participant_removed")
+    )
+    assert tirado is not None and tirado.after == {"participant": pedro}
+    # O WhatsApp recusou; ação ou participante estranhos nem chegam à ponte.
+    ponte.resposta_participantes = "406"
+    r = client.post(f"{url}/grupo/participante", data=dados)
+    assert r.status_code == 422 and "O WhatsApp não fez a mudança" in r.text
+    r = client.post(f"{url}/grupo/participante", data={**dados, "acao": "apagar"})
+    assert r.status_code == 422 and "Participante ou ação inválidos." in r.text
+    r = client.post(f"{url}/grupo/participante", data={**dados, "participante": "x@g.us"})
+    assert r.status_code == 422 and len(ponte.participantes) == 3
+    # A descrição: com o lápis; muda no WhatsApp; vazia apaga; grande demais volta aberta.
+    assert 'aria-label="Editar a descrição"' in html and "Grupo da equipe" in html
+    r = client.post(
+        f"{url}/grupo/descricao", data={"csrf_token": csrf, "descricao": " Nova\r\nlinha "}
+    )
+    assert r.status_code == 200 and "Descrição do grupo alterada" in r.text
+    client.post(f"{url}/grupo/descricao", data={"csrf_token": csrf, "descricao": ""})
+    assert ponte.descricoes == [(GRUPO_WA, "Nova\nlinha"), (GRUPO_WA, "")]
+    r = client.post(f"{url}/grupo/descricao", data={"csrf_token": csrf, "descricao": "x" * 2049})
+    assert r.status_code == 422 and "limite de 2048" in r.text
+    assert not r.text.split(f'action="{url}/grupo/descricao"')[1].split(">")[0].endswith(" hidden")
+    # Sem ser admin, num grupo que só deixa os admins: sem menus e sem o lápis da descrição.
+    ponte.dados["participants"][3]["admin"] = None
+    ponte.dados["restrict"] = True
+    html = client.get(f"{url}/dados").text
+    assert "<details data-menu" not in html and "Editar a descrição" not in html
+    assert "Grupo da equipe" in html and "Link de convite" not in html
+
+
+def test_painel_do_grupo_link_e_convite_para_quem_a_privacidade_barrou(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    _, grupo_wa, _ = _grupo_com_admin(db, settings, ponte)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{grupo_wa.public_id}"
+    # O link vem quando a pessoa abre o "Link de convite".
+    html = client.get(f"{url}/dados").text
+    assert f'hx-get="{url}/grupo/convite" hx-trigger="toggle once"' in html
+    r = client.get(f"{url}/grupo/convite")
+    assert (
+        'value="https://chat.whatsapp.com/Codigo123"' in r.text
+        and 'data-copia="link-convite"' in r.text
+    )
+    csrf = token_csrf(client)
+    r = client.post(f"{url}/grupo/convite/redefinir", data={"csrf_token": csrf})
+    assert "https://chat.whatsapp.com/NovoCodigo" in r.text and "o anterior não funciona" in r.text
+    assert ponte.convites == [(GRUPO_WA, False), (GRUPO_WA, True)]
+    assert client.post(f"{url}/grupo/convite/redefinir", data={}).status_code == 403
+    # A privacidade barrou: o resultado traz o botão com o convite que o WhatsApp devolveu.
+    ponte.adicionar = {"5521988880000": "403"}
+    numeros = "5521988880000, 5511966660000"
+    r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": numeros})
+    adicionados = r.text.split('id="adicionados"')[1]
+    assert adicionados.count("Enviar convite") == 1
+    assert '"codigo": "cod0000"' in adicionados and '"vence": "1767225600"' in adicionados
+    dados = {
+        "csrf_token": csrf,
+        "numero": "5521988880000",
+        "codigo": "cod0000",
+        "vence": "1767225600",
+    }
+    r = client.post(f"{url}/grupo/convidar", data=dados)
+    assert r.status_code == 200 and "Convite enviado" in r.text
+    assert ponte.convites_enviados == [(GRUPO_WA, "5521988880000", "cod0000", 1767225600)]
+    r = client.post(f"{url}/grupo/convidar", data={**dados, "codigo": "<x>"})
+    assert "Convite inválido." in r.text and len(ponte.convites_enviados) == 1
+    # Sem a ponte, o erro no lugar do link.
+    ponte.fora = True
+    assert "A ponte do WhatsApp não está rodando." in client.get(f"{url}/grupo/convite").text
+
+
+def test_painel_sair_do_grupo(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal, grupo_wa, _ = _grupo_com_admin(db, settings, ponte)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{grupo_wa.public_id}"
+    # Só os responsáveis pelo número.
+    assert "Sair do grupo" not in client.get(f"{url}/dados").text
+    r = client.post(f"{url}/grupo/sair", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 422 and "Só os responsáveis pelo número" in r.text and not ponte.saidas
+    db.add(WhatsAppChannelManager(channel_id=canal.id, user_id=ana.id))
+    db.commit()
+    assert "Sair do grupo" in client.get(f"{url}/dados").text
+    ponte.dados = {"left": True}  # depois de sair, o WhatsApp não mostra mais o grupo
+    r = client.post(f"{url}/grupo/sair", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 200 and "O número saiu do grupo." in r.text
+    assert "O número não está mais neste grupo" in r.text and "Sair do grupo" not in r.text
+    assert ponte.saidas == [GRUPO_WA]
+    saiu = db.scalar(select(AuditLog).where(AuditLog.action == "whatsapp_chat.left_group"))
+    assert saiu is not None and saiu.actor_user_id == ana.id
+    # A conversa continua na lista.
+    assert _lista(client) == ["Equipe"]

@@ -16,8 +16,17 @@
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/info      { jid } o recado do contato, ou o grupo com os participantes
 //   POST /channels/:id/group-subject { jid, subject } renomeia o grupo (para todos)
-//   POST /channels/:id/group-add { jid, phones } adiciona participantes ao grupo
+//   POST /channels/:id/group-add { jid, phones } adiciona participantes ao grupo (quem a
+//                                privacidade barra volta com o `invite`, o convite para mandar)
 //   POST /channels/:id/group-picture { jid, path } troca a foto do grupo (arquivo da pasta media)
+//   POST /channels/:id/group-participants { jid, participants, action } remove, promove a admin
+//                                ou tira de admin (action: remove, promote, demote)
+//   POST /channels/:id/group-description { jid, description } muda a descrição (vazia: apaga)
+//   POST /channels/:id/group-invite { jid, reset } o código do link de convite (reset: um novo,
+//                                e o antigo para de funcionar)
+//   POST /channels/:id/group-invite-send { jid, phone, code, expiration } manda à pessoa o
+//                                convite que o group-add devolveu
+//   POST /channels/:id/group-leave { jid } o número sai do grupo
 //   POST /channels/:id/send-media { jid, path, kind, mime, file_name, caption, id, quoted, forwarded }
 //                                envia um arquivo da pasta media (o caminho é relativo a ela)
 //   GET  /events?after=N&wait=S  eventos depois de N (espera até S segundos se não houver)
@@ -41,7 +50,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { authorJids, FORWARDED, isGroup, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
+import { addInvite, authorJids, FORWARDED, isGroup, notMember, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeDownloadLanes, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -321,7 +330,14 @@ async function participantPhone(sock, participant) {
 async function chatInfo(channel, jid) {
   const sock = channel.sock;
   if (!isGroup(jid)) return { about: await contactAbout(channel, jid) };
-  const meta = await groupMeta(channel, jid);
+  let meta;
+  try {
+    meta = await groupMeta(channel, jid);
+  } catch (error) {
+    // O número saiu (ou foi tirado) do grupo: o WhatsApp não mostra mais os dados dele.
+    if (notMember(error)) return { left: true };
+    throw error;
+  }
   const me = new Set([sock.user?.id, sock.user?.lid].filter(Boolean).map((j) => jidNormalizedUser(j)));
   const participants = [];
   for (const participant of meta.participants || []) {
@@ -637,6 +653,9 @@ async function describeChannel(id, channel) {
 
 // HTTP ------------------------------------------------------------------------------------------
 
+// As rotas que pedem o número conectado e uma conversa (todas, menos `info`, de grupo).
+const GROUP_ACTIONS = ['info', 'group-subject', 'group-add', 'group-picture', 'group-participants', 'group-description', 'group-invite', 'group-invite-send', 'group-leave'];
+
 function send(res, status, body) {
   const data = JSON.stringify(body);
   res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) });
@@ -682,7 +701,7 @@ async function handle(req, res) {
       await logout(id);
       return send(res, 200, { ok: true });
     }
-    if (['info', 'group-subject', 'group-add', 'group-picture'].includes(action)) {
+    if (GROUP_ACTIONS.includes(action)) {
       const channel = channels.get(id);
       if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
       const body = await readJson(req);
@@ -700,7 +719,37 @@ async function handle(req, res) {
         if (!phones.length) return send(res, 400, { error: 'nenhum número' });
         const results = await channel.sock.groupParticipantsUpdate(jid, phones.map((p) => `${p}@s.whatsapp.net`), 'add');
         forgetGroup(channel, jid);
+        return send(res, 200, results.map(({ status, jid: who, content }) => ({ status: String(status), jid: who || null, invite: addInvite(content) })));
+      }
+      if (action === 'group-participants') {
+        const participants = (Array.isArray(body.participants) ? body.participants : []).filter((p) => typeof p === 'string' && /@(s\.whatsapp\.net|lid)$/.test(p));
+        if (!participants.length || !['remove', 'promote', 'demote'].includes(body.action)) return send(res, 400, { error: 'participantes ou ação inválidos' });
+        const results = await channel.sock.groupParticipantsUpdate(jid, participants, body.action);
+        forgetGroup(channel, jid);
         return send(res, 200, results.map(({ status, jid: who }) => ({ status: String(status), jid: who || null })));
+      }
+      if (action === 'group-description') {
+        await channel.sock.groupUpdateDescription(jid, body.description ? String(body.description) : undefined);
+        forgetGroup(channel, jid);
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'group-invite') {
+        const code = body.reset ? await channel.sock.groupRevokeInvite(jid) : await channel.sock.groupInviteCode(jid);
+        return send(res, 200, { code: code || null });
+      }
+      if (action === 'group-invite-send') {
+        const phone = String(body.phone || '').replace(/\D/g, '');
+        const code = typeof body.code === 'string' ? body.code : '';
+        if (!phone || !code) return send(res, 400, { error: 'número e código são obrigatórios' });
+        const meta = await groupMeta(channel, jid);
+        const invite = { jid, inviteCode: code, inviteExpiration: Number(body.expiration) || 0, subject: meta.subject || '', text: '' };
+        await channel.sock.sendMessage(`${phone}@s.whatsapp.net`, { groupInvite: invite });
+        return send(res, 200, { ok: true });
+      }
+      if (action === 'group-leave') {
+        await channel.sock.groupLeave(jid);
+        forgetGroup(channel, jid);
+        return send(res, 200, { ok: true });
       }
       const file = resolveInside(MEDIA, body.path);
       if (!file || !existsSync(file)) return send(res, 400, { error: 'arquivo inválido' });

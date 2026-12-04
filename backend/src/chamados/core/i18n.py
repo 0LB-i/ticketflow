@@ -274,6 +274,17 @@ EN: dict[str, str] = {
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",
     "A ponte do WhatsApp recusou o pedido.": "The WhatsApp bridge refused the request.",
     "Conversa não encontrada.": "Conversation not found.",
+    "A descrição passou do limite de 2048 caracteres.": (
+        "The description is over the 2048-character limit."
+    ),
+    "Participante ou ação inválidos.": "Invalid participant or action.",
+    "O WhatsApp não fez a mudança: confira se a pessoa ainda está no grupo.": (
+        "WhatsApp didn't make the change: check that the person is still in the group."
+    ),
+    "Convite inválido.": "Invalid invite.",
+    "Só os responsáveis pelo número tiram o número de um grupo.": (
+        "Only the number's managers can make it leave a group."
+    ),
     "Sem permissão para editar clientes.": "You don't have permission to edit clients.",
     "Só o telefone do Brasil, com o DDD, entra no cadastro do cliente.": (
         "Only a Brazilian phone, with the area code, goes into the client record."
