@@ -838,42 +838,16 @@ async def _ticket_sums(
     return sums
 
 
-async def facts(
-    db: AsyncSession,
-    auth: Auth,
-    f: Filters,
-    want: Want,
-    known: Lookups | None = None,
-) -> Facts:
-    """Os dados do período: as linhas e as somas pedidas em `want` (as outras listas ficam
-    vazias). `known`: o expediente e os status já lidos na requisição; sem eles, lê."""
-    known = known or await lookups(db)
-    cal = known.calendar
+async def _task_facts(
+    db: AsyncSession, auth: Auth, f: Filters, want: Want, parts: set[Part], cal: Calendar
+) -> tuple[list[TaskFact], list[TaskFact], dict[Summed, Sums]]:
+    """As tarefas de `facts` (horas, horas extras, excedente do plano e desconto): as linhas
+    pedidas, as que podem ter hora extra e as somas. Vindas as que podem ter hora extra,
+    acrescenta "overtime" a `parts`."""
     since, until = _bounds(f)
     me = auth.user.id
     people_ids = {p.id for p in f.people}
-    parts: set[Part] = set(want.rows)
-    if "backlog" in want.sums:  # o status do fim do período só sai das linhas
-        parts.add("backlog")
     sums: dict[Summed, Sums] = {}
-
-    allowed_cache: list[set[int] | None] = []
-
-    async def allowed() -> set[int] | None:
-        """Os responsáveis que contam: os do filtro de pessoa; sem ele, quem não vê tudo só conta
-        a si e as pessoas dos grupos que supervisiona (um colega de outro grupo pode ser
-        corresponsável)."""
-        if not allowed_cache:
-            if people_ids:
-                allowed_cache.append(people_ids)
-            elif can(auth.actor, P.REPORT_VIEW_ALL):
-                allowed_cache.append(None)
-            else:
-                supervised = await db.scalars(
-                    select(TeamMember.user_id).where(TeamMember.team_id.in_(auth.actor.supervises))
-                )
-                allowed_cache.append({me} | set(supervised))
-        return allowed_cache[0]
 
     # --- tarefas do período (horas, horas extras) ---
     task_conds = [
@@ -928,6 +902,36 @@ async def facts(
             for key in sums["tasks"].by[group]:
                 by.setdefault(key, 0)
         sums["overtime"] = overtime
+    return tasks, overtime_tasks, sums
+
+
+async def _ticket_facts(
+    db: AsyncSession, auth: Auth, f: Filters, want: Want, parts: set[Part], known: Lookups
+) -> tuple[dict[Counted, list[TicketFact]], dict[Summed, Sums], dict[int, TicketStatus]]:
+    """Os chamados de `facts`: os registrados, os concluídos e os cancelados no período e os em
+    aberto no fim, com as contagens pedidas e os status (com os removidos depois do período)."""
+    since, until = _bounds(f)
+    me = auth.user.id
+    people_ids = {p.id for p in f.people}
+    sums: dict[Summed, Sums] = {}
+
+    allowed_cache: list[set[int] | None] = []
+
+    async def allowed() -> set[int] | None:
+        """Os responsáveis que contam: os do filtro de pessoa; sem ele, quem não vê tudo só conta
+        a si e as pessoas dos grupos que supervisiona (um colega de outro grupo pode ser
+        corresponsável)."""
+        if not allowed_cache:
+            if people_ids:
+                allowed_cache.append(people_ids)
+            elif can(auth.actor, P.REPORT_VIEW_ALL):
+                allowed_cache.append(None)
+            else:
+                supervised = await db.scalars(
+                    select(TeamMember.user_id).where(TeamMember.team_id.in_(auth.actor.supervises))
+                )
+                allowed_cache.append({me} | set(supervised))
+        return allowed_cache[0]
 
     # --- chamados: registrados, concluídos e cancelados no período, em aberto no fim ---
     ticket_conds = [*_ticket_filters(auth, f), _own_or_supervised(auth, assigned_to(me))]
@@ -1119,6 +1123,26 @@ async def facts(
         groups: set[Group] = set().union(*(want.sums[p] for p in in_sql))
         seen_sql = await allowed() if "person" in groups else None
         sums.update(await _ticket_sums(db, ticket_conds, in_sql, groups, seen_sql))
+    return ticket_facts, sums, statuses
+
+
+async def facts(
+    db: AsyncSession,
+    auth: Auth,
+    f: Filters,
+    want: Want,
+    known: Lookups | None = None,
+) -> Facts:
+    """Os dados do período: as linhas e as somas pedidas em `want` (as outras listas ficam
+    vazias). `known`: o expediente e os status já lidos na requisição; sem eles, lê."""
+    known = known or await lookups(db)
+    cal = known.calendar
+    parts: set[Part] = set(want.rows)
+    if "backlog" in want.sums:  # o status do fim do período só sai das linhas
+        parts.add("backlog")
+    tasks, overtime_tasks, sums = await _task_facts(db, auth, f, want, parts, cal)
+    ticket_facts, ticket_sums, statuses = await _ticket_facts(db, auth, f, want, parts, known)
+    sums.update(ticket_sums)
 
     # --- nomes: dos que aparecem nas linhas e nas somas ---
     every: list[TaskFact | TicketFact] = [
