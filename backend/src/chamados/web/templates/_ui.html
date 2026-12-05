@@ -75,11 +75,12 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 </details>
 {%- endmacro %}
 
-{#- Lista de opções nativa, no visual dos campos. `options`: pares (valor, rótulo). -#}
-{% macro select_field(name, label, options, selected="", placeholder=None, required=False) -%}
+{#- Lista de opções nativa, no visual dos campos. `options`: pares (valor, rótulo). `hide_label`:
+    o rótulo só para o leitor de tela (o placeholder diz o que é). -#}
+{% macro select_field(name, label, options, selected="", placeholder=None, required=False, hide_label=False) -%}
 {%- set id = "campo-" ~ name -%}
 <div class="flex flex-col gap-1">
-  <label for="{{ id }}" class="font-medium">
+  <label for="{{ id }}" class="{{ 'sr-only' if hide_label else 'font-medium' }}">
     {{- label }}{% if required %}<span class="text-danger" aria-hidden="true"> *</span>{% endif -%}
   </label>
   <select id="{{ id }}" name="{{ name }}"{% if required %} required{% endif %} class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">

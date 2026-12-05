@@ -286,8 +286,6 @@
       "all": "No tickets found.",
       "busca": "No tickets match this search."
     },
-    "editar": "Edit ticket #{numero}",
-    "editarColuna": "Edit",
     "selecionar": "Select ticket #{numero}",
     "selecionarTodos": "Select all",
     "selecionados": "Selected: {n}",

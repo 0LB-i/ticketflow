@@ -121,12 +121,13 @@
           {{ sortable("responsavel", t("chamado.responsavel"), "hidden sm:table-cell") }}
           {{ sortable("movimentacao", t("chamados.ultimaAlteracao"), "hidden whitespace-normal md:table-cell") }}
           {{ sortable("horas", t("chamados.totalHoras"), "hidden whitespace-normal text-right md:table-cell") }}
-          <th scope="col" class="w-px px-3 py-2 text-right font-medium"><span class="sr-only">{{ t("chamados.editarColuna") }}</span></th>
         </tr>
       </thead>
       <tbody id="linhas">
         {%- for ticket in tickets %}
-        <tr class="border-t border-border">
+        {#- A linha inteira abre o chamado (data-abre, static/js/app.js), menos a caixa da seleção;
+            o número e o título continuam links, para o teclado e o leitor de tela. #}
+        <tr data-abre="/chamados/{{ ticket.number }}" class="cursor-pointer border-t border-border transition-colors hover:bg-surface-raised">
           {%- if bulk %}
           <td class="w-px px-3 py-2">
             <label class="inline-flex cursor-pointer items-center gap-2">
@@ -146,17 +147,14 @@
           </td>
           <td class="hidden px-3 py-2 md:table-cell">{{ ticket.client.name if ticket.client else "—" }}</td>
           <td class="hidden px-3 py-2 whitespace-nowrap tabular-nums 2xl:table-cell">{{ datetime(ticket.started_at) }}</td>
-          <td class="px-3 py-2">{{ status_badge(ticket.status.kind, ticket.status.name) }}</td>
+          <td class="px-3 py-2 whitespace-nowrap">{{ status_badge(ticket.status.kind, ticket.status.name) }}</td>
           <td class="hidden px-3 py-2 sm:table-cell">{{ ticket.assignee.display_name }}</td>
           <td class="hidden px-3 py-2 whitespace-nowrap md:table-cell"><span title="{{ datetime(ticket.updated_at) }}">{{ ago(ticket.updated_at) }}</span></td>
           <td class="hidden px-3 py-2 text-right whitespace-nowrap tabular-nums md:table-cell">{{ duration(ticket.time_spent_minutes) if ticket.time_spent_minutes else "—" }}</td>
-          <td class="w-px px-3 py-2 text-right">
-            <a href="/chamados/{{ ticket.number }}" class="inline-flex size-8 items-center justify-center rounded-md border border-border-input text-fg hover:bg-surface-raised" aria-label="{{ t('chamados.editar', numero=ticket.number) }}">{{ icon("pencil", "size-4") }}</a>
-          </td>
         </tr>
         {%- else %}
         <tr>
-          <td colspan="{{ 10 if bulk else 9 }}" class="px-3 py-6 text-center text-muted">{{ t("chamados.vazio.busca") if filters.q else t("chamados.vazio." ~ view) }}</td>
+          <td colspan="{{ 9 if bulk else 8 }}" class="px-3 py-6 text-center text-muted">{{ t("chamados.vazio.busca") if filters.q else t("chamados.vazio." ~ view) }}</td>
         </tr>
         {%- endfor %}
       </tbody>
@@ -201,14 +199,15 @@
 
   {%- if bulk %}
   {#- Mudar o status dos selecionados (docs/10 §10.6): janela flutuante no pé da tela, que
-      aparece com a primeira seleção (static/js/app.js). #}
-  <form id="em-massa" method="post" action="/chamados/status-em-massa" hidden aria-label="{{ t('chamados.mudarStatus') }}" class="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-3xl flex-wrap items-end gap-3 rounded-lg border border-border bg-surface p-4 shadow-xl">
+      aparece com a primeira seleção (static/js/app.js) subindo de baixo (starting:). Numa linha
+      só, centralizada e do tamanho do conteúdo; o rótulo da lista fica só para o leitor de tela. #}
+  <form id="em-massa" method="post" action="/chamados/status-em-massa" hidden aria-label="{{ t('chamados.mudarStatus') }}" class="fixed inset-x-4 bottom-4 z-40 mx-auto flex w-fit flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-3 shadow-xl transition duration-200 ease-out motion-reduce:transition-none starting:translate-y-4 starting:opacity-0">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="volta" value="{{ current_url }}">
-    <span class="self-center font-medium" data-contagem="{{ t('chamados.selecionados', n='{n}') }}"></span>
-    <div class="w-56">{{ select_field("status_id", t("chamados.novoStatus"), status_options, placeholder=t("comum.selecione"), required=True) }}</div>
+    <span class="rounded-full bg-primary-subtle px-3 py-1 font-medium text-primary tabular-nums" data-contagem="{{ t('chamados.selecionados', n='{n}') }}"></span>
+    <div class="w-56">{{ select_field("status_id", t("chamados.novoStatus"), status_options, placeholder=t("chamados.novoStatus"), required=True, hide_label=True) }}</div>
     <button type="submit" class="{{ button_class() }}">{{ t("chamados.mudarStatus") }}</button>
-    <button type="button" data-limpa-selecao class="ml-auto {{ button_class('ghost') }}">{{ t("chamados.limparSelecao") }}</button>
+    <button type="button" data-limpa-selecao class="{{ button_class('ghost') }}">{{ t("chamados.limparSelecao") }}</button>
   </form>
   {%- endif %}
 </div>

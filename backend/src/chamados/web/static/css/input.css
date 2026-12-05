@@ -272,9 +272,18 @@
     ::picker(select) {
       appearance: base-select;
     }
-    /* O texto escolhido não quebra em duas linhas num campo estreito (os filtros numa linha). */
+    /* O texto escolhido não quebra em duas linhas num campo estreito (os filtros numa linha) nem
+       encosta na seta. */
     select {
-      @apply items-center overflow-hidden whitespace-nowrap;
+      @apply items-center gap-2 overflow-hidden whitespace-nowrap;
+    }
+    /* A seta: o chevron cinza dos outros campos (data, cliente), não o triângulo do navegador. A
+       CSP aceita data: no img-src, que vale para a máscara. */
+    select::picker-icon {
+      content: '';
+      @apply size-4 shrink-0 bg-muted;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+        center / contain no-repeat;
     }
     ::picker(select) {
       @apply mt-1 max-h-72 rounded-lg border border-border bg-surface p-1 text-fg shadow-lg;
