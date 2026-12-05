@@ -105,9 +105,10 @@ def test_filas_contadores_e_filtros(client: TestClient, cenario: dict[str, Any])
     r = client.get("/chamados")  # sem aba: Meus
     assert _numeros(r.text) == [parado, meu]
     assert 'aria-current="page">\n      Meus' in r.text
-    assert (
-        '<span class="rounded-full bg-surface-raised px-2 text-sm tabular-nums">2</span>' in r.text
-    )
+    # O contador da aba aberta na cor da marca; o das outras, cinza.
+    contador = '<span class="rounded-full px-2 text-sm tabular-nums {}">{}</span>'
+    assert contador.format("bg-primary/10 text-primary", 2) in r.text
+    assert contador.format("bg-surface-raised", 1) in r.text
 
     assert _numeros(client.get("/chamados?aba=aguardando").text) == [parado]
     assert _numeros(client.get("/chamados?aba=todos").text) == [da_bia, parado, meu]

@@ -38,7 +38,7 @@
     <a href="{{ tab_url(slug) }}" data-pre-carrega class="-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 {{ 'border-primary font-medium text-fg' if slug == tab else 'border-transparent text-muted hover:text-fg' }}"{% if slug == tab %} aria-current="page"{% endif %}>
       {{ t("chamados.abas." ~ fila) }}
       {%- if count %}
-      <span class="rounded-full bg-surface-raised px-2 text-sm tabular-nums">{{ count }}</span>
+      <span class="rounded-full px-2 text-sm tabular-nums {{ 'bg-primary/10 text-primary' if slug == tab else 'bg-surface-raised' }}">{{ count }}</span>
       {%- endif %}
     </a>
     {%- endfor %}
@@ -128,7 +128,7 @@
         {%- for ticket in tickets %}
         {#- A linha inteira abre o chamado (data-abre, static/js/app.js), menos a caixa da seleção;
             no teclado, o Tab chega na linha e o Enter a abre. O número e o título são só texto. #}
-        <tr data-abre="/chamados/{{ ticket.number }}" tabindex="0" class="cursor-pointer border-t border-border transition-colors hover:bg-surface-raised focus-visible:-outline-offset-2">
+        <tr data-abre="/chamados/{{ ticket.number }}" tabindex="0" class="cursor-pointer border-t border-border transition-colors hover:bg-surface-raised focus-visible:-outline-offset-2 has-checked:bg-primary/10">
           {%- if bulk %}
           <td class="w-px px-3 py-2">
             <label class="inline-flex cursor-pointer items-center gap-2">
@@ -146,12 +146,12 @@
               {%- endif %}
             </span>
           </td>
-          <td class="hidden px-3 py-2 md:table-cell">{{ ticket.client.name if ticket.client else "—" }}</td>
+          <td class="hidden px-3 py-2 md:table-cell">{% if ticket.client %}{{ ticket.client.name }}{% else %}<span class="text-muted/60">—</span>{% endif %}</td>
           <td class="hidden px-3 py-2 whitespace-nowrap tabular-nums 2xl:table-cell">{{ datetime(ticket.started_at) }}</td>
           <td class="px-3 py-2 whitespace-nowrap">{{ status_badge(ticket.status.kind, ticket.status.name) }}</td>
           <td class="hidden px-3 py-2 sm:table-cell">{{ ticket.assignee.display_name }}</td>
           <td class="hidden px-3 py-2 whitespace-nowrap md:table-cell"><span title="{{ datetime(ticket.updated_at) }}">{{ ago(ticket.updated_at) }}</span></td>
-          <td class="hidden px-3 py-2 text-right whitespace-nowrap tabular-nums md:table-cell">{{ duration(ticket.time_spent_minutes) if ticket.time_spent_minutes else "—" }}</td>
+          <td class="hidden px-3 py-2 text-right whitespace-nowrap tabular-nums md:table-cell">{% if ticket.time_spent_minutes %}{{ duration(ticket.time_spent_minutes) }}{% else %}<span class="text-muted/60">—</span>{% endif %}</td>
         </tr>
         {%- else %}
         <tr>
