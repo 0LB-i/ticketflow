@@ -391,8 +391,6 @@ def test_a_janela_mostra_as_mais_recentes_e_as_que_tem_a_etiqueta(
         data={**dados, "nome": "VIP", "cor": "blue", "conversas": [str(maria.public_id)]},
     )
     vip = _etiqueta(db, "VIP")
-    # O limite da janela (tags) e o do aviso "Mostrando…" (a tela lê o da base).
-    monkeypatch.setattr(whatsapp_tags, "CHATS", 1)
     monkeypatch.setattr(service, "CHATS", 1)
     # Criar: só a mais recente (o João), e o aviso de que há outras.
     html = client.get("/whatsapp/etiquetas/editar", params={"numero": numero}).text
@@ -536,7 +534,7 @@ def test_a_busca_da_janela_acha_todas_e_guarda_o_que_foi_marcado(
         data={**dados, "nome": "VIP", "cor": "blue", "conversas": [str(joao.public_id)]},
     )
     vip = str(_etiqueta(db, "VIP").public_id)
-    monkeypatch.setattr(whatsapp_tags, "CHATS", 1)
+    monkeypatch.setattr(service, "CHATS", 1)
     # A janela só mostra o João (a que tem a etiqueta); a Maria, pela busca (sem acento, parte do
     # nome ou do número).
     url = "/whatsapp/etiquetas/conversas"

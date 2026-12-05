@@ -15,7 +15,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-import structlog
 from fastapi import HTTPException, Request
 from sqlalchemy import (
     Integer,
@@ -57,8 +56,6 @@ from chamados.modules.whatsapp.models import (
     WhatsAppTag,
     WhatsAppUnread,
 )
-
-log = structlog.get_logger(__name__)
 
 MAX_TEXT = 4096
 PAGE = 60  # mensagens por vez na conversa aberta

@@ -7,7 +7,7 @@ arquivos (respondendo a uma mensagem), de contatos e da localização, encaminha
 conversas do número, apagar para todos, editar e os ticks. A conversa aberta e a lista se atualizam
 pelos avisos do banco (SSE, `GET /whatsapp/eventos`, `modules/whatsapp/push`), com uma reserva a
 cada 60 s: a conversa pela `versao` e a lista pela impressão (`lista`), 204 sem mudança. As regras
-ficam em `modules/whatsapp/service`.
+ficam em `modules/whatsapp/` (service, messages e, nas telas ao lado, panel e tags).
 """
 
 import hashlib

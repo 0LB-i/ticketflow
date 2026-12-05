@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from chamados.core.permissions import Actor
 from chamados.modules.audit.service import record
 from chamados.modules.identity.deps import Auth
+from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp.models import (
     TAG_COLORS,
     WhatsAppChannel,
@@ -29,7 +30,6 @@ from chamados.modules.whatsapp.models import (
 )
 from chamados.modules.whatsapp.service import (
     CHANNEL_NOT_FOUND,
-    CHATS,
     _chat_search,
     is_manager,
     visible,
@@ -69,7 +69,7 @@ async def tag_chats(
     etiqueta. `search`: só as com o texto no nome ou no número (como a busca da lista), entre
     todas. Na tela, primeiro as que têm, depois pelo nome. Devolve também se ficaram conversas de
     fora (a busca as acha)."""
-    limit = limit or CHATS
+    limit = limit or service.CHATS
     has = (
         select(WhatsAppChatTag.chat_id)
         .where(WhatsAppChatTag.chat_id == WhatsAppChat.id, WhatsAppChatTag.tag_id == tag_id)

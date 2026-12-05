@@ -2,7 +2,7 @@
 responsáveis, ligar pelo QR code, desconectar, excluir, desbloquear as conversas que os responsáveis
 bloquearam e, numa tela só delas, as mensagens automáticas (a resposta fora do expediente e a
 mensagem para todos os grupos). O estado e o QR code vêm da ponte, ao vivo; sem
-ela, a tela mostra o último estado guardado e avisa. As regras ficam em `modules/whatsapp/service`.
+ela, a tela mostra o último estado guardado e avisa. As regras ficam em `modules/whatsapp/channels`.
 """
 
 import uuid

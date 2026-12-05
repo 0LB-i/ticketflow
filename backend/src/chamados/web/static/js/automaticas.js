@@ -1,7 +1,7 @@
 // Mensagens automáticas (templates/admin/whatsapp_automaticas.html): ao lado de cada formulário
 // (form[data-previa]), a prévia de como o cliente vê a mensagem no WhatsApp, refeita a cada mudança
 // no texto ou no arquivo. Só mostra, nunca é enviada: vai o que está no campo Mensagem e o arquivo.
-// Como no envio (modules/whatsapp/service._outgoing): o texto sozinho; a foto ou o vídeo com o texto
+// Como no envio (modules/whatsapp/ingest._outgoing): o texto sozinho; a foto ou o vídeo com o texto
 // de legenda; o áudio, que não tem legenda, depois do texto, num balão só dele. Com a assinatura
 // ligada, a mensagem para os grupos leva em cima o nome de quem envia (data-assinatura). Sem texto
 // e sem arquivo, o exemplo (o placeholder do campo). A formatação do texto (*negrito*, _itálico_…)
