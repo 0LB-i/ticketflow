@@ -126,8 +126,8 @@
       <tbody id="linhas">
         {%- for ticket in tickets %}
         {#- A linha inteira abre o chamado (data-abre, static/js/app.js), menos a caixa da seleção;
-            o número e o título continuam links, para o teclado e o leitor de tela. #}
-        <tr data-abre="/chamados/{{ ticket.number }}" class="cursor-pointer border-t border-border transition-colors hover:bg-surface-raised">
+            no teclado, o Tab chega na linha e o Enter a abre. O número e o título são só texto. #}
+        <tr data-abre="/chamados/{{ ticket.number }}" tabindex="0" class="cursor-pointer border-t border-border transition-colors hover:bg-surface-raised focus-visible:-outline-offset-2">
           {%- if bulk %}
           <td class="w-px px-3 py-2">
             <label class="inline-flex cursor-pointer items-center gap-2">
@@ -136,10 +136,10 @@
             </label>
           </td>
           {%- endif %}
-          <td class="px-3 py-2 tabular-nums"><a href="/chamados/{{ ticket.number }}" class="text-primary underline">{{ ticket.number }}</a></td>
+          <td class="px-3 py-2 text-primary tabular-nums">{{ ticket.number }}</td>
           <td class="px-3 py-2">
             <span class="inline-flex items-center gap-2">
-              <a href="/chamados/{{ ticket.number }}" class="font-medium hover:underline">{{ ticket.title }}</a>
+              <span class="font-medium">{{ ticket.title }}</span>
               {%- if ticket.has_news %}
               <span role="img" aria-label="{{ t('chamados.novidade') }}" title="{{ t('chamados.novidade') }}">{{ icon("message-circle", "size-4 shrink-0 text-primary") }}</span>
               {%- endif %}

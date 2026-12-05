@@ -16,8 +16,8 @@ from tests.conftest import criar_cliente, criar_usuario, entrar, token_csrf
 
 
 def _numeros(html: str) -> list[int]:
-    """Números dos chamados na tabela, na ordem (cada linha tem o link do número)."""
-    return [int(n) for n in re.findall(r'class="text-primary underline">(\d+)</a>', html)]
+    """Números dos chamados na tabela, na ordem (cada linha abre o seu chamado, data-abre)."""
+    return [int(n) for n in re.findall(r'data-abre="/chamados/(\d+)"', html)]
 
 
 def test_sem_login_vai_para_o_login(client: TestClient, db: Session) -> None:

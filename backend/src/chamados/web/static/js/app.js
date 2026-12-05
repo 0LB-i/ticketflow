@@ -243,6 +243,10 @@ function abrirLinha(e) {
 }
 document.addEventListener('click', abrirLinha)
 document.addEventListener('auxclick', abrirLinha)
+// No teclado, a linha recebe o foco (tabindex) e abre com o Enter.
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches('tr[data-abre]')) location.href = e.target.dataset.abre
+})
 
 // Permissões do token (admin/tokens): a linha "Todas as áreas" marca ou desmarca a coluna, e fica
 // marcada quando a coluna toda está.
