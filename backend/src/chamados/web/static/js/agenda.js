@@ -5,6 +5,8 @@
 // - No dia, arrastar a borda de cima (data-alca="inicio") ou a de baixo ("fim") de um compromisso
 //   muda o início ou o fim, de 15 em 15 minutos; ao soltar, o #form-horario envia o novo horário
 //   e a página volta atualizada. Sem JavaScript, o horário muda pela janela do compromisso.
+// - A linha da hora atual (data-hora-atual) anda a cada minuto.
+// - Na janela, mudar o início leva o fim junto, com a mesma duração.
 
 const PASSO = 15
 const dois = (n) => String(n).padStart(2, '0')
@@ -83,3 +85,45 @@ function soltar(e) {
 }
 document.addEventListener('pointerup', soltar)
 document.addEventListener('pointercancel', soltar)
+
+// A linha da hora atual, no fuso da empresa (o mesmo da grade); fora do trecho da grade, some.
+{
+  const fuso = document.querySelector('meta[name=fuso]')?.content || 'UTC'
+  const relogio = new Intl.DateTimeFormat('en-GB', { timeZone: fuso, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  setInterval(() => {
+    const linha = document.querySelector('[data-hora-atual]')
+    if (!linha) return
+    const coluna = linha.closest('[data-dia]')
+    const [h, m] = relogio.format(new Date()).split(':').map(Number)
+    const de = Number(coluna.dataset.de) * 60
+    const ate = Number(coluna.dataset.ate) * 60
+    const minutos = h * 60 + m
+    linha.hidden = minutos < de || minutos > ate
+    linha.style.top = `${((minutos - de) / (ate - de)) * 100}%`
+  }, 60_000)
+}
+
+// O fim acompanha o início. A duração é a da janela ao abrir (os valores do HTML) e passa a ser a
+// que a pessoa escolher ao mexer no fim. As contas são em UTC: a data e a hora valem como estão.
+{
+  const instante = (form, lado, inicial = false) => {
+    const valor = (campo) => (inicial ? campo.defaultValue : campo.value)
+    return Date.parse(`${valor(form.elements[`${lado}_data`])}T${valor(form.elements[`${lado}_hora`]) || '00:00'}Z`)
+  }
+  const duracoes = new WeakMap()
+  document.addEventListener('change', (e) => {
+    const form = e.target.form
+    if (form?.id !== 'form-compromisso') return
+    if (e.target.name === 'fim_data' || e.target.name === 'fim_hora') {
+      duracoes.set(form, instante(form, 'fim') - instante(form, 'inicio'))
+      return
+    }
+    if (e.target.name !== 'inicio_data' && e.target.name !== 'inicio_hora') return
+    const duracao = duracoes.get(form) ?? instante(form, 'fim', true) - instante(form, 'inicio', true)
+    const inicio = instante(form, 'inicio')
+    if (Number.isNaN(inicio) || Number.isNaN(duracao)) return
+    const fim = new Date(inicio + Math.max(duracao, 0)).toISOString()
+    form.elements.fim_data.value = fim.slice(0, 10)
+    form.elements.fim_hora.value = fim.slice(11, 16)
+  })
+}

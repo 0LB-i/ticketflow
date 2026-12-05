@@ -33,6 +33,11 @@
 </dialog>
 {%- endmacro %}
 
+{#- Os que já terminaram ficam apagados; o mouse os acende. -#}
+{% macro past(a) -%}
+{%- if a.ends_at <= now %} opacity-60 transition-opacity hover:opacity-100{% endif -%}
+{%- endmacro %}
+
 {% macro ticket_text(ticket) -%}
 #{{ ticket.number }}{% if ticket.title %} · {{ ticket.title }}{% endif %}
 {%- endmacro %}
@@ -91,7 +96,7 @@
         </div>
         {%- for item in d.items[:month_items] %}
         {%- set a = item.appointment %}
-        {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded px-1.5 py-0.5 text-xs text-fg " ~ ("bg-primary/25 font-medium hover:bg-primary/35" if a.all_day else "bg-primary/15 hover:bg-primary/25")) %}
+        {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded px-1.5 py-0.5 text-xs text-fg " ~ ("bg-primary/25 font-medium hover:bg-primary/35" if a.all_day else "bg-primary/15 hover:bg-primary/25") ~ past(a)) %}
           {%- if not a.all_day %}<span class="tabular-nums text-muted">{{ item.start.strftime("%H:%M") }}</span> {% endif %}{{ a.title }}
         {%- endcall %}
         {%- endfor %}
@@ -124,7 +129,7 @@
       <div class="flex min-h-8 min-w-0 flex-col gap-0.5 border-l border-border p-0.5">
         {%- for item in d.all_day %}
         {%- set a = item.appointment %}
-        {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded bg-primary-subtle px-1.5 py-0.5 text-xs font-medium text-fg") %}{{ a.title }}{% endcall %}
+        {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded bg-primary-subtle px-1.5 py-0.5 text-xs font-medium text-fg" ~ past(a)) %}{{ a.title }}{% endcall %}
         {%- endfor %}
       </div>
       {%- endfor %}
@@ -146,6 +151,13 @@
         {%- set at = d.day.isoformat() ~ "T" ~ "%02d:00" | format(h) %}
         {% call open_panel(url(view, day, novo="1", inicio=at), "block min-h-12 flex-1 border-border hover:bg-surface-raised" ~ (" border-t" if not loop.first else ""), t("agenda.novoAs", hora="%02d:00" | format(h))) %}{% endcall %}
         {%- endfor %}
+        {#- A hora atual: uma linha na cor da marca na coluna de hoje, por cima dos compromissos;
+            o agenda.js a move a cada minuto e a esconde fora do trecho da grade. #}
+        {%- if d.today %}
+        <div data-hora-atual aria-hidden="true" class="pointer-events-none absolute inset-x-0 z-20 h-0.5 -translate-y-1/2 bg-primary"{% if now_top is none %} hidden{% else %} style="top: {{ '%.3f' | format(now_top) }}%"{% endif %}>
+          <span class="absolute -top-1 -left-1.5 size-2.5 rounded-full bg-primary"></span>
+        </div>
+        {%- endif %}
         {#- Os compromissos usam 85% da largura, cada um com no máximo 16rem (no dia, a coluna é
             larga): o resto fica livre para clicar e criar outro no mesmo horário. Os que se
             sobrepõem dividem esses 85%, lado a lado. #}
@@ -154,7 +166,7 @@
         {#- No dia, quem criou arrasta a borda de cima (início) ou a de baixo (fim): agenda.js. #}
         {%- set adjustable = view == "dia" and item.whole and a.owner_id == me_id %}
         {%- set attrs = {"data-compromisso": a.public_id, "data-inicio": item.minutes[0], "data-fim": item.minutes[1], "draggable": "false"} if adjustable else {} %}
-        {% call open_panel(url(view, day, editar=a.public_id | string), "absolute overflow-hidden rounded-md border-l-4 border-primary bg-primary-subtle px-1.5 py-0.5 text-xs text-fg shadow-md hover:z-10", style="top: %.3f%%; height: %.3f%%; left: calc(min(%.3f%%, 16rem) * %d); width: calc(min(%.3f%%, 16rem) - 2px)" | format(item.top, item.height, 85 / item.lanes, item.lane, 85 / item.lanes), attrs=attrs) %}
+        {% call open_panel(url(view, day, editar=a.public_id | string), "absolute overflow-hidden rounded-md border-l-4 border-primary bg-primary-subtle px-1.5 py-0.5 text-xs text-fg shadow-md hover:z-10" ~ past(a), style="top: %.3f%%; height: %.3f%%; left: calc(min(%.3f%%, 16rem) * %d); width: calc(min(%.3f%%, 16rem) - 2px)" | format(item.top, item.height, 85 / item.lanes, item.lane, 85 / item.lanes), attrs=attrs) %}
           {%- if adjustable %}
           <span data-alca="inicio" aria-hidden="true" class="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"></span>
           {%- endif %}
@@ -203,7 +215,8 @@
       {%- endif %}
       {#- Quem não criou só vê. #}
       <fieldset class="flex flex-col gap-4"{% if not own %} disabled{% endif %}>
-        {{ field("titulo", t("agenda.campoTitulo"), value=form.titulo, required=True, maxlength="200") }}
+        {#- O novo abre com o cursor no título. #}
+        {{ field("titulo", t("agenda.campoTitulo"), value=form.titulo, required=True, maxlength="200", **({"autofocus": ""} if creating else {})) }}
         {{ checkbox("dia_inteiro", t("agenda.diaInteiro"), form.dia_inteiro, id="campo-dia-inteiro") }}
         {#- No dia inteiro, as horas somem (e são ignoradas). #}
         <div class="grid grid-cols-[1fr_auto] gap-x-2 gap-y-4 group-has-[#campo-dia-inteiro:checked]:grid-cols-1">

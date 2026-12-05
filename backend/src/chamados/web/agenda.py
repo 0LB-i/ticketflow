@@ -249,6 +249,14 @@ def _hours(days: list[Day], view: str) -> tuple[int, int]:
     return first, last
 
 
+def _now_top(hours: tuple[int, int]) -> float | None:
+    """A altura da linha do "agora" na grade (em %), ou None fora do trecho mostrado."""
+    now = datetime.now(TIMEZONE)
+    minutes = now.hour * 60 + now.minute - hours[0] * 60
+    span = (hours[1] - hours[0]) * 60
+    return minutes / span * 100 if 0 <= minutes <= span else None
+
+
 def _url(view: str, day: date, **extra: str) -> str:
     return f"{URL}?{urlencode({'visao': view, 'data': day.isoformat(), **extra})}"
 
@@ -321,6 +329,8 @@ async def _agenda_page(
         days=days,
         weeks=[days[i : i + 7] for i in range(0, len(days), 7)],
         hours=range(*hours),
+        now_top=_now_top(hours),
+        now=now,
         # A grade do dia abre rolada até as 7h, ou até o primeiro compromisso, se for antes.
         scroll_hour=min([FIRST_HOUR, *(i.start.hour for d in days for i in d.timed)]),
         me_id=auth.user.id,

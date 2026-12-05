@@ -378,3 +378,33 @@ def test_o_que_atravessa_a_meia_noite_nao_tem_bordas(
     assert "22:00 – 02:00" in html
     assert 'class="truncate">Ana' not in html  # sozinha, sem a lista de participantes
     assert "data-alca=" not in html
+
+
+def test_linha_da_hora_atual_e_o_que_passou_apagado(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    hoje = datetime.now(LOCAL_TZ).date()
+    for titulo, dia in (("Ontem", hoje - timedelta(days=1)), ("Amanhã", hoje + timedelta(days=1))):
+        r = _novo(client, titulo=titulo, inicio_data=dia.isoformat(), fim_data=dia.isoformat())
+        assert r.status_code == 303
+    # O que já terminou fica apagado (o mouse o acende); o que vem não.
+    ontem = client.get(f"/agenda?visao=dia&data={hoje - timedelta(days=1)}").text
+    amanha = client.get(f"/agenda?visao=dia&data={hoje + timedelta(days=1)}").text
+    assert "opacity-60 transition-opacity hover:opacity-100" in ontem
+    assert "opacity-60" not in amanha
+    # A linha da hora atual só na coluna de hoje (no dia, as 24 horas: sempre à vista).
+    assert re.search(
+        r'data-hora-atual [^>]*style="top: [\d.]+%"', client.get("/agenda?visao=dia").text
+    )
+    assert "data-hora-atual" not in ontem
+
+
+def test_novo_abre_com_o_cursor_no_titulo(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    assert (
+        'id="campo-titulo" name="titulo" type="text" value="" required maxlength="200" autofocus=""'
+        in (client.get("/agenda?novo=1").text)
+    )
+    _novo(client)
+    assert "autofocus" not in client.get(f"/agenda?editar={_id(db)}").text
