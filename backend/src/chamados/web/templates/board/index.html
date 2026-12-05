@@ -38,12 +38,13 @@
       dá para soltar o cartão em qualquer altura. Na largura, as colunas dividem o espaço (de 18
       a 28 rem); se não cabem, o quadro rola para o lado. Os cancelados num fundo vermelho (no
       escuro, um vermelho mais suave, da claridade das outras colunas). Ao arrastar, a coluna que
-      aceita o cartão ganha o contorno e um véu da marca por cima do fundo (o degradê é uma imagem,
-      que não apaga a cor dela). #}
+      aceita o cartão ganha o contorno (por dentro: o de fora o overflow do quadro corta no topo e
+      na esquerda) e um véu da marca por cima do fundo (o degradê é uma imagem, que não apaga a cor
+      dela). #}
   <div class="flex items-start gap-4 overflow-x-auto pb-2">
     {%- for status, cards in columns %}
     <section aria-labelledby="coluna-{{ status.id }}" data-coluna="{{ status.id }}"
-      {%- if filters.mes and status.kind in ("closed", "canceled") %} data-data-de="{{ 'concluir_em' if status.kind == 'closed' else 'cancelar_em' }}"{% endif %} class="flex min-h-[calc(100dvh-13rem)] max-w-md min-w-72 flex-1 flex-col gap-2 rounded-lg {{ 'bg-danger/20 dark:bg-[oklch(28%_0.07_20)]' if status.kind == 'canceled' else 'bg-surface-raised' }} p-2 data-alvo:bg-linear-to-b data-alvo:from-primary/15 data-alvo:to-primary/5 data-alvo:ring-2 data-alvo:ring-primary">
+      {%- if filters.mes and status.kind in ("closed", "canceled") %} data-data-de="{{ 'concluir_em' if status.kind == 'closed' else 'cancelar_em' }}"{% endif %} class="flex min-h-[calc(100dvh-13rem)] max-w-md min-w-72 flex-1 flex-col gap-2 rounded-lg {{ 'bg-danger/20 dark:bg-[oklch(28%_0.07_20)]' if status.kind == 'canceled' else 'bg-surface-raised' }} p-2 data-alvo:bg-linear-to-b data-alvo:from-primary/15 data-alvo:to-primary/5 data-alvo:ring-2 data-alvo:ring-primary data-alvo:ring-inset">
       <h2 id="coluna-{{ status.id }}" class="flex items-center justify-between px-1 font-semibold">
         {{ status.name }}
         <span class="rounded-full bg-surface px-2 text-sm font-normal tabular-nums text-muted">{{ cards | length }}</span>
