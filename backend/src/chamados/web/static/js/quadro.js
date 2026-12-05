@@ -38,10 +38,10 @@ document.addEventListener('dragstart', (e) => {
   arrastado = cartao
   e.dataTransfer.effectAllowed = 'move'
   e.dataTransfer.setData('text/plain', '') // sem dado, o Firefox não começa a arrastar
-  cartao.classList.add('opacity-50')
+  cartao.style.opacity = '0.5' // inline: vence o apagado dos concluídos (opacity-70)
 })
 document.addEventListener('dragend', () => {
-  arrastado?.classList.remove('opacity-50')
+  if (arrastado) arrastado.style.opacity = ''
   arrastado = null
   destacar(null)
 })

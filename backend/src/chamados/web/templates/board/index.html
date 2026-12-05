@@ -36,21 +36,27 @@
 
   {#- Cada coluna vai, no mínimo, até o pé da tela (o que sobra depois do cabeçalho e do título):
       dá para soltar o cartão em qualquer altura. Na largura, as colunas dividem o espaço (de 18
-      a 28 rem); se não cabem, o quadro rola para o lado. #}
+      a 28 rem); se não cabem, o quadro rola para o lado. Os cancelados num fundo vermelho (no
+      escuro, um vermelho mais suave, da claridade das outras colunas). Ao arrastar, a coluna que
+      aceita o cartão ganha o contorno e um véu da marca por cima do fundo (o degradê é uma imagem,
+      que não apaga a cor dela). #}
   <div class="flex items-start gap-4 overflow-x-auto pb-2">
     {%- for status, cards in columns %}
     <section aria-labelledby="coluna-{{ status.id }}" data-coluna="{{ status.id }}"
-      {%- if filters.mes and status.kind in ("closed", "canceled") %} data-data-de="{{ 'concluir_em' if status.kind == 'closed' else 'cancelar_em' }}"{% endif %} class="flex min-h-[calc(100dvh-13rem)] max-w-md min-w-72 flex-1 flex-col gap-2 rounded-lg {{ 'bg-danger/20' if status.kind == 'canceled' else 'bg-surface-raised' }} p-2 data-alvo:ring-2 data-alvo:ring-primary">
+      {%- if filters.mes and status.kind in ("closed", "canceled") %} data-data-de="{{ 'concluir_em' if status.kind == 'closed' else 'cancelar_em' }}"{% endif %} class="flex min-h-[calc(100dvh-13rem)] max-w-md min-w-72 flex-1 flex-col gap-2 rounded-lg {{ 'bg-danger/20 dark:bg-[oklch(28%_0.07_20)]' if status.kind == 'canceled' else 'bg-surface-raised' }} p-2 data-alvo:bg-linear-to-b data-alvo:from-primary/15 data-alvo:to-primary/5 data-alvo:ring-2 data-alvo:ring-primary">
       <h2 id="coluna-{{ status.id }}" class="flex items-center justify-between px-1 font-semibold">
         {{ status.name }}
         <span class="rounded-full bg-surface px-2 text-sm font-normal tabular-nums text-muted">{{ cards | length }}</span>
       </h2>
+      {#- Concluídos e cancelados um pouco apagados, para o olho ir primeiro ao que está em
+          andamento; voltam ao normal sob o mouse e no foco. #}
+      {%- set done = status.kind in ("closed", "canceled") %}
       <ol class="flex flex-1 flex-col gap-2" data-cartoes>
         {%- for card in cards %}
         {%- set ticket = card.ticket %}
         {#- O cartão inteiro abre o chamado (data-abre, static/js/app.js), como a linha da lista; no
             teclado, o Tab chega nele e o Enter o abre. Arrastar não abre (o navegador não dá o clique). #}
-        <li data-cartao data-abre="/chamados/{{ ticket.number }}" tabindex="0" draggable="{{ 'true' if card.targets else 'false' }}" class="cursor-pointer rounded-md border border-border bg-surface p-3 shadow-md transition hover:border-primary/50 hover:shadow-lg {{ 'active:cursor-grabbing' if card.targets }}">
+        <li data-cartao data-abre="/chamados/{{ ticket.number }}" tabindex="0" draggable="{{ 'true' if card.targets else 'false' }}" class="cursor-pointer rounded-md border border-border bg-surface p-3 shadow-md transition hover:border-primary/50 hover:shadow-lg {{ 'opacity-70 hover:opacity-100 focus-visible:opacity-100' if done }} {{ 'active:cursor-grabbing' if card.targets }}">
           <div class="flex items-start justify-between gap-2">
             <span class="font-medium break-words">{{ ticket.title }}</span>
             {%- if card.has_news %}

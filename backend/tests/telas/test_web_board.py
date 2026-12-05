@@ -83,7 +83,8 @@ def test_cada_um_ve_os_seus_e_o_supervisor_os_do_grupo(
     assert 'name="volta" value="/quadro"' in _cartao(r.text, meu)
     # A coluna do cancelado tem o fundo avermelhado.
     cancelado = _destinos(r.text, meu)["Cancelado"]
-    assert re.search(rf'data-coluna="{cancelado}" class="[^"]*bg-danger/20', r.text)
+    assert re.search(rf'data-coluna="{cancelado}" class="[^"]*bg-danger/20 dark:bg-', r.text)
+    assert "opacity-70" not in r.text  # nada concluído nem cancelado: nenhum cartão apagado
     assert "Mover para" not in r.text
     assert (
         'Cliente Padrão · <span class="text-blue-fg">Ana</span>' in r.text
@@ -128,6 +129,8 @@ def test_mover_o_cartao_muda_o_status_e_volta_ao_quadro(
     assert "Status alterado" in r.text
     assert _colunas(r.text)["Concluído"] == [numero]
     assert client.get(f"{API}/{numero}").json()["status"]["name"] == "Concluído"
+    # O concluído fica um pouco apagado, e volta ao normal sob o mouse.
+    assert re.search(rf'data-abre="/chamados/{numero}"[^>]*opacity-70 hover:opacity-100', r.text)
 
     # Quadro antigo: outra mudança no meio (a versão mudou) não passa.
     dados["status_id"] = _destinos(r.text, numero)["Pendente"]
