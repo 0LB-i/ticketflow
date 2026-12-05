@@ -48,11 +48,11 @@
       <ol class="flex flex-1 flex-col gap-2" data-cartoes>
         {%- for card in cards %}
         {%- set ticket = card.ticket %}
-        <li data-cartao draggable="{{ 'true' if card.targets else 'false' }}" class="rounded-md border border-border bg-surface p-3 shadow-md {{ 'cursor-grab' if card.targets }}">
+        {#- O cartão inteiro abre o chamado (data-abre, static/js/app.js), como a linha da lista; no
+            teclado, o Tab chega nele e o Enter o abre. Arrastar não abre (o navegador não dá o clique). #}
+        <li data-cartao data-abre="/chamados/{{ ticket.number }}" tabindex="0" draggable="{{ 'true' if card.targets else 'false' }}" class="cursor-pointer rounded-md border border-border bg-surface p-3 shadow-md transition hover:border-primary/50 hover:shadow-lg {{ 'active:cursor-grabbing' if card.targets }}">
           <div class="flex items-start justify-between gap-2">
-            <a href="/chamados/{{ ticket.number }}" class="font-medium hover:underline">
-              {{ ticket.title }}
-            </a>
+            <span class="font-medium break-words">{{ ticket.title }}</span>
             {%- if card.has_news %}
             <span role="img" aria-label="{{ t('chamados.novidade') }}" title="{{ t('chamados.novidade') }}">{{ icon("message-circle", "size-4 shrink-0 text-primary") }}</span>
             {%- endif %}
@@ -60,7 +60,7 @@
           {#- O principal e "+N" para os outros responsáveis; todos os nomes ao passar o mouse. #}
           {%- set others = ticket.co_assignees | map(attribute="user.display_name") | list %}
           <p class="mt-1 text-sm text-muted">{{ card.client }} · <span class="text-blue-fg"{% if others %} title="{{ ([ticket.assignee.display_name] + others) | join(', ') }}"{% endif %}>{{ ticket.assignee.display_name }}{% if others %} +{{ others | length }}{% endif %}</span></p>
-          <p class="mt-1 flex justify-between gap-2 text-xs text-muted">{{ t("quadro.alterado", data=datetime(ticket.updated_at)) }} <span class="text-primary tabular-nums">{{ duration(card.minutes) }}</span></p>
+          <p class="mt-1 flex justify-between gap-2 text-xs text-muted"><span title="{{ datetime(ticket.updated_at) }}">{{ t("quadro.alterado", data=ago(ticket.updated_at)) }}</span> <span class="text-primary tabular-nums">{{ duration(card.minutes) }}</span></p>
           {%- if card.targets %}
           {#- Soltar o cartão numa coluna de `data-destinos` envia o status dela (quadro.js). #}
           <form method="post" action="/chamados/{{ ticket.number }}/status" data-destinos="{{ card.targets | map(attribute='id') | join(' ') }}" hidden>

@@ -302,7 +302,7 @@
     "mes": "Concluídos e cancelados",
     "mesAtual": "Mês atual",
     "mesPassado": "Mês passado",
-    "alterado": "Alterado em {data}",
+    "alterado": "Alterado {data}",
     "concluirEm": "Concluir em",
     "cancelarEm": "Cancelar em",
     "limite": "Mostrando os {n} chamados mais antigos. Filtre por responsável para ver os demais."

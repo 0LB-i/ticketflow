@@ -25,7 +25,7 @@ def _colunas(html: str) -> dict[str, list[int]]:
         nome = re.search(r'<h2 id="coluna-\d+"[^>]*>\s*(.*?)\s*<span', parte, re.S)
         assert nome
         colunas[nome.group(1)] = [
-            int(n) for n in re.findall(r'<a href="/chamados/(\d+)" class="font-medium', parte)
+            int(n) for n in re.findall(r'<li data-cartao data-abre="/chamados/(\d+)"', parte)
         ]
     return colunas
 
@@ -88,7 +88,8 @@ def test_cada_um_ve_os_seus_e_o_supervisor_os_do_grupo(
     assert (
         'Cliente Padrão · <span class="text-blue-fg">Ana</span>' in r.text
     )  # empresa sem nome fantasia: a razão social
-    assert re.search(r"Alterado em \d\d/\d\d/\d{4}", r.text)
+    # Há quanto tempo mudou; a data completa ao passar o mouse.
+    assert re.search(r'<span title="\d\d/\d\d/\d{4}, \d\d:\d\d">Alterado agora</span>', r.text)
 
     entrar(client, "bia@x.com")
     r = client.get("/quadro")
@@ -312,6 +313,6 @@ def test_empresa_aparece_pelo_nome_fantasia(
 def test_o_cartao_mostra_o_tempo_gasto(client: TestClient, cenario: dict[str, Any]) -> None:
     numero = registrar(client, cenario)["number"]
     client.post(f"{API}/{numero}/comments", json={"body": "Feito", "time_spent_minutes": 90})
-    cartao = re.search(rf'href="/chamados/{numero}".*?</li>', client.get("/quadro").text, re.S)
+    cartao = re.search(rf'data-abre="/chamados/{numero}".*?</li>', client.get("/quadro").text, re.S)
     assert cartao
     assert 'tabular-nums">1h30</span>' in cartao.group(0)

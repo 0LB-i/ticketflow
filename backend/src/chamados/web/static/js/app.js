@@ -231,11 +231,11 @@ document.addEventListener('click', (e) => {
 // O navegador pode restaurar as caixas marcadas ao voltar para a página.
 addEventListener('pageshow', atualizarSelecao)
 
-// Linha que abre um endereço (data-abre, a lista de chamados): o clique em qualquer ponto dela,
-// menos nos links e campos e na célula da caixa de seleção; nem ao soltar o mouse depois de
-// selecionar um texto para copiar. Ctrl/⌘ ou o botão do meio abrem numa aba nova, como num link.
+// Linha ou cartão que abre um endereço (data-abre, a lista de chamados e o quadro): o clique em
+// qualquer ponto dele, menos nos links e campos e na célula da caixa de seleção; nem ao soltar o
+// mouse depois de selecionar um texto para copiar. Ctrl/⌘ ou o botão do meio abrem numa aba nova, como num link.
 function abrirLinha(e) {
-  const linha = e.target.closest('tr[data-abre]')
+  const linha = e.target.closest('[data-abre]')
   if (!linha || e.target.closest('a, button, input, select, label, td:has([data-seleciona])')) return
   if (getSelection().toString()) return
   if (e.button === 1 || e.ctrlKey || e.metaKey) window.open(linha.dataset.abre, '_blank')
@@ -243,9 +243,9 @@ function abrirLinha(e) {
 }
 document.addEventListener('click', abrirLinha)
 document.addEventListener('auxclick', abrirLinha)
-// No teclado, a linha recebe o foco (tabindex) e abre com o Enter.
+// No teclado, a linha ou o cartão recebe o foco (tabindex) e abre com o Enter.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && e.target.matches('tr[data-abre]')) location.href = e.target.dataset.abre
+  if (e.key === 'Enter' && e.target.matches('[data-abre]')) location.href = e.target.dataset.abre
 })
 
 // Permissões do token (admin/tokens): a linha "Todas as áreas" marca ou desmarca a coluna, e fica

@@ -37,8 +37,8 @@ def format_ago(locale: str, value: datetime, now: datetime) -> str:
         return f"{hours} hr. ago" if locale == "en" else f"há {hours} h"
     minutes = floor(seconds / 60)
     if locale == "en":
-        return "this minute" if minutes == 0 else f"{minutes} min. ago"
-    return "este minuto" if minutes == 0 else f"há {minutes} min."
+        return "just now" if minutes == 0 else f"{minutes} min. ago"
+    return "agora" if minutes == 0 else f"há {minutes} min."
 
 
 def format_duration(minutes: int) -> str:

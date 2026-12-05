@@ -302,7 +302,7 @@
     "mes": "Closed and canceled",
     "mesAtual": "This month",
     "mesPassado": "Last month",
-    "alterado": "Changed on {data}",
+    "alterado": "Changed {data}",
     "concluirEm": "Close on",
     "cancelarEm": "Cancel on",
     "limite": "Showing the {n} oldest tickets. Filter by assignee to see the others."

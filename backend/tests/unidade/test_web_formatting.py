@@ -33,7 +33,7 @@ def test_data_e_hora_no_fuso_de_sao_paulo() -> None:
 
 def test_ha_quanto_tempo() -> None:
     agora = datetime(2026, 10, 17, 12, tzinfo=UTC)
-    casos = [(30, "este minuto", "this minute"), (15 * 60, "há 15 min.", "15 min. ago")]
+    casos = [(30, "agora", "just now"), (15 * 60, "há 15 min.", "15 min. ago")]
     casos += [(5 * 3600, "há 5 h", "5 hr. ago"), (86_400, "ontem", "yesterday")]
     casos += [(2 * 86_400, "anteontem", "2 days ago"), (40 * 86_400, "há 40 dias", "40 days ago")]
     for segundos, pt, en in casos:
