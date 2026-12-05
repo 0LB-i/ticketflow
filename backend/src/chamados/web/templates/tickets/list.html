@@ -20,9 +20,9 @@
   <a href="{{ sort_url(column) }}" data-pre-carrega class="group inline-flex items-center gap-1 hover:text-fg {{ 'text-fg' if active }}">
     {{- label }}
     {%- if active %}
-    {{ icon("arrow-down" if descending else "arrow-up", "size-4 text-primary") }}
+    {{ icon("arrow-down" if descending else "arrow-up", "size-3.5 text-primary") }}
     {%- else %}
-    {{ icon("arrow-up-down", "size-4 opacity-40 group-hover:opacity-100") }}
+    {{ icon("arrow-up-down", "size-3.5 opacity-40 group-hover:opacity-100") }}
     {%- endif %}
   </a>
 </th>
@@ -98,12 +98,13 @@
 
   {#- relative: os textos sr-only (absolute) ficam presos na caixa que rola; sem ele, escapam dela e
       a página inteira rola para o lado. Num notebook (1366 px, com o menu aberto) a tabela cabe
-      sem rolar: o Início aparece a partir de 1536 px e os títulos compridos do cabeçalho quebram em duas
-      linhas. Com espaço sobrando, o título e o cliente se alargam. #}
+      sem rolar: o Início aparece a partir de 1536 px e o cabeçalho, em letra pequena e maiúscula,
+      fica numa linha só. Com espaço sobrando, o título e o cliente se alargam; o título mostra no
+      máximo duas linhas, com "…" no fim (o resto, no chamado). #}
   <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
     <table class="w-full border-collapse text-left">
       <caption class="sr-only">{{ t("chamados.abas." ~ view) }}</caption>
-      <thead class="bg-surface-raised whitespace-nowrap text-muted">
+      <thead class="bg-surface-raised text-xs whitespace-nowrap text-muted uppercase">
         <tr>
           {%- if bulk %}
           <th scope="col" class="w-px px-3 py-2 font-medium">
@@ -114,13 +115,13 @@
           </th>
           {%- endif %}
           <th scope="col" class="px-3 py-2 font-medium">{{ t("chamados.numero") }}</th>
-          {{ sortable("titulo", t("chamados.tituloColuna"), "min-w-52") }}
+          {{ sortable("titulo", t("chamados.tituloColuna"), "min-w-48") }}
           {{ sortable("cliente", t("chamado.cliente"), "hidden min-w-40 md:table-cell") }}
           {{ sortable("inicio", t("chamado.inicio"), "hidden 2xl:table-cell") }}
           <th scope="col" class="px-3 py-2 font-medium">{{ t("chamados.status") }}</th>
           {{ sortable("responsavel", t("chamado.responsavel"), "hidden sm:table-cell") }}
-          {{ sortable("movimentacao", t("chamados.ultimaAlteracao"), "hidden whitespace-normal md:table-cell") }}
-          {{ sortable("horas", t("chamados.totalHoras"), "hidden whitespace-normal text-right md:table-cell") }}
+          {{ sortable("movimentacao", t("chamados.ultimaAlteracao"), "hidden md:table-cell") }}
+          {{ sortable("horas", t("chamados.totalHoras"), "hidden text-right md:table-cell") }}
         </tr>
       </thead>
       <tbody id="linhas">
@@ -139,7 +140,7 @@
           <td class="px-3 py-2 text-primary tabular-nums">{{ ticket.number }}</td>
           <td class="px-3 py-2">
             <span class="inline-flex items-center gap-2">
-              <span class="font-medium">{{ ticket.title }}</span>
+              <span class="line-clamp-2 font-medium break-words">{{ ticket.title }}</span>
               {%- if ticket.has_news %}
               <span role="img" aria-label="{{ t('chamados.novidade') }}" title="{{ t('chamados.novidade') }}">{{ icon("message-circle", "size-4 shrink-0 text-primary") }}</span>
               {%- endif %}
