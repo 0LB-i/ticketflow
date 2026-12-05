@@ -30,7 +30,9 @@
 
 {% block content %}
 <div class="mx-auto flex max-w-pagina flex-col gap-4" data-em-massa-espaco>
-  <h1 class="text-xl font-semibold">{{ t("chamados.titulo") }}</h1>
+  {#- O título não aparece (a tela é óbvia: o menu e a aba do navegador já dizem), mas fica para o
+      leitor de tela, que navega pelos títulos da página. #}
+  <h1 class="sr-only">{{ t("chamados.titulo") }}</h1>
 
   <nav aria-label="{{ t('chamados.filas') }}" class="flex flex-wrap gap-1 border-b border-border">
     {%- for slug, fila in tabs.items() %}
