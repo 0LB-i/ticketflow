@@ -3,24 +3,33 @@ listadas à esquerda por grupo. Os campos de cada uma vão na URL (dá para guar
 link), e o resultado sai da mesma página (o HTMX troca só o `#resultado`). As regras ficam em
 `modules/tools/`. Todos os usuários logados, menos o papel Cliente (page.py)."""
 
+import socket
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from functools import partial
 from itertools import groupby
 from typing import Annotated, Any
 
+import structlog
 from fastapi import APIRouter, Form, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
-from chamados.modules.tools import field, ipcalc, links
+from chamados.modules.tools import field, ipcalc, links, network
 from chamados.modules.tools.ipcalc import ToolError
 from chamados.modules.tools.models import ToolLink
 from chamados.web.formatting import format_number
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 
 router = APIRouter()
+log = structlog.get_logger(__name__)
 
 Field = Annotated[str, Form()]
 URL = "/ferramentas"
@@ -29,6 +38,7 @@ LINKS = URL + "?f=links"
 # Os grupos do menu da tela e as ferramentas de cada um, na ordem; o nome e a descrição vêm de
 # ferramentas.<id>.nome e .descricao.
 GROUPS: list[tuple[str, list[str]]] = [
+    ("rede", ["ping", "traceroute", "mtr"]),
     (
         "ip",
         ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
@@ -133,8 +143,64 @@ async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLRespo
         context["splitters"] = field.splitter_options()
     if f == "mtu":
         context["tunnels"] = field.TUNNELS
+    if f in STREAMS:
+        context["server"] = socket.gethostname()
     return await _render(
         page, db, f, params=params, number=partial(format_number, page.locale), **context
+    )
+
+
+# --- diagnósticos que rodam no servidor (ping, traceroute, MTR) --------------------------------
+
+STREAMS: dict[str, Callable[[ipcalc.IP, Params], network.Command]] = {
+    "ping": lambda ip, p: network.ping(ip, p["quantidade"], p["tamanho"], p["df"] == "1"),
+    "traceroute": lambda ip, p: network.traceroute(ip, p["saltos"], p["nomes"] == "1", p["metodo"]),
+    "mtr": lambda ip, p: network.mtr(ip, p["ciclos"], p["nomes"] == "1"),
+}
+
+
+@router.post(URL + "/executar")
+async def execute(page: LoggedPageDep, db: DB) -> Response:
+    """Roda o diagnóstico e manda a saída aos poucos, em texto (o ferramentas.js a mostra como num
+    terminal). Os erros antes de começar (alvo inválido, já rodando) voltam com 422 ou 429."""
+    form = await page.request.form()
+    params: Params = defaultdict(str, {k: v for k, v in form.items() if isinstance(v, str)})
+    check_csrf(page, params["csrf_token"])
+    tool = params["f"]
+    if tool not in STREAMS:
+        raise HTTPException(404)
+    user_id = page.auth.actor.user_id
+    try:
+        ip, target = await network.resolve(params["alvo"], params["protocolo"])
+        network.check_free(user_id)
+    except ToolError as exc:
+        status = 429 if exc.key in ("jaRodando", "ocupado") else 422
+        text = page.t("ferramentas.erros." + exc.key, **exc.values)
+        return PlainTextResponse(text, status_code=status)
+    command = STREAMS[tool](ip, params)
+    log.info("ferramenta", ferramenta=tool, alvo=target, ip=str(ip), user_id=user_id)
+    # A saída pode levar mais de um minuto: a conexão do banco volta ao pool antes.
+    await db.close()
+
+    async def output() -> AsyncIterator[str]:
+        yield page.t("ferramentas.rede.origem", servidor=socket.gethostname()) + "\n"
+        if target != str(ip):
+            yield page.t("ferramentas.rede.resolvido", nome=target, ip=str(ip)) + "\n"
+        yield f"$ {command.title}\n\n"
+        try:
+            async with network.slot(user_id):
+                async for line in network.run(command):
+                    yield line
+        except TimeoutError:
+            yield "\n" + page.t("ferramentas.rede.prazo", segundos=network.TIMEOUT) + "\n"
+        except ToolError as exc:
+            yield page.t("ferramentas.erros." + exc.key, **exc.values) + "\n"
+
+    return StreamingResponse(
+        output(),
+        media_type="text/plain; charset=utf-8",
+        # Sem o buffer do nginx: cada linha sai na hora.
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
 
 

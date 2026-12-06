@@ -79,3 +79,35 @@
   <div><button type="button" data-copia="{{ id }}" data-copiado="{{ t('comum.copiado') }}" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.copiar") }}</button></div>
 </div>
 {%- endmacro %}
+
+{#- Diagnóstico que roda no servidor (ping, traceroute, MTR): o static/js/ferramentas.js envia por
+    fetch e mostra a saída aos poucos no <pre data-saida>; sem JavaScript, a saída abre como texto.
+    O alvo e o protocolo são comuns a todos; o resto vem do caller. -#}
+{% macro run_form(tool) -%}
+<form method="post" action="/ferramentas/executar" data-executa data-erro="{{ t('comum.erroInesperado') }}" data-parado="{{ t('ferramentas.rede.parado') }}" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="f" value="{{ tool }}">
+  <div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
+    {{ text("alvo", t("ferramentas.rede.alvo"), "8.8.8.8", t("ferramentas.rede.alvoDica"), required=True, autofocus=True) }}
+    {{ choice("protocolo", t("ferramentas.rede.protocolo"), [("", t("ferramentas.rede.automatico")), ("4", "IPv4"), ("6", "IPv6")]) }}
+  </div>
+  {{ caller() }}
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="submit" data-executa-iniciar class="{{ button_class() }}">{{ t("ferramentas.rede.executar") }}</button>
+    <button type="button" data-executa-parar hidden class="{{ button_class('secondary') }}">{{ t("ferramentas.rede.parar") }}</button>
+    <span class="ml-auto text-sm text-muted">{{ t("ferramentas.rede.deOnde", servidor=server) }}</span>
+  </div>
+</form>
+<div id="resultado" class="flex flex-col gap-2">
+  <pre data-saida hidden role="log" class="max-h-[70vh] min-h-24 overflow-auto rounded-lg border border-border bg-surface-raised p-4 font-mono text-sm whitespace-pre shadow-md"></pre>
+  <div><button type="button" data-copia-saida hidden data-copiado="{{ t('comum.copiado') }}" class="{{ button_class('secondary', 'sm') }}">{{ t("ferramentas.rede.copiarSaida") }}</button></div>
+</div>
+{%- endmacro %}
+
+{#- Caixa de marcar de uma ferramenta (o valor 1 na URL ou no formulário). -#}
+{% macro flag(name, label) -%}
+<label class="inline-flex cursor-pointer items-center gap-2">
+  <input type="checkbox" name="{{ name }}" value="1"{% if params.get(name) == "1" %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+  {{ label }}
+</label>
+{%- endmacro %}

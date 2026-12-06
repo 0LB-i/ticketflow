@@ -1,11 +1,14 @@
 """Ferramentas (/ferramentas): a tela de todos os usuários (menos o papel Cliente) e os links, os
 da empresa (só quem tem admin.settings cadastra) e os de cada pessoa."""
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from chamados.modules.tools import network
 from chamados.modules.tools.models import ToolLink
+from chamados.web import tools
 from tests.api.test_papel_cliente import usuario_cliente
 from tests.conftest import criar_cliente, criar_usuario, entrar, outra_sessao, token_csrf
 
@@ -141,3 +144,32 @@ def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
     # Sem nada na URL, o MTU abre com o PPPoE marcado; enviado sem ele, desmarcado.
     assert 'name="pppoe" value="1" checked' in client.get(URL + "?f=mtu").text
     assert 'name="pppoe" value="1" checked' not in client.get(URL + "?f=mtu&mtu=1500").text
+
+
+def test_diagnostico_com_a_saida_aos_poucos(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+    r = client.get(URL + "?f=ping")
+    assert 'action="/ferramentas/executar"' in r.text and "ferramentas.js" in r.text
+    token = token_csrf(client)
+
+    # O comando de verdade não roda no teste: o printf faz as vezes do ping.
+    monkeypatch.setitem(
+        tools.STREAMS,
+        "ping",
+        lambda ip, p: network.Command(["printf", f"64 bytes from {ip}\\n"], "ping x"),
+    )
+    dados = {"csrf_token": token, "f": "ping", "alvo": "177.10.20.30"}
+    r = client.post(URL + "/executar", data=dados)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    assert "$ ping x" in r.text and "64 bytes from 177.10.20.30" in r.text
+    assert r.headers["x-accel-buffering"] == "no"
+
+    r = client.post(URL + "/executar", data={**dados, "alvo": "127.0.0.1"})
+    assert r.status_code == 422 and "não pode ser testado daqui: 127.0.0.1" in r.text
+    r = client.post(URL + "/executar", data={**dados, "alvo": "1.1.1.1; rm -rf /"})
+    assert r.status_code == 422 and "Alvo inválido" in r.text
+    assert client.post(URL + "/executar", data={**dados, "f": "nada"}).status_code == 404
+    assert client.post(URL + "/executar", data={**dados, "csrf_token": "x"}).status_code == 403

@@ -3,6 +3,8 @@
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
 
+{% block head %}<script src="{{ static('js/ferramentas.js') }}" defer></script>{% endblock %}
+
 {% block title %}{{ t("ferramentas." ~ tool ~ ".nome") }} · {{ t("ferramentas.titulo") }}{% endblock %}
 
 {% block content %}

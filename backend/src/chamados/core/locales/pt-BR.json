@@ -1479,7 +1479,12 @@
       "faixaInvalida": "Faixa inválida: {valor}",
       "numeroInvalido": "Número inválido: {valor}",
       "positivo": "Use um valor maior que zero.",
-      "mtuPequeno": "Os encapsulamentos passam do MTU do enlace."
+      "mtuPequeno": "Os encapsulamentos passam do MTU do enlace.",
+      "alvoInvalido": "Alvo inválido: {valor}",
+      "naoResolveu": "O nome {valor} não foi encontrado no DNS.",
+      "alvoProibido": "Este endereço não pode ser testado daqui: {valor}",
+      "jaRodando": "Você já tem um diagnóstico rodando. Espere terminar ou pare o outro.",
+      "ocupado": "O servidor está com muitos diagnósticos ao mesmo tempo. Tente de novo em instantes."
     },
     "tipos": {
       "publico": "Público",
@@ -1694,6 +1699,42 @@
         "wireguard4": "WireGuard sobre IPv4 (60 bytes)",
         "wireguard6": "WireGuard sobre IPv6 (80 bytes)"
       }
+    },
+    "rede": {
+      "alvo": "Endereço ou nome",
+      "alvoDica": "IP (IPv4 ou IPv6) ou nome, ex.: 177.10.20.30 ou google.com.",
+      "protocolo": "Protocolo",
+      "automatico": "Automático",
+      "executar": "Executar",
+      "parar": "Parar",
+      "deOnde": "Os testes saem do servidor do TicketFlow ({servidor}).",
+      "copiarSaida": "Copiar a saída",
+      "nomes": "Mostrar os nomes (DNS reverso), mais lento",
+      "origem": "Testando a partir de {servidor}.",
+      "resolvido": "{nome} = {ip}",
+      "prazo": "Parado: passou de {segundos} segundos.",
+      "parado": "Parado."
+    },
+    "ping": {
+      "nome": "Ping",
+      "descricao": "Se o endereço responde, com a perda e a latência.",
+      "quantidade": "Pacotes",
+      "quantidadeDica": "De 1 a 20.",
+      "tamanho": "Tamanho (bytes)",
+      "tamanhoDica": "Os dados do ICMP; com o não fragmentar, testa o MTU (1472 = MTU 1500).",
+      "df": "Não fragmentar (testa o MTU do caminho)"
+    },
+    "traceroute": {
+      "nome": "Traceroute",
+      "descricao": "O caminho até o endereço, salto a salto, com a latência de cada um.",
+      "saltos": "Saltos (máximo)",
+      "metodo": "Método"
+    },
+    "mtr": {
+      "nome": "MTR",
+      "descricao": "Ping e traceroute juntos: a perda e a latência em cada salto, com o ASN.",
+      "ciclos": "Ciclos",
+      "ciclosDica": "De 1 a 30; o relatório sai no fim (cerca de 1 segundo por ciclo)."
     }
   }
 }

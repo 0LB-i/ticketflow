@@ -1,0 +1,9 @@
+{#- Ping a partir do servidor (network.ping), com a saída ao vivo. -#}
+{% from "tools/_macros.html" import flag, run_form, text with context %}
+{% call run_form("ping") %}
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {{ text("quantidade", t("ferramentas.ping.quantidade"), "4", t("ferramentas.ping.quantidadeDica"), default="4", inputmode="numeric") }}
+  {{ text("tamanho", t("ferramentas.ping.tamanho"), "56", t("ferramentas.ping.tamanhoDica"), default="56", inputmode="numeric") }}
+</div>
+{{ flag("df", t("ferramentas.ping.df")) }}
+{% endcall %}

@@ -1,0 +1,8 @@
+{#- MTR a partir do servidor (network.mtr): o relatório sai no fim dos ciclos. -#}
+{% from "tools/_macros.html" import flag, run_form, text with context %}
+{% call run_form("mtr") %}
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {{ text("ciclos", t("ferramentas.mtr.ciclos"), "10", t("ferramentas.mtr.ciclosDica"), default="10", inputmode="numeric") }}
+</div>
+{{ flag("nomes", t("ferramentas.rede.nomes")) }}
+{% endcall %}

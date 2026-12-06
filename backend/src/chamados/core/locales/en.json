@@ -1479,7 +1479,12 @@
       "faixaInvalida": "Invalid range: {valor}",
       "numeroInvalido": "Invalid number: {valor}",
       "positivo": "Use a value greater than zero.",
-      "mtuPequeno": "The encapsulations exceed the link MTU."
+      "mtuPequeno": "The encapsulations exceed the link MTU.",
+      "alvoInvalido": "Invalid target: {valor}",
+      "naoResolveu": "The name {valor} was not found in DNS.",
+      "alvoProibido": "This address cannot be tested from here: {valor}",
+      "jaRodando": "You already have a diagnostic running. Wait for it to finish or stop it.",
+      "ocupado": "The server is running too many diagnostics at once. Try again shortly."
     },
     "tipos": {
       "publico": "Public",
@@ -1694,6 +1699,42 @@
         "wireguard4": "WireGuard over IPv4 (60 bytes)",
         "wireguard6": "WireGuard over IPv6 (80 bytes)"
       }
+    },
+    "rede": {
+      "alvo": "Address or name",
+      "alvoDica": "IP (IPv4 or IPv6) or name, e.g. 177.10.20.30 or google.com.",
+      "protocolo": "Protocol",
+      "automatico": "Automatic",
+      "executar": "Run",
+      "parar": "Stop",
+      "deOnde": "Tests run from the TicketFlow server ({servidor}).",
+      "copiarSaida": "Copy output",
+      "nomes": "Show names (reverse DNS), slower",
+      "origem": "Testing from {servidor}.",
+      "resolvido": "{nome} = {ip}",
+      "prazo": "Stopped: took longer than {segundos} seconds.",
+      "parado": "Stopped."
+    },
+    "ping": {
+      "nome": "Ping",
+      "descricao": "Whether the address replies, with loss and latency.",
+      "quantidade": "Packets",
+      "quantidadeDica": "From 1 to 20.",
+      "tamanho": "Size (bytes)",
+      "tamanhoDica": "ICMP payload; with don't fragment, it tests the MTU (1472 = MTU 1500).",
+      "df": "Don't fragment (tests the path MTU)"
+    },
+    "traceroute": {
+      "nome": "Traceroute",
+      "descricao": "The path to the address, hop by hop, with each hop's latency.",
+      "saltos": "Hops (maximum)",
+      "metodo": "Method"
+    },
+    "mtr": {
+      "nome": "MTR",
+      "descricao": "Ping and traceroute together: loss and latency at each hop, with the ASN.",
+      "ciclos": "Cycles",
+      "ciclosDica": "From 1 to 30; the report comes at the end (about 1 second per cycle)."
     }
   }
 }

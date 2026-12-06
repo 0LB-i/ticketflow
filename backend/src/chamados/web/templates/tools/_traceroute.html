@@ -1,0 +1,9 @@
+{#- Traceroute a partir do servidor (network.traceroute), com a saída ao vivo. -#}
+{% from "tools/_macros.html" import choice, flag, run_form, text with context %}
+{% call run_form("traceroute") %}
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  {{ text("saltos", t("ferramentas.traceroute.saltos"), "30", default="30", inputmode="numeric") }}
+  {{ choice("metodo", t("ferramentas.traceroute.metodo"), [("icmp", "ICMP"), ("udp", "UDP")], "icmp") }}
+</div>
+{{ flag("nomes", t("ferramentas.rede.nomes")) }}
+{% endcall %}
