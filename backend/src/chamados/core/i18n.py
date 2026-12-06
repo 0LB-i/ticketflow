@@ -269,6 +269,15 @@ EN: dict[str, str] = {
     "Você já tem uma mensagem rápida com este atalho.": (
         "You already have a quick reply with this shortcut."
     ),
+    # Ferramentas
+    "Link não encontrado.": "Link not found.",
+    "Escreva o nome do link (até 80 caracteres).": "Enter the link name (up to 80 characters).",
+    "Endereço inválido: use um link http:// ou https://.": (
+        "Invalid address: use an http:// or https:// link."
+    ),
+    "A categoria vai até 40 caracteres e a descrição até 200.": (
+        "The category takes up to 40 characters and the description up to 200."
+    ),
     # Chat do WhatsApp
     "A ponte do WhatsApp não está rodando.": "The WhatsApp bridge is not running.",
     "O número está desconectado do WhatsApp.": "The number is disconnected from WhatsApp.",

@@ -22,7 +22,8 @@
     "tokens": "Tokens de API",
     "painel": "Painel",
     "whatsapp": "WhatsApp",
-    "whatsappNumeros": "Números do WhatsApp"
+    "whatsappNumeros": "Números do WhatsApp",
+    "ferramentas": "Ferramentas"
   },
   "tema": {
     "titulo": "Tema",
@@ -1422,6 +1423,37 @@
       "arquivo": "Foto, vídeo ou áudio (opcional)",
       "anexo": "Arquivo: {nome}",
       "tirarArquivo": "Tirar o arquivo"
+    }
+  },
+  "ferramentas": {
+    "titulo": "Ferramentas",
+    "filtrar": "Buscar ferramenta",
+    "grupos": {
+      "rede": "Diagnóstico de rede",
+      "ip": "Endereçamento IP",
+      "campo": "Campo e equipamentos",
+      "atendimento": "Atendimento"
+    },
+    "links": {
+      "nome": "Nome",
+      "descricao": "Descrição",
+      "filtrar": "Buscar link",
+      "novo": "Novo link",
+      "novoEmpresa": "Novo link da empresa",
+      "editar": "Editar link",
+      "daEmpresa": "Da empresa",
+      "meus": "Meus links",
+      "semCategoria": "Sem categoria",
+      "nenhumEmpresa": "Nenhum link da empresa ainda.",
+      "nenhumMeu": "Você ainda não tem links seus.",
+      "ajudaEmpresa": "Aparece para todos da equipe.",
+      "ajudaMeu": "Só você vê.",
+      "endereco": "Endereço",
+      "categoria": "Categoria",
+      "categoriaDica": "Os links da mesma categoria ficam juntos.",
+      "apagar": "Apagar",
+      "salvo": "Link salvo.",
+      "apagado": "Link apagado."
     }
   }
 }

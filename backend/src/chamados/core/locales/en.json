@@ -22,7 +22,8 @@
     "tokens": "API tokens",
     "painel": "Dashboard",
     "whatsapp": "WhatsApp",
-    "whatsappNumeros": "WhatsApp numbers"
+    "whatsappNumeros": "WhatsApp numbers",
+    "ferramentas": "Tools"
   },
   "tema": {
     "titulo": "Theme",
@@ -1422,6 +1423,37 @@
       "arquivo": "Photo, video or audio (optional)",
       "anexo": "File: {nome}",
       "tirarArquivo": "Remove the file"
+    }
+  },
+  "ferramentas": {
+    "titulo": "Tools",
+    "filtrar": "Search tools",
+    "grupos": {
+      "rede": "Network diagnostics",
+      "ip": "IP addressing",
+      "campo": "Field and equipment",
+      "atendimento": "Support"
+    },
+    "links": {
+      "nome": "Name",
+      "descricao": "Description",
+      "filtrar": "Search links",
+      "novo": "New link",
+      "novoEmpresa": "New company link",
+      "editar": "Edit link",
+      "daEmpresa": "Company",
+      "meus": "My links",
+      "semCategoria": "No category",
+      "nenhumEmpresa": "No company links yet.",
+      "nenhumMeu": "You have no links of your own yet.",
+      "ajudaEmpresa": "Everyone on the team sees it.",
+      "ajudaMeu": "Only you see it.",
+      "endereco": "Address",
+      "categoria": "Category",
+      "categoriaDica": "Links in the same category stay together.",
+      "apagar": "Delete",
+      "salvo": "Link saved.",
+      "apagado": "Link deleted."
     }
   }
 }

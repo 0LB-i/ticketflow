@@ -1,0 +1,93 @@
+"""Ferramentas (/ferramentas): a tela de todos os usuários (menos o papel Cliente) e os links, os
+da empresa (só quem tem admin.settings cadastra) e os de cada pessoa."""
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from chamados.modules.tools.models import ToolLink
+from tests.api.test_papel_cliente import usuario_cliente
+from tests.conftest import criar_cliente, criar_usuario, entrar, outra_sessao, token_csrf
+
+URL = "/ferramentas"
+
+
+def _links(db: Session) -> list[tuple[str, str, str | None, bool]]:
+    db.expire_all()
+    return [
+        (x.title, x.url, x.category, x.owner_id is None)
+        for x in db.scalars(select(ToolLink).order_by(ToolLink.id))
+    ]
+
+
+def test_tela_aberta_a_todos_menos_ao_cliente(client: TestClient, db: Session) -> None:
+    r = client.get(URL, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login")
+
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+    r = client.get(URL)
+    assert r.status_code == 200
+    assert 'href="/ferramentas"' in r.text  # o item do menu
+    assert "Ferramentas" in r.text and "Meus links" in r.text
+    # Ferramenta desconhecida: abre a primeira.
+    assert client.get(URL + "?f=nada").status_code == 200
+
+    usuario_cliente(db, criar_cliente(db, "Empresa X", "11222333000181"))
+    nav = outra_sessao(client)
+    entrar(nav, "cli@x.com")
+    r = nav.get(URL, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/painel"
+
+
+def test_links_pessoais_e_da_empresa(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "adm@x.com", "admin", nome="Adm")
+    criar_usuario(db, "ana@x.com", nome="Ana")
+    entrar(client, "adm@x.com")
+    token = token_csrf(client)
+
+    # Da empresa (admin.settings): o esquema é opcional e vira https.
+    dados = {"csrf_token": token, "tipo": "empresa", "title": "Painel OLT", "url": "olt.local/x"}
+    r = client.post(URL + "/links", data={**dados, "category": "Rede"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/ferramentas?f=links"
+    r = client.post(URL + "/links", data={**dados, "title": "", "url": "javascript:alert(1)"})
+    assert r.status_code == 422 and "Escreva o nome do link" in r.text
+    r = client.post(URL + "/links", data={**dados, "url": "javascript:alert(1)"})
+    assert r.status_code == 422 and "Endereço inválido" in r.text
+    assert 'value="javascript:alert(1)"' in r.text  # o que foi digitado continua no painel
+    assert _links(db) == [("Painel OLT", "https://olt.local/x", "Rede", True)]
+
+    # Quem não tem admin.settings: cria só os seus e não mexe nos da empresa.
+    ana = outra_sessao(client)
+    entrar(ana, "ana@x.com")
+    ta = token_csrf(ana)
+    r = ana.post(URL + "/links", data={**dados, "csrf_token": ta})
+    assert r.status_code == 403
+    novo = {"csrf_token": ta, "tipo": "meu", "title": "Speedtest", "url": "https://speedtest.net"}
+    assert ana.post(URL + "/links", data=novo, follow_redirects=False).status_code == 303
+    empresa, meu = db.scalars(select(ToolLink).order_by(ToolLink.id)).all()
+    r = ana.post(URL + "/links", data={**novo, "id": str(empresa.id), "title": "X"})
+    assert r.status_code == 403
+    r = ana.post(
+        f"{URL}/links/{empresa.id}/apagar", data={"csrf_token": ta}, follow_redirects=False
+    )
+    assert r.status_code == 303 and len(_links(db)) == 2
+
+    # Ana vê os dois, sem o lápis no da empresa; o admin não vê o link pessoal de Ana.
+    r = ana.get(URL + "?f=links")
+    assert "Painel OLT" in r.text and "Speedtest" in r.text
+    assert f"editar={empresa.id}" not in r.text and f"editar={meu.id}" in r.text
+    r = client.get(URL + "?f=links")
+    assert "Painel OLT" in r.text and "Speedtest" not in r.text
+    r = client.post(URL + "/links", data={**dados, "id": str(meu.id)})
+    assert r.status_code == 404
+
+    # Editar e apagar o próprio.
+    r = ana.get(f"{URL}?f=links&editar={meu.id}")
+    assert 'value="Speedtest"' in r.text
+    editado = {**novo, "id": str(meu.id), "title": "Speedtest Ookla"}
+    assert ana.post(URL + "/links", data=editado, follow_redirects=False).status_code == 303
+    assert _links(db)[1][0] == "Speedtest Ookla"
+    r = ana.post(f"{URL}/links/{meu.id}/apagar", data={"csrf_token": ta}, follow_redirects=False)
+    assert r.status_code == 303
+    assert _links(db) == [("Painel OLT", "https://olt.local/x", "Rede", True)]

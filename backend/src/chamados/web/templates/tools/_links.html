@@ -1,0 +1,101 @@
+{#- Links (web/tools.py): os da empresa e os da pessoa, por categoria, num cartão que abre o site
+    noutra aba; o lápis abre o painel de edição (?editar=<id>), e os botões de cima o de criar
+    (?novo=meu, ?novo=empresa). -#}
+{% from "_ui.html" import alert, button_class, field, panel_link, side_panel with context %}
+{% from "_icons.html" import icon %}
+
+{% macro cards(groups, editable) -%}
+{%- for category, group in groups %}
+<div class="flex flex-col gap-2">
+  <h3 class="text-sm font-semibold text-muted">{{ category or t("ferramentas.links.semCategoria") }}</h3>
+  <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+    {%- for link in group %}
+    <li data-filtravel class="group relative flex items-start gap-3 rounded-lg border border-border bg-surface p-3 shadow-md hover:border-primary">
+      <span class="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-primary-subtle font-semibold text-primary uppercase" aria-hidden="true">{{ link.title[:1] }}</span>
+      <span class="flex min-w-0 flex-1 flex-col">
+        {#- O link cobre o cartão inteiro (after:inset-0); o lápis fica por cima. #}
+        <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer" class="truncate font-medium after:absolute after:inset-0 after:rounded-lg">{{ link.title }}</a>
+        <span class="truncate text-xs text-muted">{{ link.url | replace("https://", "") | replace("http://", "") }}</span>
+        {%- if link.description %}
+        <span class="mt-1 line-clamp-2 text-sm text-muted">{{ link.description }}</span>
+        {%- endif %}
+      </span>
+      {%- if editable %}
+      {%- set url = "/ferramentas?f=links&editar=" ~ link.id %}
+      <a href="{{ url }}" hx-get="{{ url }}" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" title="{{ t('ferramentas.links.editar') }}" aria-label="{{ t('ferramentas.links.editar') }}: {{ link.title }}" class="relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg">{{ icon("pencil", "size-4") }}</a>
+      {%- endif %}
+    </li>
+    {%- endfor %}
+  </ul>
+</div>
+{%- endfor %}
+{%- endmacro %}
+
+<div class="flex flex-wrap items-center gap-2">
+  <label class="relative max-w-sm flex-1">
+    <span class="sr-only">{{ t("ferramentas.links.filtrar") }}</span>
+    {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
+    <input type="search" data-filtra-lista="#links" placeholder="{{ t('ferramentas.links.filtrar') }}" autocomplete="off" class="h-10 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+  </label>
+  <div class="ml-auto flex gap-2">
+    {%- if can_share %}
+    {{ panel_link("/ferramentas?f=links&novo=empresa", t("ferramentas.links.novoEmpresa"), button_class("secondary")) }}
+    {%- endif %}
+    {{ panel_link("/ferramentas?f=links&novo=meu", t("ferramentas.links.novo"), button_class()) }}
+  </div>
+</div>
+
+<div id="links" class="flex flex-col gap-6">
+  <section class="flex flex-col gap-3" aria-labelledby="links-empresa">
+    <h2 id="links-empresa" class="text-lg font-semibold">{{ t("ferramentas.links.daEmpresa") }}</h2>
+    {%- if shared %}
+    {{ cards(shared, can_share) }}
+    {%- else %}
+    <p class="text-muted">{{ t("ferramentas.links.nenhumEmpresa") }}</p>
+    {%- endif %}
+  </section>
+  <section class="flex flex-col gap-3" aria-labelledby="links-meus">
+    <h2 id="links-meus" class="text-lg font-semibold">{{ t("ferramentas.links.meus") }}</h2>
+    {%- if mine %}
+    {{ cards(mine, True) }}
+    {%- else %}
+    <p class="text-muted">{{ t("ferramentas.links.nenhumMeu") }}</p>
+    {%- endif %}
+  </section>
+</div>
+
+<div id="painel">
+  {%- if edited or creating %}
+  {%- set is_shared = (edited and edited.owner_id is none) or creating == "empresa" %}
+  {%- set title = t("ferramentas.links.editar") if edited else (t("ferramentas.links.novoEmpresa") if is_shared else t("ferramentas.links.novo")) %}
+  {% call side_panel(title, back, t("ferramentas.links.ajudaEmpresa") if is_shared else t("ferramentas.links.ajudaMeu")) %}
+  <form id="form-link" method="post" action="/ferramentas/links" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="id" value="{{ edited.id if edited else '' }}">
+    <input type="hidden" name="tipo" value="{{ 'empresa' if is_shared else 'meu' }}">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    {{ field("title", t("ferramentas.links.nome"), value=form.title or "", required=True, maxlength="80", autofocus=True) }}
+    {{ field("url", t("ferramentas.links.endereco"), value=form.url or "", required=True, maxlength="2048", placeholder="https://") }}
+    {{ field("category", t("ferramentas.links.categoria"), value=form.category or "", hint=t("ferramentas.links.categoriaDica"), maxlength="40", list="categorias-links", autocomplete="off") }}
+    <datalist id="categorias-links">
+      {%- for c in categories %}<option value="{{ c }}">{% endfor %}
+    </datalist>
+    {{ field("description", t("ferramentas.links.descricao"), value=form.description or "", maxlength="200") }}
+  </form>
+  {%- if edited %}
+  <form id="form-apagar-link" method="post" action="/ferramentas/links/{{ edited.id }}/apagar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  </form>
+  {%- endif %}
+  <div class="flex justify-end gap-2 border-t border-border p-4">
+    {%- if edited %}
+    <button type="submit" form="form-apagar-link" class="mr-auto {{ button_class('danger') }}">{{ icon("trash", "size-4") }} {{ t("ferramentas.links.apagar") }}</button>
+    {%- endif %}
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" form="form-link" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
+  </div>
+  {% endcall %}
+  {%- endif %}
+</div>

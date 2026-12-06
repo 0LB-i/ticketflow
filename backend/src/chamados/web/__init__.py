@@ -21,6 +21,7 @@ from chamados.web import (
     settings,
     ticket,
     tickets,
+    tools,
     whatsapp,
     whatsapp_panel,
     whatsapp_tags,
@@ -72,3 +73,4 @@ router.include_router(whatsapp_tags.router)
 router.include_router(internal_chat.router)
 router.include_router(quick_replies.router)
 router.include_router(admin_whatsapp.router)
+router.include_router(tools.router)

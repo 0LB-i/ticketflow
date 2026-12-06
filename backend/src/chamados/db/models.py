@@ -18,6 +18,7 @@ from chamados.modules.tickets.models import (
     TicketEvent,
     TicketTeam,
 )
+from chamados.modules.tools.models import ToolLink
 from chamados.modules.whatsapp.models import (
     WhatsAppBroadcast,
     WhatsAppChannel,
@@ -51,6 +52,7 @@ __all__ = [
     "TicketEvent",
     "TicketStatus",
     "TicketTeam",
+    "ToolLink",
     "User",
     "UserSession",
     "WhatsAppBroadcast",
