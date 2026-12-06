@@ -57,7 +57,7 @@ GROUPS: list[tuple[str, list[str]]] = [
     ),
     (
         "ip",
-        ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
+        ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
     ),
     ("campo", ["mac", "optico", "dbm", "mtu"]),
 ]
@@ -84,8 +84,10 @@ type Params = Mapping[str, str]
 # As calculadoras: o campo que precisa estar preenchido para calcular e a conta, que recebe os
 # campos da URL (os que faltam valem "").
 CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
-    "ipv4": ("ip", lambda p: ipcalc.ipv4(p["ip"])),
-    "ipv6": ("ip", lambda p: ipcalc.ipv6(p["ip"])),
+    "calculadora": (
+        "ip",
+        lambda p: ipcalc.ipv6(p["ip"]) if p["versao"] == "6" else ipcalc.ipv4(p["ip"]),
+    ),
     "tipoIp": ("ips", lambda p: ipcalc.classify_many(p["ips"])),
     "mascara": ("mascara", lambda p: ipcalc.parse_mask(p["mascara"])),
     "subRedes": (
@@ -195,6 +197,9 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
 @router.get(URL)
 async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLResponse:
     params = dict(page.request.query_params)
+    if f in ("ipv4", "ipv6"):  # os endereços de quando eram duas calculadoras
+        params.setdefault("versao", f[-1])
+        f = "calculadora"
     if f not in TOOLS:
         f = DEFAULT
     if f == "links":

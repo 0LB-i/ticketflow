@@ -1533,19 +1533,15 @@
       "decimal": "Decimal",
       "ptr": "Reverso (PTR)"
     },
-    "ipv4": {
-      "nome": "Calculadora IPv4",
-      "campo": "Endereço e máscara",
-      "dica": "Ex.: 192.168.10.37/26 ou 192.168.10.37 255.255.255.192. Sem a máscara, vale /32.",
+    "calculadora": {
+      "nome": "Calculadora IP",
+      "versao": "Versão",
+      "campo": "Endereço e máscara ou prefixo",
+      "dica": "IPv4: 192.168.10.37/26 ou 192.168.10.37 255.255.255.192 (sem a máscara, /32). IPv6: 2804:abcd:1234::1/56 (sem o prefixo, /128).",
       "notas": {
         "p31": "/31: enlace ponto a ponto (RFC 3021), os dois endereços são utilizáveis.",
         "p32": "/32: um endereço só (loopback, IP fixo do PPPoE)."
-      }
-    },
-    "ipv6": {
-      "nome": "Calculadora IPv6",
-      "campo": "Endereço e prefixo",
-      "dica": "Ex.: 2804:abcd:1234::1/56. Sem o prefixo, vale /128.",
+      },
       "expandido": "Forma expandida",
       "blocos": "Blocos /{tamanho}",
       "macEui64": "MAC (EUI-64)",

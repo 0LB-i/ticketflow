@@ -106,16 +106,16 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     entrar(client, "ana@x.com")
 
     # Sem nada digitado: só o formulário. Os campos vão na URL, e o resultado sai na página.
-    r = client.get(URL + "?f=ipv4")
+    r = client.get(URL + "?f=calculadora")
     assert r.status_code == 200 and 'name="ip"' in r.text and "192.168.10.0/26" not in r.text
-    r = client.get(URL + "?f=ipv4&ip=192.168.10.37/26")
+    r = client.get(URL + "?f=calculadora&versao=4&ip=192.168.10.37/26")
     assert "192.168.10.0/26" in r.text and "192.168.10.62" in r.text and "Privado" in r.text
     assert 'value="192.168.10.37/26"' in r.text
-    r = client.get(URL + "?f=ipv4&ip=999.1.1.1")
+    r = client.get(URL + "?f=calculadora&ip=999.1.1.1")
     assert "Endereço ou bloco inválido: 999.1.1.1" in r.text
 
     casos = {
-        "ipv6": ("ip=2804:abcd::1/56", "Blocos /64"),
+        "calculadora": ("versao=6&ip=2804:abcd::1/56", "Blocos /64"),
         "tipoIp": ("ips=100.64.0.1", "CGNAT"),
         "mascara": ("mascara=255.255.255.224", 'aria-current="true"'),
         "subRedes": ("rede=10.0.0.0/24&prefixo=26", "10.0.0.192/26"),
@@ -126,6 +126,11 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     for tool, (query, esperado) in casos.items():
         r = client.get(f"{URL}?f={tool}&{query}")
         assert r.status_code == 200 and esperado in r.text, tool
+    # A versão errada para o endereço, e os endereços de quando eram duas calculadoras.
+    r = client.get(URL + "?f=calculadora&versao=4&ip=2804::1/64")
+    assert "Use um endereço IPv4." in r.text
+    r = client.get(URL + "?f=ipv6&ip=2804:abcd::1/56")
+    assert "Blocos /64" in r.text and '<option value="6" selected>' in r.text
     # Na divisão, os hosts preenchidos mudam para o VLSM.
     r = client.get(URL + "?f=subRedes&rede=10.0.0.0/24&prefixo=26&hosts=100,20")
     assert "10.0.0.128/27" in r.text

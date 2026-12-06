@@ -1533,19 +1533,15 @@
       "decimal": "Decimal",
       "ptr": "Reverse (PTR)"
     },
-    "ipv4": {
-      "nome": "IPv4 calculator",
-      "campo": "Address and mask",
-      "dica": "E.g. 192.168.10.37/26 or 192.168.10.37 255.255.255.192. Without a mask, /32.",
+    "calculadora": {
+      "nome": "IP calculator",
+      "versao": "Version",
+      "campo": "Address and mask or prefix",
+      "dica": "IPv4: 192.168.10.37/26 or 192.168.10.37 255.255.255.192 (without a mask, /32). IPv6: 2804:abcd:1234::1/56 (without a prefix, /128).",
       "notas": {
         "p31": "/31: point-to-point link (RFC 3021), both addresses are usable.",
         "p32": "/32: a single address (loopback, PPPoE static IP)."
-      }
-    },
-    "ipv6": {
-      "nome": "IPv6 calculator",
-      "campo": "Address and prefix",
-      "dica": "E.g. 2804:abcd:1234::1/56. Without a prefix, /128.",
+      },
       "expandido": "Expanded form",
       "blocos": "/{tamanho} blocks",
       "macEui64": "MAC (EUI-64)",
