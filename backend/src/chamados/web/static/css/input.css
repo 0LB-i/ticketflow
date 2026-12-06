@@ -260,6 +260,14 @@
   ::file-selector-button {
     cursor: pointer;
   }
+  /* Caixas de texto de várias linhas (CLAUDE.md §0.5): nunca menores que uma linha (a linha, o
+     py-2 e a borda, com folga para não aparecer a barra de rolagem) e só esticam na vertical. Uma
+     caixa que cresce sozinha (o campo de escrever do chat) troca isso pelas classes dela
+     (min-h-*, resize-none). */
+  textarea {
+    min-height: calc(1lh + 1rem + 4px);
+    resize: vertical;
+  }
   /* Contorno de foco do teclado: 2 px + 2 px de afastamento (docs/17 §17.2) */
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-focus;

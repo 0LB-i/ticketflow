@@ -27,6 +27,10 @@ Durante a tarefa, rodar só o que a mudança afeta: o arquivo ou a pasta da áre
 
 **Todo elemento que se clica como botão mostra a mãozinha (`cursor: pointer`) e muda ao passar o mouse**, como os links. Os `<button>`, `[type=submit|button|reset]`, `[role=button]` e o botão de escolher arquivo já ganham a mãozinha pela regra base do `static/css/input.css`; o hover vem do `button_class()` (`_ui.html`). Botão novo: usar `button_class()`. Elemento clicável que não é `<button>` nem link (um `<label>` que abre o arquivo, um `<div>` com clique): pôr `cursor-pointer` e um `hover:` na classe. Desabilitado fica com `cursor-not-allowed`.
 
+## 0.5 Telas — caixas de texto de várias linhas
+
+**Todo `<textarea>` tem a altura mínima de uma linha e só estica na vertical**: arrastando o canto, a pessoa não consegue deixá-lo menor que uma linha (nem aparece a barra de rolagem com uma linha só) nem mudar a largura. Isso já vem da regra base do `static/css/input.css` (`min-height` e `resize: vertical`), que vale para todo `<textarea>` com o padrão dos campos (`px-3 py-2` e borda): **não pôr `resize-x`, `resize`, `h-*` nem `min-h-*` menor**. Só uma caixa que cresce sozinha (o campo de escrever do chat) troca isso pelas classes dela (`min-h-*`, `resize-none`). Caixa nova com outro espaçamento (ex.: `py-3`): conferir se uma linha cabe sem a barra de rolagem.
+
 ## 1. Think Before Coding
 
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
