@@ -207,9 +207,17 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- endmacro %}
 
 {#- Avisos no canto da tela (docs/13 §13.6), vindos do flash() da rota. Os de sucesso somem
-    sozinhos (static/js/app.js); os de erro ficam até serem fechados. -#}
+    sozinhos (static/js/app.js); os de erro ficam até serem fechados. O modelo é o dos avisos que
+    o app.js cria (os downloads demorados, `data-baixa`), com os textos deles. -#}
 {% macro toasts() -%}
-<div class="fixed right-0 bottom-0 z-50 flex w-full max-w-sm flex-col gap-2 p-4" aria-live="polite">
+<div data-avisos class="fixed right-0 bottom-0 z-50 flex w-full max-w-sm flex-col gap-2 p-4" aria-live="polite">
+  <template data-aviso-modelo data-baixando="{{ t('comum.gerandoArquivo') }}" data-erro-baixar="{{ t('comum.erroAoBaixar') }}">
+    <div data-aviso class="relative flex items-center gap-2 rounded-lg border border-border bg-surface p-4 pr-10 text-fg shadow-lg">
+      <span data-aviso-carregando hidden>{{ icon("loader-circle", "size-4 animate-spin text-muted") }}</span>
+      <p data-aviso-texto class="font-semibold"></p>
+      <button type="button" data-fecha-aviso class="absolute top-3 right-3 rounded p-1 text-muted hover:bg-surface-raised" aria-label="{{ t('comum.fechar') }}">{{ icon("x", "size-4") }}</button>
+    </div>
+  </template>
   {%- for kind, text in flashes %}
   <div data-aviso="{{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" class="relative rounded-lg border bg-surface p-4 pr-10 text-fg shadow-lg {{ 'border-danger' if kind == 'error' else 'border-border' }}">
     <p class="font-semibold">{{ text }}</p>

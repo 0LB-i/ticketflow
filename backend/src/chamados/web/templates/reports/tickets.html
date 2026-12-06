@@ -19,7 +19,7 @@
     <div class="flex flex-wrap gap-2">
       <a href="{{ back }}" class="{{ button_class('secondary') }}">{{ t("relatorios.chamados.voltar") }}</a>
       {%- if not error %}
-      <a href="{{ csv }}" download class="{{ button_class('secondary') }}">{{ icon("download", "size-4") }} {{ t("relatorios.chamados.baixarCsv") }}</a>
+      <a href="{{ csv }}" download data-baixa class="{{ button_class('secondary') }}">{{ icon("download", "size-4") }} {{ t("relatorios.chamados.baixarCsv") }}</a>
       {%- endif %}
     </div>
   </div>

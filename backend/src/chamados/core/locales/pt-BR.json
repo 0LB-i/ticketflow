@@ -52,7 +52,9 @@
     "adicionar": "Adicionar",
     "desativar": "Desativar",
     "reativar": "Reativar",
-    "nunca": "Nunca"
+    "nunca": "Nunca",
+    "gerandoArquivo": "Gerando o arquivo…",
+    "erroAoBaixar": "Não foi possível gerar o arquivo. Tente de novo."
   },
   "fundoWhatsapp": {
     "clara": "Clara",
@@ -509,7 +511,7 @@
     "paginaAnterior": "Anterior",
     "proximaPagina": "Próxima",
     "listaCortada": "Mostrando {n} de {total} tarefas. O CSV do bloco traz todas.",
-    "acoesBloco": "Ações de {bloco}",
+    "baixarCsvDe": "Baixar o CSV de {bloco}",
     "baixarCsv": "Baixar CSV",
     "filtradoPor": "Filtrado por:",
     "limparFiltros": "Limpar filtros",
@@ -523,6 +525,8 @@
     "carregando": "Carregando…",
     "verNumeros": "Ver os números (sem JavaScript, eles não carregam sozinhos)",
     "atualizado": "Relatório atualizado.",
+    "erroAoCarregar": "Não foi possível carregar o relatório.",
+    "tentarDeNovo": "Tentar de novo",
     "detalhe": {
       "periodo": "Detalhando de {de} a {ate}.",
       "voltar": "Voltar para {periodo}",
@@ -571,7 +575,8 @@
       "baixarPdf": "Baixar PDF detalhado",
       "baixarPdfDe": "Baixar o PDF detalhado de {cliente}",
       "quantos": "Clientes com horas no período: {n}.",
-      "baixarTodos": "Baixar todos os PDFs (ZIP)"
+      "baixarTodos": "Baixar todos os PDFs (ZIP)",
+      "baixadoHoje": "Baixado hoje"
     },
     "historico": {
       "explicacao": "Os PDFs da aba Clientes que você baixou com um cliente só. Gerar de novo usa os mesmos filtros e período, com os dados de hoje.",
@@ -589,7 +594,9 @@
     },
     "desconto": {
       "campo": "Horas descontadas",
-      "invalido": "Use horas e minutos, ex.: 2:30."
+      "invalido": "Use horas e minutos, ex.: 2:30.",
+      "entendido": "= {horas}",
+      "maiorQueAsHoras": "As horas descontadas ({desconto}) passam das horas do período: foram descontadas só {usadas}."
     },
     "extras": {
       "campo": "Hora extra",

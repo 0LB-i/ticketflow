@@ -143,15 +143,19 @@ def parse_days(value: str | None) -> int | None:
 
 
 HOURS = re.compile(r"(\d{1,5})(?:[:h](\d{1,2})?(?:min)?)?")
+DECIMAL_HOURS = re.compile(r"(\d{1,5})[,.](\d{1,2})h?")
 
 
 def parse_minutes(value: str) -> int | None:
-    """Horas e minutos ("2:30", "2h30", "2h", "2") ou só minutos ("45min"), em minutos; o que
-    não se entende (ou minutos de 60 em diante), None."""
+    """Horas e minutos ("2:30", "2h30", "2h", "2"), horas com fração ("1,5", "1.25h", até
+    centésimos, arredondadas ao minuto) ou só minutos ("45min"), em minutos; o que não se entende
+    (ou minutos de 60 em diante), None."""
     value = value.strip().lower().replace(" ", "")
     if found := HOURS.fullmatch(value):
         minutes = int(found[2] or 0)
         return int(found[1]) * 60 + minutes if minutes < 60 else None
+    if found := DECIMAL_HOURS.fullmatch(value):
+        return int(found[1]) * 60 + round(int(found[2].ljust(2, "0")) * 60 / 100)
     if found := re.fullmatch(r"(\d{1,6})min", value):
         return int(found[1])
     return None

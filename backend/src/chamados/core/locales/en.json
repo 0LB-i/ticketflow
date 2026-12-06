@@ -52,7 +52,9 @@
     "adicionar": "Add",
     "desativar": "Deactivate",
     "reativar": "Reactivate",
-    "nunca": "Never"
+    "nunca": "Never",
+    "gerandoArquivo": "Generating the file…",
+    "erroAoBaixar": "Couldn't generate the file. Try again."
   },
   "fundoWhatsapp": {
     "clara": "Light",
@@ -509,7 +511,7 @@
     "paginaAnterior": "Previous",
     "proximaPagina": "Next",
     "listaCortada": "Showing {n} of {total} tasks. The block CSV has all of them.",
-    "acoesBloco": "Actions for {bloco}",
+    "baixarCsvDe": "Download the CSV of {bloco}",
     "baixarCsv": "Download CSV",
     "filtradoPor": "Filtered by:",
     "limparFiltros": "Clear filters",
@@ -523,6 +525,8 @@
     "carregando": "Loading…",
     "verNumeros": "See the numbers (without JavaScript they don't load on their own)",
     "atualizado": "Report updated.",
+    "erroAoCarregar": "Couldn't load the report.",
+    "tentarDeNovo": "Try again",
     "detalhe": {
       "periodo": "Drilled down to {de} – {ate}.",
       "voltar": "Back to {periodo}",
@@ -571,7 +575,8 @@
       "baixarPdf": "Download detailed PDF",
       "baixarPdfDe": "Download the detailed PDF of {cliente}",
       "quantos": "Clients with hours in the period: {n}.",
-      "baixarTodos": "Download all PDFs (ZIP)"
+      "baixarTodos": "Download all PDFs (ZIP)",
+      "baixadoHoje": "Downloaded today"
     },
     "historico": {
       "explicacao": "The Clients tab PDFs you downloaded with a single client. Generate again uses the same filters and period, with today's data.",
@@ -589,7 +594,9 @@
     },
     "desconto": {
       "campo": "Discounted hours",
-      "invalido": "Use hours and minutes, e.g. 2:30."
+      "invalido": "Use hours and minutes, e.g. 2:30.",
+      "entendido": "= {horas}",
+      "maiorQueAsHoras": "The discounted hours ({desconto}) exceed the hours in the period: only {usadas} were discounted."
     },
     "extras": {
       "campo": "Overtime",

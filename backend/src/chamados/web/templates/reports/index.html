@@ -5,7 +5,7 @@
 {% from "_ui.html" import alert, button_class, select_field with context %}
 {% from "_fields.html" import chips, client_chips with context %}
 {% from "_icons.html" import icon %}
-{% from "reports/_blocks.html" import block with context %}
+{% from "reports/_blocks.html" import block, load_error with context %}
 {% from "reports/_period.html" import period_fields with context %}
 {% from "reports/_tabs.html" import tabs_nav with context %}
 
@@ -44,8 +44,9 @@
       <details data-menu class="relative">
         <summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden {{ button_class('secondary') }}">{{ icon("download", "size-4") }} {{ t("relatorios.baixar.menu") }} {{ icon("chevron-down", "size-4") }}</summary>
         <div role="menu" class="absolute right-0 z-50 mt-1 min-w-56 rounded-md border border-border bg-surface p-1 text-fg shadow-lg">
+          {#- O ícone diz o tipo: o PDF, o documento; o CSV, a planilha. #}
           {%- for key in ("pdf", "simplificado", "detalhado", "csv", "tarefas") if key in downloads %}
-          <a href="{{ downloads[key] }}" download role="menuitem" class="flex h-8 items-center gap-2 rounded px-2 hover:bg-surface-raised">{{ icon("file-text", "size-4") }} {{ t("relatorios.baixar." ~ key) }}</a>
+          <a href="{{ downloads[key] }}" download data-baixa role="menuitem" class="flex h-8 items-center gap-2 rounded px-2 hover:bg-surface-raised">{{ icon("file-spreadsheet" if key in ("csv", "tarefas") else "file-text", "size-4") }} {{ t("relatorios.baixar." ~ key) }}</a>
           {%- endfor %}
         </div>
       </details>
@@ -115,13 +116,16 @@
       <span id="campo-cascata-dica" class="sr-only">{{ t("relatorios.cascata.dica") }}</span>
     </div>
     {%- endif %}
-    {#- Com um cliente só: as horas descontadas (horas e minutos). #}
+    {#- Com um cliente só: as horas descontadas (horas e minutos) e, embaixo, como o texto foi
+        entendido ("90" é 90 horas, "1,5" é 1h30). #}
     {%- if query_discount is not none %}
     <div class="flex flex-col gap-1">
       <label for="campo-desconto" class="font-medium">{{ t("relatorios.desconto.campo") }}</label>
-      <input id="campo-desconto" name="desconto" value="{{ query_discount }}" placeholder="0:00" autocomplete="off"{% if discount_invalid %} aria-invalid="true" aria-describedby="campo-desconto-erro"{% endif %} class="h-10 w-28 rounded-md border bg-surface px-3 text-fg tabular-nums {{ 'border-danger' if discount_invalid else 'border-border-input' }}">
+      <input id="campo-desconto" name="desconto" value="{{ query_discount }}" placeholder="0:00" autocomplete="off"{% if discount_invalid %} aria-invalid="true" aria-describedby="campo-desconto-erro"{% elif discount_read %} aria-describedby="campo-desconto-valor"{% endif %} class="h-10 w-28 rounded-md border bg-surface px-3 text-fg tabular-nums {{ 'border-danger' if discount_invalid else 'border-border-input' }}">
       {%- if discount_invalid %}
       <p id="campo-desconto-erro" class="text-danger">{{ t("relatorios.desconto.invalido") }}</p>
+      {%- elif discount_read %}
+      <p id="campo-desconto-valor" class="text-sm text-muted tabular-nums">{{ t("relatorios.desconto.entendido", horas=discount_read) }}</p>
       {%- endif %}
     </div>
     {%- endif %}
@@ -152,6 +156,7 @@
 
   {#- Os resultados esmaecem enquanto o relatório novo carrega. #}
   <div class="flex flex-col gap-4 transition-opacity in-[.htmx-request]:opacity-50">
+  {{ load_error() }}
   {%- if error %}
   {{ alert(error) }}
   {%- elif skeleton %}
@@ -159,7 +164,7 @@
       hx-select tira dela o #blocos (o mesmo depois dos filtros, que trocam o #relatorio e trazem
       o esqueleto de novo). Até lá, um esqueleto do tamanho dos blocos, com os ids para onde a
       paginação da lista rola. O indicador é o do #relatorio (herdado): "Carregando…". #}
-  <div id="blocos" hx-get="{{ blocks_url }}" hx-trigger="load" hx-target="this" hx-select="#blocos" hx-swap="outerHTML" aria-busy="true" class="flex flex-col gap-4">
+  <div id="blocos" hx-get="{{ blocks_url }}" hx-trigger="load, tentar" hx-target="this" hx-select="#blocos" hx-swap="outerHTML" aria-busy="true" class="flex flex-col gap-4">
     <p class="sr-only">{{ t("relatorios.carregando") }}</p>
     <noscript><p><a href="{{ blocks_url }}" class="text-primary underline">{{ t("relatorios.verNumeros") }}</a></p></noscript>
     <div class="grid gap-4 lg:grid-cols-2" aria-hidden="true">
@@ -170,6 +175,10 @@
   </div>
   {%- else %}
   <div id="blocos" class="flex flex-col gap-4">
+  {#- As horas descontadas passam das horas do período: só as horas foram abatidas. #}
+  {%- if discount_note %}
+  {{ alert(discount_note, "info") }}
+  {%- endif %}
   {%- if blocks %}
   <div class="grid gap-4 lg:grid-cols-2">
     {%- for b in blocks %}

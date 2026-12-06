@@ -4,6 +4,7 @@ de cada pessoa."""
 import re
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
@@ -102,3 +103,30 @@ def test_historico_e_cascata(client: TestClient, cenario: dict[str, Any], db: Se
     )
     # Cada pessoa vê só o seu.
     assert "Nenhum relatório gerado ainda." in bia.get("/relatorios/historico").text
+
+
+def _abas(html: str) -> dict[str, str]:
+    """O endereço de cada aba, pelo nome, já sem o &amp;."""
+    barra = re.search(r'<nav aria-label="Abas de relatório".*?</nav>', html, re.S)
+    assert barra
+    achados = re.findall(r'<a href="([^"]+)"[^>]*>([^<>]+)</a>', barra.group(0))
+    return {nome: href.replace("&amp;", "&") for href, nome in achados}
+
+
+def test_abas_levam_o_periodo(client: TestClient, cenario: dict[str, Any]) -> None:
+    """Ir à Clientes geral ou ao Histórico e voltar mantém o período (e, no Histórico, os
+    filtros)."""
+    tela = {"aba": "produtividade", "periodo": "mes-anterior", "comparar": "anterior"}
+    abas = _abas(client.get("/relatorios", params=tela).text)
+    # A Clientes geral leva o período e, sem status na tela, os concluídos.
+    geral = parse_qs(urlsplit(abas["Clientes geral"]).query)
+    assert geral["periodo"] == ["mes-anterior"] and geral["status"]
+    assert "comparar" not in geral
+    historico = parse_qs(urlsplit(abas["Histórico"]).query)
+    assert historico["periodo"] == ["mes-anterior"] and historico["comparar"] == ["anterior"]
+    # De lá, as abas voltam com o período.
+    for url in (abas["Clientes geral"], abas["Histórico"]):
+        volta = _abas(client.get(url).text)
+        assert parse_qs(urlsplit(volta["Produtividade"]).query)["periodo"] == ["mes-anterior"]
+    volta = _abas(client.get(abas["Histórico"]).text)
+    assert parse_qs(urlsplit(volta["Produtividade"]).query)["comparar"] == ["anterior"]

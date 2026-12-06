@@ -333,10 +333,16 @@ def test_csv_de_um_bloco(client: TestClient, cenario: dict[str, Any], db: Sessio
     filtros = _um_dia(dia, aba="horas-extras")
     r = client.get("/relatorios/blocos", params=filtros)
     assert "/relatorios/csv?" in r.text and "bloco=3" in r.text
+    # Um botão direto, com o nome do bloco.
+    assert 'aria-label="Baixar o CSV de Tarefas fora do expediente"' in r.text
 
     r = client.get("/relatorios/csv", params={**filtros, "bloco": "3"})
     assert r.status_code == 200
-    assert "relatorio-bloco-4-" in r.headers["content-disposition"]
+    # O nome diz o que é: a aba, o bloco e o período.
+    assert (
+        f'filename="horas-extras-tarefas-fora-do-expediente-{dia:%Y-%m-%d}-a-{dia:%Y-%m-%d}.csv"'
+        in r.headers["content-disposition"]
+    )
     linhas = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig")), delimiter=";"))
     assert linhas[0][:3] == ["Quando", "Pessoa", "Chamado"] and len(linhas) == 2
     r = client.get("/relatorios/csv", params={**filtros, "aba": "produtividade", "bloco": "3"})
@@ -406,6 +412,7 @@ def test_chamados_em_aberto_e_detalhar(
     r = client.get("/relatorios/chamados", params=_um_dia(dia, medida="closed"))
     assert f'href="/chamados/{fechado}"' in r.text and "3d" in r.text
     r = client.get("/relatorios/chamados", params=_um_dia(dia, medida="closed", formato="csv"))
+    assert f'filename="chamados-concluidos-{dia:%Y-%m-%d}-a-' in r.headers["content-disposition"]
     linhas = list(csv.reader(io.StringIO(r.content.decode("utf-8-sig")), delimiter=";"))
     assert linhas[0][:2] == ["Chamado", "Título"] and linhas[1][:2] == [
         str(fechado),
@@ -797,6 +804,9 @@ def test_aba_clientes_plano_do_contrato(
     assert '<input id="campo-desconto" name="desconto" value=""' in r.text
     r = client.get("/relatorios/blocos", params={**um_cliente, "desconto": "1h"})
     assert re.search(r"<dt[^>]*>Horas a cobrar</dt>", r.text)
+    # Embaixo do campo, como o texto foi entendido.
+    assert '<p id="campo-desconto-valor" class="text-sm text-muted tabular-nums">= 1h</p>' in r.text
+    assert "passam das horas do período" not in r.text
     medidas = [b.measures for b in with_discount(BUILTINS["clientes"]).blocks]
     assert medidas[0][:3] == ["hours", "discounted", "charged"] and medidas[1] == ["charged"]
     (detalhado,) = _links(r.text, "PDF detalhado")
@@ -824,17 +834,36 @@ def test_aba_clientes_plano_do_contrato(
     r = client.get("/relatorios/blocos", params={**um_cliente, "desconto": "uma hora"})
     assert "Use horas e minutos, ex.: 2:30." in r.text
     assert not re.search(r"<dt[^>]*>Horas a cobrar</dt>", r.text)
+    # Mais que as horas do período: só elas são descontadas, com o aviso.
+    r = client.get("/relatorios/blocos", params={**um_cliente, "desconto": "10h"})
+    aviso = "As horas descontadas (10h) passam das horas do período: foram descontadas só 1h45."
+    assert aviso in r.text
+    # O CSV de um bloco com um cliente só leva o nome dele, como o PDF.
+    r = client.get("/relatorios/csv", params={**um_cliente, "bloco": "1"})
+    assert (
+        "filename*=UTF-8''Cliente%20Padr%C3%A3o%20-%20clientes-" in r.headers["content-disposition"]
+    )
 
 
 @pytest.mark.parametrize(
     ("texto", "minutos"),
-    [("2:30", 150), ("2h30", 150), ("2h", 120), ("2", 120), ("0:05", 5), ("45min", 45)],
+    [
+        ("2:30", 150),
+        ("2h30", 150),
+        ("2h", 120),
+        ("2", 120),
+        ("0:05", 5),
+        ("45min", 45),
+        ("2,5", 150),
+        ("1.25h", 75),
+        ("0,1", 6),
+    ],
 )
 def test_horas_descontadas_aceitas(texto: str, minutos: int) -> None:
     assert parse_minutes(texto) == minutos
 
 
-@pytest.mark.parametrize("texto", ["2:75", "duas", "2,5", "-1"])
+@pytest.mark.parametrize("texto", ["2:75", "duas", "2,555", "-1", ",5"])
 def test_horas_descontadas_recusadas(texto: str) -> None:
     assert parse_minutes(texto) is None
 
@@ -842,8 +871,10 @@ def test_horas_descontadas_recusadas(texto: str) -> None:
 def _com_blocos(client: TestClient, url: str) -> Any:
     """Um link da tela, como o navegador o segue: a página e, nela, o pedido dos números."""
     pagina = client.get(url)
-    achado = re.search(r'<div id="blocos" hx-get="([^"]+)" hx-trigger="load"', pagina.text)
+    achado = re.search(r'<div id="blocos" hx-get="([^"]+)" hx-trigger="load, tentar"', pagina.text)
     assert achado, "sem o pedido dos números"
+    # O aviso de quando os números não chegam (o chamado.js o mostra), escondido.
+    assert "<div data-relatorio-erro hidden" in pagina.text
     return client.get(achado.group(1).replace("&amp;", "&"))
 
 
@@ -962,7 +993,7 @@ def test_numeros_em_segundo_plano(
     query = urlencode(filtros).replace("&", "&amp;")  # a mesma consulta, na mesma ordem
     url = f"/relatorios/blocos?{query}"
     assert (
-        f'<div id="blocos" hx-get="{url}" hx-trigger="load" hx-target="this"'
+        f'<div id="blocos" hx-get="{url}" hx-trigger="load, tentar" hx-target="this"'
         ' hx-select="#blocos" hx-swap="outerHTML" aria-busy="true"' in r.text
     )
     # Um esqueleto por bloco, com o id para onde a paginação da lista rola; sem JavaScript, o

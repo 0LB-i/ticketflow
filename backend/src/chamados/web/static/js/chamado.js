@@ -387,6 +387,50 @@ document.addEventListener('htmx:beforeSwap', (e) => {
 document.addEventListener('htmx:afterRequest', (e) => {
   if (e.detail.target?.id === 'relatorio') e.detail.target.removeAttribute('aria-busy')
 })
+// O relatório que não chega (erro do servidor, o prazo do nginx, a rede): o HTMX não troca nada,
+// e o esqueleto ficaria piscando para sempre. O aviso (reports/_blocks.html, `load_error`)
+// aparece no lugar dele e guarda o que repetir: os números (o #blocos) ou o endereço que falhou
+// (os filtros, as abas, o detalhar, o Gerar da Clientes geral).
+function relatorioFalhou(e) {
+  const { target, xhr, requestConfig, pathInfo } = e.detail
+  if (target?.id !== 'relatorio' && target?.id !== 'blocos') return
+  // A resposta de antes de outra escolha: o pedido dela vem em seguida.
+  if (xhr.envios !== undefined && xhr.envios !== requestConfig.elt.dataset.envios) return
+  const erro = document.querySelector('[data-relatorio-erro]')
+  if (!erro) return
+  const blocos = document.getElementById('blocos')
+  if (target.id === 'blocos') {
+    blocos.hidden = true
+    erro.dataset.repete = ''
+  } else {
+    erro.dataset.repete = pathInfo.finalRequestPath
+  }
+  erro.hidden = false
+  const texto = erro.querySelector('[role=alert]')
+  texto.textContent = texto.dataset.texto
+}
+// Clientes geral: o PDF de um cliente (ou o ZIP, todos) acabou de chegar: "Baixado hoje".
+document.addEventListener('baixa:pronta', (e) => {
+  const secoes = e.target.matches('[data-baixa-todos]')
+    ? document.querySelectorAll('[data-relatorio-cliente]')
+    : [e.target.closest('[data-relatorio-cliente]')].filter(Boolean)
+  for (const secao of secoes) secao.querySelector('[data-baixado-hoje]').hidden = false
+})
+document.addEventListener('htmx:responseError', relatorioFalhou)
+document.addEventListener('htmx:sendError', relatorioFalhou)
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-tentar-de-novo]')) return
+  const erro = e.target.closest('[data-relatorio-erro]')
+  erro.hidden = true
+  erro.querySelector('[role=alert]').textContent = ''
+  const blocos = document.getElementById('blocos')
+  if (erro.dataset.repete) {
+    location.assign(erro.dataset.repete)
+  } else if (blocos) {
+    blocos.hidden = false
+    htmx.trigger(blocos, 'tentar')
+  }
+})
 // Avisa o leitor de tela que o relatório mudou (o aviso some e volta, para ser lido de novo).
 // Com os números ainda a caminho (o esqueleto, #blocos com aria-busy), o aviso espera por eles;
 // os da primeira abertura da página não avisam.

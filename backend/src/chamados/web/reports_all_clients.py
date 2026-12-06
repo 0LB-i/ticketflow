@@ -14,14 +14,14 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, Response
 
 from chamados.db.session import DB
-from chamados.modules.reports import builder, service
+from chamados.modules.reports import builder, history, service
 from chamados.modules.reports.builder import BUILTINS, Block
 from chamados.web.formatting import format_date
 from chamados.web.page import LoggedPage, LoggedPageDep
-from chamados.web.reports import period_view, tab
+from chamados.web.reports import period_view, tab_links
 from chamados.web.reports_blocks import formatter
 from chamados.web.reports_downloads import attachment, render_pdf
-from chamados.web.reports_state import TABS, Params, State, Values, load_state, with_query
+from chamados.web.reports_state import Params, State, Values, load_state, with_query
 
 router = APIRouter()
 
@@ -38,7 +38,9 @@ async def _clients(
     page: LoggedPage, db: DB, state: State, f: service.Filters
 ) -> list[dict[str, Any]]:
     """Cada cliente com horas no período, pelo nome: os cartões, as tarefas (o dia, o chamado e o
-    tempo) com o total e o link do PDF detalhado."""
+    tempo) com o total, o link do PDF detalhado e se a pessoa já baixou um relatório dele hoje
+    (o mesmo da cascata da aba Clientes)."""
+    done = set(await history.clients_today(db, page.auth.user.id))
     want = builder.needs([BY_CLIENT])
     want.rows.add("tasks")
     data = await service.facts(db, page.auth, f, want, state.lookups)
@@ -53,10 +55,11 @@ async def _clients(
         if not isinstance(row.key, int) or not row.values["hours"]:
             continue  # "Sem cliente" e os sem horas
         tasks = by_client.get(row.key, [])
-        public_id = str(data.clients[row.key].public_id)
+        public_id = data.clients[row.key].public_id
         clients.append(
             {
                 "name": row.label,
+                "done": public_id in done,
                 "cards": [
                     (page.t(f"relatorios.medidas.{m}"), formatter(page, m)(row.values[m]))
                     for m in BY_CLIENT.measures
@@ -74,7 +77,12 @@ async def _clients(
                 "total": [("", None), (hours(sum(t.minutes for t in tasks)), None)],
                 "pdf": with_query(
                     "/relatorios/pdf",
-                    {**state.query, "aba": "clientes", "cliente": [public_id], "detalhado": "1"},
+                    {
+                        **state.query,
+                        "aba": "clientes",
+                        "cliente": [str(public_id)],
+                        "detalhado": "1",
+                    },
                 ),
             }
         )
@@ -103,7 +111,7 @@ async def all_clients_page(
         clients = await _clients(page, db, state, state.filters)
     return page.render(
         "reports/all_clients.html",
-        tabs=[tab(page, s, with_query("/relatorios", {"aba": s})) for s in TABS],
+        tabs=tab_links(page, state),
         period=period_view(page, state, PATH, query),
         status_options=status_options,
         status_names=dict(status_options),

@@ -72,6 +72,10 @@ def test_clientes_geral(client: TestClient, cenario: dict[str, Any], db: Session
     assert "filename*=UTF-8''Cliente%20Padr%C3%A3o%20-%20relatorio-" in disposicao
     gerado = db.scalars(select(ReportExport)).one()
     assert gerado.kind == "detailed" and gerado.query["cliente"] == [cenario["cliente"]]
+    # Gerando de novo, o cliente baixado hoje tem o selo à vista; o outro, escondido (o
+    # chamado.js o mostra quando o PDF dele chega).
+    r = client.get(PAGINA, params={**SEMANA, "gerar": "1"})
+    assert re.findall(r"<span data-baixado-hoje( hidden)?", r.text) == ["", " hidden"]
 
     # Baixar todos: um ZIP com o PDF de cada cliente com horas, cada um com o nome dele.
     r = client.get(PAGINA, params={**SEMANA, "gerar": "1"})

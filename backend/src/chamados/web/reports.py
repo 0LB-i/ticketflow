@@ -20,7 +20,13 @@ from chamados.db.session import DB
 from chamados.modules.reports import history, service
 from chamados.modules.reports.builder import CUSTOM
 from chamados.modules.system.router import get_report_filters
-from chamados.web.formatting import TIMEZONE, format_date, format_datetime, format_day
+from chamados.web.formatting import (
+    TIMEZONE,
+    format_date,
+    format_datetime,
+    format_day,
+    format_duration,
+)
 from chamados.web.page import LoggedPage, LoggedPageDep
 from chamados.web.reports_blocks import block_view, scope, wide
 from chamados.web.reports_state import (
@@ -79,6 +85,43 @@ def tab(page: LoggedPage, slug: str, url: str) -> tuple[str, str, str, str]:
     return slug, page.t(f"relatorios.abas.{key}"), url, page.t(f"relatorios.descricoes.{key}")
 
 
+PERIOD_KEYS = ("periodo", "de", "ate", "dias")
+
+
+def tab_links(page: LoggedPage, state: State) -> list[tuple[str, str, str, str]]:
+    """As abas (reports/_tabs.html), na ordem, cada uma com o período e os filtros da tela: as
+    prontas e, logo depois da Clientes, a Clientes geral (só o período e o status) e o Histórico
+    (que os guarda para a volta). A Clientes e a Clientes geral, sem um status na tela, abrem
+    com os concluídos (o filtro delas)."""
+    query = state.query
+    status = query["status"] or [str(s) for s in closed_statuses(state.lookups)]
+    links = []
+    for s in TABS:
+        here = {**query, "aba": s}
+        if s == "clientes":
+            here["status"] = status
+        links.append(tab(page, s, with_query("/relatorios", here)))
+        if s == "clientes":
+            general = {**{k: query[k] for k in PERIOD_KEYS}, "status": status}
+            links.append(
+                (
+                    "clientes-geral",
+                    page.t("relatorios.abas.clientesGeral"),
+                    with_query("/relatorios/clientes-geral", general),
+                    page.t("relatorios.descricoes.clientesGeral"),
+                )
+            )
+            links.append(
+                (
+                    "historico",
+                    page.t("relatorios.abas.historico"),
+                    with_query("/relatorios/historico", query),
+                    "",
+                )
+            )
+    return links
+
+
 def period_view(page: LoggedPage, state: State, path: str, here: dict[str, Any]) -> dict[str, Any]:
     """O campo de período (reports/_period.html): os relativos e os meses, as datas do
     personalizado, os atalhos (endereços em `path`, com a query `here`) e o intervalo de um
@@ -132,13 +175,15 @@ def period_view(page: LoggedPage, state: State, path: str, here: dict[str, Any])
 
 
 @router.get("/relatorios/historico")
-async def history_page(page: LoggedPageDep, db: DB) -> HTMLResponse:
+async def history_page(page: LoggedPageDep, db: DB, params: ParamsDep) -> HTMLResponse:
     """O Histórico (docs/14 §14.7): os PDFs da aba Clientes que a pessoa baixou com um cliente
-    só, com o link que gera o mesmo de novo. As abas, sem os filtros."""
+    só, com o link que gera o mesmo de novo. Sem os filtros, mas as abas levam os da tela de onde
+    se veio (o período e os filtros na URL), para a volta."""
+    state = await load_state(page, db, params)
     found = await history.entries(db, page.auth.user.id)
     return page.render(
         "reports/history.html",
-        tabs=[tab(page, s, with_query("/relatorios", {"aba": s})) for s in TABS],
+        tabs=tab_links(page, state),
         entries=[
             {
                 "when": format_datetime(page.locale, e.created_at),
@@ -175,21 +220,14 @@ async def _report(page: LoggedPage, db: DB, params: Params, *, lazy: bool) -> HT
     state = await load_state(page, db, params)
     choice, query, options = state.choice, state.query, state.options
     slug = choice.slug
-
-    # As abas levam os filtros da tela.
-    def tab_query(s: str) -> dict[str, Any]:
-        # A aba Clientes, sem um status na tela, abre com os concluídos (o filtro dela).
-        if s == "clientes" and not query["status"]:
-            return {**query, "aba": s, "status": closed_statuses(state.lookups)}
-        return {**query, "aba": s}
-
-    tabs = [tab(page, s, with_query("/relatorios", tab_query(s))) for s in TABS]
+    tabs = tab_links(page, state)
 
     blocks: list[dict[str, Any]] = []
     downloads = None
     # Na página sem os números: os blocos que o esqueleto imita (o índice, que é o id para onde
     # a paginação da lista rola, o visual e se ocupa a linha inteira).
     skeleton: list[tuple[int, str, bool]] | None = None
+    discount_note = None
     f, config = state.filters, choice.config
     if f is not None and lazy:
         visuals = [b.visual for b in config.blocks]
@@ -211,6 +249,14 @@ async def _report(page: LoggedPage, db: DB, params: Params, *, lazy: bool) -> HT
         ]
         for view, span in zip(blocks, wide([b.visual for b in config.blocks]), strict=True):
             view["wide"] = span
+        # O desconto maior que as horas do período: só as horas abatem, e a tela avisa.
+        used = found.data.sums.get("discounted")
+        if state.discount and used is not None and used.total < state.discount:
+            discount_note = page.t(
+                "relatorios.desconto.maiorQueAsHoras",
+                desconto=format_duration(state.discount),
+                usadas=format_duration(used.total),
+            )
     if f is not None:
         # Os CSV da API levam os mesmos filtros, com o idioma da pessoa (um link não escolhe o
         # Accept-Language). A tabela da aba, só nas abas de horas.
@@ -339,12 +385,15 @@ async def _report(page: LoggedPage, db: DB, params: Params, *, lazy: bool) -> HT
         query_cascade=state.cascade if slug == "clientes" else None,
         clients_url="/relatorios/clientes?cascata=1" if state.cascade else "/relatorios/clientes",
         discount_invalid=state.discount_invalid,
+        # Como o desconto foi entendido ("90" é 90 horas), embaixo do campo.
+        discount_read=format_duration(state.discount) if state.discount else None,
         filters=filters,
         chosen=chosen,
         clear_url=clear_url,
         drilled=drilled,
         origin=state.origin,
         blocks=blocks,
+        discount_note=discount_note,
         skeleton=skeleton,
         # A mesma consulta, inclusive a falta de filtros e as páginas.
         blocks_url=f"/relatorios/blocos?{page.request.url.query}".rstrip("?"),

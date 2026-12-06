@@ -4,20 +4,25 @@
 {% from "_ui.html" import button_class %}
 {% from "reports/_charts.html" import bar_chart, column_chart, line_chart %}
 
-{#- O menu de ações de um bloco (hoje, só o CSV), no padrão dos menus da tela (`data-menu`, que
-    o app.js fecha ao clicar fora e com o Esc). #}
-{% macro block_menu(b) -%}
+{#- O aviso de quando o relatório não chega (erro do servidor, o prazo do nginx, a rede): o
+    chamado.js o mostra no lugar do esqueleto, que senão ficaria piscando para sempre, e põe o
+    texto no `role=alert` para o leitor de tela; o Tentar de novo pede outra vez. -#}
+{% macro load_error() -%}
+<div data-relatorio-erro hidden class="flex flex-wrap items-center justify-between gap-3 rounded-md bg-red-bg p-3 text-red-fg print:hidden">
+  <p role="alert" data-texto="{{ t('relatorios.erroAoCarregar') }}"></p>
+  <button type="button" data-tentar-de-novo class="{{ button_class('secondary') }}">{{ t("relatorios.tentarDeNovo") }}</button>
+</div>
+{%- endmacro %}
+
+{#- O CSV de um bloco: um botão de ícone (a planilha), direto, com o nome do bloco na dica e no
+    leitor de tela. #}
+{% macro block_csv(b) -%}
 {%- set name = b.title or t("relatorios.bloco", n=b.index + 1) %}
-<details data-menu class="relative shrink-0 print:hidden">
-  <summary class="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" aria-label="{{ t('relatorios.acoesBloco', bloco=name) }}" title="{{ t('relatorios.acoesBloco', bloco=name) }}">{{ icon("ellipsis", "size-4") }}</summary>
-  <div role="menu" class="absolute right-0 z-50 mt-1 min-w-40 rounded-md border border-border bg-surface p-1 text-fg shadow-lg">
-    <a href="{{ b.csv }}" download role="menuitem" class="flex h-8 items-center gap-2 rounded px-2 hover:bg-surface-raised">{{ icon("download", "size-4") }} {{ t("relatorios.baixarCsv") }}</a>
-  </div>
-</details>
+<a href="{{ b.csv }}" download data-baixa aria-label="{{ t('relatorios.baixarCsvDe', bloco=name) }}" title="{{ t('relatorios.baixarCsvDe', bloco=name) }}" class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg print:hidden">{{ icon("file-spreadsheet", "size-4") }}</a>
 {%- endmacro %}
 
 {#- O cabeçalho de todo bloco: o título, o período (e o de comparação, quando o bloco compara)
-    e, à direita, o menu de ações. #}
+    e, à direita, o CSV. #}
 {% macro block_head(b, menu=True) -%}
 <div class="flex items-start justify-between gap-2">
   <div class="flex min-w-0 flex-col gap-0.5">
@@ -29,7 +34,7 @@
     {%- endif %}
   </div>
   {%- if menu %}
-  {{ block_menu(b) }}
+  {{ block_csv(b) }}
   {%- endif %}
 </div>
 {%- endmacro %}

@@ -29,6 +29,7 @@ from chamados.web.reports_blocks import (
     LISTED,
     Format,
     Point,
+    block_title,
     block_view,
     formatter,
     scope,
@@ -209,6 +210,21 @@ def file_name(text: str) -> str:
     return re.sub(r'[\x00-\x1f/\\:*?"<>|]+', " ", text).strip(" .") or "cliente"
 
 
+def _slug(text: str) -> str:
+    """O texto em minúsculas, sem acentos, com hífens: "Horas por pessoa" → "horas-por-pessoa"."""
+    plain = unicodedata.normalize("NFKD", text.casefold()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+
+
+def csv_name(what: list[str], f: service.Filters) -> str:
+    """O nome do CSV: o que ele traz (a aba e o bloco, ou a medida da lista de chamados) e o
+    período; com um cliente só, o nome dele na frente, como no PDF."""
+    name = "-".join(filter(None, [*map(_slug, what), f"{f.start:%Y-%m-%d}-a-{f.end:%Y-%m-%d}"]))
+    if len(f.clients) == 1 and not f.no_client:
+        name = f"{file_name(f.clients[0].label)} - {name}"
+    return f"{name}.csv"
+
+
 @router.get("/relatorios/pdf")
 async def report_pdf(
     page: LoggedPageDep, db: DB, params: ParamsDep, detalhado: bool = False
@@ -342,12 +358,9 @@ async def block_csv(
         db, page.request, page.auth, f, format="csv", table="block", model=state.choice.name
     )
     await db.commit()
-    name = f"relatorio-bloco-{bloco + 1}-{f.start:%Y-%m-%d}-a-{f.end:%Y-%m-%d}.csv"
-    return Response(
-        content,
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{name}"'},
-    )
+    title = block_title(page, block, result.dimension) or page.t("relatorios.bloco", n=bloco + 1)
+    name = csv_name([state.choice.name, title], f)
+    return Response(content, media_type="text/csv; charset=utf-8", headers=attachment(name))
 
 
 @router.get("/relatorios/chamados")
@@ -400,12 +413,8 @@ async def ticket_list(
             db, page.request, page.auth, f, format="csv", table="tickets", measure=measure
         )
         await db.commit()
-        name = f"relatorio-chamados-{f.start:%Y-%m-%d}-a-{f.end:%Y-%m-%d}.csv"
-        return Response(
-            content,
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="{name}"'},
-        )
+        name = csv_name([context["title"]], f)
+        return Response(content, media_type="text/csv; charset=utf-8", headers=attachment(name))
 
     def client(ticket: service.TicketFact) -> str:
         found = data.clients.get(ticket.client_id) if ticket.client_id else None

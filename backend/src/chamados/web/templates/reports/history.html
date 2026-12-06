@@ -31,7 +31,7 @@
           <td class="px-4 py-2">{{ e.client }}</td>
           <td class="px-4 py-2 whitespace-nowrap tabular-nums">{{ e.period }}</td>
           <td class="px-4 py-2">{{ e.kind }}</td>
-          <td class="px-4 py-2 text-right whitespace-nowrap"><a href="{{ e.url }}" class="inline-flex items-center gap-1 text-primary underline">{{ icon("download", "size-4") }} {{ t("relatorios.historico.gerarDeNovo") }}</a></td>
+          <td class="px-4 py-2 text-right whitespace-nowrap"><a href="{{ e.url }}" download data-baixa class="inline-flex items-center gap-1 text-primary underline">{{ icon("download", "size-4") }} {{ t("relatorios.historico.gerarDeNovo") }}</a></td>
         </tr>
         {%- endfor %}
       </tbody>

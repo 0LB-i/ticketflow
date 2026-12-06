@@ -1,5 +1,5 @@
-{#- As abas de Relatórios: as prontas e, logo depois da Clientes, a Clientes geral e o Histórico
-    (docs/14 §14.7).
+{#- As abas de Relatórios (`reports.tab_links`): as prontas e, logo depois da Clientes, a Clientes
+    geral e o Histórico (docs/14 §14.7), cada uma com o período e os filtros da tela.
     `boost`: na tela dos relatórios, as abas trocam só o #relatorio; no Histórico, que não carrega
     o JavaScript dos filtros, a página toda. -#}
 {% macro tab_link(url, label, current, tip="") -%}
@@ -10,10 +10,6 @@
 <nav aria-label="{{ t('relatorios.modelos') }}" hx-boost="{{ 'true' if boost else 'false' }}" class="flex flex-wrap gap-1 border-b border-border print:hidden">
   {%- for slug, label, url, tip in tabs %}
   {{ tab_link(url, label, slug == tab, tip) }}
-  {%- if slug == "clientes" %}
-  {{ tab_link("/relatorios/clientes-geral", t("relatorios.abas.clientesGeral"), tab == "clientes-geral", t("relatorios.descricoes.clientesGeral")) }}
-  {{ tab_link("/relatorios/historico", t("relatorios.abas.historico"), tab == "historico") }}
-  {%- endif %}
   {%- endfor %}
 </nav>
 {%- endmacro %}

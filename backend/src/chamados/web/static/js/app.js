@@ -158,6 +158,72 @@ for (const aviso of document.querySelectorAll('[data-aviso="success"]')) {
   contar()
 }
 
+// Um aviso criado aqui (o modelo do toasts(), em _ui.html): o texto, com o círculo girando
+// enquanto `carregando`; o de erro, com a borda vermelha, fica até ser fechado.
+function avisar(texto, { erro = false, carregando = false } = {}) {
+  const modelo = document.querySelector('template[data-aviso-modelo]')
+  const aviso = modelo.content.firstElementChild.cloneNode(true)
+  aviso.setAttribute('role', erro ? 'alert' : 'status')
+  aviso.classList.toggle('border-danger', erro)
+  aviso.classList.toggle('border-border', !erro)
+  aviso.querySelector('[data-aviso-carregando]').hidden = !carregando
+  aviso.querySelector('[data-aviso-texto]').textContent = texto
+  modelo.closest('[data-avisos]').append(aviso)
+  return aviso
+}
+
+// O nome do arquivo no Content-Disposition: o com acentos (`filename*`) ou o simples.
+function nomeDoArquivo(cabecalho) {
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cabecalho || '')
+  if (utf8) return decodeURIComponent(utf8[1])
+  return /filename="([^"]+)"/i.exec(cabecalho || '')?.[1] || ''
+}
+
+// Downloads demorados (`data-baixa`: os PDFs, o ZIP e os CSV dos relatórios levam segundos e o
+// navegador não mostra nada até o arquivo chegar). O arquivo vem pelo fetch, com o aviso
+// "Gerando o arquivo…" no canto até chegar; outro clique no mesmo endereço enquanto isso não
+// pede de novo (cada PDF de um cliente entra no Histórico e na auditoria), e a falha (o erro do
+// servidor, o prazo do nginx) vira um aviso de erro no lugar de um download quebrado. Com Ctrl,
+// Shift ou o botão do meio, o link segue o caminho normal (o `download` dele).
+const baixando = new Set()
+document.addEventListener('click', async (e) => {
+  const link = e.target.closest('a[data-baixa]')
+  if (!link || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  const url = link.href
+  if (baixando.has(url)) return
+  baixando.add(url)
+  link.closest('details[data-menu]')?.removeAttribute('open')
+  const modelo = document.querySelector('template[data-aviso-modelo]').dataset
+  const aviso = avisar(modelo.baixando, { carregando: true })
+  try {
+    const resposta = await fetch(url)
+    // A sessão venceu: o servidor mandou para o login; o navegador vai até lá.
+    if (resposta.redirected) {
+      aviso.remove()
+      location.assign(url)
+      return
+    }
+    if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`)
+    const arquivo = await resposta.blob()
+    const salvar = document.createElement('a')
+    salvar.href = URL.createObjectURL(arquivo)
+    salvar.download = nomeDoArquivo(resposta.headers.get('Content-Disposition'))
+    document.body.append(salvar)
+    salvar.click()
+    salvar.remove()
+    setTimeout(() => URL.revokeObjectURL(salvar.href), 60000)
+    aviso.remove()
+    // Para a tela marcar o que já foi baixado (o "Baixado hoje" da Clientes geral).
+    link.dispatchEvent(new CustomEvent('baixa:pronta', { bubbles: true }))
+  } catch {
+    aviso.remove()
+    avisar(modelo.erroBaixar, { erro: true })
+  } finally {
+    baixando.delete(url)
+  }
+})
+
 // Envio duplo (duplo clique em Registrar, Comentar…): enquanto a resposta não chega, o
 // formulário não sai de novo e os botões de envio dele (também os de fora, com form="id") ficam
 // esmaecidos. A trava solta sozinha em 5 s, para quem parou o envio (Esc, botão Parar) poder
