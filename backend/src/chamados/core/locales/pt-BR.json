@@ -1566,16 +1566,21 @@
       }
     },
     "subRedes": {
-      "nome": "Divisor de sub-redes",
+      "nome": "Sub-redes",
       "rede": "Bloco",
       "novoPrefixo": "Novo prefixo",
       "novoPrefixoDica": "Partes iguais deste tamanho.",
-      "hosts": "Ou: hosts de cada sub-rede",
-      "hostsDica": "Preenchido, divide pelo tamanho de cada uma (VLSM, IPv4).",
+      "hosts": "Hosts de cada sub-rede",
+      "hostsDica": "Divide pelo tamanho de cada uma (só IPv4).",
       "resumo": "{n} sub-redes em {rede}.",
       "resumoHosts": "{n} sub-redes em {rede}, da maior para a menor.",
       "pedido": "Hosts pedidos",
-      "sobra": "Sobrou:"
+      "sobra": "Sobrou:",
+      "modos": {
+        "iguais": "Partes iguais",
+        "hosts": "Por hosts (VLSM)",
+        "delegacao": "Delegação por cliente"
+      }
     },
     "pertence": {
       "nome": "IP no bloco e sumarização",
@@ -1589,8 +1594,6 @@
       "sumarizacaoDica": "{antes} bloco(s) viram {depois} prefixo(s)."
     },
     "delegacao": {
-      "nome": "Delegação IPv6",
-      "prefixo": "Bloco",
       "tamanho": "Tamanho de cada delegação",
       "inicio": "A partir do nº",
       "quantos": "Quantas mostrar",
@@ -1637,7 +1640,7 @@
       }
     },
     "optico": {
-      "nome": "Orçamento óptico",
+      "nome": "Sinal óptico",
       "tx": "Potência da OLT (dBm)",
       "txDica": "Do módulo SFP da porta PON (classe B+ ou C+).",
       "distancia": "Distância (km)",
@@ -1660,10 +1663,13 @@
         "conectores": "Conectores",
         "emendas": "Emendas",
         "outras": "Outras perdas"
+      },
+      "modos": {
+        "orcamento": "Orçamento",
+        "converter": "dBm ↔ mW"
       }
     },
     "dbm": {
-      "nome": "dBm ↔ mW",
       "valor": "Potência",
       "unidade": "Unidade",
       "naOnu": "Na ONU GPON:"
@@ -1845,7 +1851,7 @@
       }
     },
     "whois": {
-      "nome": "WHOIS (RDAP)",
+      "nome": "WHOIS e BGP",
       "recurso": "IP, ASN ou domínio",
       "recursoDica": "Ex.: 177.10.20.30, 177.10.20.0/24, AS263432 ou exemplo.com.br.",
       "fonte": "Pelo {fonte}",
@@ -1886,10 +1892,13 @@
       "prefixos": "{n} prefixos",
       "juntos": "Juntando os sobrepostos:",
       "nenhumPrefixo": "Nenhum prefixo anunciado.",
-      "blocosFalhou": "Não foi possível buscar os blocos do ASN agora (RIPEstat). Tente de novo."
+      "blocosFalhou": "Não foi possível buscar os blocos do ASN agora (RIPEstat). Tente de novo.",
+      "modos": {
+        "registro": "Registro (WHOIS)",
+        "bgp": "Roteamento (BGP)"
+      }
     },
     "bgp": {
-      "nome": "Prefixo e ASN (BGP)",
       "recurso": "IP, bloco ou ASN",
       "recursoDica": "Ex.: 177.10.20.30, 177.10.20.0/24 ou AS263432.",
       "naoAnunciado": "Nenhum prefixo com {ip} anunciado na internet agora.",

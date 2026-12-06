@@ -1,5 +1,6 @@
-{#- Orçamento óptico do GPON (field.budget): o sinal esperado na ONU. -#}
-{% from "tools/_macros.html" import result_box, text, tool_form with context %}
+{#- Sinal óptico, pelo modo: o orçamento do GPON (field.budget), o sinal esperado na ONU; ou
+    dBm ↔ mW com a faixa do sinal da ONU (field.power). -#}
+{% from "tools/_macros.html" import choice, facts, result_box, text, tool_form with context %}
 {% from "_ui.html" import badge %}
 {% macro splitter(name, label) -%}
 {%- set current = params.get(name, "") %}
@@ -13,7 +14,8 @@
   </select>
 </label>
 {%- endmacro %}
-{% call tool_form("optico") %}
+{% call tool_form("optico", modes_=("modo", [("orcamento", t("ferramentas.optico.modos.orcamento")), ("converter", t("ferramentas.optico.modos.converter"))], "orcamento")) %}
+<div class="hidden flex-col gap-4 group-has-[#modo-orcamento:checked]:flex">
 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
   {{ text("tx", t("ferramentas.optico.tx"), "+3", t("ferramentas.optico.txDica"), default="3") }}
   {{ text("km", t("ferramentas.optico.distancia"), "2,5", default="") }}
@@ -28,8 +30,14 @@
   {{ text("outras", t("ferramentas.optico.outras"), "0", t("ferramentas.optico.outrasDica")) }}
 </div>
 <p class="text-sm text-muted">{{ t("ferramentas.optico.referencia") }}</p>
+</div>
+<div class="hidden gap-4 group-has-[#modo-converter:checked]:grid sm:grid-cols-2">
+  {{ text("valor", t("ferramentas.dbm.valor"), "-21,5") }}
+  {{ choice("unidade", t("ferramentas.dbm.unidade"), [("dbm", "dBm"), ("mw", "mW"), ("uw", "µW")], "dbm") }}
+</div>
 {% endcall %}
 {% call result_box() %}
+{%- if result.rx is defined %}
 {%- set r = result %}
 {%- set colors = {"bom": "green", "limite": "amber", "ruim": "red", "saturado": "red"} %}
 <div class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-surface p-4 shadow-md">
@@ -55,4 +63,15 @@
     </tbody>
   </table>
 </div>
+{%- else %}
+{%- set r = result %}
+{%- set colors = {"bom": "green", "limite": "amber", "ruim": "red", "saturado": "red"} %}
+<p class="flex flex-wrap items-center gap-2">{{ t("ferramentas.dbm.naOnu") }} {{ badge(t("ferramentas.sinal." ~ r.level), colors[r.level]) }}</p>
+{{ facts([
+  ("dBm", "%.2f" | format(r.dbm)),
+  ("mW", "%.6g" | format(r.mw)),
+  ("µW", "%.6g" | format(r.mw * 1000)),
+]) }}
+<p class="text-sm text-muted">{{ t("ferramentas.sinal.legenda") }}</p>
+{%- endif %}
 {% endcall %}

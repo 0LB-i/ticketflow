@@ -49,14 +49,13 @@ GROUPS: list[tuple[str, list[str]]] = [
             "http",
             "rbl",
             "whois",
-            "bgp",
         ],
     ),
     (
         "ip",
-        ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
+        ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "faixa"],
     ),
-    ("campo", ["mac", "optico", "dbm", "mtu"]),
+    ("campo", ["mac", "optico", "mtu"]),
 ]
 TOOLS = {tool for _, tools in GROUPS for tool in tools}
 DEFAULT = "links"
@@ -90,35 +89,36 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
     "subRedes": (
         "rede",
         lambda p: (
-            ipcalc.vlsm(p["rede"], p["hosts"])
-            if p["hosts"].strip()
+            ipcalc.delegation(
+                p["rede"], p["tamanho"], p["inicio"] or "1", p["quantos"] or "16", p["endereco"]
+            )
+            if p["modo"] == "delegacao"
+            else ipcalc.vlsm(p["rede"], p["hosts"])
+            if p["modo"] == "hosts"
             else ipcalc.split(p["rede"], p["prefixo"])
         ),
     ),
     "pertence": ("blocos", lambda p: ipcalc.contains(p["blocos"], p["ips"])),
-    "delegacao": (
-        "prefixo",
-        lambda p: ipcalc.delegation(
-            p["prefixo"], p["tamanho"], p["inicio"] or "1", p["quantos"] or "16", p["endereco"]
-        ),
-    ),
     "faixa": ("faixa", lambda p: ipcalc.expand(p["faixa"], hosts_only=p["todos"] != "1")),
     "mac": ("macs", lambda p: field.macs(p["macs"])),
     "optico": (
         "tx",
-        lambda p: field.budget(
-            p["tx"],
-            p["km"],
-            p["atenuacao"],
-            [p["splitter1"], p["splitter2"], p["splitter3"]],
-            p["conectores"],
-            p["perdaConector"],
-            p["emendas"],
-            p["perdaEmenda"],
-            p["outras"],
+        lambda p: (
+            field.power(p["valor"], p["unidade"] or "dbm")
+            if p["modo"] == "converter"
+            else field.budget(
+                p["tx"],
+                p["km"],
+                p["atenuacao"],
+                [p["splitter1"], p["splitter2"], p["splitter3"]],
+                p["conectores"],
+                p["perdaConector"],
+                p["emendas"],
+                p["perdaEmenda"],
+                p["outras"],
+            )
         ),
     ),
-    "dbm": ("valor", lambda p: field.power(p["valor"], p["unidade"] or "dbm")),
     "mtu": (
         "mtu",
         lambda p: field.mtu(p["mtu"], p["pppoe"] == "1", p["vlans"], p["mpls"], p["tunel"]),
@@ -140,8 +140,12 @@ LOOKUPS: dict[str, AsyncTool] = {
         ),
     ),
     "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
-    "whois": ("recurso", lambda p: registry.whois(p["recurso"])),
-    "bgp": ("recurso", lambda p: registry.bgp(p["recurso"])),
+    "whois": (
+        "recurso",
+        lambda p: (
+            registry.bgp(p["recurso"]) if p["modo"] == "bgp" else registry.whois(p["recurso"])
+        ),
+    ),
 }
 # Os testes que abrem conexão com o alvo (porta, HTTP): só por POST, com o CSRF, para outro site não
 # os disparar com o navegador de quem está logado (um GET num equipamento pode mudar algo nele).
@@ -151,9 +155,14 @@ PROBES: dict[str, AsyncTool] = {
 }
 
 
+# Os modos cujo campo principal é outro (o converter dBm não tem a potência da OLT).
+MAIN_BY_MODE = {("optico", "converter"): "valor"}
+
+
 async def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, Any]:
     """O resultado da ferramenta ou o erro traduzido; sem o campo principal, nenhum dos dois."""
     main, calculate = CALCULATORS.get(tool) or LOOKUPS.get(tool) or PROBES[tool]
+    main = MAIN_BY_MODE.get((tool, params.get("modo", "")), main)
     if not params.get(main, "").strip():
         return {}
     try:
@@ -205,6 +214,9 @@ ALIASES = {
     "traceroute": ("rota", "modo", "traceroute"),
     "mtr": ("rota", "modo", "mtr"),
     "resolvedores": ("dns", "modo", "comparar"),
+    "bgp": ("whois", "modo", "bgp"),
+    "delegacao": ("subRedes", "modo", "delegacao"),
+    "dbm": ("optico", "modo", "converter"),
 }
 
 

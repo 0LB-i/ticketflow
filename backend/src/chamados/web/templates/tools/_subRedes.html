@@ -1,16 +1,44 @@
-{#- Divisor de sub-redes: em partes iguais (ipcalc.split) ou, com os hosts preenchidos, pelo
-    número de hosts de cada uma (ipcalc.vlsm, só IPv4). -#}
-{% from "tools/_macros.html" import result_box, text, tool_form with context %}
-{% call tool_form("subRedes") %}
-<div class="grid gap-4 sm:grid-cols-3">
-  {{ text("rede", t("ferramentas.subRedes.rede"), "10.20.0.0/22", autofocus=True) }}
-  {{ text("prefixo", t("ferramentas.subRedes.novoPrefixo"), "/26", t("ferramentas.subRedes.novoPrefixoDica")) }}
-  {{ text("hosts", t("ferramentas.subRedes.hosts"), "120, 50, 20, 2", t("ferramentas.subRedes.hostsDica")) }}
+{#- Sub-redes, pelo modo: em partes iguais (ipcalc.split), pelo número de hosts de cada uma
+    (ipcalc.vlsm, só IPv4) ou a delegação de prefixos IPv6 aos clientes (ipcalc.delegation). -#}
+{% from "tools/_macros.html" import choice, result_box, text, tool_form with context %}
+{% from "_ui.html" import alert with context %}
+{% call tool_form("subRedes", modes_=("modo", [("iguais", t("ferramentas.subRedes.modos.iguais")), ("hosts", t("ferramentas.subRedes.modos.hosts")), ("delegacao", t("ferramentas.subRedes.modos.delegacao"))], "iguais")) %}
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  {{ text("rede", t("ferramentas.subRedes.rede"), "10.20.0.0/22 · 2804:abcd::/32", autofocus=True) }}
+  <div class="hidden flex-col group-has-[#modo-iguais:checked]:flex">{{ text("prefixo", t("ferramentas.subRedes.novoPrefixo"), "/26", t("ferramentas.subRedes.novoPrefixoDica")) }}</div>
+  <div class="hidden flex-col sm:col-span-2 group-has-[#modo-hosts:checked]:flex">{{ text("hosts", t("ferramentas.subRedes.hosts"), "120, 50, 20, 2", t("ferramentas.subRedes.hostsDica")) }}</div>
+  <div class="hidden flex-col group-has-[#modo-delegacao:checked]:flex">{{ choice("tamanho", t("ferramentas.delegacao.tamanho"), [("48", "/48"), ("52", "/52"), ("56", "/56"), ("60", "/60"), ("62", "/62"), ("64", "/64")], "56") }}</div>
+  <div class="hidden flex-col group-has-[#modo-delegacao:checked]:flex">{{ text("inicio", t("ferramentas.delegacao.inicio"), "1", inputmode="numeric") }}</div>
+  <div class="hidden flex-col group-has-[#modo-delegacao:checked]:flex">{{ text("quantos", t("ferramentas.delegacao.quantos"), "16", inputmode="numeric") }}</div>
 </div>
+<div class="hidden flex-col group-has-[#modo-delegacao:checked]:flex">{{ text("endereco", t("ferramentas.delegacao.endereco"), "2804:abcd:0:1f00::1", t("ferramentas.delegacao.enderecoDica")) }}</div>
 {% endcall %}
 {% call result_box() %}
+{%- if result.size is defined %}
 {%- set r = result %}
-{%- set by_hosts = (params.hosts or "") | trim != "" %}
+<p class="text-muted">{{ t("ferramentas.delegacao.resumo", n=number(r.count), tamanho=r.size, rede=r.network) }}</p>
+{%- if r.outside %}{{ alert(t("ferramentas.delegacao.fora")) }}{% endif %}
+{%- if r.found %}
+{{ alert(t("ferramentas.delegacao.achou", n=number(r.found[0]), bloco=r.found[1]), "info") }}
+{%- endif %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left">
+    <thead class="bg-surface-raised text-muted">
+      <tr><th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.delegacao.numero") }}</th><th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.delegacao.bloco") }}</th></tr>
+    </thead>
+    <tbody>
+      {%- for n, block in r.rows %}
+      <tr class="border-t border-border">
+        <td class="px-3 py-1.5 text-muted tabular-nums">{{ number(n) }}</td>
+        <td class="px-3 py-1.5 font-mono select-all">{{ block }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{%- else %}
+{%- set r = result %}
+{%- set by_hosts = params.modo == "hosts" %}
 <p class="text-muted">
   {%- if by_hosts %}{{ t("ferramentas.subRedes.resumoHosts", n=r.count, rede=r.network) }}
   {%- else %}{{ t("ferramentas.subRedes.resumo", n=number(r.count), rede=r.network) }}{% endif %}
@@ -46,5 +74,6 @@
 </div>
 {%- if r.free %}
 <p class="text-muted">{{ t("ferramentas.subRedes.sobra") }} <span class="font-mono select-all">{{ r.free | join(", ") }}</span></p>
+{%- endif %}
 {%- endif %}
 {% endcall %}

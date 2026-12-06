@@ -1566,16 +1566,21 @@
       }
     },
     "subRedes": {
-      "nome": "Subnet splitter",
+      "nome": "Subnets",
       "rede": "Block",
       "novoPrefixo": "New prefix",
       "novoPrefixoDica": "Equal parts of this size.",
-      "hosts": "Or: hosts per subnet",
-      "hostsDica": "When filled, splits by the size of each (VLSM, IPv4).",
+      "hosts": "Hosts per subnet",
+      "hostsDica": "Splits by the size of each (IPv4 only).",
       "resumo": "{n} subnets in {rede}.",
       "resumoHosts": "{n} subnets in {rede}, largest first.",
       "pedido": "Hosts requested",
-      "sobra": "Left over:"
+      "sobra": "Left over:",
+      "modos": {
+        "iguais": "Equal parts",
+        "hosts": "By hosts (VLSM)",
+        "delegacao": "Per-customer delegation"
+      }
     },
     "pertence": {
       "nome": "IP in block and summarization",
@@ -1589,8 +1594,6 @@
       "sumarizacaoDica": "{antes} block(s) become {depois} prefix(es)."
     },
     "delegacao": {
-      "nome": "IPv6 delegation",
-      "prefixo": "Block",
       "tamanho": "Size of each delegation",
       "inicio": "Starting at #",
       "quantos": "How many to show",
@@ -1637,7 +1640,7 @@
       }
     },
     "optico": {
-      "nome": "Optical power budget",
+      "nome": "Optical signal",
       "tx": "OLT power (dBm)",
       "txDica": "From the PON port SFP module (class B+ or C+).",
       "distancia": "Distance (km)",
@@ -1660,10 +1663,13 @@
         "conectores": "Connectors",
         "emendas": "Splices",
         "outras": "Other losses"
+      },
+      "modos": {
+        "orcamento": "Budget",
+        "converter": "dBm ↔ mW"
       }
     },
     "dbm": {
-      "nome": "dBm ↔ mW",
       "valor": "Power",
       "unidade": "Unit",
       "naOnu": "At a GPON ONU:"
@@ -1845,7 +1851,7 @@
       }
     },
     "whois": {
-      "nome": "WHOIS (RDAP)",
+      "nome": "WHOIS and BGP",
       "recurso": "IP, ASN or domain",
       "recursoDica": "E.g. 177.10.20.30, 177.10.20.0/24, AS263432 or example.com.",
       "fonte": "From {fonte}",
@@ -1886,10 +1892,13 @@
       "prefixos": "{n} prefixes",
       "juntos": "Merging overlaps:",
       "nenhumPrefixo": "No prefix announced.",
-      "blocosFalhou": "Could not fetch the ASN's blocks right now (RIPEstat). Try again."
+      "blocosFalhou": "Could not fetch the ASN's blocks right now (RIPEstat). Try again.",
+      "modos": {
+        "registro": "Registry (WHOIS)",
+        "bgp": "Routing (BGP)"
+      }
     },
     "bgp": {
-      "nome": "Prefix and ASN (BGP)",
       "recurso": "IP, block or ASN",
       "recursoDica": "E.g. 177.10.20.30, 177.10.20.0/24 or AS263432.",
       "naoAnunciado": "No prefix containing {ip} is announced on the internet right now.",

@@ -120,7 +120,10 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
         "mascara": ("mascara=255.255.255.224", 'aria-current="true"'),
         "subRedes": ("rede=10.0.0.0/24&prefixo=26", "10.0.0.192/26"),
         "pertence": ("blocos=10.0.0.0/25%0A10.0.0.128/25&ips=10.0.0.200", "10.0.0.0/24"),
-        "delegacao": ("prefixo=2804:abcd::/32&tamanho=56&quantos=2", "2804:abcd:0:100::/56"),
+        "subRedes&modo=delegacao": (
+            "rede=2804:abcd::/32&tamanho=56&quantos=2",
+            "2804:abcd:0:100::/56",
+        ),
         "faixa": ("faixa=10.0.0.1-3", "10.0.0.3"),
     }
     for tool, (query, esperado) in casos.items():
@@ -131,9 +134,11 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     assert "Use um endereço IPv4." in r.text
     r = client.get(URL + "?f=ipv6&ip=2804:abcd::1/56")
     assert "Blocos /64" in r.text and '<option value="6" selected>' in r.text
-    # Na divisão, os hosts preenchidos mudam para o VLSM.
-    r = client.get(URL + "?f=subRedes&rede=10.0.0.0/24&prefixo=26&hosts=100,20")
+    # O modo escolhe a divisão: por hosts é o VLSM.
+    r = client.get(URL + "?f=subRedes&modo=hosts&rede=10.0.0.0/24&prefixo=26&hosts=100,20")
     assert "10.0.0.128/27" in r.text
+    r = client.get(URL + "?f=delegacao")  # quando era uma ferramenta à parte
+    assert 'id="modo-delegacao" name="modo" value="delegacao" checked' in r.text
 
 
 def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
@@ -145,7 +150,7 @@ def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
             "tx=3&km=2&atenuacao=0,35&splitter1=1x16&conectores=2&perdaConector=0,5",
             "-12.40 dBm",
         ),
-        "dbm": ("valor=-30&unidade=dbm", "Sinal ruim"),
+        "optico&modo=converter": ("valor=-30&unidade=dbm", "Sinal ruim"),
         "mtu": ("mtu=1500&pppoe=1&tunel=gre", "PPPoE (−8), GRE (−24)"),
     }
     for tool, (query, esperado) in casos.items():
@@ -260,7 +265,7 @@ def test_whois_e_bgp_na_tela(
     criar_usuario(db, "ana@x.com")
     entrar(client, "ana@x.com")
 
-    async def whois(p: Mapping[str, str]) -> registry.Rdap:
+    async def whois(recurso: str) -> registry.Rdap:
         contato = registry.Contact(["abuse"], "Abuso", ["abuse@x.com.br"], [])
         return registry.Rdap(
             "ip",
@@ -275,18 +280,20 @@ def test_whois_e_bgp_na_tela(
             blocks=registry.AsnBlocks("263432", ["177.10.0.0/23", "177.10.1.0/24"], ["2804::/32"]),
         )
 
-    async def bgp(p: Mapping[str, str]) -> registry.Routing:
+    async def bgp(recurso: str) -> registry.Routing:
         origem = registry.Origin("263432", "PROVEDOR X", "invalid")
         return registry.Routing("ip", "177.10.20.30", "177.10.20.0/24", [origem], 290, 300)
 
-    monkeypatch.setitem(tools.LOOKUPS, "whois", ("recurso", whois))
-    monkeypatch.setitem(tools.LOOKUPS, "bgp", ("recurso", bgp))
+    monkeypatch.setattr(registry, "whois", whois)
+    monkeypatch.setattr(registry, "bgp", bgp)
     r = client.get(URL + "?f=whois&recurso=177.10.20.30")
     assert "PROVEDOR-X" in r.text and "abuse@x.com.br" in r.text and "Abuso" in r.text
     assert "Registrado em" in r.text and "Pelo rdap.registro.br" in r.text
     assert "AS263432 · PROVEDOR X" in r.text and "Blocos anunciados pelo AS263432: 3" in r.text
     assert "177.10.1.0/24" in r.text and "2804::/32" in r.text
-    r = client.get(URL + "?f=bgp&recurso=177.10.20.30")
+    r = client.get(URL + "?f=whois&modo=bgp&recurso=177.10.20.30")
     assert "177.10.20.0/24" in r.text and "290 de 300 coletores" in r.text
     assert "AS263432 · PROVEDOR X" in r.text
     assert "RPKI AS263432: inválido" in r.text
+    r = client.get(URL + "?f=bgp")  # quando era uma ferramenta à parte
+    assert 'id="modo-bgp" name="modo" value="bgp" checked' in r.text
