@@ -1,0 +1,18 @@
+{#- Ping, traceroute e MTR a partir do servidor (network.ping, .traceroute, .mtr), com a saída ao
+    vivo; o modo escolhe qual roda, e os campos de cada um aparecem com ele. -#}
+{% from "tools/_macros.html" import choice, flag, run_form, text with context %}
+{% call run_form("rota", ("modo", [("ping", t("ferramentas.ping.nome")), ("traceroute", t("ferramentas.traceroute.nome")), ("mtr", t("ferramentas.mtr.nome"))], "ping")) %}
+<div class="hidden gap-4 group-has-[#modo-ping:checked]:grid sm:grid-cols-2 lg:grid-cols-3">
+  {{ text("quantidade", t("ferramentas.ping.quantidade"), "4", t("ferramentas.ping.quantidadeDica"), default="4", inputmode="numeric") }}
+  {{ text("tamanho", t("ferramentas.ping.tamanho"), "56", t("ferramentas.ping.tamanhoDica"), default="56", inputmode="numeric") }}
+</div>
+<div class="hidden group-has-[#modo-ping:checked]:flex">{{ flag("df", t("ferramentas.ping.df")) }}</div>
+<div class="hidden gap-4 group-has-[#modo-traceroute:checked]:grid sm:grid-cols-2 lg:grid-cols-3">
+  {{ text("saltos", t("ferramentas.traceroute.saltos"), "30", default="30", inputmode="numeric") }}
+  {{ choice("metodo", t("ferramentas.traceroute.metodo"), [("icmp", "ICMP"), ("udp", "UDP")], "icmp") }}
+</div>
+<div class="hidden gap-4 group-has-[#modo-mtr:checked]:grid sm:grid-cols-2 lg:grid-cols-3">
+  {{ text("ciclos", t("ferramentas.mtr.ciclos"), "10", t("ferramentas.mtr.ciclosDica"), default="10", inputmode="numeric") }}
+</div>
+<div class="hidden group-has-[#modo-traceroute:checked]:flex group-has-[#modo-mtr:checked]:flex">{{ flag("nomes", t("ferramentas.rede.nomes")) }}</div>
+{% endcall %}

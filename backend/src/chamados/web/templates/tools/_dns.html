@@ -1,14 +1,19 @@
-{#- Consulta DNS (lookup.lookup): um tipo de registro num resolvedor. -#}
-{% from "tools/_macros.html" import result_box, text, tool_form with context %}
-{% from "tools/_macros.html" import dns_answers, dns_type with context %}
-{% call tool_form("dns", t("ferramentas.dns.consultar"), live=False) %}
-<div class="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
+{#- Consulta DNS: num resolvedor (lookup.lookup) ou o mesmo registro em vários, lado a lado
+    (lookup.compare), pelo modo. -#}
+{% from "tools/_macros.html" import dns_answers, dns_type, result_box, text, tool_form with context %}
+{% call tool_form("dns", t("ferramentas.dns.consultar"), live=False, modes_=("modo", [("um", t("ferramentas.dns.modos.um")), ("comparar", t("ferramentas.dns.modos.comparar"))], "um")) %}
+<div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
   {{ text("nome", t("ferramentas.dns.nome"), "exemplo.com.br", t("ferramentas.dns.nomeDica"), autofocus=True) }}
   {{ dns_type() }}
+</div>
+<div class="hidden flex-col group-has-[#modo-um:checked]:flex">
   {{ text("resolvedor", t("ferramentas.dns.resolvedor"), t("ferramentas.dns.doServidor"), t("ferramentas.dns.resolvedorDica"), list="resolvedores-publicos") }}
   <datalist id="resolvedores-publicos">
     {%- for ip, name in public.items() %}<option value="{{ ip }}">{{ name }}</option>{% endfor %}
   </datalist>
+</div>
+<div class="hidden flex-col group-has-[#modo-comparar:checked]:flex">
+  {{ text("extras", t("ferramentas.resolvedores.extras"), "10.0.0.53, 10.0.0.54", t("ferramentas.resolvedores.extrasDica")) }}
 </div>
 {% endcall %}
 {% call result_box() %}

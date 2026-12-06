@@ -1709,6 +1709,9 @@
       "prazo": "Parado: passou de {segundos} segundos.",
       "parado": "Parado."
     },
+    "rota": {
+      "nome": "Ping, traceroute e MTR"
+    },
     "ping": {
       "nome": "Ping",
       "quantidade": "Pacotes",
@@ -1728,7 +1731,7 @@
       "ciclosDica": "De 1 a 30; o relatório sai no fim (cerca de 1 segundo por ciclo)."
     },
     "dns": {
-      "nome": "Consulta DNS",
+      "nome": "DNS",
       "consultar": "Consultar",
       "comparar": "Comparar",
       "nomeDica": "Um nome, ou um IP para ver o reverso (PTR).",
@@ -1751,10 +1754,13 @@
         "vazio": "Sem registro deste tipo",
         "tempo": "Sem resposta",
         "falha": "Falhou"
+      },
+      "modos": {
+        "um": "Num resolvedor",
+        "comparar": "Comparar resolvedores"
       }
     },
     "resolvedores": {
-      "nome": "Comparar resolvedores",
       "extras": "Seus resolvedores (opcional)",
       "extrasDica": "Os IPs dos DNS do provedor, separados por vírgula."
     },
@@ -1903,6 +1909,7 @@
         "invalid": "inválido",
         "unknown": "sem ROA"
       }
-    }
+    },
+    "modo": "O que fazer"
   }
 }

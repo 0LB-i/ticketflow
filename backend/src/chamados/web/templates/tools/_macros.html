@@ -5,11 +5,12 @@
 
 {#- `live`: calcula enquanto se digita (as calculadoras); sem ele, só ao enviar (as consultas que
     saem do servidor). `post`: vai por POST, com o CSRF (os testes que abrem conexão com o alvo). -#}
-{% macro tool_form(tool, submit=None, live=True, post=False) -%}
+{% macro tool_form(tool, submit=None, live=True, post=False, modes_=None) -%}
 {%- set action = "/ferramentas/testar" if post else "/ferramentas" %}
 <form method="{{ 'post' if post else 'get' }}" action="{{ action }}" {{ 'hx-post' if post else 'hx-get' }}="{{ action }}" hx-trigger="{{ 'input delay:400ms, submit' if live else 'submit' }}" hx-select="#resultado" hx-target="#resultado" hx-swap="outerHTML"{% if not post %} hx-replace-url="true"{% endif %} hx-disabled-elt="find button[type=submit]" class="group flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
   <input type="hidden" name="f" value="{{ tool }}">
   {%- if post %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
+  {%- if modes_ %}{{ modes(*modes_) }}{% endif %}
   {{ caller() }}
   <div class="flex flex-wrap items-center gap-2">
     <button type="submit" class="{{ button_class() }}">{{ submit or t("ferramentas.calcular") }}</button>
@@ -94,10 +95,11 @@
 {#- Diagnóstico que roda no servidor (ping, traceroute, MTR): o static/js/ferramentas.js envia por
     fetch e mostra a saída aos poucos no <pre data-saida>; sem JavaScript, a saída abre como texto.
     O alvo e o protocolo são comuns a todos; o resto vem do caller. -#}
-{% macro run_form(tool) -%}
-<form method="post" action="/ferramentas/executar" data-executa data-erro="{{ t('comum.erroInesperado') }}" data-parado="{{ t('ferramentas.rede.parado') }}" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
+{% macro run_form(tool, modes_=None) -%}
+<form method="post" action="/ferramentas/executar" data-executa data-erro="{{ t('comum.erroInesperado') }}" data-parado="{{ t('ferramentas.rede.parado') }}" class="group flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="f" value="{{ tool }}">
+  {%- if modes_ %}{{ modes(*modes_) }}{% endif %}
   <div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
     {{ text("alvo", t("ferramentas.rede.alvo"), "8.8.8.8", t("ferramentas.rede.alvoDica"), required=True, autofocus=True) }}
     {{ choice("protocolo", t("ferramentas.rede.protocolo"), [("", t("ferramentas.rede.automatico")), ("4", "IPv4"), ("6", "IPv6")]) }}
@@ -163,5 +165,22 @@
       {%- endfor %}
     </tbody>
   </table>
+</div>
+{%- endmacro %}
+
+{#- O que a ferramenta faz, quando ela faz mais de uma coisa (`modes_` do tool_form e do
+    run_form): botões de rádio lado a lado, com o id modo-<valor>. Os campos de um modo só ficam
+    num bloco que aparece com ele, só por CSS: `hidden group-has-[#modo-<valor>:checked]:flex`
+    (o formulário é o `group`). `default` vale sem nada na URL. -#}
+{% macro modes(name, options, default) -%}
+{%- set current = params.get(name) or default %}
+{%- if current not in options | map("first") | list %}{% set current = default %}{% endif %}
+<div role="radiogroup" aria-label="{{ t('ferramentas.modo') }}" class="inline-flex w-fit flex-wrap rounded-md border border-border-input bg-surface p-0.5">
+  {%- for value, label in options %}
+  <label class="cursor-pointer rounded px-3 py-1.5 font-medium text-muted hover:bg-surface-raised hover:text-fg has-checked:bg-primary-subtle has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-focus">
+    <input type="radio" id="{{ name }}-{{ value }}" name="{{ name }}" value="{{ value }}"{% if value == current %} checked{% endif %} class="sr-only">
+    {{ label }}
+  </label>
+  {%- endfor %}
 </div>
 {%- endmacro %}

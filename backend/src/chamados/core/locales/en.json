@@ -1709,6 +1709,9 @@
       "prazo": "Stopped: took longer than {segundos} seconds.",
       "parado": "Stopped."
     },
+    "rota": {
+      "nome": "Ping, traceroute and MTR"
+    },
     "ping": {
       "nome": "Ping",
       "quantidade": "Packets",
@@ -1728,7 +1731,7 @@
       "ciclosDica": "From 1 to 30; the report comes at the end (about 1 second per cycle)."
     },
     "dns": {
-      "nome": "DNS lookup",
+      "nome": "DNS",
       "consultar": "Look up",
       "comparar": "Compare",
       "nomeDica": "A name, or an IP to see its reverse (PTR).",
@@ -1751,10 +1754,13 @@
         "vazio": "No record of this type",
         "tempo": "No reply",
         "falha": "Failed"
+      },
+      "modos": {
+        "um": "On one resolver",
+        "comparar": "Compare resolvers"
       }
     },
     "resolvedores": {
-      "nome": "Compare resolvers",
       "extras": "Your resolvers (optional)",
       "extrasDica": "The ISP's DNS IPs, comma separated."
     },
@@ -1903,6 +1909,7 @@
         "invalid": "invalid",
         "unknown": "no ROA"
       }
-    }
+    },
+    "modo": "What to do"
   }
 }

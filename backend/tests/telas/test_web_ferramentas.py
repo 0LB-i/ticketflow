@@ -161,8 +161,12 @@ def test_diagnostico_com_a_saida_aos_poucos(
 ) -> None:
     criar_usuario(db, "ana@x.com")
     entrar(client, "ana@x.com")
-    r = client.get(URL + "?f=ping")
+    r = client.get(URL + "?f=rota")
     assert 'action="/ferramentas/executar"' in r.text and "ferramentas.js" in r.text
+    assert 'id="modo-ping" name="modo" value="ping" checked' in r.text
+    # O endereço de quando o MTR era uma ferramenta à parte abre o mesmo item, no modo dele.
+    r = client.get(URL + "?f=mtr")
+    assert 'id="modo-mtr" name="modo" value="mtr" checked' in r.text
     token = token_csrf(client)
 
     # O comando de verdade não roda no teste: o printf faz as vezes do ping.
@@ -171,7 +175,7 @@ def test_diagnostico_com_a_saida_aos_poucos(
         "ping",
         lambda ip, p: network.Command(["printf", f"64 bytes from {ip}\\n"], "ping x"),
     )
-    dados = {"csrf_token": token, "f": "ping", "alvo": "177.10.20.30"}
+    dados = {"csrf_token": token, "f": "rota", "modo": "ping", "alvo": "177.10.20.30"}
     r = client.post(URL + "/executar", data=dados)
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
     assert "$ ping x" in r.text and "64 bytes from 177.10.20.30" in r.text
@@ -182,6 +186,7 @@ def test_diagnostico_com_a_saida_aos_poucos(
     r = client.post(URL + "/executar", data={**dados, "alvo": "1.1.1.1; rm -rf /"})
     assert r.status_code == 422 and "Alvo inválido" in r.text
     assert client.post(URL + "/executar", data={**dados, "f": "nada"}).status_code == 404
+    assert client.post(URL + "/executar", data={**dados, "modo": "nada"}).status_code == 404
     assert client.post(URL + "/executar", data={**dados, "csrf_token": "x"}).status_code == 403
 
 
@@ -197,8 +202,10 @@ def test_consultas_dns_e_testes_por_post(
     monkeypatch.setattr(lookup, "query", responde)
     r = client.get(URL + "?f=dns&nome=registro.br&tipo=A&resolvedor=1.1.1.1")
     assert "200.160.2.3" in r.text and "registro.br, tipo A" in r.text and "Cloudflare" in r.text
-    r = client.get(URL + "?f=resolvedores&nome=registro.br&extras=10.0.0.53")
+    r = client.get(URL + "?f=dns&modo=comparar&nome=registro.br&extras=10.0.0.53")
     assert r.text.count("200.160.2.3") == 2 + len(lookup.PUBLIC)
+    r = client.get(URL + "?f=resolvedores")  # quando eram duas ferramentas
+    assert 'id="modo-comparar" name="modo" value="comparar" checked' in r.text
     r = client.get(URL + "?f=rbl&ip=177.10.20.30")
     assert "Spamhaus ZEN" in r.text and "Listado" in r.text
 
@@ -226,7 +233,7 @@ def test_consultas_dns_e_testes_por_post(
     assert r.status_code == 200 and chamadas == ["cpe.cliente"] and "Winbox" in r.text
     assert 'value="cpe.cliente"' in r.text
     assert client.post(URL + "/testar", data={**dados, "csrf_token": "x"}).status_code == 403
-    assert client.post(URL + "/testar", data={**dados, "f": "ping"}).status_code == 404
+    assert client.post(URL + "/testar", data={**dados, "f": "rota"}).status_code == 404
 
     async def http(p: Mapping[str, str]) -> probes.HttpCheck:
         cert = probes.Certificate(

@@ -43,11 +43,8 @@ GROUPS: list[tuple[str, list[str]]] = [
     (
         "rede",
         [
-            "ping",
-            "traceroute",
-            "mtr",
+            "rota",
             "dns",
-            "resolvedores",
             "porta",
             "http",
             "rbl",
@@ -134,8 +131,14 @@ type AsyncTool = tuple[str, Callable[[Params], Awaitable[Any]]]
 # As consultas que saem do servidor sem mexer em nada (DNS, RDAP, RIPEstat): pela URL, como as
 # calculadoras, mas só ao enviar (não a cada tecla).
 LOOKUPS: dict[str, AsyncTool] = {
-    "dns": ("nome", lambda p: lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])),
-    "resolvedores": ("nome", lambda p: lookup.compare(p["nome"], p["tipo"] or "A", p["extras"])),
+    "dns": (
+        "nome",
+        lambda p: (
+            lookup.compare(p["nome"], p["tipo"] or "A", p["extras"])
+            if p["modo"] == "comparar"
+            else lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])
+        ),
+    ),
     "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
     "whois": ("recurso", lambda p: registry.whois(p["recurso"])),
     "bgp": ("recurso", lambda p: registry.bgp(p["recurso"])),
@@ -174,14 +177,14 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
         context["splitters"] = field.splitter_options()
     if f == "mtu":
         context["tunnels"] = [(key, field.OVERHEAD[key]) for key in field.TUNNELS]
-    if f in STREAMS or f in LOOKUPS or f in PROBES:
+    if f == "rota" or f in LOOKUPS or f in PROBES:
         context["server"] = socket.gethostname()
     if f == "porta":
         context["known"] = {"tcp": probes.KNOWN_TCP, "udp": probes.KNOWN_UDP, "sctp": {}}
         context["protocols"] = probes.PROTOCOLS
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS
-    if f == "dns" or f == "resolvedores":
+    if f == "dns":
         context["types"], context["public"] = lookup.TYPES, lookup.PUBLIC
     return await _render(
         page,
@@ -194,12 +197,23 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
     )
 
 
+# As ferramentas que viraram uma opção de outra: (a ferramenta, o campo e o valor da opção).
+ALIASES = {
+    "ipv4": ("calculadora", "versao", "4"),
+    "ipv6": ("calculadora", "versao", "6"),
+    "ping": ("rota", "modo", "ping"),
+    "traceroute": ("rota", "modo", "traceroute"),
+    "mtr": ("rota", "modo", "mtr"),
+    "resolvedores": ("dns", "modo", "comparar"),
+}
+
+
 @router.get(URL)
 async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLResponse:
     params = dict(page.request.query_params)
-    if f in ("ipv4", "ipv6"):  # os endereços de quando eram duas calculadoras
-        params.setdefault("versao", f[-1])
-        f = "calculadora"
+    if f in ALIASES:  # os endereços de quando eram ferramentas separadas
+        f, name, value = ALIASES[f]
+        params.setdefault(name, value)
     if f not in TOOLS:
         f = DEFAULT
     if f == "links":
@@ -223,6 +237,8 @@ async def probe(page: LoggedPageDep, db: DB) -> HTMLResponse:
 
 # --- diagnósticos que rodam no servidor (ping, traceroute, MTR) --------------------------------
 
+# Os modos da ferramenta "rota" (o campo `modo`).
+
 STREAMS: dict[str, Callable[[ipcalc.IP, Params], network.Command]] = {
     "ping": lambda ip, p: network.ping(ip, p["quantidade"], p["tamanho"], p["df"] == "1"),
     "traceroute": lambda ip, p: network.traceroute(ip, p["saltos"], p["nomes"] == "1", p["metodo"]),
@@ -237,8 +253,8 @@ async def execute(page: LoggedPageDep, db: DB) -> Response:
     form = await page.request.form()
     params: Params = defaultdict(str, {k: v for k, v in form.items() if isinstance(v, str)})
     check_csrf(page, params["csrf_token"])
-    tool = params["f"]
-    if tool not in STREAMS:
+    tool = params["modo"] or "ping"
+    if params["f"] != "rota" or tool not in STREAMS:
         raise HTTPException(404)
     user_id = page.auth.actor.user_id
     try:
