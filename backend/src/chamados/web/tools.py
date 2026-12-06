@@ -36,9 +36,10 @@ Field = Annotated[str, Form()]
 URL = "/ferramentas"
 LINKS = URL + "?f=links"
 
-# Os grupos do menu da tela e as ferramentas de cada um, na ordem; o nome e a descrição vêm de
-# ferramentas.<id>.nome e .descricao.
+# Os grupos do menu da tela e as ferramentas de cada um, na ordem (os links primeiro); o nome vem
+# de ferramentas.<id>.nome.
 GROUPS: list[tuple[str, list[str]]] = [
+    ("atendimento", ["links"]),
     (
         "rede",
         [
@@ -59,7 +60,6 @@ GROUPS: list[tuple[str, list[str]]] = [
         ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
     ),
     ("campo", ["mac", "optico", "dbm", "mtu"]),
-    ("atendimento", ["links"]),
 ]
 TOOLS = {tool for _, tools in GROUPS for tool in tools}
 DEFAULT = "links"
@@ -175,7 +175,8 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
     if f in STREAMS or f in LOOKUPS or f in PROBES:
         context["server"] = socket.gethostname()
     if f == "porta":
-        context["known"] = {"tcp": probes.KNOWN_TCP, "udp": probes.KNOWN_UDP}
+        context["known"] = {"tcp": probes.KNOWN_TCP, "udp": probes.KNOWN_UDP, "sctp": {}}
+        context["protocols"] = probes.PROTOCOLS
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS
     if f == "dns" or f == "resolvedores":

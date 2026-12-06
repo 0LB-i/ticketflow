@@ -6,6 +6,7 @@ import asyncio
 import ipaddress
 from collections.abc import Awaitable, Callable
 
+import dns.message
 import pytest
 
 from chamados.modules.tools import lookup, probes
@@ -141,3 +142,65 @@ def test_portas_e_http(monkeypatch: pytest.MonkeyPatch) -> None:
     assert portas_udp[2][1] == "abertaOuFiltrada"
     with pytest.raises(ToolError, match="urlInvalida"):
         probes.normalize_url("ftp://x")
+
+
+def test_protocolos_de_servico(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def local(target: str) -> tuple[ipaddress.IPv4Address, str]:
+        return ipaddress.IPv4Address("127.0.0.1"), target
+
+    monkeypatch.setattr(probes, "resolve", local)
+    # Vazio: a porta padrão do serviço; no TCP puro, precisa digitar.
+    assert probes.parse_ports("", 22) == [22]
+    with pytest.raises(ToolError, match="vazio"):
+        probes.parse_ports("", None)
+
+    def servidor(saudacao: bytes) -> Callable[..., Awaitable[None]]:
+        async def atende(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            if saudacao:
+                writer.write(saudacao)
+            else:  # HTTP: responde ao HEAD
+                await reader.readuntil(b"\r\n\r\n")
+                writer.write(b"HTTP/1.1 200 OK\r\nServer: x\r\n\r\n")
+            await writer.drain()
+            writer.close()
+
+        return atende
+
+    async def cenario() -> list[tuple[str, str, str]]:
+        out = []
+        for protocolo, saudacao in [
+            ("ssh", b"SSH-2.0-OpenSSH_9.6\r\n"),
+            ("ftp", b"SSH-2.0-OpenSSH_9.6\r\n"),  # outro serviço na porta
+            ("http", b""),
+            ("smtp", b"220 mail.x ESMTP\r\n"),
+        ]:
+            srv = await asyncio.start_server(servidor(saudacao), "127.0.0.1", 0)
+            porta = srv.sockets[0].getsockname()[1]
+            async with srv:
+                _, _, (r,) = await probes.ports("x", str(porta), protocolo)
+            out.append((r.protocol, r.status, r.detail))
+        return out
+
+    assert asyncio.run(cenario()) == [
+        ("ssh", "aberta", "SSH-2.0-OpenSSH_9.6"),
+        ("ftp", "outroServico", "SSH-2.0-OpenSSH_9.6"),
+        ("http", "aberta", "HTTP/1.1 200 OK"),
+        ("smtp", "aberta", "220 mail.x ESMTP"),
+    ]
+
+
+def test_respostas_udp_dos_servicos() -> None:
+    resposta = dns.message.make_response(dns.message.make_query(".", "NS"))
+    assert probes._decode("dns", resposta.to_wire()) == (True, "NOERROR")
+    assert probes._decode("dns", b"lixo")[0] is False
+    ntp = bytes([0x1C, 2]) + bytes(46)
+    assert probes._decode("ntp", ntp) == (True, "stratum 2")
+    descricao = b"RouterOS RB750"
+    snmp = (
+        b"\x30\x30\x02\x01\x01\x04\x06public\xa2\x23"
+        + bytes.fromhex("020400000001020100020100301530130608")
+        + probes.SYSDESCR
+        + bytes([0x04, len(descricao)])
+        + descricao
+    )
+    assert probes._decode("snmp", snmp) == (True, "RouterOS RB750")

@@ -1,17 +1,32 @@
-{#- Portas TCP e UDP abertas, fechadas ou sem resposta (probes.ports). -#}
+{#- Portas abertas, fechadas ou sem resposta, no transporte (TCP, UDP, SCTP) ou num serviço, que
+    também diz o que respondeu (probes.ports). -#}
 {% from "tools/_macros.html" import choice, result_box, text, tool_form with context %}
 {% from "_ui.html" import badge %}
 {% call tool_form("porta", t("ferramentas.porta.testar"), live=False, post=True) %}
 <div class="grid gap-4 sm:grid-cols-[2fr_2fr_1fr]">
   {{ text("alvo", t("ferramentas.rede.alvo"), "177.10.20.30", autofocus=True) }}
-  {{ text("portas", t("ferramentas.porta.portas"), "22, 80, 443, 8291", t("ferramentas.porta.portasDica"), default="22, 80, 443, 8291") }}
-  {{ choice("protocolo", t("ferramentas.rede.protocolo"), [("tcp", "TCP"), ("udp", "UDP"), ("ambos", t("ferramentas.porta.ambos"))], "tcp") }}
+  {{ text("portas", t("ferramentas.porta.portas"), "22, 80, 443, 8291", t("ferramentas.porta.portasDica")) }}
+  {%- set current = params.protocolo or "tcp" %}
+  <label class="flex flex-col gap-1">
+    <span class="font-medium">{{ t("ferramentas.rede.protocolo") }}</span>
+    <select name="protocolo" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">
+      {%- for group, keys in [("transporte", ["tcp", "udp", "ambos", "sctp"]), ("servico", ["http", "tls", "ssh", "ftp", "smtp", "pop3", "imap", "telnet", "dns", "ntp", "snmp"])] %}
+      <optgroup label="{{ t('ferramentas.porta.grupos.' ~ group) }}">
+        {%- for key in keys %}
+        {%- set default = protocols[key][1] %}
+        <option value="{{ key }}"{% if key == current %} selected{% endif %}>{{ t("ferramentas.porta.protocolos." ~ key) }}{% if default %} ({{ protocols[key][0] | upper }} {{ default }}){% endif %}</option>
+        {%- endfor %}
+      </optgroup>
+      {%- endfor %}
+    </select>
+  </label>
 </div>
 {% endcall %}
 {% call result_box() %}
 {%- set ip, name, results = result %}
 <p class="text-muted">{{ t("ferramentas.rede.resolvido", nome=name, ip=ip) if name != ip | string else ip }}</p>
-{%- set colors = {"aberta": "green", "fechada": "red", "semResposta": "gray", "abertaOuFiltrada": "amber"} %}
+{%- set colors = {"aberta": "green", "fechada": "red", "semResposta": "gray", "abertaOuFiltrada": "amber", "outroServico": "amber", "semBanner": "amber", "indisponivel": "gray"} %}
+{%- set with_detail = results | selectattr("detail") | list %}
 <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
   <table class="w-full border-collapse text-left">
     <thead class="bg-surface-raised text-muted">
@@ -20,23 +35,25 @@
         <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.rede.protocolo") }}</th>
         <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.dns.colunas.situacao") }}</th>
         <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.dns.colunas.tempo") }}</th>
+        {%- if with_detail %}<th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.porta.resposta") }}</th>{% endif %}
       </tr>
     </thead>
     <tbody>
       {%- for r in results %}
       <tr class="border-t border-border">
-        {%- set names = known[r.protocol] %}
+        {%- set names = known[r.transport] %}
         <td class="px-3 py-2 font-mono">{{ r.port }}{% if names[r.port] is defined %} <span class="font-sans text-sm text-muted">{{ names[r.port] }}</span>{% endif %}</td>
-        <td class="px-3 py-2 uppercase">{{ r.protocol }}</td>
+        <td class="px-3 py-2">{{ t("ferramentas.porta.protocolos." ~ r.protocol) if r.protocol not in ("tcp", "udp") else r.protocol | upper }}</td>
         <td class="px-3 py-2">{{ badge(t("ferramentas.porta.status." ~ r.status), colors[r.status]) }}</td>
         <td class="px-3 py-2 tabular-nums">{{ r.ms }} ms</td>
+        {%- if with_detail %}<td class="px-3 py-2 font-mono text-sm break-all select-all">{{ r.detail }}</td>{% endif %}
       </tr>
       {%- endfor %}
     </tbody>
   </table>
 </div>
 <p class="text-sm text-muted">{{ t("ferramentas.porta.legenda") }}</p>
-{%- if results | selectattr("protocol", "equalto", "udp") | list %}
+{%- if results | selectattr("transport", "equalto", "udp") | list %}
 <p class="text-sm text-muted">{{ t("ferramentas.porta.legendaUdp") }}</p>
 {%- endif %}
 {% endcall %}

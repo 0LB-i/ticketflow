@@ -1535,7 +1535,6 @@
     },
     "ipv4": {
       "nome": "Calculadora IPv4",
-      "descricao": "Rede, máscara, wildcard, broadcast, faixa de hosts e o tipo do endereço.",
       "campo": "Endereço e máscara",
       "dica": "Ex.: 192.168.10.37/26 ou 192.168.10.37 255.255.255.192. Sem a máscara, vale /32.",
       "notas": {
@@ -1545,7 +1544,6 @@
     },
     "ipv6": {
       "nome": "Calculadora IPv6",
-      "descricao": "Forma expandida, faixa do prefixo, quantos /48, /56 e /64 cabem e o MAC de um endereço EUI-64.",
       "campo": "Endereço e prefixo",
       "dica": "Ex.: 2804:abcd:1234::1/56. Sem o prefixo, vale /128.",
       "expandido": "Forma expandida",
@@ -1555,14 +1553,12 @@
     },
     "tipoIp": {
       "nome": "Tipo do IP",
-      "descricao": "Se cada endereço é público, privado, CGNAT, link-local, de documentação…",
       "campo": "Endereços",
       "tipo": "Tipo",
       "invalido": "Inválido"
     },
     "mascara": {
       "nome": "Conversor de máscara",
-      "descricao": "Prefixo, máscara e wildcard, com a tabela de /0 a /32.",
       "campo": "Máscara, prefixo ou wildcard",
       "dica": "Ex.: /27, 27, 255.255.255.224 ou 0.0.0.31.",
       "colunas": {
@@ -1575,7 +1571,6 @@
     },
     "subRedes": {
       "nome": "Divisor de sub-redes",
-      "descricao": "Divide um bloco em partes iguais ou do tamanho de cada sub-rede (VLSM).",
       "rede": "Bloco",
       "novoPrefixo": "Novo prefixo",
       "novoPrefixoDica": "Partes iguais deste tamanho.",
@@ -1588,7 +1583,6 @@
     },
     "pertence": {
       "nome": "IP no bloco e sumarização",
-      "descricao": "Em qual bloco está cada IP e os blocos juntados no menor número de prefixos.",
       "blocos": "Blocos",
       "ips": "IPs (opcional)",
       "ipsDica": "Para saber em qual bloco cada um está.",
@@ -1600,7 +1594,6 @@
     },
     "delegacao": {
       "nome": "Delegação IPv6",
-      "descricao": "Os prefixos delegados a cada cliente dentro do bloco, e de qual cliente é um endereço.",
       "prefixo": "Bloco",
       "tamanho": "Tamanho de cada delegação",
       "inicio": "A partir do nº",
@@ -1615,7 +1608,6 @@
     },
     "faixa": {
       "nome": "Expandir faixa",
-      "descricao": "Transforma blocos e faixas na lista dos endereços, para copiar.",
       "campo": "Blocos e faixas",
       "dica": "Um por linha: 10.0.0.0/29, 192.168.0.10-20 ou 172.16.0.1-172.16.0.5.",
       "todos": "Incluir o endereço de rede e o broadcast",
@@ -1631,7 +1623,6 @@
     },
     "mac": {
       "nome": "Fabricante pelo MAC",
-      "descricao": "O fabricante pela base do IEEE e o MAC em outros formatos.",
       "campo": "MACs",
       "dica": "Um por linha, em qualquer formato (ou só os 6 primeiros dígitos).",
       "semBase": "A base de fabricantes do IEEE não está instalada no servidor (pacote ieee-data): os formatos funcionam, o fabricante não.",
@@ -1651,7 +1642,6 @@
     },
     "optico": {
       "nome": "Orçamento óptico",
-      "descricao": "O sinal que deve chegar à ONU, descontando a fibra, os splitters, os conectores e as emendas.",
       "tx": "Potência da OLT (dBm)",
       "txDica": "Do módulo SFP da porta PON (classe B+ ou C+).",
       "distancia": "Distância (km)",
@@ -1678,14 +1668,12 @@
     },
     "dbm": {
       "nome": "dBm ↔ mW",
-      "descricao": "Converte a potência e diz a faixa do sinal na ONU.",
       "valor": "Potência",
       "unidade": "Unidade",
       "naOnu": "Na ONU GPON:"
     },
     "mtu": {
       "nome": "MTU e MSS",
-      "descricao": "O MTU e o MSS que sobram depois do PPPoE, das VLANs, do MPLS e dos túneis.",
       "enlace": "MTU do enlace",
       "vlans": "Tags de VLAN",
       "vlansDica": "Só se o caminho não aceita quadros maiores.",
@@ -1727,7 +1715,6 @@
     },
     "ping": {
       "nome": "Ping",
-      "descricao": "Se o endereço responde, com a perda e a latência.",
       "quantidade": "Pacotes",
       "quantidadeDica": "De 1 a 20.",
       "tamanho": "Tamanho (bytes)",
@@ -1736,19 +1723,16 @@
     },
     "traceroute": {
       "nome": "Traceroute",
-      "descricao": "O caminho até o endereço, salto a salto, com a latência de cada um.",
       "saltos": "Saltos (máximo)",
       "metodo": "Método"
     },
     "mtr": {
       "nome": "MTR",
-      "descricao": "Ping e traceroute juntos: a perda e a latência em cada salto, com o ASN.",
       "ciclos": "Ciclos",
       "ciclosDica": "De 1 a 30; o relatório sai no fim (cerca de 1 segundo por ciclo)."
     },
     "dns": {
       "nome": "Consulta DNS",
-      "descricao": "Os registros de um nome (A, AAAA, MX, TXT…) ou o reverso de um IP, no resolvedor que você escolher.",
       "consultar": "Consultar",
       "comparar": "Comparar",
       "nomeDica": "Um nome, ou um IP para ver o reverso (PTR).",
@@ -1775,30 +1759,51 @@
     },
     "resolvedores": {
       "nome": "Comparar resolvedores",
-      "descricao": "A mesma consulta no DNS do servidor, nos públicos e nos seus, lado a lado: mostra quem responde diferente.",
       "extras": "Seus resolvedores (opcional)",
       "extrasDica": "Os IPs dos DNS do provedor, separados por vírgula."
     },
     "porta": {
       "nome": "Teste de porta",
-      "descricao": "Se as portas TCP ou UDP de um endereço estão abertas, fechadas ou sem resposta.",
       "testar": "Testar",
       "portas": "Portas",
-      "portasDica": "Até 10, separadas por vírgula.",
+      "portasDica": "Até 10, separadas por vírgula. Vazio: a porta padrão do serviço.",
       "porta": "Porta",
       "status": {
         "aberta": "Aberta",
         "fechada": "Fechada",
         "semResposta": "Sem resposta",
-        "abertaOuFiltrada": "Aberta ou filtrada"
+        "abertaOuFiltrada": "Aberta ou filtrada",
+        "outroServico": "Responde, mas outro serviço",
+        "semBanner": "Aberta, o serviço não respondeu",
+        "indisponivel": "Este servidor não testa SCTP"
       },
       "legenda": "Fechada: o equipamento recusou. Sem resposta: um firewall descartou ou o endereço não está no ar.",
-      "ambos": "TCP e UDP",
-      "legendaUdp": "No UDP não há conexão: a porta está aberta quando o serviço responde (DNS, NTP e SNMP recebem um pedido de verdade) e fechada quando o equipamento avisa. Calada, pode estar aberta (o serviço ignorou o pedido) ou filtrada por um firewall."
+      "legendaUdp": "No UDP não há conexão: a porta está aberta quando o serviço responde (DNS, NTP e SNMP recebem um pedido de verdade) e fechada quando o equipamento avisa. Calada, pode estar aberta (o serviço ignorou o pedido) ou filtrada por um firewall.",
+      "grupos": {
+        "transporte": "Transporte",
+        "servico": "Serviço (confere se responde como ele)"
+      },
+      "protocolos": {
+        "tcp": "TCP",
+        "udp": "UDP",
+        "ambos": "TCP e UDP",
+        "sctp": "SCTP",
+        "http": "HTTP",
+        "tls": "TLS (HTTPS, IMAPS, SMTPS…)",
+        "ssh": "SSH",
+        "ftp": "FTP",
+        "smtp": "SMTP",
+        "pop3": "POP3",
+        "imap": "IMAP",
+        "telnet": "Telnet",
+        "dns": "DNS",
+        "ntp": "NTP",
+        "snmp": "SNMP"
+      },
+      "resposta": "Resposta"
     },
     "http": {
       "nome": "Teste HTTP(S)",
-      "descricao": "O código, os redirecionamentos, o tempo de resposta e o certificado de um site.",
       "url": "Endereço",
       "urlDica": "Sem o http://, vale https://.",
       "endereco": "Endereço",
@@ -1822,7 +1827,6 @@
     },
     "rbl": {
       "nome": "Listas negras (RBL)",
-      "descricao": "Se o IP está nas listas que os servidores de e-mail consultam: a causa comum de “meu e-mail não chega”.",
       "ip": "IP",
       "ipDica": "IPv4 do cliente ou do servidor de e-mail.",
       "lista": "Lista",
@@ -1840,7 +1844,6 @@
     },
     "whois": {
       "nome": "WHOIS (RDAP)",
-      "descricao": "O dono de um IP, ASN ou domínio, com os contatos de abuso e técnico (LACNIC, Registro.br, ARIN…).",
       "recurso": "IP, ASN ou domínio",
       "recursoDica": "Ex.: 177.10.20.30, AS263432 ou exemplo.com.br.",
       "fonte": "Pelo {fonte}",
@@ -1878,7 +1881,6 @@
     },
     "bgp": {
       "nome": "Prefixo e ASN (BGP)",
-      "descricao": "Quem anuncia o bloco de um IP, o RPKI e a visibilidade; ou os prefixos e os trânsitos de um ASN.",
       "recurso": "IP, bloco ou ASN",
       "recursoDica": "Ex.: 177.10.20.30, 177.10.20.0/24 ou AS263432.",
       "naoAnunciado": "Nenhum prefixo com {ip} anunciado na internet agora.",

@@ -27,11 +27,8 @@
     </div>
   </nav>
 
-  <section class="flex min-w-0 flex-1 flex-col gap-4" aria-labelledby="ferramenta-titulo">
-    <div>
-      <h1 id="ferramenta-titulo" class="text-xl font-semibold">{{ t("ferramentas." ~ tool ~ ".nome") }}</h1>
-      <p class="text-muted">{{ t("ferramentas." ~ tool ~ ".descricao") }}</p>
-    </div>
+  {#- Sem título: o item marcado na lista já diz qual é a ferramenta. #}
+  <section class="flex min-w-0 flex-1 flex-col gap-4" aria-label="{{ t('ferramentas.' ~ tool ~ '.nome') }}">
     {% include "tools/_" ~ tool ~ ".html" %}
   </section>
 </div>

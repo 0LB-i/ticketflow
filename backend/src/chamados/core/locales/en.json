@@ -1535,7 +1535,6 @@
     },
     "ipv4": {
       "nome": "IPv4 calculator",
-      "descricao": "Network, mask, wildcard, broadcast, host range and the address type.",
       "campo": "Address and mask",
       "dica": "E.g. 192.168.10.37/26 or 192.168.10.37 255.255.255.192. Without a mask, /32.",
       "notas": {
@@ -1545,7 +1544,6 @@
     },
     "ipv6": {
       "nome": "IPv6 calculator",
-      "descricao": "Expanded form, prefix range, how many /48, /56 and /64 fit and the MAC of an EUI-64 address.",
       "campo": "Address and prefix",
       "dica": "E.g. 2804:abcd:1234::1/56. Without a prefix, /128.",
       "expandido": "Expanded form",
@@ -1555,14 +1553,12 @@
     },
     "tipoIp": {
       "nome": "IP type",
-      "descricao": "Whether each address is public, private, CGNAT, link-local, documentation…",
       "campo": "Addresses",
       "tipo": "Type",
       "invalido": "Invalid"
     },
     "mascara": {
       "nome": "Mask converter",
-      "descricao": "Prefix, mask and wildcard, with the /0 to /32 table.",
       "campo": "Mask, prefix or wildcard",
       "dica": "E.g. /27, 27, 255.255.255.224 or 0.0.0.31.",
       "colunas": {
@@ -1575,7 +1571,6 @@
     },
     "subRedes": {
       "nome": "Subnet splitter",
-      "descricao": "Splits a block into equal parts or into subnets sized for each need (VLSM).",
       "rede": "Block",
       "novoPrefixo": "New prefix",
       "novoPrefixoDica": "Equal parts of this size.",
@@ -1588,7 +1583,6 @@
     },
     "pertence": {
       "nome": "IP in block and summarization",
-      "descricao": "Which block each IP belongs to and the blocks merged into the fewest prefixes.",
       "blocos": "Blocks",
       "ips": "IPs (optional)",
       "ipsDica": "To find which block each one is in.",
@@ -1600,7 +1594,6 @@
     },
     "delegacao": {
       "nome": "IPv6 delegation",
-      "descricao": "The prefixes delegated to each customer within the block, and which customer an address belongs to.",
       "prefixo": "Block",
       "tamanho": "Size of each delegation",
       "inicio": "Starting at #",
@@ -1615,7 +1608,6 @@
     },
     "faixa": {
       "nome": "Expand range",
-      "descricao": "Turns blocks and ranges into the list of addresses, ready to copy.",
       "campo": "Blocks and ranges",
       "dica": "One per line: 10.0.0.0/29, 192.168.0.10-20 or 172.16.0.1-172.16.0.5.",
       "todos": "Include the network and broadcast addresses",
@@ -1631,7 +1623,6 @@
     },
     "mac": {
       "nome": "MAC vendor lookup",
-      "descricao": "The vendor from the IEEE registry and the MAC in other formats.",
       "campo": "MACs",
       "dica": "One per line, in any format (or just the first 6 digits).",
       "semBase": "The IEEE vendor registry is not installed on the server (ieee-data package): formats work, the vendor does not.",
@@ -1651,7 +1642,6 @@
     },
     "optico": {
       "nome": "Optical power budget",
-      "descricao": "The signal expected at the ONU, after the fiber, splitters, connectors and splices.",
       "tx": "OLT power (dBm)",
       "txDica": "From the PON port SFP module (class B+ or C+).",
       "distancia": "Distance (km)",
@@ -1678,14 +1668,12 @@
     },
     "dbm": {
       "nome": "dBm ↔ mW",
-      "descricao": "Converts the power and tells the signal range at the ONU.",
       "valor": "Power",
       "unidade": "Unit",
       "naOnu": "At a GPON ONU:"
     },
     "mtu": {
       "nome": "MTU and MSS",
-      "descricao": "The MTU and MSS left after PPPoE, VLANs, MPLS and tunnels.",
       "enlace": "Link MTU",
       "vlans": "VLAN tags",
       "vlansDica": "Only if the path does not accept larger frames.",
@@ -1727,7 +1715,6 @@
     },
     "ping": {
       "nome": "Ping",
-      "descricao": "Whether the address replies, with loss and latency.",
       "quantidade": "Packets",
       "quantidadeDica": "From 1 to 20.",
       "tamanho": "Size (bytes)",
@@ -1736,19 +1723,16 @@
     },
     "traceroute": {
       "nome": "Traceroute",
-      "descricao": "The path to the address, hop by hop, with each hop's latency.",
       "saltos": "Hops (maximum)",
       "metodo": "Method"
     },
     "mtr": {
       "nome": "MTR",
-      "descricao": "Ping and traceroute together: loss and latency at each hop, with the ASN.",
       "ciclos": "Cycles",
       "ciclosDica": "From 1 to 30; the report comes at the end (about 1 second per cycle)."
     },
     "dns": {
       "nome": "DNS lookup",
-      "descricao": "A name's records (A, AAAA, MX, TXT…) or an IP's reverse, on the resolver of your choice.",
       "consultar": "Look up",
       "comparar": "Compare",
       "nomeDica": "A name, or an IP to see its reverse (PTR).",
@@ -1775,30 +1759,51 @@
     },
     "resolvedores": {
       "nome": "Compare resolvers",
-      "descricao": "The same query on the server's DNS, the public ones and yours, side by side: shows who answers differently.",
       "extras": "Your resolvers (optional)",
       "extrasDica": "The ISP's DNS IPs, comma separated."
     },
     "porta": {
       "nome": "Port check",
-      "descricao": "Whether an address's TCP or UDP ports are open, closed or not replying.",
       "testar": "Test",
       "portas": "Ports",
-      "portasDica": "Up to 10, comma separated.",
+      "portasDica": "Up to 10, comma separated. Empty: the service's default port.",
       "porta": "Port",
       "status": {
         "aberta": "Open",
         "fechada": "Closed",
         "semResposta": "No reply",
-        "abertaOuFiltrada": "Open or filtered"
+        "abertaOuFiltrada": "Open or filtered",
+        "outroServico": "Answers, but another service",
+        "semBanner": "Open, the service did not answer",
+        "indisponivel": "This server cannot test SCTP"
       },
       "legenda": "Closed: the device refused. No reply: a firewall dropped it or the address is down.",
-      "ambos": "TCP and UDP",
-      "legendaUdp": "UDP has no connection: the port is open when the service replies (DNS, NTP and SNMP get a real request) and closed when the device says so. If silent, it may be open (the service ignored the request) or filtered by a firewall."
+      "legendaUdp": "UDP has no connection: the port is open when the service replies (DNS, NTP and SNMP get a real request) and closed when the device says so. If silent, it may be open (the service ignored the request) or filtered by a firewall.",
+      "grupos": {
+        "transporte": "Transport",
+        "servico": "Service (checks it answers as one)"
+      },
+      "protocolos": {
+        "tcp": "TCP",
+        "udp": "UDP",
+        "ambos": "TCP and UDP",
+        "sctp": "SCTP",
+        "http": "HTTP",
+        "tls": "TLS (HTTPS, IMAPS, SMTPS…)",
+        "ssh": "SSH",
+        "ftp": "FTP",
+        "smtp": "SMTP",
+        "pop3": "POP3",
+        "imap": "IMAP",
+        "telnet": "Telnet",
+        "dns": "DNS",
+        "ntp": "NTP",
+        "snmp": "SNMP"
+      },
+      "resposta": "Response"
     },
     "http": {
       "nome": "HTTP(S) check",
-      "descricao": "A site's status code, redirects, response time and certificate.",
       "url": "Address",
       "urlDica": "Without http://, https:// is used.",
       "endereco": "Address",
@@ -1822,7 +1827,6 @@
     },
     "rbl": {
       "nome": "Blacklists (RBL)",
-      "descricao": "Whether the IP is on the lists mail servers check: the usual cause of “my email does not arrive”.",
       "ip": "IP",
       "ipDica": "The customer's or the mail server's IPv4.",
       "lista": "List",
@@ -1840,7 +1844,6 @@
     },
     "whois": {
       "nome": "WHOIS (RDAP)",
-      "descricao": "Who owns an IP, ASN or domain, with the abuse and technical contacts (LACNIC, Registro.br, ARIN…).",
       "recurso": "IP, ASN or domain",
       "recursoDica": "E.g. 177.10.20.30, AS263432 or example.com.",
       "fonte": "From {fonte}",
@@ -1878,7 +1881,6 @@
     },
     "bgp": {
       "nome": "Prefix and ASN (BGP)",
-      "descricao": "Who announces an IP's block, its RPKI and visibility; or an ASN's prefixes and transits.",
       "recurso": "IP, block or ASN",
       "recursoDica": "E.g. 177.10.20.30, 177.10.20.0/24 or AS263432.",
       "naoAnunciado": "No prefix containing {ip} is announced on the internet right now.",
