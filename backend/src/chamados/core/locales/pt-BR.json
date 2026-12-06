@@ -1488,7 +1488,12 @@
       "soIpv4": "As listas negras consultadas aqui são só de IPv4.",
       "portaInvalida": "Porta inválida: {valor}",
       "muitasPortas": "No máximo {maximo} portas por vez.",
-      "urlInvalida": "Endereço inválido: {valor}"
+      "urlInvalida": "Endereço inválido: {valor}",
+      "recursoInvalido": "Use um IP, um bloco, um ASN (AS123) ou um domínio: {valor}",
+      "servicoSemResposta": "O serviço de consulta não respondeu a tempo. Tente de novo.",
+      "servicoFalhou": "O serviço de consulta não respondeu direito. Tente de novo.",
+      "naoEncontrado": "Não encontrado no registro.",
+      "bgpSemDominio": "Para um domínio, use a Consulta DNS ou o WHOIS."
     },
     "tipos": {
       "publico": "Público",
@@ -1695,13 +1700,13 @@
         "pppoe": "PPPoE",
         "vlan": "VLAN",
         "mpls": "MPLS",
-        "gre": "GRE (24 bytes)",
-        "ipip": "IPIP (20 bytes)",
-        "eoip": "EoIP (42 bytes)",
-        "vxlan": "VXLAN (50 bytes)",
-        "l2tp": "L2TP (40 bytes)",
-        "wireguard4": "WireGuard sobre IPv4 (60 bytes)",
-        "wireguard6": "WireGuard sobre IPv6 (80 bytes)"
+        "gre": "GRE",
+        "ipip": "IPIP",
+        "eoip": "EoIP",
+        "vxlan": "VXLAN",
+        "l2tp": "L2TP",
+        "wireguard4": "WireGuard sobre IPv4",
+        "wireguard6": "WireGuard sobre IPv6"
       }
     },
     "rede": {
@@ -1827,6 +1832,67 @@
         "listado": "Listado",
         "recusado": "Não consultou",
         "falha": "Sem resposta"
+      }
+    },
+    "whois": {
+      "nome": "WHOIS (RDAP)",
+      "descricao": "O dono de um IP, ASN ou domínio, com os contatos de abuso e técnico (LACNIC, Registro.br, ARIN…).",
+      "recurso": "IP, ASN ou domínio",
+      "recursoDica": "Ex.: 177.10.20.30, AS263432 ou exemplo.com.br.",
+      "fonte": "Pelo {fonte}",
+      "papel": "Papel",
+      "contato": "Contato",
+      "email": "E-mail",
+      "telefone": "Telefone",
+      "resposta": "Resposta completa (JSON)",
+      "sim": "Sim",
+      "nao": "Não",
+      "campos": {
+        "faixa": "Faixa",
+        "blocos": "Blocos",
+        "tipo": "Tipo",
+        "pais": "País",
+        "pai": "Bloco acima",
+        "asn": "ASN",
+        "situacao": "Situação",
+        "servidoresDns": "Servidores DNS",
+        "dnssec": "DNSSEC"
+      },
+      "papeis": {
+        "registrant": "Titular",
+        "abuse": "Abuso",
+        "technical": "Técnico",
+        "administrative": "Administrativo",
+        "billing": "Cobrança",
+        "noc": "NOC"
+      },
+      "eventos": {
+        "registro": "Registrado em",
+        "vencimento": "Vence em",
+        "alteracao": "Alterado em"
+      }
+    },
+    "bgp": {
+      "nome": "Prefixo e ASN (BGP)",
+      "descricao": "Quem anuncia o bloco de um IP, o RPKI e a visibilidade; ou os prefixos e os trânsitos de um ASN.",
+      "recurso": "IP, bloco ou ASN",
+      "recursoDica": "Ex.: 177.10.20.30, 177.10.20.0/24 ou AS263432.",
+      "naoAnunciado": "Nenhum prefixo com {ip} anunciado na internet agora.",
+      "prefixo": "Prefixo anunciado",
+      "origem": "Origem",
+      "visibilidade": "Visibilidade",
+      "coletores": "{n} de {total} coletores do RIS",
+      "desde": "Visto desde",
+      "maisAmplos": "Blocos maiores",
+      "dono": "Dono",
+      "anuncia": "Anuncia prefixos",
+      "transitos": "Vizinhos acima (trânsitos)",
+      "prefixos": "Prefixos anunciados: {n}",
+      "fonte": "Dados do RIPEstat (RIPE NCC).",
+      "rpki": {
+        "valid": "válido",
+        "invalid": "inválido",
+        "unknown": "sem ROA"
       }
     }
   }

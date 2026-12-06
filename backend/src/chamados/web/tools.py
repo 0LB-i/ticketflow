@@ -23,7 +23,7 @@ from fastapi.responses import (
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
-from chamados.modules.tools import field, ipcalc, links, lookup, network, probes
+from chamados.modules.tools import field, ipcalc, links, lookup, network, probes, registry
 from chamados.modules.tools.ipcalc import ToolError
 from chamados.modules.tools.models import ToolLink
 from chamados.web.formatting import format_number
@@ -39,7 +39,21 @@ LINKS = URL + "?f=links"
 # Os grupos do menu da tela e as ferramentas de cada um, na ordem; o nome e a descrição vêm de
 # ferramentas.<id>.nome e .descricao.
 GROUPS: list[tuple[str, list[str]]] = [
-    ("rede", ["ping", "traceroute", "mtr", "dns", "resolvedores", "porta", "http", "rbl"]),
+    (
+        "rede",
+        [
+            "ping",
+            "traceroute",
+            "mtr",
+            "dns",
+            "resolvedores",
+            "porta",
+            "http",
+            "rbl",
+            "whois",
+            "bgp",
+        ],
+    ),
     (
         "ip",
         ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
@@ -115,12 +129,14 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
 
 type AsyncTool = tuple[str, Callable[[Params], Awaitable[Any]]]
 
-# As consultas que saem do servidor sem mexer em nada (DNS): pela URL, como as calculadoras, mas só
-# ao enviar (não a cada tecla).
+# As consultas que saem do servidor sem mexer em nada (DNS, RDAP, RIPEstat): pela URL, como as
+# calculadoras, mas só ao enviar (não a cada tecla).
 LOOKUPS: dict[str, AsyncTool] = {
     "dns": ("nome", lambda p: lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])),
     "resolvedores": ("nome", lambda p: lookup.compare(p["nome"], p["tipo"] or "A", p["extras"])),
     "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
+    "whois": ("recurso", lambda p: registry.whois(p["recurso"])),
+    "bgp": ("recurso", lambda p: registry.bgp(p["recurso"])),
 }
 # Os testes que abrem conexão com o alvo (porta, HTTP): só por POST, com o CSRF, para outro site não
 # os disparar com o navegador de quem está logado (um GET num equipamento pode mudar algo nele).
@@ -155,11 +171,13 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
     if f == "optico":
         context["splitters"] = field.splitter_options()
     if f == "mtu":
-        context["tunnels"] = field.TUNNELS
+        context["tunnels"] = [(key, field.OVERHEAD[key]) for key in field.TUNNELS]
     if f in STREAMS or f in LOOKUPS or f in PROBES:
         context["server"] = socket.gethostname()
     if f == "porta":
         context["known"] = probes.KNOWN_PORTS
+    if f == "whois":
+        context["roles"], context["events"] = registry.ROLES, registry.EVENTS
     if f == "dns" or f == "resolvedores":
         context["types"], context["public"] = lookup.TYPES, lookup.PUBLIC
     return await _render(

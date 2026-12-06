@@ -1488,7 +1488,12 @@
       "soIpv4": "The blacklists checked here are IPv4 only.",
       "portaInvalida": "Invalid port: {valor}",
       "muitasPortas": "At most {maximo} ports at a time.",
-      "urlInvalida": "Invalid address: {valor}"
+      "urlInvalida": "Invalid address: {valor}",
+      "recursoInvalido": "Use an IP, a block, an ASN (AS123) or a domain: {valor}",
+      "servicoSemResposta": "The lookup service did not reply in time. Try again.",
+      "servicoFalhou": "The lookup service did not reply properly. Try again.",
+      "naoEncontrado": "Not found in the registry.",
+      "bgpSemDominio": "For a domain, use DNS lookup or WHOIS."
     },
     "tipos": {
       "publico": "Public",
@@ -1695,13 +1700,13 @@
         "pppoe": "PPPoE",
         "vlan": "VLAN",
         "mpls": "MPLS",
-        "gre": "GRE (24 bytes)",
-        "ipip": "IPIP (20 bytes)",
-        "eoip": "EoIP (42 bytes)",
-        "vxlan": "VXLAN (50 bytes)",
-        "l2tp": "L2TP (40 bytes)",
-        "wireguard4": "WireGuard over IPv4 (60 bytes)",
-        "wireguard6": "WireGuard over IPv6 (80 bytes)"
+        "gre": "GRE",
+        "ipip": "IPIP",
+        "eoip": "EoIP",
+        "vxlan": "VXLAN",
+        "l2tp": "L2TP",
+        "wireguard4": "WireGuard over IPv4",
+        "wireguard6": "WireGuard over IPv6"
       }
     },
     "rede": {
@@ -1827,6 +1832,67 @@
         "listado": "Listed",
         "recusado": "Not checked",
         "falha": "No reply"
+      }
+    },
+    "whois": {
+      "nome": "WHOIS (RDAP)",
+      "descricao": "Who owns an IP, ASN or domain, with the abuse and technical contacts (LACNIC, Registro.br, ARIN…).",
+      "recurso": "IP, ASN or domain",
+      "recursoDica": "E.g. 177.10.20.30, AS263432 or example.com.",
+      "fonte": "From {fonte}",
+      "papel": "Role",
+      "contato": "Contact",
+      "email": "Email",
+      "telefone": "Phone",
+      "resposta": "Full response (JSON)",
+      "sim": "Yes",
+      "nao": "No",
+      "campos": {
+        "faixa": "Range",
+        "blocos": "Blocks",
+        "tipo": "Type",
+        "pais": "Country",
+        "pai": "Parent block",
+        "asn": "ASN",
+        "situacao": "Status",
+        "servidoresDns": "DNS servers",
+        "dnssec": "DNSSEC"
+      },
+      "papeis": {
+        "registrant": "Registrant",
+        "abuse": "Abuse",
+        "technical": "Technical",
+        "administrative": "Administrative",
+        "billing": "Billing",
+        "noc": "NOC"
+      },
+      "eventos": {
+        "registro": "Registered on",
+        "vencimento": "Expires on",
+        "alteracao": "Changed on"
+      }
+    },
+    "bgp": {
+      "nome": "Prefix and ASN (BGP)",
+      "descricao": "Who announces an IP's block, its RPKI and visibility; or an ASN's prefixes and transits.",
+      "recurso": "IP, block or ASN",
+      "recursoDica": "E.g. 177.10.20.30, 177.10.20.0/24 or AS263432.",
+      "naoAnunciado": "No prefix containing {ip} is announced on the internet right now.",
+      "prefixo": "Announced prefix",
+      "origem": "Origin",
+      "visibilidade": "Visibility",
+      "coletores": "{n} of {total} RIS collectors",
+      "desde": "Seen since",
+      "maisAmplos": "Covering blocks",
+      "dono": "Holder",
+      "anuncia": "Announces prefixes",
+      "transitos": "Upstream neighbours (transits)",
+      "prefixos": "Announced prefixes: {n}",
+      "fonte": "Data from RIPEstat (RIPE NCC).",
+      "rpki": {
+        "valid": "valid",
+        "invalid": "invalid",
+        "unknown": "no ROA"
       }
     }
   }

@@ -5,9 +5,9 @@
   {{ text("mtu", t("ferramentas.mtu.enlace"), "1500", default="1500", inputmode="numeric") }}
   {{ text("vlans", t("ferramentas.mtu.vlans"), "0", t("ferramentas.mtu.vlansDica"), inputmode="numeric") }}
   {{ text("mpls", t("ferramentas.mtu.mpls"), "0", inputmode="numeric") }}
-  {%- set options = [("", t("ferramentas.mtu.semTunel"))] %}
-  {%- for key in tunnels %}{% set options = options + [(key, t("ferramentas.mtu.itens." ~ key))] %}{% endfor %}
-  {{ choice("tunel", t("ferramentas.mtu.tunel"), options) }}
+  {%- set ns = namespace(options=[("", t("ferramentas.mtu.semTunel"))]) %}
+  {%- for key, size in tunnels %}{% set ns.options = ns.options + [(key, t("ferramentas.mtu.itens." ~ key) ~ " (" ~ size ~ " bytes)")] %}{% endfor %}
+  {{ choice("tunel", t("ferramentas.mtu.tunel"), ns.options) }}
 </div>
 <label class="inline-flex cursor-pointer items-center gap-2">
   <input type="checkbox" name="pppoe" value="1"{% if params.pppoe == "1" or "mtu" not in params %} checked{% endif %} class="size-4 accent-(--tf-primary)">
@@ -16,11 +16,11 @@
 {% endcall %}
 {% call result_box() %}
 {%- set r = result %}
-{%- set used = [] %}
-{%- for key, count, size in r.items %}{% set used = used + [t("ferramentas.mtu.itens." ~ key) ~ (" × " ~ count if count > 1 else "") ~ " (−" ~ size ~ ")"] %}{% endfor %}
+{%- set ns = namespace(used=[]) %}
+{%- for key, count, size in r.items %}{% set ns.used = ns.used + [t("ferramentas.mtu.itens." ~ key) ~ (" × " ~ count if count > 1 else "") ~ " (−" ~ size ~ ")"] %}{% endfor %}
 {{ facts([
   (t("ferramentas.mtu.enlace"), r.link),
-  (t("ferramentas.mtu.descontos"), used | join(", ") or "—"),
+  (t("ferramentas.mtu.descontos"), ns.used | join(", ") or "—"),
   (t("ferramentas.mtu.resultado"), r.mtu),
   ("MSS IPv4", r.mss4),
   ("MSS IPv6", r.mss6),

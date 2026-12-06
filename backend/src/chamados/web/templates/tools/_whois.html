@@ -1,0 +1,49 @@
+{#- WHOIS pelo RDAP (registry.whois): o dono de um IP, ASN ou domínio, com os contatos (o de abuso
+    primeiro na lista do registro). -#}
+{% from "tools/_macros.html" import facts, result_box, text, tool_form with context %}
+{% from "_ui.html" import badge %}
+{% call tool_form("whois", t("ferramentas.dns.consultar"), live=False) %}
+{{ text("recurso", t("ferramentas.whois.recurso"), "177.10.20.30, AS263432 ou exemplo.com.br", t("ferramentas.whois.recursoDica"), autofocus=True) }}
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+<p class="flex flex-wrap items-center gap-2">
+  <span class="text-lg font-semibold">{{ r.name or r.query }}</span>
+  {%- if r.handle %}<span class="font-mono text-sm text-muted">{{ r.handle }}</span>{% endif %}
+  <span class="text-sm text-muted">{{ t("ferramentas.whois.fonte", fonte=r.source) }}</span>
+</p>
+{%- set ns = namespace(rows=[]) %}
+{%- for key, value in r.facts %}{% set ns.rows = ns.rows + [(t("ferramentas.whois.campos." ~ key), t("ferramentas.whois." ~ value) if key == "dnssec" else value)] %}{% endfor %}
+{%- for action, when in r.events %}{% set ns.rows = ns.rows + [(t("ferramentas.whois.eventos." ~ events[action]) if action in events else action, datetime(when) if when is not string else when)] %}{% endfor %}
+{{ facts(ns.rows) }}
+{%- if r.contacts %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left">
+    <thead class="bg-surface-raised text-muted">
+      <tr>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.whois.papel") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.whois.contato") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.whois.email") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.whois.telefone") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for c in r.contacts %}
+      <tr class="border-t border-border align-top">
+        <td class="px-3 py-2">
+          {%- for role in c.roles %}{{ badge(t("ferramentas.whois.papeis." ~ role) if role in roles else role, "red" if role == "abuse" else "gray") }} {% endfor -%}
+        </td>
+        <td class="px-3 py-2">{{ c.name }}</td>
+        <td class="px-3 py-2 font-mono text-sm break-all select-all">{{ c.emails | join(", ") }}</td>
+        <td class="px-3 py-2 font-mono text-sm">{{ c.phones | join(", ") }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endif %}
+<details class="rounded-lg border border-border bg-surface shadow-md">
+  <summary class="cursor-pointer px-4 py-2 font-medium hover:bg-surface-raised">{{ t("ferramentas.whois.resposta") }}</summary>
+  <pre class="max-h-[60vh] overflow-auto border-t border-border p-4 font-mono text-xs">{{ r.raw }}</pre>
+</details>
+{% endcall %}

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from chamados.modules.tools import lookup, network, probes
+from chamados.modules.tools import lookup, network, probes, registry
 from chamados.modules.tools.models import ToolLink
 from chamados.web import tools
 from tests.api.test_papel_cliente import usuario_cliente
@@ -115,7 +115,7 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     assert "Endereço ou bloco inválido: 999.1.1.1" in r.text
 
     casos = {
-        "ipv6": ("ip=2804:abcd::1/56", "2804:abcd:0000:0000:0000:0000:0000:0001"),
+        "ipv6": ("ip=2804:abcd::1/56", "Blocos /64"),
         "tipoIp": ("ips=100.64.0.1", "CGNAT"),
         "mascara": ("mascara=255.255.255.224", 'aria-current="true"'),
         "subRedes": ("rede=10.0.0.0/24&prefixo=26", "10.0.0.192/26"),
@@ -135,13 +135,13 @@ def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
     criar_usuario(db, "ana@x.com")
     entrar(client, "ana@x.com")
     casos = {
-        "mac": ("macs=00:11:22:33:44:55", "0011.2233.4455"),
+        "mac": ("macs=00:11:22:33:44:55", "00-11-22-33-44-55"),
         "optico": (
             "tx=3&km=2&atenuacao=0,35&splitter1=1x16&conectores=2&perdaConector=0,5",
             "-12.40 dBm",
         ),
         "dbm": ("valor=-30&unidade=dbm", "Sinal ruim"),
-        "mtu": ("mtu=1500&pppoe=1", "ping -M do -s 1464 8.8.8.8"),
+        "mtu": ("mtu=1500&pppoe=1&tunel=gre", "PPPoE (−8), GRE (−24)"),
     }
     for tool, (query, esperado) in casos.items():
         r = client.get(f"{URL}?f={tool}&{query}")
@@ -240,3 +240,37 @@ def test_consultas_dns_e_testes_por_post(
     monkeypatch.setitem(tools.PROBES, "http", ("url", http))
     r = client.post(URL + "/testar", data={**dados, "f": "http", "url": "exemplo.com.br"})
     assert "nginx" in r.text and "Let&#39;s Encrypt" in r.text and "Vale por mais" in r.text
+
+
+def test_whois_e_bgp_na_tela(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+
+    async def whois(p: Mapping[str, str]) -> registry.Rdap:
+        contato = registry.Contact(["abuse"], "Abuso", ["abuse@x.com.br"], [])
+        return registry.Rdap(
+            "ip",
+            "177.10.20.30",
+            name="PROVEDOR-X",
+            facts=[("pais", "BR")],
+            contacts=[contato],
+            events=[("registration", datetime(2013, 12, 2, tzinfo=UTC))],
+            source="rdap.registro.br",
+            raw="{}",
+        )
+
+    async def bgp(p: Mapping[str, str]) -> registry.Routing:
+        origem = registry.Origin("263432", "PROVEDOR X", "invalid")
+        return registry.Routing("ip", "177.10.20.30", "177.10.20.0/24", [origem], 290, 300)
+
+    monkeypatch.setitem(tools.LOOKUPS, "whois", ("recurso", whois))
+    monkeypatch.setitem(tools.LOOKUPS, "bgp", ("recurso", bgp))
+    r = client.get(URL + "?f=whois&recurso=177.10.20.30")
+    assert "PROVEDOR-X" in r.text and "abuse@x.com.br" in r.text and "Abuso" in r.text
+    assert "Registrado em" in r.text and "Pelo rdap.registro.br" in r.text
+    r = client.get(URL + "?f=bgp&recurso=177.10.20.30")
+    assert "177.10.20.0/24" in r.text and "290 de 300 coletores" in r.text
+    assert "AS263432 · PROVEDOR X" in r.text
+    assert "RPKI AS263432: inválido" in r.text

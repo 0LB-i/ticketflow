@@ -19,9 +19,9 @@
   </h2>
   {%- if m.local %}<p class="text-sm text-muted">{{ t("ferramentas.mac.localDica") }}</p>{% endif %}
   {%- if m.formats %}
-  {%- set rows = [] %}
-  {%- for key, value in m.formats %}{% set rows = rows + [(t("ferramentas.mac.formatos." ~ key), value)] %}{% endfor %}
-  {{ facts(rows + [(t("ferramentas.mac.linkLocal"), m.link_local)]) }}
+  {%- set ns = namespace(rows=[]) %}
+  {%- for key, value in m.formats %}{% set ns.rows = ns.rows + [(t("ferramentas.mac.formatos." ~ key), value)] %}{% endfor %}
+  {{ facts(ns.rows + [(t("ferramentas.mac.linkLocal"), m.link_local)]) }}
   {%- endif %}
 </section>
 {%- endfor %}
