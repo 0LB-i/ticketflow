@@ -1,8 +1,9 @@
-{#- Calculadora IP: a versão escolhida no campo (ipcalc.ipv4 ou ipcalc.ipv6). -#}
+{#- Calculadora IP: a versão escolhida no campo (ipcalc.ipv4 ou ipcalc.ipv6) ou, no Automático,
+    a do endereço digitado. -#}
 {% from "tools/_macros.html" import choice, facts, kind_badge, result_box, text, tool_form with context %}
 {% call tool_form("calculadora") %}
 <div class="grid gap-4 sm:grid-cols-[10rem_1fr]">
-  {{ choice("versao", t("ferramentas.calculadora.versao"), [("4", "IPv4"), ("6", "IPv6")], "4") }}
+  {{ choice("versao", t("ferramentas.calculadora.versao"), [("", t("ferramentas.rede.automatico")), ("4", "IPv4"), ("6", "IPv6")], "") }}
   {{ text("ip", t("ferramentas.calculadora.campo"), "192.168.10.37/26  ·  2804:abcd:1234::1/56", t("ferramentas.calculadora.dica"), autofocus=True) }}
 </div>
 {% endcall %}

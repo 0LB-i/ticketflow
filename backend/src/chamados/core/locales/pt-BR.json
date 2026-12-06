@@ -1461,7 +1461,8 @@
       "apagar": "Apagar",
       "salvo": "Link salvo.",
       "apagado": "Link apagado.",
-      "nomeDoLink": "Nome"
+      "nomeDoLink": "Nome",
+      "palavras": "sites favoritos atalhos endereços"
     },
     "calcular": "Calcular",
     "listaDica": "Um por linha (ou separados por vírgula).",
@@ -1546,13 +1547,15 @@
       "expandido": "Forma expandida",
       "blocos": "Blocos /{tamanho}",
       "macEui64": "MAC (EUI-64)",
-      "ipv4Mapeado": "IPv4 dentro do endereço"
+      "ipv4Mapeado": "IPv4 dentro do endereço",
+      "palavras": "ipv4 ipv6 cidr máscara rede broadcast hosts wildcard binário eui-64"
     },
     "tipoIp": {
       "nome": "Tipo do IP",
       "campo": "Endereços",
       "tipo": "Tipo",
-      "invalido": "Inválido"
+      "invalido": "Inválido",
+      "palavras": "privado público cgnat bogon reservado link-local classificar"
     },
     "mascara": {
       "nome": "Conversor de máscara",
@@ -1564,7 +1567,8 @@
         "wildcard": "Wildcard",
         "total": "Endereços",
         "hosts": "Hosts"
-      }
+      },
+      "palavras": "wildcard prefixo cidr netmask tabela"
     },
     "subRedes": {
       "nome": "Sub-redes",
@@ -1581,7 +1585,8 @@
         "iguais": "Partes iguais",
         "hosts": "Por hosts (VLSM)",
         "delegacao": "Delegação por cliente"
-      }
+      },
+      "palavras": "dividir divisor vlsm sub-rede delegação ipv6 pd prefix delegation /56 /64 cliente"
     },
     "pertence": {
       "nome": "IP no bloco e sumarização",
@@ -1592,7 +1597,8 @@
       "noBloco": "Está em",
       "nenhum": "Em nenhum",
       "sumarizacao": "Sumarização",
-      "sumarizacaoDica": "{antes} bloco(s) viram {depois} prefixo(s)."
+      "sumarizacaoDica": "{antes} bloco(s) viram {depois} prefixo(s).",
+      "palavras": "contém bloco pertence sumarizar sumarização agregar juntar"
     },
     "delegacao": {
       "tamanho": "Tamanho de cada delegação",
@@ -1612,7 +1618,8 @@
       "dica": "Um por linha: 10.0.0.0/29, 192.168.0.10-20 ou 172.16.0.1-172.16.0.5.",
       "todos": "Incluir o endereço de rede e o broadcast",
       "resumo": "{n} endereços.",
-      "cortada": "A lista parou em {n}."
+      "cortada": "A lista parou em {n}.",
+      "palavras": "lista range expandir intervalo endereços"
     },
     "sinal": {
       "bom": "Sinal bom",
@@ -1638,7 +1645,8 @@
         "cisco": "Cisco",
         "huawei": "Huawei",
         "semSeparador": "Sem separador"
-      }
+      },
+      "palavras": "fabricante oui vendor eui-64 formato aleatório"
     },
     "optico": {
       "nome": "Sinal óptico",
@@ -1668,7 +1676,8 @@
       "modos": {
         "orcamento": "Orçamento",
         "converter": "dBm ↔ mW"
-      }
+      },
+      "palavras": "dbm mw µw gpon onu olt splitter atenuação fibra potência sinal orçamento"
     },
     "dbm": {
       "valor": "Potência",
@@ -1699,7 +1708,8 @@
         "l2tp": "L2TP",
         "wireguard4": "WireGuard sobre IPv4",
         "wireguard6": "WireGuard sobre IPv6"
-      }
+      },
+      "palavras": "mss pppoe vlan qinq mpls túnel gre wireguard fragmentação"
     },
     "rede": {
       "alvo": "Endereço ou nome",
@@ -1717,7 +1727,8 @@
       "parado": "Parado."
     },
     "rota": {
-      "nome": "Ping, traceroute e MTR"
+      "nome": "Ping, traceroute e MTR",
+      "palavras": "ping tracert traceroute mtr pathping latência perda pacote rota salto"
     },
     "ping": {
       "nome": "Ping",
@@ -1765,7 +1776,8 @@
       "modos": {
         "um": "Num resolvedor",
         "comparar": "Comparar resolvedores"
-      }
+      },
+      "palavras": "nslookup dig resolvedor registro a aaaa mx txt ns ptr reverso propagação comparar"
     },
     "resolvedores": {
       "extras": "Seus resolvedores (opcional)",
@@ -1849,7 +1861,8 @@
           "5060": "SIP",
           "51820": "WireGuard"
         }
-      }
+      },
+      "palavras": "port scan tcp udp sctp telnet ssh winbox http https smtp snmp ntp banner aberta"
     },
     "http": {
       "nome": "Teste HTTP(S)",
@@ -1873,7 +1886,8 @@
         "falha": "Falhou",
         "redirecionamentos": "Redirecionamentos demais",
         "redirecionamentoBloqueado": "O redirecionamento vai para um endereço que não se testa daqui (ou que não existe)"
-      }
+      },
+      "palavras": "https site url certificado ssl tls redirecionamento código status"
     },
     "rbl": {
       "nome": "Listas negras (RBL)",
@@ -1891,7 +1905,8 @@
         "recusado": "Não consultou",
         "falha": "Sem resposta"
       },
-      "semResposta": "Sem resposta de {n}"
+      "semResposta": "Sem resposta de {n}",
+      "palavras": "blacklist lista negra spam spamhaus email e-mail bloqueio dnsbl"
     },
     "whois": {
       "nome": "WHOIS e BGP",
@@ -1939,7 +1954,8 @@
       "modos": {
         "registro": "Registro (WHOIS)",
         "bgp": "Roteamento (BGP)"
-      }
+      },
+      "palavras": "rdap asn as dono titular abuso contato bgp prefixo rpki roteamento registro.br lacnic blocos"
     },
     "bgp": {
       "recurso": "IP, bloco ou ASN",
@@ -1962,6 +1978,7 @@
         "unknown": "sem ROA"
       }
     },
-    "modo": "O que fazer"
+    "modo": "O que fazer",
+    "nenhumaFerramenta": "Nenhuma ferramenta encontrada."
   }
 }

@@ -1461,7 +1461,8 @@
       "apagar": "Delete",
       "salvo": "Link saved.",
       "apagado": "Link deleted.",
-      "nomeDoLink": "Name"
+      "nomeDoLink": "Name",
+      "palavras": "sites bookmarks shortcuts"
     },
     "calcular": "Calculate",
     "listaDica": "One per line (or comma separated).",
@@ -1546,13 +1547,15 @@
       "expandido": "Expanded form",
       "blocos": "/{tamanho} blocks",
       "macEui64": "MAC (EUI-64)",
-      "ipv4Mapeado": "IPv4 inside the address"
+      "ipv4Mapeado": "IPv4 inside the address",
+      "palavras": "ipv4 ipv6 cidr mask network broadcast hosts wildcard binary eui-64"
     },
     "tipoIp": {
       "nome": "IP type",
       "campo": "Addresses",
       "tipo": "Type",
-      "invalido": "Invalid"
+      "invalido": "Invalid",
+      "palavras": "private public cgnat bogon reserved link-local classify"
     },
     "mascara": {
       "nome": "Mask converter",
@@ -1564,7 +1567,8 @@
         "wildcard": "Wildcard",
         "total": "Addresses",
         "hosts": "Hosts"
-      }
+      },
+      "palavras": "wildcard prefix cidr netmask table"
     },
     "subRedes": {
       "nome": "Subnets",
@@ -1581,7 +1585,8 @@
         "iguais": "Equal parts",
         "hosts": "By hosts (VLSM)",
         "delegacao": "Per-customer delegation"
-      }
+      },
+      "palavras": "split splitter vlsm subnet delegation ipv6 pd prefix delegation /56 /64 customer"
     },
     "pertence": {
       "nome": "IP in block and summarization",
@@ -1592,7 +1597,8 @@
       "noBloco": "In",
       "nenhum": "In none",
       "sumarizacao": "Summarization",
-      "sumarizacaoDica": "{antes} block(s) become {depois} prefix(es)."
+      "sumarizacaoDica": "{antes} block(s) become {depois} prefix(es).",
+      "palavras": "contains block belongs summarize summarization aggregate merge"
     },
     "delegacao": {
       "tamanho": "Size of each delegation",
@@ -1612,7 +1618,8 @@
       "dica": "One per line: 10.0.0.0/29, 192.168.0.10-20 or 172.16.0.1-172.16.0.5.",
       "todos": "Include the network and broadcast addresses",
       "resumo": "{n} addresses.",
-      "cortada": "The list stopped at {n}."
+      "cortada": "The list stopped at {n}.",
+      "palavras": "list range expand interval addresses"
     },
     "sinal": {
       "bom": "Good signal",
@@ -1638,7 +1645,8 @@
         "cisco": "Cisco",
         "huawei": "Huawei",
         "semSeparador": "No separator"
-      }
+      },
+      "palavras": "vendor manufacturer oui eui-64 format random"
     },
     "optico": {
       "nome": "Optical signal",
@@ -1668,7 +1676,8 @@
       "modos": {
         "orcamento": "Budget",
         "converter": "dBm ↔ mW"
-      }
+      },
+      "palavras": "dbm mw µw gpon onu olt splitter attenuation fiber power signal budget"
     },
     "dbm": {
       "valor": "Power",
@@ -1699,7 +1708,8 @@
         "l2tp": "L2TP",
         "wireguard4": "WireGuard over IPv4",
         "wireguard6": "WireGuard over IPv6"
-      }
+      },
+      "palavras": "mss pppoe vlan qinq mpls tunnel gre wireguard fragmentation"
     },
     "rede": {
       "alvo": "Address or name",
@@ -1717,7 +1727,8 @@
       "parado": "Stopped."
     },
     "rota": {
-      "nome": "Ping, traceroute and MTR"
+      "nome": "Ping, traceroute and MTR",
+      "palavras": "ping tracert traceroute mtr pathping latency loss packet route hop"
     },
     "ping": {
       "nome": "Ping",
@@ -1765,7 +1776,8 @@
       "modos": {
         "um": "On one resolver",
         "comparar": "Compare resolvers"
-      }
+      },
+      "palavras": "nslookup dig resolver record a aaaa mx txt ns ptr reverse propagation compare"
     },
     "resolvedores": {
       "extras": "Your resolvers (optional)",
@@ -1849,7 +1861,8 @@
           "5060": "SIP",
           "51820": "WireGuard"
         }
-      }
+      },
+      "palavras": "port scan tcp udp sctp telnet ssh winbox http https smtp snmp ntp banner open"
     },
     "http": {
       "nome": "HTTP(S) check",
@@ -1873,7 +1886,8 @@
         "falha": "Failed",
         "redirecionamentos": "Too many redirects",
         "redirecionamentoBloqueado": "The redirect goes to an address that cannot be tested from here (or does not exist)"
-      }
+      },
+      "palavras": "https site url certificate ssl tls redirect code status"
     },
     "rbl": {
       "nome": "Blacklists (RBL)",
@@ -1891,7 +1905,8 @@
         "recusado": "Not checked",
         "falha": "No reply"
       },
-      "semResposta": "No reply from {n}"
+      "semResposta": "No reply from {n}",
+      "palavras": "blacklist blocklist spam spamhaus email block dnsbl"
     },
     "whois": {
       "nome": "WHOIS and BGP",
@@ -1939,7 +1954,8 @@
       "modos": {
         "registro": "Registry (WHOIS)",
         "bgp": "Routing (BGP)"
-      }
+      },
+      "palavras": "rdap asn as owner holder abuse contact bgp prefix rpki routing lacnic blocks"
     },
     "bgp": {
       "recurso": "IP, block or ASN",
@@ -1962,6 +1978,7 @@
         "unknown": "no ROA"
       }
     },
-    "modo": "What to do"
+    "modo": "What to do",
+    "nenhumaFerramenta": "No tool found."
   }
 }

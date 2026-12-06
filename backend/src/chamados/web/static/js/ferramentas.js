@@ -86,3 +86,35 @@ function avisarErro(e) {
 }
 document.addEventListener('htmx:responseError', avisarErro)
 document.addEventListener('htmx:sendError', avisarErro)
+
+// Filtro da lista de ferramentas: pelo nome e pelas palavras-chave (data-palavras: "vlsm" acha as
+// Sub-redes), sem diferença de acentos. Os grupos sem nenhuma somem; sem nenhuma, o aviso. Enter
+// abre a primeira que sobrou.
+const semAcentosFerramentas = (texto) =>
+  texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+
+function ferramentasVisiveis() {
+  return [...document.querySelectorAll('[data-ferramenta]')].filter((item) => !item.hidden)
+}
+
+document.addEventListener('input', (e) => {
+  const campo = e.target.closest?.('[data-filtra-ferramentas]')
+  if (!campo) return
+  const termos = semAcentosFerramentas(campo.value).split(/\s+/).filter(Boolean)
+  for (const item of document.querySelectorAll('[data-ferramenta]')) {
+    const texto = semAcentosFerramentas(`${item.textContent} ${item.dataset.palavras}`)
+    item.hidden = !termos.every((termo) => texto.includes(termo))
+  }
+  for (const grupo of document.querySelectorAll('[data-grupo]')) {
+    grupo.hidden = !grupo.querySelector('[data-ferramenta]:not([hidden])')
+  }
+  const vazio = document.querySelector('[data-sem-ferramentas]')
+  if (vazio) vazio.hidden = ferramentasVisiveis().length > 0
+})
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || !e.target.matches?.('[data-filtra-ferramentas]')) return
+  e.preventDefault()
+  const primeira = ferramentasVisiveis()[0]
+  if (primeira) location.href = primeira.href
+})

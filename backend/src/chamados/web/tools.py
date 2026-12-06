@@ -89,7 +89,12 @@ def _given(p: Params, key: str) -> str:
 CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
     "calculadora": (
         "ip",
-        lambda p: ipcalc.ipv6(p["ip"]) if p["versao"] == "6" else ipcalc.ipv4(p["ip"]),
+        lambda p: (
+            ipcalc.ipv6(p["ip"])
+            # Automático (sem versão): pelo que foi digitado; o IPv6 tem ":".
+            if p["versao"] == "6" or (p["versao"] not in ("4", "6") and ":" in p["ip"])
+            else ipcalc.ipv4(p["ip"])
+        ),
     ),
     "tipoIp": ("ips", lambda p: ipcalc.classify_many(p["ips"])),
     "mascara": ("mascara", lambda p: ipcalc.parse_mask(p["mascara"])),
@@ -164,13 +169,23 @@ PROBES: dict[str, AsyncTool] = {
 
 # Os modos cujo campo principal é outro (o converter dBm não tem a potência da OLT).
 MAIN_BY_MODE = {("optico", "converter"): "valor"}
+# Os campos que também precisam estar preenchidos para calcular, por modo (o primeiro modo vale
+# sem nada na URL): enquanto um deles está vazio, nem resultado nem erro, em vez de "Use um
+# prefixo de 0 a 32" antes de a pessoa chegar ao campo.
+NEEDS_BY_MODE = {
+    ("subRedes", ""): ("prefixo",),
+    ("subRedes", "iguais"): ("prefixo",),
+    ("subRedes", "hosts"): ("hosts",),
+}
 
 
 async def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, Any]:
     """O resultado da ferramenta ou o erro traduzido; sem o campo principal, nenhum dos dois."""
     main, calculate = CALCULATORS.get(tool) or LOOKUPS.get(tool) or PROBES[tool]
-    main = MAIN_BY_MODE.get((tool, params.get("modo", "")), main)
-    if not params.get(main, "").strip():
+    mode = params.get("modo", "")
+    main = MAIN_BY_MODE.get((tool, mode), main)
+    needed = (main, *NEEDS_BY_MODE.get((tool, mode), ()))
+    if not all(params.get(name, "").strip() for name in needed):
         return {}
     try:
         result = calculate(defaultdict(str, params))

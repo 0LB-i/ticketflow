@@ -1,5 +1,6 @@
-{#- Ferramentas (web/tools.py): à esquerda, as ferramentas por grupo, com o filtro; à direita, a
-    escolhida (`tool`), cada uma no seu tools/_<id>.html. -#}
+{#- Ferramentas (web/tools.py): à esquerda, as ferramentas por grupo, com o filtro (pelo nome e
+    pelas palavras-chave, ferramentas.<id>.palavras; Enter abre a primeira que sobrou: static/js/
+    ferramentas.js); à direita, a escolhida (`tool`), cada uma no seu tools/_<id>.html. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
 
@@ -13,17 +14,18 @@
     <label class="relative">
       <span class="sr-only">{{ t("ferramentas.filtrar") }}</span>
       {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
-      <input type="search" data-filtra-lista="#lista-ferramentas" placeholder="{{ t('ferramentas.filtrar') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+      <input type="search" data-filtra-ferramentas placeholder="{{ t('ferramentas.filtrar') }}" autocomplete="off" class="h-9 w-full rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
     </label>
     <div id="lista-ferramentas" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-2 shadow-md">
       {%- for group, items in groups %}
-      <div class="flex flex-col gap-0.5">
+      <div data-grupo class="flex flex-col gap-0.5">
         <p class="px-2 pt-1 pb-1 text-xs font-semibold text-muted uppercase">{{ t("ferramentas.grupos." ~ group) }}</p>
         {%- for item in items %}
-        <a href="/ferramentas?f={{ item }}" data-filtravel data-pre-carrega{% if item == tool %} aria-current="page"{% endif %} class="rounded-md px-2 py-1.5 {{ 'bg-primary-subtle font-medium text-primary' if item == tool else 'text-fg hover:bg-surface-raised' }}">{{ t("ferramentas." ~ item ~ ".nome") }}</a>
+        <a href="/ferramentas?f={{ item }}" data-ferramenta data-palavras="{{ t('ferramentas.' ~ item ~ '.palavras') }}" data-pre-carrega{% if item == tool %} aria-current="page"{% endif %} class="rounded-md px-2 py-1.5 {{ 'bg-primary-subtle font-medium text-primary' if item == tool else 'text-fg hover:bg-surface-raised' }}">{{ t("ferramentas." ~ item ~ ".nome") }}</a>
         {%- endfor %}
       </div>
       {%- endfor %}
+      <p data-sem-ferramentas hidden class="px-2 py-1 text-muted">{{ t("ferramentas.nenhumaFerramenta") }}</p>
     </div>
   </nav>
 

@@ -37,6 +37,8 @@ def test_tela_aberta_a_todos_menos_ao_cliente(client: TestClient, db: Session) -
     r = client.get(URL)
     assert r.status_code == 200
     assert 'href="/ferramentas"' in r.text  # o item do menu
+    # O filtro da lista procura também pelas palavras-chave de cada ferramenta.
+    assert 'data-palavras="dividir divisor vlsm' in r.text and "data-sem-ferramentas" in r.text
     assert "Ferramentas" in r.text and "Meus links" in r.text
     # Ferramenta desconhecida: abre a primeira.
     assert client.get(URL + "?f=nada").status_code == 200
@@ -133,6 +135,14 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     for tool, (query, esperado) in casos.items():
         r = client.get(f"{URL}?f={tool}&{query}")
         assert r.status_code == 200 and esperado in r.text, tool
+    # Sem versão (Automático), pelo endereço digitado.
+    assert "Blocos /64" in client.get(URL + "?f=calculadora&ip=2804:abcd::1/56").text
+    assert "192.168.10.63" in client.get(URL + "?f=calculadora&ip=192.168.10.37/26").text
+    # Com o campo do modo ainda vazio, nem resultado nem erro.
+    r = client.get(URL + "?f=subRedes&modo=iguais&rede=10.0.0.0/24&prefixo=")
+    assert 'role="alert"' not in r.text and "10.0.0.0/26" not in r.text
+    r = client.get(URL + "?f=subRedes&modo=hosts&rede=10.0.0.0/24")
+    assert 'role="alert"' not in r.text
     # A versão errada para o endereço, e os endereços de quando eram duas calculadoras.
     r = client.get(URL + "?f=calculadora&versao=4&ip=2804::1/64")
     assert "Use um endereço IPv4." in r.text
