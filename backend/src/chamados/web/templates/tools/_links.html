@@ -76,7 +76,7 @@
     {%- if error %}
     {{ alert(error) }}
     {%- endif %}
-    {{ field("title", t("ferramentas.links.nome"), value=form.title or "", required=True, maxlength="80", autofocus=True) }}
+    {{ field("title", t("ferramentas.links.nomeDoLink"), value=form.title or "", required=True, maxlength="80", autofocus=True) }}
     {{ field("url", t("ferramentas.links.endereco"), value=form.url or "", required=True, maxlength="2048", placeholder="https://") }}
     {{ field("category", t("ferramentas.links.categoria"), value=form.category or "", hint=t("ferramentas.links.categoriaDica"), maxlength="40", list="categorias-links", autocomplete="off") }}
     <datalist id="categorias-links">

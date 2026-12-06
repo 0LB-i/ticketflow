@@ -1442,7 +1442,7 @@
       "atendimento": "Support"
     },
     "links": {
-      "nome": "Name",
+      "nome": "Links",
       "descricao": "Description",
       "filtrar": "Search links",
       "novo": "New link",
@@ -1460,7 +1460,8 @@
       "categoriaDica": "Links in the same category stay together.",
       "apagar": "Delete",
       "salvo": "Link saved.",
-      "apagado": "Link deleted."
+      "apagado": "Link deleted.",
+      "nomeDoLink": "Name"
     },
     "calcular": "Calculate",
     "listaDica": "One per line (or comma separated).",

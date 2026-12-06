@@ -1442,7 +1442,7 @@
       "atendimento": "Atendimento"
     },
     "links": {
-      "nome": "Nome",
+      "nome": "Links",
       "descricao": "Descrição",
       "filtrar": "Buscar link",
       "novo": "Novo link",
@@ -1460,7 +1460,8 @@
       "categoriaDica": "Os links da mesma categoria ficam juntos.",
       "apagar": "Apagar",
       "salvo": "Link salvo.",
-      "apagado": "Link apagado."
+      "apagado": "Link apagado.",
+      "nomeDoLink": "Nome"
     },
     "calcular": "Calcular",
     "listaDica": "Um por linha (ou separados por vírgula).",
