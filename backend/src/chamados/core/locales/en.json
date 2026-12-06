@@ -1781,7 +1781,7 @@
     },
     "porta": {
       "nome": "Port check",
-      "descricao": "Whether an address's TCP ports are open, closed or not replying.",
+      "descricao": "Whether an address's TCP or UDP ports are open, closed or not replying.",
       "testar": "Test",
       "portas": "Ports",
       "portasDica": "Up to 10, comma separated.",
@@ -1789,9 +1789,12 @@
       "status": {
         "aberta": "Open",
         "fechada": "Closed",
-        "semResposta": "No reply"
+        "semResposta": "No reply",
+        "abertaOuFiltrada": "Open or filtered"
       },
-      "legenda": "Closed: the device refused. No reply: a firewall dropped it or the address is down."
+      "legenda": "Closed: the device refused. No reply: a firewall dropped it or the address is down.",
+      "ambos": "TCP and UDP",
+      "legendaUdp": "UDP has no connection: the port is open when the service replies (DNS, NTP and SNMP get a real request) and closed when the device says so. If silent, it may be open (the service ignored the request) or filtered by a firewall."
     },
     "http": {
       "nome": "HTTP(S) check",

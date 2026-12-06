@@ -1,5 +1,5 @@
-"""Testes que abrem conexão a partir do servidor: portas TCP e um endereço HTTP(S) (o código, os
-redirecionamentos, o tempo e o certificado). O alvo passa pelas mesmas regras do ping
+"""Testes que abrem conexão a partir do servidor: portas TCP e UDP e um endereço HTTP(S) (o
+código, os redirecionamentos, o tempo e o certificado). O alvo passa pelas mesmas regras do ping
 (`network.resolve`): nada de loopback e afins, a cada redirecionamento também."""
 
 import asyncio
@@ -8,8 +8,10 @@ import ssl
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
+import dns.message
 import httpx2
 
 from chamados.modules.tools.ipcalc import IP, ToolError
@@ -20,8 +22,9 @@ HTTP_TIMEOUT = 10.0
 MAX_PORTS = 10
 MAX_REDIRECTS = 10
 USER_AGENT = "TicketFlow-Ferramentas/1.0"
-# Nomes das portas que o suporte mais testa (a tela mostra ao lado do número).
-KNOWN_PORTS = {
+PROTOCOLS = ("tcp", "udp", "ambos")
+# Nomes das portas que o suporte mais testa, por protocolo (a tela mostra ao lado do número).
+KNOWN_TCP = {
     21: "FTP",
     22: "SSH",
     23: "Telnet",
@@ -42,6 +45,32 @@ KNOWN_PORTS = {
     8728: "API MikroTik",
     8729: "API MikroTik (TLS)",
 }
+KNOWN_UDP = {
+    53: "DNS",
+    67: "DHCP",
+    69: "TFTP",
+    123: "NTP",
+    161: "SNMP",
+    500: "IPsec (IKE)",
+    514: "Syslog",
+    1194: "OpenVPN",
+    1701: "L2TP",
+    1812: "RADIUS",
+    1813: "RADIUS (contabilidade)",
+    3799: "RADIUS (CoA)",
+    4500: "IPsec (NAT-T)",
+    5060: "SIP",
+    51820: "WireGuard",
+}
+# O que mandar a uma porta UDP para o serviço responder (sem resposta, não dá para saber se está
+# aberta): uma consulta DNS, um pedido NTP e um GET do SNMP v2c (sysDescr, comunidade public).
+UDP_PROBES = {
+    53: dns.message.make_query(".", "NS").to_wire(),
+    123: b"\x1b" + bytes(47),
+    161: bytes.fromhex(
+        "302902010104067075626c6963a01c020400000001020100020100300e300c06082b060102010101000500"
+    ),
+}
 
 
 # --- portas ------------------------------------------------------------------------------------
@@ -50,7 +79,8 @@ KNOWN_PORTS = {
 @dataclass(frozen=True)
 class PortResult:
     port: int
-    status: str  # aberta, fechada, sem resposta (ferramentas.porta.status.<status>)
+    protocol: str  # tcp ou udp
+    status: str  # aberta, fechada, semResposta, abertaOuFiltrada (ferramentas.porta.status.<x>)
     ms: int
 
 
@@ -70,7 +100,7 @@ def parse_ports(text: str) -> list[int]:
     return ports
 
 
-async def _port(ip: IP, port: int) -> PortResult:
+async def _tcp(ip: IP, port: int) -> PortResult:
     start = time.monotonic()
     try:
         _, writer = await asyncio.wait_for(asyncio.open_connection(str(ip), port), PORT_TIMEOUT)
@@ -85,13 +115,63 @@ async def _port(ip: IP, port: int) -> PortResult:
         writer.close()
         with contextlib.suppress(OSError):
             await writer.wait_closed()
-    return PortResult(port, status, round((time.monotonic() - start) * 1000))
+    return PortResult(port, "tcp", status, round((time.monotonic() - start) * 1000))
 
 
-async def ports(target: str, ports_text: str, family: str = "") -> tuple[IP, str, list[PortResult]]:
-    ip, name = await resolve(target, family)
+class _Udp(asyncio.DatagramProtocol):
+    """A primeira notícia da porta: uma resposta (aberta) ou o ICMP de porta inalcançável, que o
+    Linux entrega ao socket UDP conectado como ConnectionRefusedError (fechada)."""
+
+    def __init__(self) -> None:
+        self.status: asyncio.Future[str] = asyncio.get_running_loop().create_future()
+
+    def datagram_received(self, data: bytes, addr: tuple[str | Any, int]) -> None:
+        if not self.status.done():
+            self.status.set_result("aberta")
+
+    def error_received(self, exc: Exception) -> None:
+        if not self.status.done():
+            closed = isinstance(exc, ConnectionRefusedError)
+            self.status.set_result("fechada" if closed else "abertaOuFiltrada")
+
+
+async def _udp(ip: IP, port: int) -> PortResult:
+    """Sem conexão no UDP: manda o pedido do serviço (ou um byte) duas vezes, com 1 s entre elas,
+    e espera. Calada, a porta pode estar aberta (o serviço ignorou) ou filtrada."""
+    start = time.monotonic()
+    loop = asyncio.get_running_loop()
+    try:
+        transport, protocol = await loop.create_datagram_endpoint(_Udp, remote_addr=(str(ip), port))
+    except OSError:
+        return PortResult(port, "udp", "semResposta", 0)
+    payload = UDP_PROBES.get(port, b"\x00")
+    try:
+        for attempt in range(2):
+            transport.sendto(payload)
+            wait = 1.0 if attempt == 0 else PORT_TIMEOUT - 1.0
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.shield(protocol.status), wait)
+                break
+        status = protocol.status.result() if protocol.status.done() else "abertaOuFiltrada"
+    finally:
+        transport.close()
+    return PortResult(port, "udp", status, round((time.monotonic() - start) * 1000))
+
+
+async def ports(
+    target: str, ports_text: str, protocol: str = "tcp"
+) -> tuple[IP, str, list[PortResult]]:
+    """As portas no TCP, no UDP ou nos dois (`ambos`)."""
+    ip, name = await resolve(target)
     wanted = parse_ports(ports_text)
-    return ip, name, list(await asyncio.gather(*(_port(ip, p) for p in wanted)))
+    protocol = protocol if protocol in PROTOCOLS else "tcp"
+    checks = []
+    for port in wanted:
+        if protocol in ("tcp", "ambos"):
+            checks.append(_tcp(ip, port))
+        if protocol in ("udp", "ambos"):
+            checks.append(_udp(ip, port))
+    return ip, name, list(await asyncio.gather(*checks))
 
 
 # --- HTTP --------------------------------------------------------------------------------------

@@ -175,7 +175,7 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
     if f in STREAMS or f in LOOKUPS or f in PROBES:
         context["server"] = socket.gethostname()
     if f == "porta":
-        context["known"] = probes.KNOWN_PORTS
+        context["known"] = {"tcp": probes.KNOWN_TCP, "udp": probes.KNOWN_UDP}
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS
     if f == "dns" or f == "resolvedores":

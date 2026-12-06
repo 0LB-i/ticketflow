@@ -1781,7 +1781,7 @@
     },
     "porta": {
       "nome": "Teste de porta",
-      "descricao": "Se as portas TCP de um endereço estão abertas, fechadas ou sem resposta.",
+      "descricao": "Se as portas TCP ou UDP de um endereço estão abertas, fechadas ou sem resposta.",
       "testar": "Testar",
       "portas": "Portas",
       "portasDica": "Até 10, separadas por vírgula.",
@@ -1789,9 +1789,12 @@
       "status": {
         "aberta": "Aberta",
         "fechada": "Fechada",
-        "semResposta": "Sem resposta"
+        "semResposta": "Sem resposta",
+        "abertaOuFiltrada": "Aberta ou filtrada"
       },
-      "legenda": "Fechada: o equipamento recusou. Sem resposta: um firewall descartou ou o endereço não está no ar."
+      "legenda": "Fechada: o equipamento recusou. Sem resposta: um firewall descartou ou o endereço não está no ar.",
+      "ambos": "TCP e UDP",
+      "legendaUdp": "No UDP não há conexão: a porta está aberta quando o serviço responde (DNS, NTP e SNMP recebem um pedido de verdade) e fechada quando o equipamento avisa. Calada, pode estar aberta (o serviço ignorou o pedido) ou filtrada por um firewall."
     },
     "http": {
       "nome": "Teste HTTP(S)",

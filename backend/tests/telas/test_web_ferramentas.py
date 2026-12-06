@@ -205,7 +205,7 @@ def test_consultas_dns_e_testes_por_post(
         return (
             ipaddress.ip_address("177.10.20.30"),
             p["alvo"],
-            [probes.PortResult(8291, "aberta", 9)],
+            [probes.PortResult(8291, "tcp", "aberta", 9)],
         )
 
     monkeypatch.setitem(tools.PROBES, "porta", ("alvo", portas))

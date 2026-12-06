@@ -72,7 +72,7 @@ def test_listas_negras(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_portas_e_http(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def local(target: str, family: str = "") -> tuple[ipaddress.IPv4Address, str]:
+    async def local(target: str) -> tuple[ipaddress.IPv4Address, str]:
         return ipaddress.IPv4Address("127.0.0.1"), target
 
     monkeypatch.setattr(probes, "resolve", local)
@@ -100,11 +100,44 @@ def test_portas_e_http(monkeypatch: pytest.MonkeyPatch) -> None:
         porta = servidor.sockets[0].getsockname()[1]
         async with servidor:
             _, _, portas = await probes.ports("x", f"{porta}, 1")
-            assert [(p.port, p.status) for p in portas] == [(porta, "aberta"), (1, "fechada")]
+            assert [(p.port, p.protocol, p.status) for p in portas] == [
+                (porta, "tcp", "aberta"),
+                (1, "tcp", "fechada"),
+            ]
             r = await probes.http(f"http://127.0.0.1:{porta}/velho")
             assert [(h.status, h.location) for h in r.hops] == [(301, "/novo"), (200, "")]
             assert r.server == "teste" and not r.error and r.certificate is None
 
     asyncio.run(cenario())
+
+    # UDP: o serviço que responde, a porta fechada (o ICMP de inalcançável) e a calada.
+    class Eco(asyncio.DatagramProtocol):
+        def connection_made(self, transport: asyncio.BaseTransport) -> None:
+            self.transport = transport
+
+        def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+            assert isinstance(self.transport, asyncio.DatagramTransport)
+            self.transport.sendto(data, addr)
+
+    class Mudo(asyncio.DatagramProtocol):
+        pass
+
+    async def udp() -> list[tuple[int, str]]:
+        loop = asyncio.get_running_loop()
+        eco, _ = await loop.create_datagram_endpoint(Eco, local_addr=("127.0.0.1", 0))
+        mudo, _ = await loop.create_datagram_endpoint(Mudo, local_addr=("127.0.0.1", 0))
+        aberta = eco.get_extra_info("sockname")[1]
+        calada = mudo.get_extra_info("sockname")[1]
+        monkeypatch.setattr(probes, "PORT_TIMEOUT", 1.2)
+        try:
+            _, _, portas = await probes.ports("x", f"{aberta}, 9, {calada}", "udp")
+        finally:
+            eco.close()
+            mudo.close()
+        return [(p.port, p.status) for p in portas]
+
+    portas_udp = asyncio.run(udp())
+    assert portas_udp[0][1] == "aberta" and portas_udp[1] == (9, "fechada")
+    assert portas_udp[2][1] == "abertaOuFiltrada"
     with pytest.raises(ToolError, match="urlInvalida"):
         probes.normalize_url("ftp://x")
