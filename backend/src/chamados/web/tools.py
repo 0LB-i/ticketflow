@@ -3,7 +3,9 @@ listadas à esquerda por grupo. Os campos de cada uma vão na URL (dá para guar
 link), e o resultado sai da mesma página (o HTMX troca só o `#resultado`). As regras ficam em
 `modules/tools/`. Todos os usuários logados, menos o papel Cliente (page.py)."""
 
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from itertools import groupby
 from typing import Annotated, Any
 
@@ -12,8 +14,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
-from chamados.modules.tools import links
+from chamados.modules.tools import ipcalc, links
+from chamados.modules.tools.ipcalc import ToolError
 from chamados.modules.tools.models import ToolLink
+from chamados.web.formatting import format_number
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 
 router = APIRouter()
@@ -25,6 +29,10 @@ LINKS = URL + "?f=links"
 # Os grupos do menu da tela e as ferramentas de cada um, na ordem; o nome e a descrição vêm de
 # ferramentas.<id>.nome e .descricao.
 GROUPS: list[tuple[str, list[str]]] = [
+    (
+        "ip",
+        ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
+    ),
     ("atendimento", ["links"]),
 ]
 TOOLS = {tool for _, tools in GROUPS for tool in tools}
@@ -45,6 +53,45 @@ async def _render(
     )
 
 
+type Params = Mapping[str, str]
+
+# As calculadoras: o campo que precisa estar preenchido para calcular e a conta, que recebe os
+# campos da URL (os que faltam valem "").
+CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
+    "ipv4": ("ip", lambda p: ipcalc.ipv4(p["ip"])),
+    "ipv6": ("ip", lambda p: ipcalc.ipv6(p["ip"])),
+    "tipoIp": ("ips", lambda p: ipcalc.classify_many(p["ips"])),
+    "mascara": ("mascara", lambda p: ipcalc.parse_mask(p["mascara"])),
+    "subRedes": (
+        "rede",
+        lambda p: (
+            ipcalc.vlsm(p["rede"], p["hosts"])
+            if p["hosts"].strip()
+            else ipcalc.split(p["rede"], p["prefixo"])
+        ),
+    ),
+    "pertence": ("blocos", lambda p: ipcalc.contains(p["blocos"], p["ips"])),
+    "delegacao": (
+        "prefixo",
+        lambda p: ipcalc.delegation(
+            p["prefixo"], p["tamanho"], p["inicio"] or "1", p["quantos"] or "16", p["endereco"]
+        ),
+    ),
+    "faixa": ("faixa", lambda p: ipcalc.expand(p["faixa"], hosts_only=p["todos"] != "1")),
+}
+
+
+def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, Any]:
+    """O resultado da calculadora ou o erro traduzido; sem o campo principal, nenhum dos dois."""
+    field, calculate = CALCULATORS[tool]
+    if not params.get(field, "").strip():
+        return {}
+    try:
+        return {"result": calculate(defaultdict(str, params))}
+    except ToolError as exc:
+        return {"error": page.t("ferramentas.erros." + exc.key, **exc.values)}
+
+
 @router.get(URL)
 async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLResponse:
     params = dict(page.request.query_params)
@@ -54,7 +101,14 @@ async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLRespo
         return await _render(
             page, db, f, creating=params.get("novo", ""), editing=params.get("editar", "")
         )
-    return await _render(page, db, f, params=params)
+    context: dict[str, Any] = {}
+    if f in CALCULATORS:
+        context = _calculate(page, f, params)
+    if f == "mascara":
+        context["table"] = ipcalc.mask_table()
+    return await _render(
+        page, db, f, params=params, number=partial(format_number, page.locale), **context
+    )
 
 
 # --- links -------------------------------------------------------------------------------------

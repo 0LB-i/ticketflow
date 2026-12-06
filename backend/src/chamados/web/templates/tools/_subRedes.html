@@ -1,0 +1,50 @@
+{#- Divisor de sub-redes: em partes iguais (ipcalc.split) ou, com os hosts preenchidos, pelo
+    número de hosts de cada uma (ipcalc.vlsm, só IPv4). -#}
+{% from "tools/_macros.html" import result_box, text, tool_form with context %}
+{% call tool_form("subRedes") %}
+<div class="grid gap-4 sm:grid-cols-3">
+  {{ text("rede", t("ferramentas.subRedes.rede"), "10.20.0.0/22", autofocus=True) }}
+  {{ text("prefixo", t("ferramentas.subRedes.novoPrefixo"), "/26", t("ferramentas.subRedes.novoPrefixoDica")) }}
+  {{ text("hosts", t("ferramentas.subRedes.hosts"), "120, 50, 20, 2", t("ferramentas.subRedes.hostsDica")) }}
+</div>
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+{%- set by_hosts = (params.hosts or "") | trim != "" %}
+<p class="text-muted">
+  {%- if by_hosts %}{{ t("ferramentas.subRedes.resumoHosts", n=r.count, rede=r.network) }}
+  {%- else %}{{ t("ferramentas.subRedes.resumo", n=number(r.count), rede=r.network) }}{% endif %}
+  {%- if r.count > r.subnets | length %} {{ t("ferramentas.mostrandoPrimeiros", n=r.subnets | length) }}{% endif %}
+</p>
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left text-sm">
+    <thead class="bg-surface-raised text-muted">
+      <tr>
+        <th scope="col" class="px-3 py-2 font-medium">#</th>
+        {%- if by_hosts %}<th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.subRedes.pedido") }}</th>{% endif %}
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.rede") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.primeiro") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.ultimo") }}</th>
+        {%- if r.network.version == 4 %}<th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.mascara") }}</th>{% endif %}
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.hosts") }}</th>
+      </tr>
+    </thead>
+    <tbody class="font-mono">
+      {%- for s in r.subnets %}
+      <tr class="border-t border-border">
+        <td class="px-3 py-1.5 font-sans text-muted tabular-nums">{{ loop.index }}</td>
+        {%- if by_hosts %}<td class="px-3 py-1.5 tabular-nums">{{ s.label }}</td>{% endif %}
+        <td class="px-3 py-1.5 select-all">{{ s.network }}</td>
+        <td class="px-3 py-1.5">{{ s.first }}</td>
+        <td class="px-3 py-1.5">{{ s.last }}</td>
+        {%- if r.network.version == 4 %}<td class="px-3 py-1.5">{{ s.network.netmask }}</td>{% endif %}
+        <td class="px-3 py-1.5 tabular-nums">{{ number(s.hosts) if s.hosts < 10 ** 15 else "2^" ~ (s.network.max_prefixlen - s.network.prefixlen) }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{%- if r.free %}
+<p class="text-muted">{{ t("ferramentas.subRedes.sobra") }} <span class="font-mono select-all">{{ r.free | join(", ") }}</span></p>
+{%- endif %}
+{% endcall %}

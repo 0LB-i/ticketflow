@@ -1,0 +1,16 @@
+{#- Expandir faixas e blocos na lista de endereços (ipcalc.expand). -#}
+{% from "tools/_macros.html" import copy_list, result_box, text, tool_form with context %}
+{% call tool_form("faixa") %}
+{{ text("faixa", t("ferramentas.faixa.campo"), "10.0.0.0/29\n192.168.0.10-20\n172.16.0.1-172.16.0.5", t("ferramentas.faixa.dica"), rows=5) }}
+<label class="inline-flex cursor-pointer items-center gap-2">
+  <input type="checkbox" name="todos" value="1"{% if params.todos == "1" %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+  {{ t("ferramentas.faixa.todos") }}
+</label>
+{% endcall %}
+{% call result_box() %}
+<p class="text-muted">
+  {{- t("ferramentas.faixa.resumo", n=number(result.addresses | length)) }}
+  {%- if result.truncated %} {{ t("ferramentas.faixa.cortada", n=number(result.addresses | length)) }}{% endif -%}
+</p>
+{{ copy_list("enderecos", result.addresses, 14) }}
+{% endcall %}

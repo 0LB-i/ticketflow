@@ -1,0 +1,33 @@
+{#- Conversor de máscara (ipcalc.parse_mask) e a tabela de /0 a /32, com a linha do resultado
+    marcada. -#}
+{% from "tools/_macros.html" import text, tool_form with context %}
+{% from "_ui.html" import alert with context %}
+{% call tool_form("mascara") %}
+{{ text("mascara", t("ferramentas.mascara.campo"), "255.255.255.224", t("ferramentas.mascara.dica"), autofocus=True) }}
+{% endcall %}
+<div id="resultado" aria-live="polite" class="flex flex-col gap-4">
+{%- if error %}{{ alert(error) }}{% endif %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left font-mono text-sm">
+    <thead class="bg-surface-raised font-sans text-muted">
+      <tr>
+        {%- for key in ("prefixo", "mascara", "wildcard", "total", "hosts") %}
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.mascara.colunas." ~ key) }}</th>
+        {%- endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {%- for row in table %}
+      {%- set current = result is defined and result == row.prefix %}
+      <tr class="border-t border-border {{ 'bg-primary-subtle font-semibold text-primary' if current }}"{% if current %} aria-current="true"{% endif %}>
+        <td class="px-3 py-1.5">/{{ row.prefix }}</td>
+        <td class="px-3 py-1.5">{{ row.netmask }}</td>
+        <td class="px-3 py-1.5">{{ row.wildcard }}</td>
+        <td class="px-3 py-1.5 tabular-nums">{{ number(row.total) }}</td>
+        <td class="px-3 py-1.5 tabular-nums">{{ number(row.hosts) }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+</div>

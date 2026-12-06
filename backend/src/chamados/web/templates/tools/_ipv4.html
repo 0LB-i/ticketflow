@@ -1,0 +1,26 @@
+{#- Calculadora IPv4 (ipcalc.ipv4). -#}
+{% from "tools/_macros.html" import facts, kind_badge, result_box, text, tool_form with context %}
+{% call tool_form("ipv4") %}
+{{ text("ip", t("ferramentas.ipv4.campo"), "192.168.10.37/26", t("ferramentas.ipv4.dica"), autofocus=True) }}
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+<p>{{ kind_badge(r.kind) }}</p>
+{%- if r.note %}<p class="text-muted">{{ t("ferramentas.ipv4.notas." ~ r.note) }}</p>{% endif %}
+{{ facts([
+  (t("ferramentas.ip.endereco"), r.address),
+  (t("ferramentas.ip.rede"), r.network),
+  (t("ferramentas.ip.mascara"), r.netmask ~ " (/" ~ r.network.prefixlen ~ ")"),
+  (t("ferramentas.ip.wildcard"), r.wildcard),
+  (t("ferramentas.ip.broadcast"), r.broadcast),
+  (t("ferramentas.ip.primeiro"), r.first),
+  (t("ferramentas.ip.ultimo"), r.last),
+  (t("ferramentas.ip.hosts"), number(r.hosts)),
+  (t("ferramentas.ip.total"), number(r.total)),
+  (t("ferramentas.ip.binario"), r.binary_address),
+  (t("ferramentas.ip.mascaraBinaria"), r.binary_mask),
+  (t("ferramentas.ip.hex"), r.hex),
+  (t("ferramentas.ip.decimal"), r.decimal),
+  (t("ferramentas.ip.ptr"), r.ptr),
+]) }}
+{% endcall %}

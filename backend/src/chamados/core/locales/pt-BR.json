@@ -1454,6 +1454,148 @@
       "apagar": "Apagar",
       "salvo": "Link salvo.",
       "apagado": "Link apagado."
+    },
+    "calcular": "Calcular",
+    "listaDica": "Um por linha (ou separados por vírgula).",
+    "mostrandoPrimeiros": "Mostrando as primeiras {n}.",
+    "erros": {
+      "vazio": "Preencha o campo.",
+      "ipInvalido": "Endereço IP inválido: {valor}",
+      "redeInvalida": "Endereço ou bloco inválido: {valor}",
+      "versaoErrada": "Use um endereço IPv{versao}.",
+      "mascaraInvalida": "Máscara inválida: {valor}",
+      "prefixoInvalido": "Use um prefixo de 0 a {maximo}.",
+      "prefixoMenor": "O novo prefixo precisa ser /{prefixo} ou maior.",
+      "vlsmSoIpv4": "A divisão por hosts é só para IPv4.",
+      "hostsInvalidos": "Quantidade de hosts inválida: {valor}",
+      "naoCabe": "Não cabe: faltou espaço para a sub-rede de {hosts} hosts.",
+      "faixaInvalida": "Faixa inválida: {valor}"
+    },
+    "tipos": {
+      "publico": "Público",
+      "privado": "Privado",
+      "cgnat": "CGNAT",
+      "loopback": "Loopback",
+      "linkLocal": "Link-local",
+      "multicast": "Multicast",
+      "documentacao": "Documentação",
+      "reservado": "Reservado",
+      "estaRede": "Esta rede",
+      "broadcast": "Broadcast",
+      "benchmark": "Testes de desempenho",
+      "ietf": "IETF",
+      "naoEspecificado": "Não especificado",
+      "mapeado": "IPv4 mapeado",
+      "nat64": "NAT64",
+      "descarte": "Descarte",
+      "teredo": "Teredo",
+      "6to4": "6to4",
+      "ula": "Local único (ULA)"
+    },
+    "ip": {
+      "endereco": "Endereço",
+      "rede": "Rede",
+      "mascara": "Máscara",
+      "wildcard": "Wildcard",
+      "broadcast": "Broadcast",
+      "primeiro": "Primeiro utilizável",
+      "ultimo": "Último utilizável",
+      "hosts": "Hosts utilizáveis",
+      "total": "Total de endereços",
+      "binario": "Endereço em binário",
+      "mascaraBinaria": "Máscara em binário",
+      "hex": "Hexadecimal",
+      "decimal": "Decimal",
+      "ptr": "Reverso (PTR)"
+    },
+    "ipv4": {
+      "nome": "Calculadora IPv4",
+      "descricao": "Rede, máscara, wildcard, broadcast, faixa de hosts e o tipo do endereço.",
+      "campo": "Endereço e máscara",
+      "dica": "Ex.: 192.168.10.37/26 ou 192.168.10.37 255.255.255.192. Sem a máscara, vale /32.",
+      "notas": {
+        "p31": "/31: enlace ponto a ponto (RFC 3021), os dois endereços são utilizáveis.",
+        "p32": "/32: um endereço só (loopback, IP fixo do PPPoE)."
+      }
+    },
+    "ipv6": {
+      "nome": "Calculadora IPv6",
+      "descricao": "Forma expandida, faixa do prefixo, quantos /48, /56 e /64 cabem e o MAC de um endereço EUI-64.",
+      "campo": "Endereço e prefixo",
+      "dica": "Ex.: 2804:abcd:1234::1/56. Sem o prefixo, vale /128.",
+      "expandido": "Forma expandida",
+      "blocos": "Blocos /{tamanho}",
+      "macEui64": "MAC (EUI-64)",
+      "ipv4Mapeado": "IPv4 dentro do endereço"
+    },
+    "tipoIp": {
+      "nome": "Tipo do IP",
+      "descricao": "Se cada endereço é público, privado, CGNAT, link-local, de documentação…",
+      "campo": "Endereços",
+      "tipo": "Tipo",
+      "invalido": "Inválido"
+    },
+    "mascara": {
+      "nome": "Conversor de máscara",
+      "descricao": "Prefixo, máscara e wildcard, com a tabela de /0 a /32.",
+      "campo": "Máscara, prefixo ou wildcard",
+      "dica": "Ex.: /27, 27, 255.255.255.224 ou 0.0.0.31.",
+      "colunas": {
+        "prefixo": "Prefixo",
+        "mascara": "Máscara",
+        "wildcard": "Wildcard",
+        "total": "Endereços",
+        "hosts": "Hosts"
+      }
+    },
+    "subRedes": {
+      "nome": "Divisor de sub-redes",
+      "descricao": "Divide um bloco em partes iguais ou do tamanho de cada sub-rede (VLSM).",
+      "rede": "Bloco",
+      "novoPrefixo": "Novo prefixo",
+      "novoPrefixoDica": "Partes iguais deste tamanho.",
+      "hosts": "Ou: hosts de cada sub-rede",
+      "hostsDica": "Preenchido, divide pelo tamanho de cada uma (VLSM, IPv4).",
+      "resumo": "{n} sub-redes em {rede}.",
+      "resumoHosts": "{n} sub-redes em {rede}, da maior para a menor.",
+      "pedido": "Hosts pedidos",
+      "sobra": "Sobrou:"
+    },
+    "pertence": {
+      "nome": "IP no bloco e sumarização",
+      "descricao": "Em qual bloco está cada IP e os blocos juntados no menor número de prefixos.",
+      "blocos": "Blocos",
+      "ips": "IPs (opcional)",
+      "ipsDica": "Para saber em qual bloco cada um está.",
+      "invalidos": "Ignorados (inválidos): {lista}",
+      "noBloco": "Está em",
+      "nenhum": "Em nenhum",
+      "sumarizacao": "Sumarização",
+      "sumarizacaoDica": "{antes} bloco(s) viram {depois} prefixo(s)."
+    },
+    "delegacao": {
+      "nome": "Delegação IPv6",
+      "descricao": "Os prefixos delegados a cada cliente dentro do bloco, e de qual cliente é um endereço.",
+      "prefixo": "Bloco",
+      "tamanho": "Tamanho de cada delegação",
+      "inicio": "A partir do nº",
+      "quantos": "Quantas mostrar",
+      "endereco": "Procurar endereço (opcional)",
+      "enderecoDica": "Mostra de qual delegação (nº) ele é.",
+      "resumo": "{n} delegações /{tamanho} em {rede}.",
+      "fora": "O endereço procurado não está no bloco.",
+      "achou": "O endereço é da delegação nº {n}: {bloco}",
+      "numero": "Nº",
+      "bloco": "Prefixo delegado"
+    },
+    "faixa": {
+      "nome": "Expandir faixa",
+      "descricao": "Transforma blocos e faixas na lista dos endereços, para copiar.",
+      "campo": "Blocos e faixas",
+      "dica": "Um por linha: 10.0.0.0/29, 192.168.0.10-20 ou 172.16.0.1-172.16.0.5.",
+      "todos": "Incluir o endereço de rede e o broadcast",
+      "resumo": "{n} endereços.",
+      "cortada": "A lista parou em {n}."
     }
   }
 }

@@ -1,0 +1,23 @@
+{#- Tipo de cada IP de uma lista (ipcalc.classify_many). -#}
+{% from "tools/_macros.html" import kind_badge, result_box, text, tool_form with context %}
+{% from "_ui.html" import badge %}
+{% call tool_form("tipoIp") %}
+{{ text("ips", t("ferramentas.tipoIp.campo"), "100.64.12.9\n177.10.20.30\nfe80::1", t("ferramentas.listaDica"), rows=6) }}
+{% endcall %}
+{% call result_box() %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left">
+    <thead class="bg-surface-raised text-muted">
+      <tr><th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.endereco") }}</th><th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.tipoIp.tipo") }}</th></tr>
+    </thead>
+    <tbody>
+      {%- for item in result %}
+      <tr class="border-t border-border">
+        <td class="px-3 py-2 font-mono break-all">{{ item.text }}</td>
+        <td class="px-3 py-2">{{ kind_badge(item.kind) if item.kind else badge(t("ferramentas.tipoIp.invalido"), "red") }}</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{% endcall %}

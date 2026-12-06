@@ -1454,6 +1454,148 @@
       "apagar": "Delete",
       "salvo": "Link saved.",
       "apagado": "Link deleted."
+    },
+    "calcular": "Calculate",
+    "listaDica": "One per line (or comma separated).",
+    "mostrandoPrimeiros": "Showing the first {n}.",
+    "erros": {
+      "vazio": "Fill in the field.",
+      "ipInvalido": "Invalid IP address: {valor}",
+      "redeInvalida": "Invalid address or block: {valor}",
+      "versaoErrada": "Use an IPv{versao} address.",
+      "mascaraInvalida": "Invalid mask: {valor}",
+      "prefixoInvalido": "Use a prefix from 0 to {maximo}.",
+      "prefixoMenor": "The new prefix must be /{prefixo} or longer.",
+      "vlsmSoIpv4": "Splitting by hosts is IPv4 only.",
+      "hostsInvalidos": "Invalid number of hosts: {valor}",
+      "naoCabe": "It does not fit: no room for the {hosts}-host subnet.",
+      "faixaInvalida": "Invalid range: {valor}"
+    },
+    "tipos": {
+      "publico": "Public",
+      "privado": "Private",
+      "cgnat": "CGNAT",
+      "loopback": "Loopback",
+      "linkLocal": "Link-local",
+      "multicast": "Multicast",
+      "documentacao": "Documentation",
+      "reservado": "Reserved",
+      "estaRede": "This network",
+      "broadcast": "Broadcast",
+      "benchmark": "Benchmarking",
+      "ietf": "IETF",
+      "naoEspecificado": "Unspecified",
+      "mapeado": "IPv4-mapped",
+      "nat64": "NAT64",
+      "descarte": "Discard",
+      "teredo": "Teredo",
+      "6to4": "6to4",
+      "ula": "Unique local (ULA)"
+    },
+    "ip": {
+      "endereco": "Address",
+      "rede": "Network",
+      "mascara": "Mask",
+      "wildcard": "Wildcard",
+      "broadcast": "Broadcast",
+      "primeiro": "First usable",
+      "ultimo": "Last usable",
+      "hosts": "Usable hosts",
+      "total": "Total addresses",
+      "binario": "Address in binary",
+      "mascaraBinaria": "Mask in binary",
+      "hex": "Hexadecimal",
+      "decimal": "Decimal",
+      "ptr": "Reverse (PTR)"
+    },
+    "ipv4": {
+      "nome": "IPv4 calculator",
+      "descricao": "Network, mask, wildcard, broadcast, host range and the address type.",
+      "campo": "Address and mask",
+      "dica": "E.g. 192.168.10.37/26 or 192.168.10.37 255.255.255.192. Without a mask, /32.",
+      "notas": {
+        "p31": "/31: point-to-point link (RFC 3021), both addresses are usable.",
+        "p32": "/32: a single address (loopback, PPPoE static IP)."
+      }
+    },
+    "ipv6": {
+      "nome": "IPv6 calculator",
+      "descricao": "Expanded form, prefix range, how many /48, /56 and /64 fit and the MAC of an EUI-64 address.",
+      "campo": "Address and prefix",
+      "dica": "E.g. 2804:abcd:1234::1/56. Without a prefix, /128.",
+      "expandido": "Expanded form",
+      "blocos": "/{tamanho} blocks",
+      "macEui64": "MAC (EUI-64)",
+      "ipv4Mapeado": "IPv4 inside the address"
+    },
+    "tipoIp": {
+      "nome": "IP type",
+      "descricao": "Whether each address is public, private, CGNAT, link-local, documentation…",
+      "campo": "Addresses",
+      "tipo": "Type",
+      "invalido": "Invalid"
+    },
+    "mascara": {
+      "nome": "Mask converter",
+      "descricao": "Prefix, mask and wildcard, with the /0 to /32 table.",
+      "campo": "Mask, prefix or wildcard",
+      "dica": "E.g. /27, 27, 255.255.255.224 or 0.0.0.31.",
+      "colunas": {
+        "prefixo": "Prefix",
+        "mascara": "Mask",
+        "wildcard": "Wildcard",
+        "total": "Addresses",
+        "hosts": "Hosts"
+      }
+    },
+    "subRedes": {
+      "nome": "Subnet splitter",
+      "descricao": "Splits a block into equal parts or into subnets sized for each need (VLSM).",
+      "rede": "Block",
+      "novoPrefixo": "New prefix",
+      "novoPrefixoDica": "Equal parts of this size.",
+      "hosts": "Or: hosts per subnet",
+      "hostsDica": "When filled, splits by the size of each (VLSM, IPv4).",
+      "resumo": "{n} subnets in {rede}.",
+      "resumoHosts": "{n} subnets in {rede}, largest first.",
+      "pedido": "Hosts requested",
+      "sobra": "Left over:"
+    },
+    "pertence": {
+      "nome": "IP in block and summarization",
+      "descricao": "Which block each IP belongs to and the blocks merged into the fewest prefixes.",
+      "blocos": "Blocks",
+      "ips": "IPs (optional)",
+      "ipsDica": "To find which block each one is in.",
+      "invalidos": "Ignored (invalid): {lista}",
+      "noBloco": "In",
+      "nenhum": "In none",
+      "sumarizacao": "Summarization",
+      "sumarizacaoDica": "{antes} block(s) become {depois} prefix(es)."
+    },
+    "delegacao": {
+      "nome": "IPv6 delegation",
+      "descricao": "The prefixes delegated to each customer within the block, and which customer an address belongs to.",
+      "prefixo": "Block",
+      "tamanho": "Size of each delegation",
+      "inicio": "Starting at #",
+      "quantos": "How many to show",
+      "endereco": "Find address (optional)",
+      "enderecoDica": "Shows which delegation (#) it belongs to.",
+      "resumo": "{n} /{tamanho} delegations in {rede}.",
+      "fora": "The address is not in the block.",
+      "achou": "The address belongs to delegation #{n}: {bloco}",
+      "numero": "#",
+      "bloco": "Delegated prefix"
+    },
+    "faixa": {
+      "nome": "Expand range",
+      "descricao": "Turns blocks and ranges into the list of addresses, ready to copy.",
+      "campo": "Blocks and ranges",
+      "dica": "One per line: 10.0.0.0/29, 192.168.0.10-20 or 172.16.0.1-172.16.0.5.",
+      "todos": "Include the network and broadcast addresses",
+      "resumo": "{n} addresses.",
+      "cortada": "The list stopped at {n}."
     }
   }
 }

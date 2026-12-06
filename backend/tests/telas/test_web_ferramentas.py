@@ -91,3 +91,33 @@ def test_links_pessoais_e_da_empresa(client: TestClient, db: Session) -> None:
     r = ana.post(f"{URL}/links/{meu.id}/apagar", data={"csrf_token": ta}, follow_redirects=False)
     assert r.status_code == 303
     assert _links(db) == [("Painel OLT", "https://olt.local/x", "Rede", True)]
+
+
+def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+
+    # Sem nada digitado: só o formulário. Os campos vão na URL, e o resultado sai na página.
+    r = client.get(URL + "?f=ipv4")
+    assert r.status_code == 200 and 'name="ip"' in r.text and "192.168.10.0/26" not in r.text
+    r = client.get(URL + "?f=ipv4&ip=192.168.10.37/26")
+    assert "192.168.10.0/26" in r.text and "192.168.10.62" in r.text and "Privado" in r.text
+    assert 'value="192.168.10.37/26"' in r.text
+    r = client.get(URL + "?f=ipv4&ip=999.1.1.1")
+    assert "Endereço ou bloco inválido: 999.1.1.1" in r.text
+
+    casos = {
+        "ipv6": ("ip=2804:abcd::1/56", "2804:abcd:0000:0000:0000:0000:0000:0001"),
+        "tipoIp": ("ips=100.64.0.1", "CGNAT"),
+        "mascara": ("mascara=255.255.255.224", 'aria-current="true"'),
+        "subRedes": ("rede=10.0.0.0/24&prefixo=26", "10.0.0.192/26"),
+        "pertence": ("blocos=10.0.0.0/25%0A10.0.0.128/25&ips=10.0.0.200", "10.0.0.0/24"),
+        "delegacao": ("prefixo=2804:abcd::/32&tamanho=56&quantos=2", "2804:abcd:0:100::/56"),
+        "faixa": ("faixa=10.0.0.1-3", "10.0.0.3"),
+    }
+    for tool, (query, esperado) in casos.items():
+        r = client.get(f"{URL}?f={tool}&{query}")
+        assert r.status_code == 200 and esperado in r.text, tool
+    # Na divisão, os hosts preenchidos mudam para o VLSM.
+    r = client.get(URL + "?f=subRedes&rede=10.0.0.0/24&prefixo=26&hosts=100,20")
+    assert "10.0.0.128/27" in r.text
