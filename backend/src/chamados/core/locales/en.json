@@ -1484,7 +1484,11 @@
       "naoResolveu": "The name {valor} was not found in DNS.",
       "alvoProibido": "This address cannot be tested from here: {valor}",
       "jaRodando": "You already have a diagnostic running. Wait for it to finish or stop it.",
-      "ocupado": "The server is running too many diagnostics at once. Try again shortly."
+      "ocupado": "The server is running too many diagnostics at once. Try again shortly.",
+      "soIpv4": "The blacklists checked here are IPv4 only.",
+      "portaInvalida": "Invalid port: {valor}",
+      "muitasPortas": "At most {maximo} ports at a time.",
+      "urlInvalida": "Invalid address: {valor}"
     },
     "tipos": {
       "publico": "Public",
@@ -1735,6 +1739,95 @@
       "descricao": "Ping and traceroute together: loss and latency at each hop, with the ASN.",
       "ciclos": "Cycles",
       "ciclosDica": "From 1 to 30; the report comes at the end (about 1 second per cycle)."
+    },
+    "dns": {
+      "nome": "DNS lookup",
+      "descricao": "A name's records (A, AAAA, MX, TXT…) or an IP's reverse, on the resolver of your choice.",
+      "consultar": "Look up",
+      "comparar": "Compare",
+      "nomeDica": "A name, or an IP to see its reverse (PTR).",
+      "tipo": "Type",
+      "resolvedor": "Resolver",
+      "doServidor": "the server's",
+      "resolvedorDica": "A DNS server IP; empty, the server's.",
+      "consulta": "{nome}, type {tipo}",
+      "diferente": "Different",
+      "colunas": {
+        "resolvedor": "Resolver",
+        "situacao": "Status",
+        "registros": "Answer",
+        "ttl": "TTL",
+        "tempo": "Time"
+      },
+      "status": {
+        "ok": "Answered",
+        "nxdomain": "Does not exist",
+        "vazio": "No record of this type",
+        "tempo": "No reply",
+        "falha": "Failed"
+      }
+    },
+    "resolvedores": {
+      "nome": "Compare resolvers",
+      "descricao": "The same query on the server's DNS, the public ones and yours, side by side: shows who answers differently.",
+      "extras": "Your resolvers (optional)",
+      "extrasDica": "The ISP's DNS IPs, comma separated."
+    },
+    "porta": {
+      "nome": "Port check",
+      "descricao": "Whether an address's TCP ports are open, closed or not replying.",
+      "testar": "Test",
+      "portas": "Ports",
+      "portasDica": "Up to 10, comma separated.",
+      "porta": "Port",
+      "status": {
+        "aberta": "Open",
+        "fechada": "Closed",
+        "semResposta": "No reply"
+      },
+      "legenda": "Closed: the device refused. No reply: a firewall dropped it or the address is down."
+    },
+    "http": {
+      "nome": "HTTP(S) check",
+      "descricao": "A site's status code, redirects, response time and certificate.",
+      "url": "Address",
+      "urlDica": "Without http://, https:// is used.",
+      "endereco": "Address",
+      "codigo": "Code",
+      "servidor": "Server",
+      "tipo": "Content",
+      "certificado": "Certificate",
+      "validoPor": "Valid for {dias} more days",
+      "para": "Subject",
+      "nomes": "Names",
+      "emissor": "Issuer",
+      "desde": "From",
+      "ate": "Until",
+      "certificadoInvalido": "Certificate not accepted: {motivo}",
+      "erros": {
+        "tempo": "No reply within 10 seconds",
+        "conexao": "Could not connect",
+        "falha": "Failed",
+        "redirecionamentos": "Too many redirects"
+      }
+    },
+    "rbl": {
+      "nome": "Blacklists (RBL)",
+      "descricao": "Whether the IP is on the lists mail servers check: the usual cause of “my email does not arrive”.",
+      "ip": "IP",
+      "ipDica": "The customer's or the mail server's IPv4.",
+      "lista": "List",
+      "motivo": "Details",
+      "listadoEm": "Listed on {n}",
+      "nenhuma": "On no list",
+      "retirada": "Request removal",
+      "recusadoDica": "The list did not answer this server (rate limit or public DNS): check on its website.",
+      "status": {
+        "limpo": "Clear",
+        "listado": "Listed",
+        "recusado": "Not checked",
+        "falha": "No reply"
+      }
     }
   }
 }

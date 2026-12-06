@@ -1,0 +1,42 @@
+{#- O IP nas listas negras de e-mail (lookup.blacklists). -#}
+{% from "tools/_macros.html" import result_box, text, tool_form with context %}
+{% from "_ui.html" import badge %}
+{% call tool_form("rbl", t("ferramentas.dns.consultar"), live=False) %}
+{{ text("ip", t("ferramentas.rbl.ip"), "177.10.20.30", t("ferramentas.rbl.ipDica"), autofocus=True) }}
+{% endcall %}
+{% call result_box() %}
+{%- set ip, listings = result %}
+{%- set listed = listings | selectattr("status", "equalto", "listado") | list %}
+<p class="flex flex-wrap items-center gap-2">
+  <span class="font-mono">{{ ip }}</span>
+  {%- if listed %}{{ badge(t("ferramentas.rbl.listadoEm", n=listed | length), "red") }}
+  {%- else %}{{ badge(t("ferramentas.rbl.nenhuma"), "green") }}{% endif %}
+</p>
+{%- set colors = {"limpo": "green", "listado": "red", "recusado": "gray", "falha": "gray"} %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left">
+    <thead class="bg-surface-raised text-muted">
+      <tr>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.rbl.lista") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.dns.colunas.situacao") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.rbl.motivo") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for item in listings %}
+      <tr class="border-t border-border align-top">
+        <td class="px-3 py-2"><span class="font-medium">{{ item.name }}</span> <span class="font-mono text-sm text-muted">{{ item.zone }}</span></td>
+        <td class="px-3 py-2">{{ badge(t("ferramentas.rbl.status." ~ item.status), colors[item.status]) }}</td>
+        <td class="px-3 py-2 text-sm">
+          {%- if item.status == "listado" %}
+          <span class="font-mono">{{ item.codes | join(", ") }}</span>{% if item.reason %} · {{ item.reason }}{% endif %}
+          <a href="{{ item.removal }}" target="_blank" rel="noopener noreferrer" class="ml-1 text-primary underline">{{ t("ferramentas.rbl.retirada") }}</a>
+          {%- elif item.status == "recusado" %}<span class="text-muted">{{ t("ferramentas.rbl.recusadoDica") }}</span>
+          {%- endif %}
+        </td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{% endcall %}

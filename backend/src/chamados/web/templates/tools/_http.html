@@ -1,0 +1,51 @@
+{#- Teste HTTP(S): o código, os redirecionamentos, o tempo e o certificado (probes.http). -#}
+{% from "tools/_macros.html" import facts, result_box, text, tool_form with context %}
+{% from "_ui.html" import alert, badge with context %}
+{% call tool_form("http", t("ferramentas.porta.testar"), live=False, post=True) %}
+{{ text("url", t("ferramentas.http.url"), "https://exemplo.com.br", t("ferramentas.http.urlDica"), autofocus=True) }}
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+{%- if r.error %}{{ alert(t("ferramentas.http.erros." ~ r.error) ~ (": " ~ r.detail if r.detail else "")) }}{% endif %}
+{%- if r.hops %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left">
+    <thead class="bg-surface-raised text-muted">
+      <tr>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.http.endereco") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.http.codigo") }}</th>
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.dns.colunas.tempo") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {%- for hop in r.hops %}
+      <tr class="border-t border-border align-top">
+        <td class="px-3 py-2"><span class="font-mono text-sm break-all">{{ hop.url }}</span> <span class="text-sm text-muted">({{ hop.ip }})</span>
+          {%- if hop.location %}<br><span class="text-sm text-muted">→ {{ hop.location }}</span>{% endif %}</td>
+        <td class="px-3 py-2">{{ badge(hop.status, "green" if hop.status < 300 else ("blue" if hop.status < 400 else "red")) }}</td>
+        <td class="px-3 py-2 tabular-nums whitespace-nowrap">{{ hop.ms }} ms</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{{ facts([(t("ferramentas.http.servidor"), r.server), (t("ferramentas.http.tipo"), r.content_type)]) if r.server or r.content_type }}
+{%- endif %}
+{%- if r.certificate %}
+{%- set c = r.certificate %}
+{%- set days = c.days_left(now) %}
+<section class="flex flex-col gap-2" aria-labelledby="certificado">
+  <h2 id="certificado" class="flex flex-wrap items-center gap-2 font-semibold">{{ t("ferramentas.http.certificado") }}
+    {{ badge(t("ferramentas.http.validoPor", dias=days), "green" if days > 20 else ("amber" if days >= 0 else "red")) }}</h2>
+  {{ facts([
+    (t("ferramentas.http.para"), c.subject),
+    (t("ferramentas.http.nomes"), c.names | join(", ")),
+    (t("ferramentas.http.emissor"), c.issuer),
+    (t("ferramentas.http.desde"), datetime(c.not_before)),
+    (t("ferramentas.http.ate"), datetime(c.not_after)),
+  ]) }}
+</section>
+{%- elif r.certificate_error %}
+{{ alert(t("ferramentas.http.certificadoInvalido", motivo=r.certificate_error)) }}
+{%- endif %}
+{% endcall %}

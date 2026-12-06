@@ -1,12 +1,17 @@
 """Ferramentas (/ferramentas): a tela de todos os usuários (menos o papel Cliente) e os links, os
 da empresa (só quem tem admin.settings cadastra) e os de cada pessoa."""
 
+import ipaddress
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from chamados.modules.tools import network
+from chamados.modules.tools import lookup, network, probes
 from chamados.modules.tools.models import ToolLink
 from chamados.web import tools
 from tests.api.test_papel_cliente import usuario_cliente
@@ -173,3 +178,65 @@ def test_diagnostico_com_a_saida_aos_poucos(
     assert r.status_code == 422 and "Alvo inválido" in r.text
     assert client.post(URL + "/executar", data={**dados, "f": "nada"}).status_code == 404
     assert client.post(URL + "/executar", data={**dados, "csrf_token": "x"}).status_code == 403
+
+
+def test_consultas_dns_e_testes_por_post(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+
+    async def responde(name: str, rtype: str, server: str = "") -> lookup.Answer:
+        return lookup.Answer(server, "ok", ["200.160.2.3"], 300, 12)
+
+    monkeypatch.setattr(lookup, "query", responde)
+    r = client.get(URL + "?f=dns&nome=registro.br&tipo=A&resolvedor=1.1.1.1")
+    assert "200.160.2.3" in r.text and "registro.br, tipo A" in r.text and "Cloudflare" in r.text
+    r = client.get(URL + "?f=resolvedores&nome=registro.br&extras=10.0.0.53")
+    assert r.text.count("200.160.2.3") == 2 + len(lookup.PUBLIC)
+    r = client.get(URL + "?f=rbl&ip=177.10.20.30")
+    assert "Spamhaus ZEN" in r.text and "Listado" in r.text
+
+    # Porta e HTTP só por POST, com o CSRF: pela URL, só o formulário.
+    chamadas: list[str] = []
+
+    async def portas(p: Mapping[str, str]) -> tuple[Any, str, list[probes.PortResult]]:
+        chamadas.append(p["alvo"])
+        return (
+            ipaddress.ip_address("177.10.20.30"),
+            p["alvo"],
+            [probes.PortResult(8291, "aberta", 9)],
+        )
+
+    monkeypatch.setitem(tools.PROBES, "porta", ("alvo", portas))
+    r = client.get(URL + "?f=porta&alvo=177.10.20.30&portas=8291")
+    assert r.status_code == 200 and chamadas == [] and 'action="/ferramentas/testar"' in r.text
+    dados = {
+        "csrf_token": token_csrf(client),
+        "f": "porta",
+        "alvo": "cpe.cliente",
+        "portas": "8291",
+    }
+    r = client.post(URL + "/testar", data=dados)
+    assert r.status_code == 200 and chamadas == ["cpe.cliente"] and "Winbox" in r.text
+    assert 'value="cpe.cliente"' in r.text
+    assert client.post(URL + "/testar", data={**dados, "csrf_token": "x"}).status_code == 403
+    assert client.post(URL + "/testar", data={**dados, "f": "ping"}).status_code == 404
+
+    async def http(p: Mapping[str, str]) -> probes.HttpCheck:
+        cert = probes.Certificate(
+            "commonName=exemplo.com.br",
+            "organizationName=Let's Encrypt",
+            ["exemplo.com.br"],
+            datetime(2026, 11, 1, tzinfo=UTC),
+            datetime(2099, 1, 30, tzinfo=UTC),
+        )
+        return probes.HttpCheck(
+            hops=[probes.Hop("https://exemplo.com.br", "200.1.1.1", 200, 80)],
+            server="nginx",
+            certificate=cert,
+        )
+
+    monkeypatch.setitem(tools.PROBES, "http", ("url", http))
+    r = client.post(URL + "/testar", data={**dados, "f": "http", "url": "exemplo.com.br"})
+    assert "nginx" in r.text and "Let&#39;s Encrypt" in r.text and "Vale por mais" in r.text

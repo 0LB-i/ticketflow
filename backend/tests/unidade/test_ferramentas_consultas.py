@@ -1,0 +1,110 @@
+"""Consultas DNS, listas negras, portas e HTTP da tela Ferramentas (modules/tools/lookup.py e
+probes.py). Sem rede: o DNS é trocado por respostas prontas, e as portas e o HTTP usam um servidor
+local (o 127.0.0.1, que a tela recusa, liberado aqui)."""
+
+import asyncio
+import ipaddress
+from collections.abc import Awaitable, Callable
+
+import pytest
+
+from chamados.modules.tools import lookup, probes
+from chamados.modules.tools.ipcalc import ToolError
+from chamados.modules.tools.lookup import Answer
+
+
+def test_nome_ou_reverso() -> None:
+    assert lookup.query_name("exemplo.com.br.", "MX") == ("exemplo.com.br", "MX")
+    assert lookup.query_name("exemplo.com.br", "XYZ") == ("exemplo.com.br", "A")
+    assert lookup.query_name("8.8.4.4", "A") == ("4.4.8.8.in-addr.arpa.", "PTR")
+    with pytest.raises(ToolError, match="alvoInvalido"):
+        lookup.query_name("a b", "A")
+    with pytest.raises(ToolError, match="ipInvalido"):
+        lookup.parse_resolver("dns.google")
+
+
+def _dns(respostas: dict[tuple[str, str], Answer]) -> Callable[..., Awaitable[Answer]]:
+    async def query(name: str, rtype: str, server: str = "") -> Answer:
+        pronta = respostas.get((name, server)) or respostas.get((name, "*"))
+        return (
+            Answer(server, pronta.status, pronta.records, 60)
+            if pronta
+            else Answer(server, "nxdomain")
+        )
+
+    return query
+
+
+def test_compara_e_marca_quem_responde_diferente(monkeypatch: pytest.MonkeyPatch) -> None:
+    certo = Answer("", "ok", ["200.160.2.3"])
+    monkeypatch.setattr(
+        lookup,
+        "query",
+        _dns(
+            {
+                ("registro.br", "*"): certo,
+                ("registro.br", "10.0.0.53"): Answer("", "ok", ["1.2.3.4"]),
+            }
+        ),
+    )
+    r = asyncio.run(lookup.compare("registro.br", "A", "10.0.0.53, 10.0.0.53"))
+    assert [a.resolver for a in r.answers] == ["", "10.0.0.53", *lookup.PUBLIC]
+    assert [a.resolver for a in r.answers if a.differs] == ["10.0.0.53"]
+
+
+def test_listas_negras(monkeypatch: pytest.MonkeyPatch) -> None:
+    listado, teste = Answer("", "ok", ["127.0.0.2"]), Answer("", "ok", ["127.0.0.2"])
+    recusou = Answer("", "ok", ["127.255.255.254"])
+    respostas = {(f"2.0.0.127.{zona}", "*"): teste for zona, _, _ in lookup.DNSBL}
+    respostas[("30.20.10.177.bl.spamcop.net", "*")] = listado
+    respostas[("30.20.10.177.zen.spamhaus.org", "*")] = recusou
+    # Esta lista não respondeu nem o endereço de teste: "fora" não seria verdade.
+    del respostas[("2.0.0.127.psbl.surriel.com", "*")]
+    monkeypatch.setattr(lookup, "query", _dns(respostas))
+    _, listas = asyncio.run(lookup.blacklists("177.10.20.30"))
+    situacao = {x.zone: x.status for x in listas}
+    assert situacao["bl.spamcop.net"] == "listado"
+    assert situacao["zen.spamhaus.org"] == "recusado"
+    assert situacao["psbl.surriel.com"] == "recusado"
+    assert situacao["b.barracudacentral.org"] == "limpo"
+    with pytest.raises(ToolError, match="soIpv4"):
+        asyncio.run(lookup.blacklists("2804::1"))
+
+
+def test_portas_e_http(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def local(target: str, family: str = "") -> tuple[ipaddress.IPv4Address, str]:
+        return ipaddress.IPv4Address("127.0.0.1"), target
+
+    monkeypatch.setattr(probes, "resolve", local)
+    assert probes.parse_ports("22 80,80;443") == [22, 80, 443]
+    with pytest.raises(ToolError, match="portaInvalida"):
+        probes.parse_ports("70000")
+    with pytest.raises(ToolError, match="muitasPortas"):
+        probes.parse_ports(",".join(str(p) for p in range(1, 12)))
+
+    async def responder(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            pedido = (await reader.readuntil(b"\r\n\r\n")).decode()
+        except asyncio.IncompleteReadError:  # o teste de porta só conecta e sai
+            writer.close()
+            return
+        if pedido.startswith("GET /velho"):
+            writer.write(b"HTTP/1.1 301 Moved\r\nLocation: /novo\r\nContent-Length: 0\r\n\r\n")
+        else:
+            writer.write(b"HTTP/1.1 200 OK\r\nServer: teste\r\nContent-Length: 2\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    async def cenario() -> None:
+        servidor = await asyncio.start_server(responder, "127.0.0.1", 0)
+        porta = servidor.sockets[0].getsockname()[1]
+        async with servidor:
+            _, _, portas = await probes.ports("x", f"{porta}, 1")
+            assert [(p.port, p.status) for p in portas] == [(porta, "aberta"), (1, "fechada")]
+            r = await probes.http(f"http://127.0.0.1:{porta}/velho")
+            assert [(h.status, h.location) for h in r.hops] == [(301, "/novo"), (200, "")]
+            assert r.server == "teste" and not r.error and r.certificate is None
+
+    asyncio.run(cenario())
+    with pytest.raises(ToolError, match="urlInvalida"):
+        probes.normalize_url("ftp://x")

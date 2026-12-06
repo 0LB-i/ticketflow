@@ -1,0 +1,13 @@
+{#- O mesmo registro em vários resolvedores, lado a lado (lookup.compare). -#}
+{% from "tools/_macros.html" import dns_answers, dns_type, result_box, text, tool_form with context %}
+{% call tool_form("resolvedores", t("ferramentas.dns.comparar"), live=False) %}
+<div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
+  {{ text("nome", t("ferramentas.dns.nome"), "exemplo.com.br", t("ferramentas.dns.nomeDica"), autofocus=True) }}
+  {{ dns_type() }}
+</div>
+{{ text("extras", t("ferramentas.resolvedores.extras"), "10.0.0.53, 10.0.0.54", t("ferramentas.resolvedores.extrasDica")) }}
+{% endcall %}
+{% call result_box() %}
+<p class="text-muted">{{ t("ferramentas.dns.consulta", nome=result.name, tipo=result.rtype) }}</p>
+{{ dns_answers(result.answers) }}
+{% endcall %}

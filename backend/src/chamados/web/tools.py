@@ -5,7 +5,8 @@ link), e o resultado sai da mesma página (o HTMX troca só o `#resultado`). As 
 
 import socket
 from collections import defaultdict
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from functools import partial
 from itertools import groupby
 from typing import Annotated, Any
@@ -22,7 +23,7 @@ from fastapi.responses import (
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
-from chamados.modules.tools import field, ipcalc, links, network
+from chamados.modules.tools import field, ipcalc, links, lookup, network, probes
 from chamados.modules.tools.ipcalc import ToolError
 from chamados.modules.tools.models import ToolLink
 from chamados.web.formatting import format_number
@@ -38,7 +39,7 @@ LINKS = URL + "?f=links"
 # Os grupos do menu da tela e as ferramentas de cada um, na ordem; o nome e a descrição vêm de
 # ferramentas.<id>.nome e .descricao.
 GROUPS: list[tuple[str, list[str]]] = [
-    ("rede", ["ping", "traceroute", "mtr"]),
+    ("rede", ["ping", "traceroute", "mtr", "dns", "resolvedores", "porta", "http", "rbl"]),
     (
         "ip",
         ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
@@ -112,15 +113,64 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
 }
 
 
-def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, Any]:
-    """O resultado da calculadora ou o erro traduzido; sem o campo principal, nenhum dos dois."""
-    field, calculate = CALCULATORS[tool]
-    if not params.get(field, "").strip():
+type AsyncTool = tuple[str, Callable[[Params], Awaitable[Any]]]
+
+# As consultas que saem do servidor sem mexer em nada (DNS): pela URL, como as calculadoras, mas só
+# ao enviar (não a cada tecla).
+LOOKUPS: dict[str, AsyncTool] = {
+    "dns": ("nome", lambda p: lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])),
+    "resolvedores": ("nome", lambda p: lookup.compare(p["nome"], p["tipo"] or "A", p["extras"])),
+    "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
+}
+# Os testes que abrem conexão com o alvo (porta, HTTP): só por POST, com o CSRF, para outro site não
+# os disparar com o navegador de quem está logado (um GET num equipamento pode mudar algo nele).
+PROBES: dict[str, AsyncTool] = {
+    "porta": ("alvo", lambda p: probes.ports(p["alvo"], p["portas"], p["protocolo"])),
+    "http": ("url", lambda p: probes.http(p["url"])),
+}
+
+
+async def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, Any]:
+    """O resultado da ferramenta ou o erro traduzido; sem o campo principal, nenhum dos dois."""
+    main, calculate = CALCULATORS.get(tool) or LOOKUPS.get(tool) or PROBES[tool]
+    if not params.get(main, "").strip():
         return {}
     try:
-        return {"result": calculate(defaultdict(str, params))}
+        result = calculate(defaultdict(str, params))
+        if tool not in CALCULATORS:
+            result = await result
     except ToolError as exc:
         return {"error": page.t("ferramentas.erros." + exc.key, **exc.values)}
+    return {"result": result}
+
+
+async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLResponse:
+    context: dict[str, Any] = {}
+    if f in CALCULATORS or f in LOOKUPS or (f in PROBES and page.request.method == "POST"):
+        context = await _calculate(page, f, params)
+    if f == "mascara":
+        context["table"] = ipcalc.mask_table()
+    if f == "mac":
+        context["vendor_ok"] = field.vendor_base_ok()
+    if f == "optico":
+        context["splitters"] = field.splitter_options()
+    if f == "mtu":
+        context["tunnels"] = field.TUNNELS
+    if f in STREAMS or f in LOOKUPS or f in PROBES:
+        context["server"] = socket.gethostname()
+    if f == "porta":
+        context["known"] = probes.KNOWN_PORTS
+    if f == "dns" or f == "resolvedores":
+        context["types"], context["public"] = lookup.TYPES, lookup.PUBLIC
+    return await _render(
+        page,
+        db,
+        f,
+        params=params,
+        number=partial(format_number, page.locale),
+        now=datetime.now(UTC),
+        **context,
+    )
 
 
 @router.get(URL)
@@ -132,22 +182,19 @@ async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLRespo
         return await _render(
             page, db, f, creating=params.get("novo", ""), editing=params.get("editar", "")
         )
-    context: dict[str, Any] = {}
-    if f in CALCULATORS:
-        context = _calculate(page, f, params)
-    if f == "mascara":
-        context["table"] = ipcalc.mask_table()
-    if f == "mac":
-        context["vendor_ok"] = field.vendor_base_ok()
-    if f == "optico":
-        context["splitters"] = field.splitter_options()
-    if f == "mtu":
-        context["tunnels"] = field.TUNNELS
-    if f in STREAMS:
-        context["server"] = socket.gethostname()
-    return await _render(
-        page, db, f, params=params, number=partial(format_number, page.locale), **context
-    )
+    return await _tool(page, db, f, params)
+
+
+@router.post(URL + "/testar")
+async def probe(page: LoggedPageDep, db: DB) -> HTMLResponse:
+    """Porta e HTTP: o formulário vem por POST (com o CSRF) e volta a página com o resultado."""
+    form = await page.request.form()
+    params = {k: v for k, v in form.items() if isinstance(v, str) and k != "csrf_token"}
+    check_csrf(page, str(form.get("csrf_token", "")))
+    if params.get("f") not in PROBES:
+        raise HTTPException(404)
+    log.info("ferramenta", ferramenta=params["f"], alvo=params.get("alvo") or params.get("url"))
+    return await _tool(page, db, params["f"], params)
 
 
 # --- diagnósticos que rodam no servidor (ping, traceroute, MTR) --------------------------------

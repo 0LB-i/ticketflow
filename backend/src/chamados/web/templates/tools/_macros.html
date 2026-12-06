@@ -1,12 +1,23 @@
 {#- Peças das ferramentas (web/tools.py). O formulário pede a própria página (GET, os campos na URL)
     e o HTMX troca só o #resultado enquanto se digita; sem JavaScript, o botão envia. -#}
 {% from "_ui.html" import alert, button_class with context %}
+{% from "_icons.html" import icon %}
 
-{% macro tool_form(tool, submit=None) -%}
-<form method="get" action="/ferramentas" hx-get="/ferramentas" hx-trigger="input delay:400ms, submit" hx-select="#resultado" hx-target="#resultado" hx-swap="outerHTML" hx-replace-url="true" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
+{#- `live`: calcula enquanto se digita (as calculadoras); sem ele, só ao enviar (as consultas que
+    saem do servidor). `post`: vai por POST, com o CSRF (os testes que abrem conexão com o alvo). -#}
+{% macro tool_form(tool, submit=None, live=True, post=False) -%}
+{%- set action = "/ferramentas/testar" if post else "/ferramentas" %}
+<form method="{{ 'post' if post else 'get' }}" action="{{ action }}" {{ 'hx-post' if post else 'hx-get' }}="{{ action }}" hx-trigger="{{ 'input delay:400ms, submit' if live else 'submit' }}" hx-select="#resultado" hx-target="#resultado" hx-swap="outerHTML"{% if not post %} hx-replace-url="true"{% endif %} hx-disabled-elt="find button[type=submit]" class="group flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
   <input type="hidden" name="f" value="{{ tool }}">
+  {%- if post %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
   {{ caller() }}
-  <div><button type="submit" class="{{ button_class() }}">{{ submit or t("ferramentas.calcular") }}</button></div>
+  <div class="flex flex-wrap items-center gap-2">
+    <button type="submit" class="{{ button_class() }}">{{ submit or t("ferramentas.calcular") }}</button>
+    {%- if not live %}
+    {{ icon("loader-circle", "hidden size-5 animate-spin text-muted group-[.htmx-request]:block") }}
+    <span class="ml-auto text-sm text-muted">{{ t("ferramentas.rede.deOnde", servidor=server) }}</span>
+    {%- endif %}
+  </div>
 </form>
 {%- endmacro %}
 
@@ -110,4 +121,47 @@
   <input type="checkbox" name="{{ name }}" value="1"{% if params.get(name) == "1" %} checked{% endif %} class="size-4 accent-(--tf-primary)">
   {{ label }}
 </label>
+{%- endmacro %}
+
+{#- O tipo de registro DNS (lookup.TYPES), A sem nada na URL. -#}
+{% macro dns_type() -%}
+<label class="flex flex-col gap-1">
+  <span class="font-medium">{{ t("ferramentas.dns.tipo") }}</span>
+  <select name="tipo" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg">
+    {%- for item in types %}<option{% if item == (params.tipo or "A") %} selected{% endif %}>{{ item }}</option>{% endfor %}
+  </select>
+</label>
+{%- endmacro %}
+
+{#- As respostas DNS (lookup.Answer) numa tabela: o resolvedor, a situação, os registros, o TTL e o
+    tempo. Na comparação, quem respondeu diferente da maioria fica marcado. -#}
+{% macro dns_answers(answers) -%}
+{%- from "_ui.html" import badge -%}
+{%- set colors = {"ok": "green", "nxdomain": "amber", "vazio": "gray", "tempo": "red", "falha": "red"} %}
+<div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+  <table class="w-full border-collapse text-left">
+    <thead class="bg-surface-raised text-muted">
+      <tr>
+        {%- for key in ("resolvedor", "situacao", "registros", "ttl", "tempo") %}
+        <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.dns.colunas." ~ key) }}</th>
+        {%- endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {%- for a in answers %}
+      <tr class="border-t border-border align-top {{ 'bg-amber-bg' if a.differs }}">
+        <td class="px-3 py-2 whitespace-nowrap">
+          <span class="font-mono">{{ a.resolver or t("ferramentas.dns.doServidor") }}</span>
+          {%- if public[a.resolver] is defined %} <span class="text-sm text-muted">{{ public[a.resolver] }}</span>{% endif %}
+          {%- if a.differs %} {{ badge(t("ferramentas.dns.diferente"), "amber") }}{% endif %}
+        </td>
+        <td class="px-3 py-2">{{ badge(t("ferramentas.dns.status." ~ a.status), colors[a.status]) }}</td>
+        <td class="px-3 py-2 font-mono text-sm break-all whitespace-pre-line select-all">{{ a.records | join("\n") }}</td>
+        <td class="px-3 py-2 tabular-nums">{{ a.ttl if a.ttl is not none else "—" }}</td>
+        <td class="px-3 py-2 tabular-nums whitespace-nowrap">{{ a.ms }} ms</td>
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
 {%- endmacro %}

@@ -1484,7 +1484,11 @@
       "naoResolveu": "O nome {valor} não foi encontrado no DNS.",
       "alvoProibido": "Este endereço não pode ser testado daqui: {valor}",
       "jaRodando": "Você já tem um diagnóstico rodando. Espere terminar ou pare o outro.",
-      "ocupado": "O servidor está com muitos diagnósticos ao mesmo tempo. Tente de novo em instantes."
+      "ocupado": "O servidor está com muitos diagnósticos ao mesmo tempo. Tente de novo em instantes.",
+      "soIpv4": "As listas negras consultadas aqui são só de IPv4.",
+      "portaInvalida": "Porta inválida: {valor}",
+      "muitasPortas": "No máximo {maximo} portas por vez.",
+      "urlInvalida": "Endereço inválido: {valor}"
     },
     "tipos": {
       "publico": "Público",
@@ -1735,6 +1739,95 @@
       "descricao": "Ping e traceroute juntos: a perda e a latência em cada salto, com o ASN.",
       "ciclos": "Ciclos",
       "ciclosDica": "De 1 a 30; o relatório sai no fim (cerca de 1 segundo por ciclo)."
+    },
+    "dns": {
+      "nome": "Consulta DNS",
+      "descricao": "Os registros de um nome (A, AAAA, MX, TXT…) ou o reverso de um IP, no resolvedor que você escolher.",
+      "consultar": "Consultar",
+      "comparar": "Comparar",
+      "nomeDica": "Um nome, ou um IP para ver o reverso (PTR).",
+      "tipo": "Tipo",
+      "resolvedor": "Resolvedor",
+      "doServidor": "o do servidor",
+      "resolvedorDica": "O IP de um DNS; vazio, o do servidor.",
+      "consulta": "{nome}, tipo {tipo}",
+      "diferente": "Diferente",
+      "colunas": {
+        "resolvedor": "Resolvedor",
+        "situacao": "Situação",
+        "registros": "Resposta",
+        "ttl": "TTL",
+        "tempo": "Tempo"
+      },
+      "status": {
+        "ok": "Respondeu",
+        "nxdomain": "Não existe",
+        "vazio": "Sem registro deste tipo",
+        "tempo": "Sem resposta",
+        "falha": "Falhou"
+      }
+    },
+    "resolvedores": {
+      "nome": "Comparar resolvedores",
+      "descricao": "A mesma consulta no DNS do servidor, nos públicos e nos seus, lado a lado: mostra quem responde diferente.",
+      "extras": "Seus resolvedores (opcional)",
+      "extrasDica": "Os IPs dos DNS do provedor, separados por vírgula."
+    },
+    "porta": {
+      "nome": "Teste de porta",
+      "descricao": "Se as portas TCP de um endereço estão abertas, fechadas ou sem resposta.",
+      "testar": "Testar",
+      "portas": "Portas",
+      "portasDica": "Até 10, separadas por vírgula.",
+      "porta": "Porta",
+      "status": {
+        "aberta": "Aberta",
+        "fechada": "Fechada",
+        "semResposta": "Sem resposta"
+      },
+      "legenda": "Fechada: o equipamento recusou. Sem resposta: um firewall descartou ou o endereço não está no ar."
+    },
+    "http": {
+      "nome": "Teste HTTP(S)",
+      "descricao": "O código, os redirecionamentos, o tempo de resposta e o certificado de um site.",
+      "url": "Endereço",
+      "urlDica": "Sem o http://, vale https://.",
+      "endereco": "Endereço",
+      "codigo": "Código",
+      "servidor": "Servidor",
+      "tipo": "Conteúdo",
+      "certificado": "Certificado",
+      "validoPor": "Vale por mais {dias} dias",
+      "para": "Para",
+      "nomes": "Nomes",
+      "emissor": "Emissor",
+      "desde": "Desde",
+      "ate": "Até",
+      "certificadoInvalido": "Certificado não aceito: {motivo}",
+      "erros": {
+        "tempo": "Sem resposta em 10 segundos",
+        "conexao": "Não conectou",
+        "falha": "Falhou",
+        "redirecionamentos": "Redirecionamentos demais"
+      }
+    },
+    "rbl": {
+      "nome": "Listas negras (RBL)",
+      "descricao": "Se o IP está nas listas que os servidores de e-mail consultam: a causa comum de “meu e-mail não chega”.",
+      "ip": "IP",
+      "ipDica": "IPv4 do cliente ou do servidor de e-mail.",
+      "lista": "Lista",
+      "motivo": "Detalhe",
+      "listadoEm": "Listado em {n}",
+      "nenhuma": "Em nenhuma lista",
+      "retirada": "Pedir a retirada",
+      "recusadoDica": "A lista não respondeu a este servidor (limite ou DNS público): confira no site dela.",
+      "status": {
+        "limpo": "Fora",
+        "listado": "Listado",
+        "recusado": "Não consultou",
+        "falha": "Sem resposta"
+      }
     }
   }
 }

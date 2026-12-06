@@ -1,0 +1,17 @@
+{#- Consulta DNS (lookup.lookup): um tipo de registro num resolvedor. -#}
+{% from "tools/_macros.html" import result_box, text, tool_form with context %}
+{% from "tools/_macros.html" import dns_answers, dns_type with context %}
+{% call tool_form("dns", t("ferramentas.dns.consultar"), live=False) %}
+<div class="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
+  {{ text("nome", t("ferramentas.dns.nome"), "exemplo.com.br", t("ferramentas.dns.nomeDica"), autofocus=True) }}
+  {{ dns_type() }}
+  {{ text("resolvedor", t("ferramentas.dns.resolvedor"), t("ferramentas.dns.doServidor"), t("ferramentas.dns.resolvedorDica"), list="resolvedores-publicos") }}
+  <datalist id="resolvedores-publicos">
+    {%- for ip, name in public.items() %}<option value="{{ ip }}">{{ name }}</option>{% endfor %}
+  </datalist>
+</div>
+{% endcall %}
+{% call result_box() %}
+<p class="text-muted">{{ t("ferramentas.dns.consulta", nome=result.name, tipo=result.rtype) }}</p>
+{{ dns_answers(result.answers) }}
+{% endcall %}
