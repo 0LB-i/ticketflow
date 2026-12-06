@@ -130,7 +130,7 @@ class _Calls(ast.NodeVisitor):
         if isinstance(node.value, ast.Name):
             owner = getattr(self.module, node.value.id, None)
             fn = getattr(owner, node.attr, None) if isinstance(owner, ModuleType) else None
-            if fn in self.protected:
+            if callable(fn) and fn in self.protected:
                 self.required |= self.protected[fn] - set().union(*self.guards)
         self.generic_visit(node)
 
