@@ -1,7 +1,8 @@
 {#- WHOIS pelo RDAP (registry.whois): o dono de um IP, ASN ou domínio, com os contatos (o de abuso
-    primeiro na lista do registro). -#}
-{% from "tools/_macros.html" import facts, result_box, text, tool_form with context %}
-{% from "_ui.html" import badge %}
+    primeiro na lista do registro); de um IP ou bloco, o ASN; de um IP, bloco ou ASN, todos os
+    blocos que o ASN anuncia. -#}
+{% from "tools/_macros.html" import copy_list, facts, result_box, text, tool_form with context %}
+{% from "_ui.html" import alert, badge with context %}
 {% call tool_form("whois", t("ferramentas.dns.consultar"), live=False) %}
 {{ text("recurso", t("ferramentas.whois.recurso"), "177.10.20.30, AS263432 ou exemplo.com.br", t("ferramentas.whois.recursoDica"), autofocus=True) }}
 {% endcall %}
@@ -13,9 +14,35 @@
   <span class="text-sm text-muted">{{ t("ferramentas.whois.fonte", fonte=r.source) }}</span>
 </p>
 {%- set ns = namespace(rows=[]) %}
+{%- for number, holder in r.asns %}{% set ns.rows = ns.rows + [("ASN", holder if holder.startswith("AS" ~ number) else "AS" ~ number ~ (" · " ~ holder if holder else ""))] %}{% endfor %}
 {%- for key, value in r.facts %}{% set ns.rows = ns.rows + [(t("ferramentas.whois.campos." ~ key), t("ferramentas.whois." ~ value) if key == "dnssec" else value)] %}{% endfor %}
 {%- for action, when in r.events %}{% set ns.rows = ns.rows + [(t("ferramentas.whois.eventos." ~ events[action]) if action in events else action, datetime(when) if when is not string else when)] %}{% endfor %}
 {{ facts(ns.rows) }}
+{%- if r.kind == "ip" and not r.asns %}
+{{ alert(t("ferramentas.whois.semAsn"), "info") }}
+{%- endif %}
+{%- if r.blocks %}
+{%- set b = r.blocks %}
+<section class="flex flex-col gap-3" aria-labelledby="blocos-asn">
+  <h2 id="blocos-asn" class="font-semibold">{{ t("ferramentas.whois.blocosDoAsn", asn=b.asn, n=number(b.v4 | length + b.v6 | length)) }}</h2>
+  <p class="text-sm text-muted">{{ t("ferramentas.whois.blocosDica") }}</p>
+  <div class="grid gap-4 lg:grid-cols-2">
+    {%- for version, prefixes, summary in [("IPv4", b.v4, b.summary_v4), ("IPv6", b.v6, b.summary_v6)] %}
+    <div class="flex flex-col gap-2">
+      <h3 class="font-medium">{{ version }} · {{ t("ferramentas.whois.prefixos", n=number(prefixes | length)) }}</h3>
+      {%- if prefixes %}
+      <p class="text-sm"><span class="text-muted">{{ t("ferramentas.whois.juntos") }}</span> <span class="font-mono break-all select-all">{{ summary | join(", ") }}</span></p>
+      {{ copy_list("blocos-" ~ version | lower, prefixes, [prefixes | length, 12] | min) }}
+      {%- else %}
+      <p class="text-muted">{{ t("ferramentas.whois.nenhumPrefixo") }}</p>
+      {%- endif %}
+    </div>
+    {%- endfor %}
+  </div>
+</section>
+{%- elif r.kind != "domain" and (r.asns or r.kind == "asn") %}
+{{ alert(t("ferramentas.whois.blocosFalhou"), "info") }}
+{%- endif %}
 {%- if r.contacts %}
 <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
   <table class="w-full border-collapse text-left">

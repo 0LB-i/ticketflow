@@ -1845,7 +1845,7 @@
     "whois": {
       "nome": "WHOIS (RDAP)",
       "recurso": "IP, ASN ou domínio",
-      "recursoDica": "Ex.: 177.10.20.30, AS263432 ou exemplo.com.br.",
+      "recursoDica": "Ex.: 177.10.20.30, 177.10.20.0/24, AS263432 ou exemplo.com.br.",
       "fonte": "Pelo {fonte}",
       "papel": "Papel",
       "contato": "Contato",
@@ -1877,7 +1877,14 @@
         "registro": "Registrado em",
         "vencimento": "Vence em",
         "alteracao": "Alterado em"
-      }
+      },
+      "semAsn": "Nenhum ASN anuncia este bloco na internet agora.",
+      "blocosDoAsn": "Blocos anunciados pelo AS{asn}: {n}",
+      "blocosDica": "Todos os prefixos que o ASN anunciou na internet nas duas últimas semanas (RIPEstat). Um bloco registrado que não é anunciado não aparece.",
+      "prefixos": "{n} prefixos",
+      "juntos": "Juntando os sobrepostos:",
+      "nenhumPrefixo": "Nenhum prefixo anunciado.",
+      "blocosFalhou": "Não foi possível buscar os blocos do ASN agora (RIPEstat). Tente de novo."
     },
     "bgp": {
       "nome": "Prefixo e ASN (BGP)",

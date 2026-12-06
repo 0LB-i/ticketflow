@@ -1845,7 +1845,7 @@
     "whois": {
       "nome": "WHOIS (RDAP)",
       "recurso": "IP, ASN or domain",
-      "recursoDica": "E.g. 177.10.20.30, AS263432 or example.com.",
+      "recursoDica": "E.g. 177.10.20.30, 177.10.20.0/24, AS263432 or example.com.",
       "fonte": "From {fonte}",
       "papel": "Role",
       "contato": "Contact",
@@ -1877,7 +1877,14 @@
         "registro": "Registered on",
         "vencimento": "Expires on",
         "alteracao": "Changed on"
-      }
+      },
+      "semAsn": "No ASN announces this block on the internet right now.",
+      "blocosDoAsn": "Blocks announced by AS{asn}: {n}",
+      "blocosDica": "Every prefix the ASN announced on the internet in the last two weeks (RIPEstat). A registered block that is not announced does not appear.",
+      "prefixos": "{n} prefixes",
+      "juntos": "Merging overlaps:",
+      "nenhumPrefixo": "No prefix announced.",
+      "blocosFalhou": "Could not fetch the ASN's blocks right now (RIPEstat). Try again."
     },
     "bgp": {
       "nome": "Prefix and ASN (BGP)",

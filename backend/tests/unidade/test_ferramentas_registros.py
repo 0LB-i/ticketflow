@@ -73,7 +73,7 @@ def test_o_que_se_consulta() -> None:
 def test_whois_com_o_contato_de_abuso(monkeypatch: pytest.MonkeyPatch) -> None:
     pedidos = _transporte({"/ip/177.10.20.30": RDAP_IP}, monkeypatch)
     r = asyncio.run(registry.whois("177.10.20.30"))
-    assert pedidos == ["https://rdap.org/ip/177.10.20.30"]
+    assert pedidos[0] == "https://rdap.org/ip/177.10.20.30"
     assert r.name == "PROVEDOR-X"
     assert ("blocos", "177.10.0.0/16") in r.facts and ("pais", "BR") in r.facts
     assert [(c.roles, c.name, c.emails, c.phones) for c in r.contacts] == [
@@ -127,3 +127,52 @@ def test_bgp_de_um_ip_e_de_um_asn(monkeypatch: pytest.MonkeyPatch) -> None:
     assert r.upstreams == ["AS16735", "AS6939"]
     with pytest.raises(ToolError, match="bgpSemDominio"):
         asyncio.run(registry.bgp("exemplo.com.br"))
+
+
+def test_whois_traz_o_asn_e_todos_os_blocos_dele(monkeypatch: pytest.MonkeyPatch) -> None:
+    def stat(dados: dict[str, Any]) -> dict[str, Any]:
+        return {"data": dados}
+
+    anunciados = stat(
+        {
+            "prefixes": [
+                {"prefix": "2804:11b0:300::/40"},
+                {"prefix": "177.10.1.0/24"},
+                {"prefix": "177.10.0.0/23"},
+                {"prefix": "2804:11b0::/32"},
+                {"prefix": "45.177.32.0/22"},
+            ]
+        }
+    )
+    _transporte(
+        {
+            # O Registro.br põe o ASN no bloco (nicbr_autnum): nem precisa do BGP.
+            "/ip/177.10.20.30": {**RDAP_IP, "nicbr_autnum": 263432},
+            "/autnum/263432": {"objectClassName": "autnum", "startAutnum": 263432},
+            "as-overview": stat({"holder": "PROVEDOR X"}),
+            "announced-prefixes": anunciados,
+        },
+        monkeypatch,
+    )
+    r = asyncio.run(registry.whois("177.10.20.30"))
+    assert r.asns == [("263432", "PROVEDOR X")]
+    assert r.blocks is not None and r.blocks.asn == "263432"
+    assert r.blocks.v4 == ["45.177.32.0/22", "177.10.0.0/23", "177.10.1.0/24"]
+    assert r.blocks.v6 == ["2804:11b0::/32", "2804:11b0:300::/40"]
+    assert r.blocks.summary_v4 == ["45.177.32.0/22", "177.10.0.0/23"]
+    assert r.blocks.summary_v6 == ["2804:11b0::/32"]
+    r = asyncio.run(registry.whois("AS263432"))
+    assert r.blocks is not None and len(r.blocks.v4) == 3
+
+
+def test_whois_sem_asn_no_registro_usa_o_bgp(monkeypatch: pytest.MonkeyPatch) -> None:
+    _transporte(
+        {
+            "/ip/177.10.20.30": RDAP_IP,
+            "network-info": {"data": {"asns": ["64500"], "prefix": "177.10.20.0/24"}},
+        },
+        monkeypatch,
+    )
+    r = asyncio.run(registry.whois("177.10.20.30"))
+    # O dono e os blocos não vieram (o RIPEstat não respondeu): o ASN aparece mesmo assim.
+    assert r.asns == [("64500", "")] and r.blocks is None

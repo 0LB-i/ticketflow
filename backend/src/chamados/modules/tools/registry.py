@@ -3,6 +3,7 @@ certo: LACNIC, ARIN, Registro.br…) e o roteamento BGP pelo RIPEstat. O IP, o A
 consultado sai do servidor para esses serviços; nada da pessoa nem do cliente vai junto."""
 
 import asyncio
+import contextlib
 import ipaddress
 import json
 import re
@@ -96,6 +97,32 @@ class Rdap:
     events: list[tuple[str, datetime | str]] = field(default_factory=list)  # (ação, quando)
     source: str = ""  # o servidor RDAP que respondeu
     raw: str = ""
+    # O ASN do bloco (de um IP: o do registro ou, sem ele, o que o anuncia) e os blocos que ele
+    # anuncia, todos, separados por versão; None: o RIPEstat não respondeu.
+    asns: list[tuple[str, str]] = field(default_factory=list)  # (número, dono)
+    blocks: "AsnBlocks | None" = None
+
+
+@dataclass
+class AsnBlocks:
+    asn: str
+    v4: list[str]
+    v6: list[str]
+
+    @property
+    def summary_v4(self) -> list[str]:
+        return _collapse(self.v4)
+
+    @property
+    def summary_v6(self) -> list[str]:
+        return _collapse(self.v6)
+
+
+def _collapse(prefixes: list[str]) -> list[str]:
+    """Os prefixos (de uma versão só) juntados no menor número de blocos: os mais específicos somem
+    dentro do maior."""
+    nets: list[Any] = [ipaddress.ip_network(p, strict=False) for p in prefixes]
+    return [str(n) for n in ipaddress.collapse_addresses(nets)]
 
 
 def _vcard(entity: dict[str, Any]) -> tuple[str, list[str], list[str]]:
@@ -170,12 +197,54 @@ def _rdap(kind: str, query: str, data: dict[str, Any], source: str) -> Rdap:
     return r
 
 
+def _registry_asns(data: dict[str, Any]) -> list[str]:
+    """O ASN que o registro põe no bloco: o Registro.br em `nicbr_autnum`, a ARIN na lista
+    `arin_originas0_originautnums`."""
+    found = data.get("nicbr_autnum") or data.get("arin_originas0_originautnums") or []
+    return [str(a) for a in (found if isinstance(found, list) else [found])]
+
+
+async def announced(client: httpx2.AsyncClient, asn: str) -> list[str]:
+    """Todos os prefixos que o ASN anuncia (RIPEstat, as duas últimas semanas), o IPv4 primeiro."""
+    data = await _stat(client, "announced-prefixes", resource=f"AS{asn}")
+    return sorted(
+        {str(p.get("prefix")) for p in data.get("prefixes", []) if p.get("prefix")},
+        key=lambda p: (":" in p, ipaddress.ip_network(p, strict=False)),
+    )
+
+
+async def _asn_blocks(client: httpx2.AsyncClient, asn: str) -> AsnBlocks | None:
+    try:
+        prefixes = await announced(client, asn)
+    except ToolError:
+        return None
+    return AsnBlocks(asn, [p for p in prefixes if ":" not in p], [p for p in prefixes if ":" in p])
+
+
 async def whois(text: str) -> Rdap:
+    """O registro do IP, bloco, ASN ou domínio. De um IP ou bloco, também o ASN (o do registro ou,
+    sem ele, o que anuncia o bloco) e todos os blocos que esse ASN anuncia; de um ASN, os blocos
+    dele."""
     kind, query = parse_resource(text)
     path = {"ip": "ip", "asn": "autnum", "domain": "domain"}[kind]
     async with _client() as client:
         data, source = await _get(client, f"{RDAP}/{path}/{query}")
-    return _rdap(kind, query, data, source)
+        r = _rdap(kind, query, data, source)
+        if kind == "ip":
+            numbers = _registry_asns(data)
+            if not numbers:
+                with contextlib.suppress(ToolError):
+                    info = await _stat(client, "network-info", resource=query.split("/")[0])
+                    numbers = [str(a) for a in info.get("asns", [])]
+            holders = await asyncio.gather(*(_holder(client, a) for a in numbers))
+            r.asns = list(zip(numbers, holders, strict=True))
+        elif kind == "asn":
+            numbers = [query]
+        else:
+            return r
+        if numbers:
+            r.blocks = await _asn_blocks(client, numbers[0])
+    return r
 
 
 # --- BGP (RIPEstat) ----------------------------------------------------------------------------
@@ -257,17 +326,13 @@ async def bgp(text: str) -> Routing:
                 f"{x.get('prefix')} (AS{x.get('origin')})" for x in status.get("less_specifics", [])
             ]
         else:
-            overview, announced, neighbours = await asyncio.gather(
+            overview, prefixes, neighbours = await asyncio.gather(
                 _stat(client, "as-overview", resource=f"AS{query}"),
-                _stat(client, "announced-prefixes", resource=f"AS{query}"),
+                announced(client, query),
                 _stat(client, "asn-neighbours", resource=f"AS{query}"),
             )
             r.holder = str(overview.get("holder", ""))
             r.announced = overview.get("announced")
-            prefixes = sorted(
-                (str(p.get("prefix")) for p in announced.get("prefixes", [])),
-                key=lambda p: (":" in p, ipaddress.ip_network(p, strict=False)),
-            )
             r.prefix_count = len(prefixes)
             r.prefixes = prefixes[:MAX_PREFIXES]
             left = [n for n in neighbours.get("neighbours", []) if n.get("type") == "left"]

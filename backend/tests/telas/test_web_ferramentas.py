@@ -259,6 +259,8 @@ def test_whois_e_bgp_na_tela(
             events=[("registration", datetime(2013, 12, 2, tzinfo=UTC))],
             source="rdap.registro.br",
             raw="{}",
+            asns=[("263432", "PROVEDOR X")],
+            blocks=registry.AsnBlocks("263432", ["177.10.0.0/23", "177.10.1.0/24"], ["2804::/32"]),
         )
 
     async def bgp(p: Mapping[str, str]) -> registry.Routing:
@@ -270,6 +272,8 @@ def test_whois_e_bgp_na_tela(
     r = client.get(URL + "?f=whois&recurso=177.10.20.30")
     assert "PROVEDOR-X" in r.text and "abuse@x.com.br" in r.text and "Abuso" in r.text
     assert "Registrado em" in r.text and "Pelo rdap.registro.br" in r.text
+    assert "AS263432 · PROVEDOR X" in r.text and "Blocos anunciados pelo AS263432: 3" in r.text
+    assert "177.10.1.0/24" in r.text and "2804::/32" in r.text
     r = client.get(URL + "?f=bgp&recurso=177.10.20.30")
     assert "177.10.20.0/24" in r.text and "290 de 300 coletores" in r.text
     assert "AS263432 · PROVEDOR X" in r.text
