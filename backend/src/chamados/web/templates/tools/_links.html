@@ -91,7 +91,7 @@
   {%- endif %}
   <div class="flex justify-end gap-2 border-t border-border p-4">
     {%- if edited %}
-    <button type="submit" form="form-apagar-link" class="mr-auto {{ button_class('danger') }}">{{ icon("trash", "size-4") }} {{ t("ferramentas.links.apagar") }}</button>
+    <button type="submit" form="form-apagar-link"{% if is_shared %} data-confirma="{{ t('ferramentas.links.confirmarApagar', nome=edited.title) }}"{% endif %} class="mr-auto {{ button_class('danger') }}">{{ icon("trash", "size-4") }} {{ t("ferramentas.links.apagar") }}</button>
     {%- endif %}
     <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
     <button type="submit" form="form-link" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>

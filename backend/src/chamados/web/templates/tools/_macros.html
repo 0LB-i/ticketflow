@@ -5,9 +5,9 @@
 
 {#- `live`: calcula enquanto se digita (as calculadoras); sem ele, só ao enviar (as consultas que
     saem do servidor). `post`: vai por POST, com o CSRF (os testes que abrem conexão com o alvo). -#}
-{% macro tool_form(tool, submit=None, live=True, post=False, modes_=None) -%}
+{% macro tool_form(tool, submit=None, live=True, post=False, modes_=None, main=None) -%}
 {%- set action = "/ferramentas/testar" if post else "/ferramentas" %}
-<form method="{{ 'post' if post else 'get' }}" action="{{ action }}" {{ 'hx-post' if post else 'hx-get' }}="{{ action }}" hx-trigger="{{ 'input delay:400ms, submit' if live else 'submit' }}" hx-select="#resultado" hx-target="#resultado" hx-swap="outerHTML"{% if not post %} hx-replace-url="true"{% endif %} hx-disabled-elt="find button[type=submit]" data-erro="{{ t('comum.erroInesperado') }}" data-erro-sessao="{{ t('ferramentas.erros.sessao') }}" class="group flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
+<form method="{{ 'post' if post else 'get' }}" action="{{ action }}" {{ 'hx-post' if post else 'hx-get' }}="{{ action }}" hx-trigger="{{ 'input delay:400ms, submit' if live else 'submit' }}" hx-select="#resultado" hx-target="#resultado" hx-swap="outerHTML"{% if not post %} hx-replace-url="true"{% endif %} hx-disabled-elt="find button[type=submit]" data-erro="{{ t('comum.erroInesperado') }}" data-erro-sessao="{{ t('ferramentas.erros.sessao') }}"{% if main %} data-principal="{{ main }}"{% endif %} class="group flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md">
   <input type="hidden" name="f" value="{{ tool }}">
   {%- if post %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
   {%- if modes_ %}{{ modes(*modes_) }}{% endif %}

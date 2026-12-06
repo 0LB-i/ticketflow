@@ -3,8 +3,8 @@
     blocos que o ASN anuncia. Roteamento (registry.bgp, RIPEstat): o prefixo de um IP (quem
     origina, o RPKI e a visibilidade) ou os prefixos e os trânsitos de um ASN. -#}
 {% from "tools/_macros.html" import copy_list, facts, result_box, text, tool_form with context %}
-{% from "_ui.html" import alert, badge with context %}
-{% call tool_form("whois", t("ferramentas.dns.consultar"), live=False, modes_=("modo", [("registro", t("ferramentas.whois.modos.registro")), ("bgp", t("ferramentas.whois.modos.bgp"))], "registro")) %}
+{% from "_ui.html" import alert, badge, button_class with context %}
+{% call tool_form("whois", t("ferramentas.dns.consultar"), live=False, main="recurso", modes_=("modo", [("registro", t("ferramentas.whois.modos.registro")), ("bgp", t("ferramentas.whois.modos.bgp"))], "registro")) %}
 {{ text("recurso", t("ferramentas.whois.recurso"), "177.10.20.30, AS263432 ou exemplo.com.br", t("ferramentas.whois.recursoDica"), autofocus=True) }}
 {% endcall %}
 {% call result_box() %}
@@ -15,6 +15,16 @@
   {%- if r.handle %}<span class="font-mono text-sm text-muted">{{ r.handle }}</span>{% endif %}
   <span class="text-sm text-muted">{{ t("ferramentas.whois.fonte", fonte=r.source) }}</span>
 </p>
+{%- set found = namespace(emails=[]) %}
+{%- for c in r.contacts if "abuse" in c.roles %}{% set found.emails = found.emails + c.emails %}{% endfor %}
+{%- set abuse = found.emails | unique | list %}
+{%- if abuse %}
+<div class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-3 shadow-md">
+  <span class="font-medium">{{ t("ferramentas.whois.emailAbuso") }}</span>
+  <input id="email-abuso" readonly value="{{ abuse | join(', ') }}" aria-label="{{ t('ferramentas.whois.emailAbuso') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-2 font-mono text-sm text-fg">
+  <button type="button" data-copia="email-abuso" data-copiado="{{ t('comum.copiado') }}" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.copiar") }}</button>
+</div>
+{%- endif %}
 {%- set ns = namespace(rows=[]) %}
 {%- for number, holder in r.asns %}{% set ns.rows = ns.rows + [("ASN", holder if holder.startswith("AS" ~ number) else "AS" ~ number ~ (" · " ~ holder if holder else ""))] %}{% endfor %}
 {%- for key, value in r.facts %}{% set ns.rows = ns.rows + [(t("ferramentas.whois.campos." ~ key), t("ferramentas.whois." ~ value) if key == "dnssec" else value)] %}{% endfor %}

@@ -167,6 +167,14 @@ PROBES: dict[str, AsyncTool] = {
 }
 
 
+# Os conjuntos de portas do teste de porta (ferramentas.porta.conjuntos.<chave>), no TCP.
+PORT_SETS = [
+    ("mikrotik", "22, 8291, 8728, 8729"),
+    ("web", "80, 443, 8080"),
+    ("email", "25, 465, 587, 110, 995, 143, 993"),
+    ("remoto", "22, 23, 3389"),
+]
+
 # Os modos cujo campo principal é outro (o converter dBm não tem a potência da OLT).
 MAIN_BY_MODE = {("optico", "converter"): "valor"}
 # Os campos que também precisam estar preenchidos para calcular, por modo (o primeiro modo vale
@@ -218,6 +226,7 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
         context["server"] = socket.gethostname()
     if f == "porta":
         context["known"] = probes.KNOWN_PORTS
+        context["port_sets"] = PORT_SETS
         context["protocols"] = probes.PROTOCOLS
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS

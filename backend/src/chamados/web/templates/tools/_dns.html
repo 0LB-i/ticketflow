@@ -1,7 +1,7 @@
 {#- Consulta DNS: num resolvedor (lookup.lookup) ou o mesmo registro em vários, lado a lado
     (lookup.compare), pelo modo. -#}
 {% from "tools/_macros.html" import dns_answers, dns_type, result_box, text, tool_form with context %}
-{% call tool_form("dns", t("ferramentas.dns.consultar"), live=False, modes_=("modo", [("um", t("ferramentas.dns.modos.um")), ("comparar", t("ferramentas.dns.modos.comparar"))], "um")) %}
+{% call tool_form("dns", t("ferramentas.dns.consultar"), live=False, main="nome", modes_=("modo", [("um", t("ferramentas.dns.modos.um")), ("comparar", t("ferramentas.dns.modos.comparar"))], "um")) %}
 <div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
   {{ text("nome", t("ferramentas.dns.nome"), "exemplo.com.br", t("ferramentas.dns.nomeDica"), autofocus=True) }}
   {{ dns_type() }}

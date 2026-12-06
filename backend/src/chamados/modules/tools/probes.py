@@ -332,13 +332,29 @@ async def _udp(ip: IP, port: int, protocol: str) -> PortResult:
     return PortResult(port, protocol, status, _ms(start), detail)
 
 
+# "177.10.20.30:8291", "cpe.cliente:22" ou "[2804::1]:8291": o alvo com a porta.
+TARGET_PORT = re.compile(r"\[([^\]]+)\]:(\d+)|([^:\s]+):(\d+)")
+
+
+def split_target(text: str) -> tuple[str, str]:
+    """O alvo e a porta que veio junto ("" sem ela). Um IPv6 sem colchetes não tem porta."""
+    text = text.strip()
+    if match := TARGET_PORT.fullmatch(text):
+        host, port = (match.group(1), match.group(2)) if match.group(1) else match.group(3, 4)
+        return host, port
+    return text, ""
+
+
 async def ports(
     target: str, ports_text: str, protocol: str = "tcp"
 ) -> tuple[IP, str, list[PortResult]]:
-    """As portas no protocolo escolhido (`ambos`: no TCP e no UDP)."""
+    """As portas no protocolo escolhido (`ambos`: no TCP e no UDP). A porta escrita no alvo
+    (host:porta) entra primeiro."""
     protocol = protocol if protocol in PROTOCOLS else "tcp"
+    target, port_in_target = split_target(target)
     ip, name = await resolve(target)
-    wanted = parse_ports(ports_text, PROTOCOLS[protocol][1])
+    typed = ", ".join(p for p in (port_in_target, ports_text) if p.strip())
+    wanted = parse_ports(typed, PROTOCOLS[protocol][1])
     checks = []
     for port in wanted:
         transport = PROTOCOLS[protocol][0]

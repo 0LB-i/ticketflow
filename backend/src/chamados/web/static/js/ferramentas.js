@@ -118,3 +118,31 @@ document.addEventListener('keydown', (e) => {
   const primeira = ferramentasVisiveis()[0]
   if (primeira) location.href = primeira.href
 })
+
+// Trocar o modo de uma consulta que só vai ao enviar (DNS, WHOIS e BGP): com o campo principal
+// (data-principal) preenchido, consulta de novo no modo novo; vazio, tira o resultado do modo
+// anterior, que não vale mais.
+document.addEventListener('change', (e) => {
+  if (e.target.name !== 'modo') return
+  const form = e.target.form
+  if (!form?.dataset.principal) return
+  if (form.elements[form.dataset.principal]?.value.trim()) form.requestSubmit()
+  else document.getElementById('resultado')?.replaceChildren()
+})
+
+// Conjuntos de portas (teste de porta): preenchem as portas e voltam o protocolo ao TCP.
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-preenche-portas]')
+  if (!botao) return
+  const form = botao.closest('form')
+  form.elements.portas.value = botao.dataset.preenchePortas
+  form.elements.protocolo.value = 'tcp'
+  form.elements.portas.focus()
+})
+
+// Apagar com confirmação (o link da empresa, que some para todos): o botão leva o texto em
+// data-confirma.
+document.addEventListener('submit', (e) => {
+  const texto = e.submitter?.dataset.confirma
+  if (texto && !confirm(texto)) e.preventDefault()
+})

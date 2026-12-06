@@ -1462,7 +1462,8 @@
       "salvo": "Link saved.",
       "apagado": "Link deleted.",
       "nomeDoLink": "Name",
-      "palavras": "sites bookmarks shortcuts"
+      "palavras": "sites bookmarks shortcuts",
+      "confirmarApagar": "Delete the company link “{nome}”? It disappears for the whole team."
     },
     "calcular": "Calculate",
     "listaDica": "One per line (or comma separated).",
@@ -1862,7 +1863,15 @@
           "51820": "WireGuard"
         }
       },
-      "palavras": "port scan tcp udp sctp telnet ssh winbox http https smtp snmp ntp banner open"
+      "palavras": "port scan tcp udp sctp telnet ssh winbox http https smtp snmp ntp banner open",
+      "alvoDica": "You can add the port: 177.10.20.30:8291.",
+      "conjuntos": {
+        "titulo": "Sets:",
+        "mikrotik": "MikroTik",
+        "web": "Web",
+        "email": "Email",
+        "remoto": "Remote access"
+      }
     },
     "http": {
       "nome": "HTTP(S) check",
@@ -1955,7 +1964,8 @@
         "registro": "Registry (WHOIS)",
         "bgp": "Routing (BGP)"
       },
-      "palavras": "rdap asn as owner holder abuse contact bgp prefix rpki routing lacnic blocks"
+      "palavras": "rdap asn as owner holder abuse contact bgp prefix rpki routing lacnic blocks",
+      "emailAbuso": "Abuse email"
     },
     "bgp": {
       "recurso": "IP, block or ASN",

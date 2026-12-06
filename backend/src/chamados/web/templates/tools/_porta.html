@@ -1,10 +1,10 @@
 {#- Portas abertas, fechadas ou sem resposta, no transporte (TCP, UDP, SCTP) ou num serviço, que
     também diz o que respondeu (probes.ports). -#}
 {% from "tools/_macros.html" import choice, result_box, text, tool_form with context %}
-{% from "_ui.html" import badge %}
+{% from "_ui.html" import badge, button_class with context %}
 {% call tool_form("porta", t("ferramentas.porta.testar"), live=False, post=True) %}
 <div class="grid gap-4 sm:grid-cols-[2fr_2fr_1fr]">
-  {{ text("alvo", t("ferramentas.rede.alvo"), "177.10.20.30", autofocus=True) }}
+  {{ text("alvo", t("ferramentas.rede.alvo"), "177.10.20.30", t("ferramentas.porta.alvoDica"), autofocus=True) }}
   {{ text("portas", t("ferramentas.porta.portas"), "22, 80, 443, 8291", t("ferramentas.porta.portasDica")) }}
   {%- set current = params.protocolo or "tcp" %}
   <label class="flex flex-col gap-1">
@@ -20,6 +20,12 @@
       {%- endfor %}
     </select>
   </label>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+  <span class="text-sm text-muted">{{ t("ferramentas.porta.conjuntos.titulo") }}</span>
+  {%- for key, value in port_sets %}
+  <button type="button" data-preenche-portas="{{ value }}" class="{{ button_class('secondary', 'sm') }}">{{ t("ferramentas.porta.conjuntos." ~ key) }}</button>
+  {%- endfor %}
 </div>
 {% endcall %}
 {% call result_box() %}

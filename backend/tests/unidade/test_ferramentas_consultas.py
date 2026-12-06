@@ -267,3 +267,19 @@ def test_redirecionamento_proibido_guarda_os_saltos(monkeypatch: pytest.MonkeyPa
     assert [h.status for h in r.hops] == [302]
     assert r.error == "redirecionamentoBloqueado" and r.detail == "http://interno/"
     assert chamadas == ["site.exemplo", "interno"]
+
+
+def test_alvo_com_a_porta(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert probes.split_target(" 177.10.20.30:8291 ") == ("177.10.20.30", "8291")
+    assert probes.split_target("cpe.cliente:22") == ("cpe.cliente", "22")
+    assert probes.split_target("[2804::1]:443") == ("2804::1", "443")
+    assert probes.split_target("2804::1") == ("2804::1", "")
+
+    async def local(target: str) -> tuple[ipaddress.IPv4Address, str]:
+        assert target == "cpe.cliente"
+        return ipaddress.IPv4Address("127.0.0.1"), target
+
+    monkeypatch.setattr(probes, "resolve", local)
+    monkeypatch.setattr(probes, "PORT_TIMEOUT", 0.5)
+    _, _, portas = asyncio.run(probes.ports("cpe.cliente:1", "1, 2"))
+    assert [p.port for p in portas] == [1, 2]

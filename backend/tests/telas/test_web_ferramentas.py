@@ -98,7 +98,10 @@ def test_links_pessoais_e_da_empresa(client: TestClient, db: Session) -> None:
 
     # Editar e apagar o próprio.
     r = ana.get(f"{URL}?f=links&editar={meu.id}")
-    assert 'value="Speedtest"' in r.text
+    assert 'value="Speedtest"' in r.text and "data-confirma" not in r.text
+    # Apagar o da empresa pede confirmação; o pessoal, não.
+    r = client.get(f"{URL}?f=links&editar={empresa.id}")
+    assert 'data-confirma="Apagar o link “Painel OLT” da empresa?' in r.text
     editado = {**novo, "id": str(meu.id), "title": "Speedtest Ookla"}
     assert ana.post(URL + "/links", data=editado, follow_redirects=False).status_code == 303
     assert _links(db)[1][0] == "Speedtest Ookla"
@@ -268,6 +271,7 @@ def test_consultas_dns_e_testes_por_post(
     }
     r = client.post(URL + "/testar", data=dados)
     assert r.status_code == 200 and chamadas == ["cpe.cliente"] and "Winbox" in r.text
+    assert 'data-preenche-portas="22, 8291, 8728, 8729"' in r.text
     assert 'value="cpe.cliente"' in r.text
     assert client.post(URL + "/testar", data={**dados, "csrf_token": "x"}).status_code == 403
     assert client.post(URL + "/testar", data={**dados, "f": "rota"}).status_code == 404
@@ -322,6 +326,8 @@ def test_whois_e_bgp_na_tela(
     assert "PROVEDOR-X" in r.text and "abuse@x.com.br" in r.text and "Abuso" in r.text
     assert "Registrado em" in r.text and "Pelo rdap.registro.br" in r.text
     assert "AS263432 · PROVEDOR X" in r.text and "Blocos anunciados pelo AS263432: 3" in r.text
+    assert 'id="email-abuso" readonly value="abuse@x.com.br"' in r.text  # no topo, para copiar
+    assert 'data-principal="recurso"' in r.text  # trocar o modo consulta de novo
     assert "177.10.1.0/24" in r.text and "2804::/32" in r.text
     r = client.get(URL + "?f=whois&modo=bgp&recurso=177.10.20.30")
     assert "177.10.20.0/24" in r.text and "290 de 300 coletores" in r.text

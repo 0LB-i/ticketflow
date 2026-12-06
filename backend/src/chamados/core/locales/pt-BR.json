@@ -1462,7 +1462,8 @@
       "salvo": "Link salvo.",
       "apagado": "Link apagado.",
       "nomeDoLink": "Nome",
-      "palavras": "sites favoritos atalhos endereços"
+      "palavras": "sites favoritos atalhos endereços",
+      "confirmarApagar": "Apagar o link “{nome}” da empresa? Ele some para todos da equipe."
     },
     "calcular": "Calcular",
     "listaDica": "Um por linha (ou separados por vírgula).",
@@ -1862,7 +1863,15 @@
           "51820": "WireGuard"
         }
       },
-      "palavras": "port scan tcp udp sctp telnet ssh winbox http https smtp snmp ntp banner aberta"
+      "palavras": "port scan tcp udp sctp telnet ssh winbox http https smtp snmp ntp banner aberta",
+      "alvoDica": "Dá para pôr a porta junto: 177.10.20.30:8291.",
+      "conjuntos": {
+        "titulo": "Conjuntos:",
+        "mikrotik": "MikroTik",
+        "web": "Web",
+        "email": "E-mail",
+        "remoto": "Acesso remoto"
+      }
     },
     "http": {
       "nome": "Teste HTTP(S)",
@@ -1955,7 +1964,8 @@
         "registro": "Registro (WHOIS)",
         "bgp": "Roteamento (BGP)"
       },
-      "palavras": "rdap asn as dono titular abuso contato bgp prefixo rpki roteamento registro.br lacnic blocos"
+      "palavras": "rdap asn as dono titular abuso contato bgp prefixo rpki roteamento registro.br lacnic blocos",
+      "emailAbuso": "E-mail de abuso"
     },
     "bgp": {
       "recurso": "IP, bloco ou ASN",
