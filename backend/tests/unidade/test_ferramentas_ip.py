@@ -139,3 +139,13 @@ def test_expandir_faixas() -> None:
     assert r.truncated and len(r.addresses) == ipcalc.MAX_EXPAND
     with pytest.raises(ToolError, match="faixaInvalida"):
         ipcalc.expand("10.0.0.9-10.0.0.1")
+
+
+def test_algarismos_estranhos_nao_quebram() -> None:
+    assert ipcalc.digits("²") is None and ipcalc.digits("0" * 5000) is None
+    assert ipcalc.digits(" 26 ") == 26
+    with pytest.raises(ToolError, match="mascaraInvalida"):
+        ipcalc.parse_mask("²")
+    with pytest.raises(ToolError, match="prefixoInvalido"):
+        ipcalc.split("10.0.0.0/8", "²")
+    assert ipcalc.delegation("2804::/32", "56", "²", "0").rows[0][0] == 1

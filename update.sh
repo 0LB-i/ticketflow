@@ -44,8 +44,10 @@ if [[ "$(id -un)" != "$DONO" ]]; then
   install -d -o "$DONO" -g "$DONO" -m 750 /var/lib/ticketflow /var/lib/ticketflow/files \
     /var/lib/ticketflow/whatsapp
   sudo -u "$DONO" -H env TICKETFLOW_PELO_ROOT=1 "$PWD/update.sh" "$@"
-  # Do código novo: os pacotes e ajustes do sistema que a tela Ferramentas usa.
-  "$PWD/scripts/ferramentas-sistema.sh"
+  # Do código novo: os pacotes e ajustes do sistema que a tela Ferramentas usa. Se falhar (o apt
+  # ocupado, sem rede), o serviço reinicia mesmo assim com o código novo; só a tela fica sem eles.
+  "$PWD/scripts/ferramentas-sistema.sh" ||
+    echo "Aviso: scripts/ferramentas-sistema.sh falhou; rode de novo: sudo $PWD/scripts/ferramentas-sistema.sh" >&2
   reiniciar
   exit
 fi

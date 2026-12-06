@@ -69,3 +69,20 @@ document.addEventListener('click', async (e) => {
   botao.textContent = botao.dataset.copiado
   setTimeout(() => (botao.textContent = texto), 2000)
 })
+
+// As ferramentas que o HTMX atualiza (calculadoras, consultas, testes): uma resposta de erro (a
+// sessão vencida, um erro do servidor) ou a rede fora não trocam o #resultado no HTMX, e o
+// resultado anterior ficaria na tela como se fosse o novo. No lugar dele, o aviso.
+function avisarErro(e) {
+  const form = e.detail.elt.closest?.('form[data-erro]')
+  const resultado = document.getElementById('resultado')
+  if (!form || !resultado) return
+  const status = e.detail.xhr?.status
+  const aviso = document.createElement('p')
+  aviso.setAttribute('role', 'alert')
+  aviso.className = 'rounded-md bg-red-bg p-3 text-red-fg'
+  aviso.textContent = status === 403 ? form.dataset.erroSessao : form.dataset.erro
+  resultado.replaceChildren(aviso)
+}
+document.addEventListener('htmx:responseError', avisarErro)
+document.addEventListener('htmx:sendError', avisarErro)

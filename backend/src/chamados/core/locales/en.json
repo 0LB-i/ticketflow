@@ -1494,7 +1494,8 @@
       "servicoSemResposta": "The lookup service did not reply in time. Try again.",
       "servicoFalhou": "The lookup service did not reply properly. Try again.",
       "naoEncontrado": "Not found in the registry.",
-      "bgpSemDominio": "For a domain, use DNS lookup or WHOIS."
+      "bgpSemDominio": "For a domain, use DNS lookup or WHOIS.",
+      "sessao": "Your session changed or expired: reload the page and try again."
     },
     "tipos": {
       "publico": "Public",
@@ -1808,7 +1809,47 @@
         "ntp": "NTP",
         "snmp": "SNMP"
       },
-      "resposta": "Response"
+      "resposta": "Response",
+      "nomes": {
+        "tcp": {
+          "21": "FTP",
+          "22": "SSH",
+          "23": "Telnet",
+          "25": "SMTP",
+          "53": "DNS",
+          "80": "HTTP",
+          "110": "POP3",
+          "143": "IMAP",
+          "443": "HTTPS",
+          "465": "SMTPS",
+          "587": "SMTP (submission)",
+          "993": "IMAPS",
+          "995": "POP3S",
+          "3389": "RDP",
+          "7547": "TR-069",
+          "8080": "Alternate HTTP",
+          "8291": "Winbox",
+          "8728": "MikroTik API",
+          "8729": "MikroTik API (TLS)"
+        },
+        "udp": {
+          "53": "DNS",
+          "67": "DHCP",
+          "69": "TFTP",
+          "123": "NTP",
+          "161": "SNMP",
+          "500": "IPsec (IKE)",
+          "514": "Syslog",
+          "1194": "OpenVPN",
+          "1701": "L2TP",
+          "1812": "RADIUS",
+          "1813": "RADIUS (accounting)",
+          "3799": "RADIUS (CoA)",
+          "4500": "IPsec (NAT-T)",
+          "5060": "SIP",
+          "51820": "WireGuard"
+        }
+      }
     },
     "http": {
       "nome": "HTTP(S) check",
@@ -1830,7 +1871,8 @@
         "tempo": "No reply within 10 seconds",
         "conexao": "Could not connect",
         "falha": "Failed",
-        "redirecionamentos": "Too many redirects"
+        "redirecionamentos": "Too many redirects",
+        "redirecionamentoBloqueado": "The redirect goes to an address that cannot be tested from here (or does not exist)"
       }
     },
     "rbl": {
@@ -1848,7 +1890,8 @@
         "listado": "Listed",
         "recusado": "Not checked",
         "falha": "No reply"
-      }
+      },
+      "semResposta": "No reply from {n}"
     },
     "whois": {
       "nome": "WHOIS and BGP",

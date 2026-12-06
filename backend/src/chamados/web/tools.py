@@ -77,6 +77,13 @@ async def _render(
 
 type Params = Mapping[str, str]
 
+
+def _given(p: Params, key: str) -> str:
+    """O campo do orçamento óptico como veio; fora da URL, o mesmo padrão que a tela mostra (um
+    campo esvaziado vale 0)."""
+    return p[key] if key in p else field.BUDGET_DEFAULTS[key]
+
+
 # As calculadoras: o campo que precisa estar preenchido para calcular e a conta, que recebe os
 # campos da URL (os que faltam valem "").
 CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
@@ -109,12 +116,12 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
             else field.budget(
                 p["tx"],
                 p["km"],
-                p["atenuacao"],
+                _given(p, "atenuacao"),
                 [p["splitter1"], p["splitter2"], p["splitter3"]],
-                p["conectores"],
-                p["perdaConector"],
-                p["emendas"],
-                p["perdaEmenda"],
+                _given(p, "conectores"),
+                _given(p, "perdaConector"),
+                _given(p, "emendas"),
+                _given(p, "perdaEmenda"),
                 p["outras"],
             )
         ),
@@ -176,7 +183,12 @@ async def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, A
 
 async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLResponse:
     context: dict[str, Any] = {}
-    if f in CALCULATORS or f in LOOKUPS or (f in PROBES and page.request.method == "POST"):
+    probing = f in PROBES and page.request.method == "POST"
+    if f in LOOKUPS or probing:
+        # A consulta pode levar de segundos a uns dois minutos (RDAP, RIPEstat, os saltos do
+        # HTTP): a conexão do banco volta ao pool antes (a página não lê mais nada dele).
+        await db.commit()
+    if f in CALCULATORS or f in LOOKUPS or probing:
         context = await _calculate(page, f, params)
     if f == "mascara":
         context["table"] = ipcalc.mask_table()
@@ -184,12 +196,13 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
         context["vendor_ok"] = field.vendor_base_ok()
     if f == "optico":
         context["splitters"] = field.splitter_options()
+        context["defaults"] = field.BUDGET_DEFAULTS
     if f == "mtu":
         context["tunnels"] = [(key, field.OVERHEAD[key]) for key in field.TUNNELS]
     if f == "rota" or f in LOOKUPS or f in PROBES:
         context["server"] = socket.gethostname()
     if f == "porta":
-        context["known"] = {"tcp": probes.KNOWN_TCP, "udp": probes.KNOWN_UDP, "sctp": {}}
+        context["known"] = probes.KNOWN_PORTS
         context["protocols"] = probes.PROTOCOLS
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS
@@ -224,8 +237,12 @@ ALIASES = {
 async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLResponse:
     params = dict(page.request.query_params)
     if f in ALIASES:  # os endereços de quando eram ferramentas separadas
+        if f == "delegacao" and "rede" not in params and "prefixo" in params:
+            params["rede"] = params.pop("prefixo")  # o bloco era o campo "prefixo"
         f, name, value = ALIASES[f]
         params.setdefault(name, value)
+    if f == "subRedes" and "modo" not in params and params.get("hosts", "").strip():
+        params["modo"] = "hosts"  # antes dos modos, os hosts preenchidos escolhiam o VLSM
     if f not in TOOLS:
         f = DEFAULT
     if f == "links":
@@ -327,9 +344,9 @@ async def _links_context(
     actor = page.auth.actor
     shared, mine = await links.list_for(db, actor.user_id)
     edited = None
-    if editing.isdigit():
+    if (editing_id := ipcalc.digits(editing, 18)) is not None:
         try:
-            edited = await links.load(db, actor, int(editing))
+            edited = await links.load(db, actor, editing_id)
         except HTTPException:
             edited = None
     if creating not in ("empresa", "meu") or (
@@ -371,10 +388,15 @@ async def save_link(
     """Cria (com `tipo`: empresa ou meu) ou, com `id`, edita um link."""
     check_csrf(page, csrf_token)
     data = links.LinkData(title=title, url=url, category=category, description=description)
-    link_id = int(id) if id.isdigit() else None
+    link_id = ipcalc.digits(id, 18)
     try:
         await links.save(db, page.auth.actor, data, shared=tipo == "empresa", link_id=link_id)
     except HTTPException as exc:
+        if link_id is not None and exc.status_code in (403, 404):
+            # O link não é desta pessoa (ou sumiu): o painel não reabre, o aviso vai na lista.
+            response = RedirectResponse(LINKS, status_code=303)
+            page.flash(response, ("error", page.api_message(exc)))
+            return response
         form = {"title": title, "url": url, "category": category, "description": description}
         return await _render(
             page,

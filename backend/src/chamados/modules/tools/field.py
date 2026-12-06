@@ -142,7 +142,11 @@ def power(value_text: str, unit: str) -> Power:
         if mw <= 0:
             raise ToolError("positivo")
         dbm = 10 * math.log10(mw / 1000 if unit == "uw" else mw)
-    return Power(dbm, 10 ** (dbm / 10), signal_level(dbm))
+    try:
+        mw = 10 ** (dbm / 10)
+    except OverflowError:  # muito acima de qualquer equipamento
+        raise ToolError("numeroInvalido", valor=value_text.strip()) from None
+    return Power(dbm, mw, signal_level(dbm))
 
 
 # --- orçamento óptico --------------------------------------------------------------------------
@@ -186,6 +190,16 @@ class Budget:
     total: float
     rx: float
     level: str
+
+
+# Os valores que a tela do orçamento já traz preenchidos; um link sem eles calcula com os mesmos.
+BUDGET_DEFAULTS = {
+    "atenuacao": "0,35",
+    "conectores": "4",
+    "perdaConector": "0,5",
+    "emendas": "4",
+    "perdaEmenda": "0,1",
+}
 
 
 def budget(

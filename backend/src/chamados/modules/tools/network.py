@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import structlog
 
-from chamados.modules.tools.ipcalc import IP, ToolError
+from chamados.modules.tools.ipcalc import IP, ToolError, digits
 
 log = structlog.get_logger(__name__)
 
@@ -62,6 +62,11 @@ async def resolve(target: str, family: str = "") -> tuple[IP, str]:
         except (socket.gaierror, UnicodeError):
             raise ToolError("naoResolveu", valor=target) from None
         addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
+        # Todos os endereços do nome passam pela conferência, não só o usado: um nome com um IP
+        # público e o ::1 não serve para chegar ao próprio servidor.
+        for address in addresses:
+            if forbidden(address):
+                raise ToolError("alvoProibido", valor=str(address)) from None
         addresses.sort(key=lambda a: a.version)
         ip = addresses[0]
     if family in ("4", "6") and ip.version != int(family):
@@ -72,7 +77,8 @@ async def resolve(target: str, family: str = "") -> tuple[IP, str]:
 
 
 def _int(text: str, default: int, low: int, high: int) -> int:
-    return min(max(int(text), low), high) if text.strip().isdigit() else default
+    number = digits(text, 6)
+    return default if number is None else min(max(number, low), high)
 
 
 @dataclass(frozen=True)

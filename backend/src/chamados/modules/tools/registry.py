@@ -71,7 +71,10 @@ async def _get(
 
 def _client() -> httpx2.AsyncClient:
     return httpx2.AsyncClient(
-        timeout=TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT}
+        timeout=TIMEOUT,
+        follow_redirects=True,
+        trust_env=False,
+        headers={"User-Agent": USER_AGENT},
     )
 
 

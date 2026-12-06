@@ -204,3 +204,66 @@ def test_respostas_udp_dos_servicos() -> None:
         + descricao
     )
     assert probes._decode("snmp", snmp) == (True, "RouterOS RB750")
+
+
+def test_rbl_sem_resposta_do_ip_nao_vira_fora(monkeypatch: pytest.MonkeyPatch) -> None:
+    respostas = {
+        (f"2.0.0.127.{zona}", "*"): Answer("", "ok", ["127.0.0.2"]) for zona, _, _ in lookup.DNSBL
+    }
+
+    async def query(name: str, rtype: str, server: str = "") -> Answer:
+        if name.startswith("30.20.10.177."):
+            return Answer(server, "tempo")
+        return respostas.get((name, "*")) or Answer(server, "nxdomain")
+
+    monkeypatch.setattr(lookup, "query", query)
+    _, listas = asyncio.run(lookup.blacklists("177.10.20.30"))
+    assert {x.status for x in listas} == {"falha"}
+
+
+def test_udp_inalcancavel_e_sem_resposta() -> None:
+    async def cenario() -> tuple[str, str]:
+        fechada, inalcancavel = probes._Udp(), probes._Udp()
+        fechada.error_received(ConnectionRefusedError())
+        inalcancavel.error_received(OSError(113, "No route to host"))
+        return fechada.status.result()[0], inalcancavel.status.result()[0]
+
+    assert asyncio.run(cenario()) == ("fechada", "semResposta")
+
+
+def test_texto_do_telnet_e_snmp_longo() -> None:
+    assert probes._printable(b"\xff\xfb\x01\xff\xfd\x18Login: ") == "Login:"
+    descricao = ("Cisco IOS Software " * 10).strip().encode()
+    snmp = b"\x30\x81\xc0" + probes.SYSDESCR + b"\x04\x81" + bytes([len(descricao)]) + descricao
+    assert probes._decode("snmp", snmp) == (True, descricao.decode())
+
+
+def test_redirecionamento_proibido_guarda_os_saltos(monkeypatch: pytest.MonkeyPatch) -> None:
+    chamadas: list[str] = []
+
+    async def resolve(target: str) -> tuple[ipaddress.IPv4Address, str]:
+        chamadas.append(target)
+        if target == "interno":
+            raise ToolError("alvoProibido", valor="10.0.0.1")
+        return ipaddress.IPv4Address("127.0.0.1"), target
+
+    monkeypatch.setattr(probes, "resolve", resolve)
+
+    async def responder(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(
+            b"HTTP/1.1 302 Found\r\nLocation: http://interno/\r\nContent-Length: 0\r\n\r\n"
+        )
+        await writer.drain()
+        writer.close()
+
+    async def cenario() -> probes.HttpCheck:
+        srv = await asyncio.start_server(responder, "127.0.0.1", 0)
+        porta = srv.sockets[0].getsockname()[1]
+        async with srv:
+            return await probes.http(f"http://site.exemplo:{porta}/")
+
+    r = asyncio.run(cenario())
+    assert [h.status for h in r.hops] == [302]
+    assert r.error == "redirecionamentoBloqueado" and r.detail == "http://interno/"
+    assert chamadas == ["site.exemplo", "interno"]

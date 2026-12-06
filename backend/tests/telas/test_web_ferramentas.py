@@ -74,8 +74,10 @@ def test_links_pessoais_e_da_empresa(client: TestClient, db: Session) -> None:
     novo = {"csrf_token": ta, "tipo": "meu", "title": "Speedtest", "url": "https://speedtest.net"}
     assert ana.post(URL + "/links", data=novo, follow_redirects=False).status_code == 303
     empresa, meu = db.scalars(select(ToolLink).order_by(ToolLink.id)).all()
+    # Editar o da empresa sem a permissão: volta à lista com o aviso (o painel não reabre).
     r = ana.post(URL + "/links", data={**novo, "id": str(empresa.id), "title": "X"})
-    assert r.status_code == 403
+    assert "Você não tem permissão para esta ação." in r.text and 'id="painel-titulo"' not in r.text
+    assert _links(db)[0][0] == "Painel OLT"
     r = ana.post(
         f"{URL}/links/{empresa.id}/apagar", data={"csrf_token": ta}, follow_redirects=False
     )
@@ -87,8 +89,10 @@ def test_links_pessoais_e_da_empresa(client: TestClient, db: Session) -> None:
     assert f"editar={empresa.id}" not in r.text and f"editar={meu.id}" in r.text
     r = client.get(URL + "?f=links")
     assert "Painel OLT" in r.text and "Speedtest" not in r.text
-    r = client.post(URL + "/links", data={**dados, "id": str(meu.id)})
-    assert r.status_code == 404
+    r = client.post(URL + "/links", data={**dados, "id": str(meu.id)}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/ferramentas?f=links"
+    # O id do painel com outros algarismos não quebra a tela.
+    assert client.get(URL + "?f=links&editar=²").status_code == 200
 
     # Editar e apagar o próprio.
     r = ana.get(f"{URL}?f=links&editar={meu.id}")
@@ -134,6 +138,19 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     assert "Use um endereço IPv4." in r.text
     r = client.get(URL + "?f=ipv6&ip=2804:abcd::1/56")
     assert "Blocos /64" in r.text and '<option value="6" selected>' in r.text
+    # Algarismos que o int() recusa ("²") e números enormes: o aviso, não um erro 500.
+    for query in (
+        "mascara&mascara=²",
+        "mascara&mascara=" + "0" * 5000,
+        "subRedes&rede=10.0.0.0/8&prefixo=²",
+    ):
+        r = client.get(f"{URL}?f={query}")
+        assert r.status_code == 200 and 'role="alert"' in r.text, query[:30]
+    # Os endereços antigos: a delegação com o bloco em "prefixo" e o VLSM pelos hosts.
+    r = client.get(URL + "?f=delegacao&prefixo=2804:abcd::/32&tamanho=56&quantos=2")
+    assert "2804:abcd:0:100::/56" in r.text
+    r = client.get(URL + "?f=subRedes&rede=10.0.0.0/24&hosts=100,20")
+    assert "10.0.0.128/27" in r.text
     # O modo escolhe a divisão: por hosts é o VLSM.
     r = client.get(URL + "?f=subRedes&modo=hosts&rede=10.0.0.0/24&prefixo=26&hosts=100,20")
     assert "10.0.0.128/27" in r.text
@@ -148,7 +165,7 @@ def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
         "mac": ("macs=00:11:22:33:44:55", "00-11-22-33-44-55"),
         "optico": (
             "tx=3&km=2&atenuacao=0,35&splitter1=1x16&conectores=2&perdaConector=0,5",
-            "-12.40 dBm",
+            "-12.80 dBm",  # com as 4 emendas padrão, que a tela mostra preenchidas
         ),
         "optico&modo=converter": ("valor=-30&unidade=dbm", "Sinal ruim"),
         "mtu": ("mtu=1500&pppoe=1&tunel=gre", "PPPoE (−8), GRE (−24)"),
@@ -156,6 +173,11 @@ def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
     for tool, (query, esperado) in casos.items():
         r = client.get(f"{URL}?f={tool}&{query}")
         assert r.status_code == 200 and esperado in r.text, tool
+    # Um link só com a potência e a distância usa os padrões da tela: 3 − 3,5 − 2 − 0,4.
+    assert "-2.90 dBm" in client.get(URL + "?f=optico&tx=3&km=10").text
+    # Potência absurda no conversor: o aviso, não um erro 500.
+    r = client.get(URL + "?f=optico&modo=converter&valor=4000")
+    assert r.status_code == 200 and "Número inválido: 4000" in r.text
     # Sem nada na URL, o MTU abre com o PPPoE marcado; enviado sem ele, desmarcado.
     assert 'name="pppoe" value="1" checked' in client.get(URL + "?f=mtu").text
     assert 'name="pppoe" value="1" checked' not in client.get(URL + "?f=mtu&mtu=1500").text

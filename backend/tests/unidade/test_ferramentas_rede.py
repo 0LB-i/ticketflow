@@ -78,3 +78,20 @@ def test_uma_execucao_por_pessoa() -> None:
         network.check_free(1)
 
     asyncio.run(cenario())
+
+
+def test_nome_com_algum_endereco_proibido(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Um nome com um IP público e o ::1: recusado, mesmo que o primeiro sirva."""
+
+    async def getaddrinfo(*args: object, **kwargs: object) -> list[tuple[object, ...]]:
+        return [(0, 0, 0, "", ("1.2.3.4", 0)), (0, 0, 0, "", ("::1", 0, 0, 0))]
+
+    loop = asyncio.new_event_loop()
+    monkeypatch.setattr(loop, "getaddrinfo", getaddrinfo)
+    with pytest.raises(ToolError, match="alvoProibido"):
+        loop.run_until_complete(network.resolve("rebind.exemplo.com"))
+    loop.close()
+
+
+def test_numeros_so_com_algarismos() -> None:
+    assert network.ping(ipaddress.ip_address("10.0.0.1"), "²").argv[7] == "4"

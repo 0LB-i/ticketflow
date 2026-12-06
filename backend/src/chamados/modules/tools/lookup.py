@@ -168,8 +168,10 @@ async def _check(reversed_ip: str, zone: str, name: str, removal: str) -> Listin
         item.status, item.codes = "listado", found.records
         reason = await query(query_name, "TXT")
         item.reason = " ".join(r.strip('"') for r in reason.records)
+    elif found.status not in ("ok", "nxdomain", "vazio"):
+        item.status = "falha"  # a consulta do IP não teve resposta: não dá para dizer "fora"
     elif _refused(found) or test.status != "ok" or _refused(test):
-        item.status = "recusado" if found.status in ("ok", "nxdomain", "vazio") else "falha"
+        item.status = "recusado"
     return item
 
 

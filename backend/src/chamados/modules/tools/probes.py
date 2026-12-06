@@ -4,20 +4,21 @@ código, os redirecionamentos, o tempo e o certificado). O alvo passa pelas mesm
 
 import asyncio
 import contextlib
+import re
 import socket
 import ssl
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit, urlunsplit
 
 import dns.exception
 import dns.message
 import dns.rcode
 import httpx2
 
-from chamados.modules.tools.ipcalc import IP, ToolError
+from chamados.modules.tools.ipcalc import IP, ToolError, digits
 from chamados.modules.tools.network import resolve
 
 PORT_TIMEOUT = 3.0
@@ -25,44 +26,48 @@ HTTP_TIMEOUT = 10.0
 MAX_PORTS = 10
 MAX_REDIRECTS = 10
 USER_AGENT = "TicketFlow-Ferramentas/1.0"
-# Nomes das portas que o suporte mais testa, por protocolo (a tela mostra ao lado do número).
-KNOWN_TCP = {
-    21: "FTP",
-    22: "SSH",
-    23: "Telnet",
-    25: "SMTP",
-    53: "DNS",
-    80: "HTTP",
-    110: "POP3",
-    143: "IMAP",
-    443: "HTTPS",
-    465: "SMTPS",
-    587: "SMTP (envio)",
-    993: "IMAPS",
-    995: "POP3S",
-    3389: "RDP",
-    7547: "TR-069",
-    8080: "HTTP alternativo",
-    8291: "Winbox",
-    8728: "API MikroTik",
-    8729: "API MikroTik (TLS)",
-}
-KNOWN_UDP = {
-    53: "DNS",
-    67: "DHCP",
-    69: "TFTP",
-    123: "NTP",
-    161: "SNMP",
-    500: "IPsec (IKE)",
-    514: "Syslog",
-    1194: "OpenVPN",
-    1701: "L2TP",
-    1812: "RADIUS",
-    1813: "RADIUS (contabilidade)",
-    3799: "RADIUS (CoA)",
-    4500: "IPsec (NAT-T)",
-    5060: "SIP",
-    51820: "WireGuard",
+# As portas que o suporte mais testa, por transporte: a tela mostra o nome ao lado do número
+# (ferramentas.porta.nomes.<transporte>.<porta>).
+KNOWN_PORTS: dict[str, tuple[int, ...]] = {
+    "tcp": (
+        21,
+        22,
+        23,
+        25,
+        53,
+        80,
+        110,
+        143,
+        443,
+        465,
+        587,
+        993,
+        995,
+        3389,
+        7547,
+        8080,
+        8291,
+        8728,
+        8729,
+    ),
+    "udp": (
+        53,
+        67,
+        69,
+        123,
+        161,
+        500,
+        514,
+        1194,
+        1701,
+        1812,
+        1813,
+        3799,
+        4500,
+        5060,
+        51820,
+    ),
+    "sctp": (),
 }
 # --- portas ------------------------------------------------------------------------------------
 
@@ -109,10 +114,11 @@ def parse_ports(text: str, default: int | None = None) -> list[int]:
     for item in text.replace(";", ",").replace(" ", ",").split(","):
         if not item.strip():
             continue
-        if not item.strip().isdigit() or not 1 <= int(item) <= 65535:
+        port = digits(item, 5)
+        if port is None or not 1 <= port <= 65535:
             raise ToolError("portaInvalida", valor=item.strip())
-        if int(item) not in ports:
-            ports.append(int(item))
+        if port not in ports:
+            ports.append(port)
     if not ports and default:
         ports = [default]
     if not ports:
@@ -126,10 +132,15 @@ def _ms(start: float) -> int:
     return round((time.monotonic() - start) * 1000)
 
 
+# Os comandos do Telnet (IAC, 0xFF, com a opção) que vêm antes do texto.
+TELNET_COMMANDS = re.compile(rb"\xff[\xfb-\xfe].|\xff.", re.DOTALL)
+
+
 def _printable(data: bytes) -> str:
-    """A primeira linha, só com o que se lê (sem os comandos do Telnet e afins)."""
-    text = data.decode("utf-8", "replace").split("\n")[0]
-    return "".join(c for c in text if c.isprintable()).strip()[:200]
+    """A primeira linha, só com o que se lê: sem os comandos do Telnet nem os bytes que não são
+    texto (o "�" do decode)."""
+    text = TELNET_COMMANDS.sub(b"", data).decode("utf-8", "replace").split("\n")[0]
+    return "".join(c for c in text if c.isprintable() and c != "\ufffd").strip()[:200]
 
 
 async def _connect(ip: IP, port: int, **kwargs: Any) -> tuple[str, Any]:
@@ -260,9 +271,14 @@ def _decode(protocol: str, data: bytes) -> tuple[bool, str]:
         if not data.startswith(b"\x30") or at < 0:
             return False, ""
         value = data[at + len(SYSDESCR) :]
-        if len(value) > 2 and value[0] == 0x04:
-            return True, _printable(value[2 : 2 + value[1]])
-        return True, ""
+        if len(value) < 2 or value[0] != 0x04:
+            return True, ""
+        # O tamanho do BER: até 127 num byte; acima, 0x8N e o tamanho nos N bytes seguintes.
+        size, start = value[1], 2
+        if size & 0x80:
+            start = 2 + (size & 0x7F)
+            size = int.from_bytes(value[2:start], "big")
+        return True, _printable(value[start : start + size])
     return True, ""
 
 
@@ -278,9 +294,11 @@ class _Udp(asyncio.DatagramProtocol):
             self.status.set_result(("aberta", data))
 
     def error_received(self, exc: Exception) -> None:
+        """Porta inalcançável: fechada. Host ou rede inalcançável (EHOSTUNREACH, ENETUNREACH):
+        sem resposta, como no TCP. "Aberta ou filtrada" fica para o silêncio."""
         if not self.status.done():
             closed = isinstance(exc, ConnectionRefusedError)
-            self.status.set_result(("fechada" if closed else "abertaOuFiltrada", b""))
+            self.status.set_result(("fechada" if closed else "semResposta", b""))
 
 
 async def _udp(ip: IP, port: int, protocol: str) -> PortResult:
@@ -420,24 +438,49 @@ async def certificate(host: str, ip: IP, port: int) -> tuple[Certificate | None,
     )
 
 
+def _pinned(parts: SplitResult, ip: IP) -> str:
+    """O mesmo endereço com o IP já conferido no lugar do nome: o pedido não resolve o nome de
+    novo (um DNS que mude entre a conferência e a conexão não leva a outro lugar)."""
+    host = f"[{ip}]" if ip.version == 6 else str(ip)
+    netloc = f"{host}:{parts.port}" if parts.port else host
+    return urlunsplit(parts._replace(netloc=netloc))
+
+
 async def http(url_text: str) -> HttpCheck:
     """Pede o endereço (GET, sem ler o corpo) e segue os redirecionamentos um a um, conferindo o
-    destino de cada um; no fim, o certificado do primeiro endereço HTTPS."""
+    destino de cada um; no fim, o certificado do primeiro endereço HTTPS. A conexão vai ao IP
+    conferido, com o nome no Host e no SNI."""
     url = normalize_url(url_text)
     result = HttpCheck()
     first_https: tuple[str, IP, int] | None = None
     async with httpx2.AsyncClient(
-        timeout=HTTP_TIMEOUT, follow_redirects=False, headers={"User-Agent": USER_AGENT}
+        timeout=HTTP_TIMEOUT,
+        follow_redirects=False,
+        trust_env=False,  # sem proxy do ambiente no meio
+        headers={"User-Agent": USER_AGENT},
     ) as client:
         for _ in range(MAX_REDIRECTS + 1):
             parts = urlsplit(url)
             host = parts.hostname or ""
-            ip = (await resolve(host))[0]
+            try:
+                ip = (await resolve(host))[0]
+            except ToolError:
+                if not result.hops:  # o próprio endereço digitado: o erro vai para a tela
+                    raise
+                # Um redirecionamento para um endereço que não se testa daqui (ou que não
+                # existe): ficam os saltos até ele.
+                result.error, result.detail = "redirecionamentoBloqueado", url
+                break
             if parts.scheme == "https" and first_https is None:
                 first_https = (host, ip, parts.port or 443)
             start = time.monotonic()
             try:
-                async with client.stream("GET", url) as response:
+                async with client.stream(
+                    "GET",
+                    _pinned(parts, ip),
+                    headers={"Host": parts.netloc.rsplit("@", 1)[-1]},
+                    extensions={"sni_hostname": host},
+                ) as response:
                     ms = round((time.monotonic() - start) * 1000)
                     location = response.headers.get("location", "")
                     result.hops.append(Hop(url, str(ip), response.status_code, ms, location))

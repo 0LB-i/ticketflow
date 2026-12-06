@@ -19,14 +19,14 @@
 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
   {{ text("tx", t("ferramentas.optico.tx"), "+3", t("ferramentas.optico.txDica"), default="3") }}
   {{ text("km", t("ferramentas.optico.distancia"), "2,5", default="") }}
-  {{ text("atenuacao", t("ferramentas.optico.atenuacao"), "0,35", t("ferramentas.optico.atenuacaoDica"), default="0,35") }}
+  {{ text("atenuacao", t("ferramentas.optico.atenuacao"), "0,35", t("ferramentas.optico.atenuacaoDica"), default=defaults.atenuacao) }}
   {{ splitter("splitter1", t("ferramentas.optico.splitter", n=1)) }}
   {{ splitter("splitter2", t("ferramentas.optico.splitter", n=2)) }}
   {{ splitter("splitter3", t("ferramentas.optico.splitter", n=3)) }}
-  {{ text("conectores", t("ferramentas.optico.conectores"), "4", default="4") }}
-  {{ text("perdaConector", t("ferramentas.optico.perdaConector"), "0,5", default="0,5") }}
-  {{ text("emendas", t("ferramentas.optico.emendas"), "4", default="4") }}
-  {{ text("perdaEmenda", t("ferramentas.optico.perdaEmenda"), "0,1", default="0,1") }}
+  {{ text("conectores", t("ferramentas.optico.conectores"), "4", default=defaults.conectores) }}
+  {{ text("perdaConector", t("ferramentas.optico.perdaConector"), "0,5", default=defaults.perdaConector) }}
+  {{ text("emendas", t("ferramentas.optico.emendas"), "4", default=defaults.emendas) }}
+  {{ text("perdaEmenda", t("ferramentas.optico.perdaEmenda"), "0,1", default=defaults.perdaEmenda) }}
   {{ text("outras", t("ferramentas.optico.outras"), "0", t("ferramentas.optico.outrasDica")) }}
 </div>
 <p class="text-sm text-muted">{{ t("ferramentas.optico.referencia") }}</p>

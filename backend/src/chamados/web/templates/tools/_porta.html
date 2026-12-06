@@ -41,8 +41,7 @@
     <tbody>
       {%- for r in results %}
       <tr class="border-t border-border">
-        {%- set names = known[r.transport] %}
-        <td class="px-3 py-2 font-mono">{{ r.port }}{% if names[r.port] is defined %} <span class="font-sans text-sm text-muted">{{ names[r.port] }}</span>{% endif %}</td>
+        <td class="px-3 py-2 font-mono">{{ r.port }}{% if r.port in known[r.transport] %} <span class="font-sans text-sm text-muted">{{ t("ferramentas.porta.nomes." ~ r.transport ~ "." ~ r.port) }}</span>{% endif %}</td>
         <td class="px-3 py-2">{{ t("ferramentas.porta.protocolos." ~ r.protocol) if r.protocol not in ("tcp", "udp") else r.protocol | upper }}</td>
         <td class="px-3 py-2">{{ badge(t("ferramentas.porta.status." ~ r.status), colors[r.status]) }}</td>
         <td class="px-3 py-2 tabular-nums">{{ r.ms }} ms</td>

@@ -1494,7 +1494,8 @@
       "servicoSemResposta": "O serviço de consulta não respondeu a tempo. Tente de novo.",
       "servicoFalhou": "O serviço de consulta não respondeu direito. Tente de novo.",
       "naoEncontrado": "Não encontrado no registro.",
-      "bgpSemDominio": "Para um domínio, use a Consulta DNS ou o WHOIS."
+      "bgpSemDominio": "Para um domínio, use a Consulta DNS ou o WHOIS.",
+      "sessao": "A sessão mudou ou venceu: recarregue a página e tente de novo."
     },
     "tipos": {
       "publico": "Público",
@@ -1808,7 +1809,47 @@
         "ntp": "NTP",
         "snmp": "SNMP"
       },
-      "resposta": "Resposta"
+      "resposta": "Resposta",
+      "nomes": {
+        "tcp": {
+          "21": "FTP",
+          "22": "SSH",
+          "23": "Telnet",
+          "25": "SMTP",
+          "53": "DNS",
+          "80": "HTTP",
+          "110": "POP3",
+          "143": "IMAP",
+          "443": "HTTPS",
+          "465": "SMTPS",
+          "587": "SMTP (envio)",
+          "993": "IMAPS",
+          "995": "POP3S",
+          "3389": "RDP",
+          "7547": "TR-069",
+          "8080": "HTTP alternativo",
+          "8291": "Winbox",
+          "8728": "API MikroTik",
+          "8729": "API MikroTik (TLS)"
+        },
+        "udp": {
+          "53": "DNS",
+          "67": "DHCP",
+          "69": "TFTP",
+          "123": "NTP",
+          "161": "SNMP",
+          "500": "IPsec (IKE)",
+          "514": "Syslog",
+          "1194": "OpenVPN",
+          "1701": "L2TP",
+          "1812": "RADIUS",
+          "1813": "RADIUS (contabilidade)",
+          "3799": "RADIUS (CoA)",
+          "4500": "IPsec (NAT-T)",
+          "5060": "SIP",
+          "51820": "WireGuard"
+        }
+      }
     },
     "http": {
       "nome": "Teste HTTP(S)",
@@ -1830,7 +1871,8 @@
         "tempo": "Sem resposta em 10 segundos",
         "conexao": "Não conectou",
         "falha": "Falhou",
-        "redirecionamentos": "Redirecionamentos demais"
+        "redirecionamentos": "Redirecionamentos demais",
+        "redirecionamentoBloqueado": "O redirecionamento vai para um endereço que não se testa daqui (ou que não existe)"
       }
     },
     "rbl": {
@@ -1848,7 +1890,8 @@
         "listado": "Listado",
         "recusado": "Não consultou",
         "falha": "Sem resposta"
-      }
+      },
+      "semResposta": "Sem resposta de {n}"
     },
     "whois": {
       "nome": "WHOIS e BGP",

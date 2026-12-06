@@ -18,6 +18,15 @@ MAX_EXPAND = 4096  # endereços de uma expansão
 MAX_LINES = 200  # linhas lidas de uma lista
 
 
+def digits(text: str, size: int = 9) -> int | None:
+    """O número de um texto só com algarismos (0 a 9, até `size` deles); senão, None. O
+    `str.isdigit` aceita "²" e outros que o `int` recusa."""
+    text = text.strip()
+    if 0 < len(text) <= size and text.isascii() and text.isdigit():
+        return int(text)
+    return None
+
+
 class ToolError(Exception):
     """Entrada que a ferramenta não entende: a tela mostra `ferramentas.erros.<key>`."""
 
@@ -271,8 +280,8 @@ def parse_mask(text: str) -> int:
     text = text.strip().lstrip("/")
     if not text:
         raise ToolError("vazio")
-    if text.isdigit() and int(text) <= 32:
-        return int(text)
+    if (prefix := digits(text, 2)) is not None and prefix <= 32:
+        return prefix
     try:
         return ipaddress.IPv4Network(f"0.0.0.0/{text}").prefixlen
     except ValueError:
@@ -310,10 +319,10 @@ def _subnet(net: Network, label: str = "") -> Subnet:
 
 
 def parse_prefix(text: str, maximum: int) -> int:
-    text = text.strip().lstrip("/")
-    if not text.isdigit() or not 0 <= int(text) <= maximum:
+    prefix = digits(text.strip().lstrip("/"), 3)
+    if prefix is None or prefix > maximum:
         raise ToolError("prefixoInvalido", maximo=maximum)
-    return int(text)
+    return prefix
 
 
 def split(network_text: str, new_prefix_text: str) -> Split:
@@ -338,9 +347,10 @@ def vlsm(network_text: str, hosts_text: str) -> Split:
         raise ToolError("vlsmSoIpv4")
     wanted = []
     for item in _lines(hosts_text.replace(" ", ",")):
-        if not item.isdigit() or not 1 <= int(item) <= 2**31:
+        hosts = digits(item, 10)
+        if hosts is None or not 1 <= hosts <= 2**31:
             raise ToolError("hostsInvalidos", valor=item)
-        wanted.append(int(item))
+        wanted.append(hosts)
     if not wanted:
         raise ToolError("vazio")
     result = Split(net)
@@ -440,9 +450,11 @@ def delegation(
     if size < net.prefixlen:
         raise ToolError("prefixoMenor", prefixo=net.prefixlen)
     count = 2 ** (size - net.prefixlen)
-    start = int(start_text) if start_text.strip().isdigit() else 1
+    start = digits(start_text, 40)
+    start = 1 if start is None else start
     start = min(max(start, 1), count)
-    quantity = int(quantity_text) if quantity_text.strip().isdigit() else 16
+    quantity = digits(quantity_text, 4)
+    quantity = 16 if quantity is None else quantity
     quantity = min(max(quantity, 1), MAX_LIST, count - start + 1)
     step = 2 ** (128 - size)
     base = int(net.network_address)
@@ -474,7 +486,7 @@ def _range(line: str, hosts_only: bool) -> Iterable[IP]:
     if "-" in line:
         left, right = (p.strip() for p in line.split("-", 1))
         first = parse_ip(left)
-        if right.isdigit() and first.version == 4:
+        if digits(right, 3) is not None and first.version == 4:
             # "10.0.0.1-20": o fim só com o último octeto.
             right = left.rsplit(".", 1)[0] + "." + right
         last = parse_ip(right)
