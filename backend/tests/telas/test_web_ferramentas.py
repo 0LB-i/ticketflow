@@ -121,3 +121,23 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     # Na divisão, os hosts preenchidos mudam para o VLSM.
     r = client.get(URL + "?f=subRedes&rede=10.0.0.0/24&prefixo=26&hosts=100,20")
     assert "10.0.0.128/27" in r.text
+
+
+def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+    casos = {
+        "mac": ("macs=00:11:22:33:44:55", "0011.2233.4455"),
+        "optico": (
+            "tx=3&km=2&atenuacao=0,35&splitter1=1x16&conectores=2&perdaConector=0,5",
+            "-12.40 dBm",
+        ),
+        "dbm": ("valor=-30&unidade=dbm", "Sinal ruim"),
+        "mtu": ("mtu=1500&pppoe=1", "ping -M do -s 1464 8.8.8.8"),
+    }
+    for tool, (query, esperado) in casos.items():
+        r = client.get(f"{URL}?f={tool}&{query}")
+        assert r.status_code == 200 and esperado in r.text, tool
+    # Sem nada na URL, o MTU abre com o PPPoE marcado; enviado sem ele, desmarcado.
+    assert 'name="pppoe" value="1" checked' in client.get(URL + "?f=mtu").text
+    assert 'name="pppoe" value="1" checked' not in client.get(URL + "?f=mtu&mtu=1500").text

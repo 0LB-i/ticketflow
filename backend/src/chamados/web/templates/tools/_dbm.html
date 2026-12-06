@@ -1,0 +1,20 @@
+{#- dBm ↔ mW e a faixa do sinal da ONU (field.power). -#}
+{% from "tools/_macros.html" import choice, facts, result_box, text, tool_form with context %}
+{% from "_ui.html" import badge %}
+{% call tool_form("dbm") %}
+<div class="grid gap-4 sm:grid-cols-2">
+  {{ text("valor", t("ferramentas.dbm.valor"), "-21,5", autofocus=True) }}
+  {{ choice("unidade", t("ferramentas.dbm.unidade"), [("dbm", "dBm"), ("mw", "mW"), ("uw", "µW")], "dbm") }}
+</div>
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+{%- set colors = {"bom": "green", "limite": "amber", "ruim": "red", "saturado": "red"} %}
+<p class="flex flex-wrap items-center gap-2">{{ t("ferramentas.dbm.naOnu") }} {{ badge(t("ferramentas.sinal." ~ r.level), colors[r.level]) }}</p>
+{{ facts([
+  ("dBm", "%.2f" | format(r.dbm)),
+  ("mW", "%.6g" | format(r.mw)),
+  ("µW", "%.6g" | format(r.mw * 1000)),
+]) }}
+<p class="text-sm text-muted">{{ t("ferramentas.sinal.legenda") }}</p>
+{% endcall %}

@@ -10,15 +10,17 @@
 </form>
 {%- endmacro %}
 
-{#- Campo de texto (`input`) ou de várias linhas (`rows`), no visual dos outros campos. -#}
-{% macro text(name, label, placeholder="", hint=None, rows=0, mono=True) -%}
+{#- Campo de texto (`input`) ou de várias linhas (`rows`), no visual dos outros campos; `default`
+    vale sem o campo na URL. -#}
+{% macro text(name, label, placeholder="", hint=None, rows=0, mono=True, default="") -%}
+{%- set value = params.get(name, default) %}
 <label class="flex min-w-0 flex-col gap-1">
   <span class="font-medium">{{ label }}</span>
   {%- set cls = "rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted " ~ ("font-mono" if mono else "") %}
   {%- if rows %}
-  <textarea name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}" spellcheck="false" class="py-2 {{ cls }}">{{ params[name] or "" }}</textarea>
+  <textarea name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}" spellcheck="false" class="py-2 {{ cls }}">{{ value }}</textarea>
   {%- else %}
-  <input type="text" name="{{ name }}" value="{{ params[name] or '' }}" placeholder="{{ placeholder }}" autocomplete="off" spellcheck="false"{% for attr, value in kwargs.items() %} {{ attr }}="{{ value }}"{% endfor %} class="h-10 {{ cls }}">
+  <input type="text" name="{{ name }}" value="{{ value }}" placeholder="{{ placeholder }}" autocomplete="off" spellcheck="false"{% for attr, value in kwargs.items() %} {{ attr }}="{{ value }}"{% endfor %} class="h-10 {{ cls }}">
   {%- endif %}
   {%- if hint %}<span class="text-sm text-muted">{{ hint }}</span>{% endif %}
 </label>

@@ -1476,7 +1476,10 @@
       "vlsmSoIpv4": "Splitting by hosts is IPv4 only.",
       "hostsInvalidos": "Invalid number of hosts: {valor}",
       "naoCabe": "It does not fit: no room for the {hosts}-host subnet.",
-      "faixaInvalida": "Invalid range: {valor}"
+      "faixaInvalida": "Invalid range: {valor}",
+      "numeroInvalido": "Invalid number: {valor}",
+      "positivo": "Use a value greater than zero.",
+      "mtuPequeno": "The encapsulations exceed the link MTU."
     },
     "tipos": {
       "publico": "Public",
@@ -1603,6 +1606,94 @@
       "todos": "Include the network and broadcast addresses",
       "resumo": "{n} addresses.",
       "cortada": "The list stopped at {n}."
+    },
+    "sinal": {
+      "bom": "Good signal",
+      "limite": "Borderline",
+      "ruim": "Poor signal",
+      "saturado": "Too strong (saturates)",
+      "legenda": "At a GPON ONU: above −8 dBm saturates; −8 to −25 dBm is good; down to −28 dBm, borderline; below, poor."
+    },
+    "mac": {
+      "nome": "MAC vendor lookup",
+      "descricao": "The vendor from the IEEE registry and the MAC in other formats.",
+      "campo": "MACs",
+      "dica": "One per line, in any format (or just the first 6 digits).",
+      "semBase": "The IEEE vendor registry is not installed on the server (ieee-data package): formats work, the vendor does not.",
+      "invalido": "Invalid",
+      "desconhecido": "Unknown vendor",
+      "local": "Locally administered",
+      "localDica": "Random MAC (the “private address” of phones and laptops) or set by hand: it does not identify the vendor and may change.",
+      "multicast": "Multicast",
+      "linkLocal": "IPv6 link-local (EUI-64)",
+      "formatos": {
+        "doisPontos": "With colons",
+        "hifen": "With hyphens",
+        "cisco": "Cisco",
+        "huawei": "Huawei",
+        "semSeparador": "No separator"
+      }
+    },
+    "optico": {
+      "nome": "Optical power budget",
+      "descricao": "The signal expected at the ONU, after the fiber, splitters, connectors and splices.",
+      "tx": "OLT power (dBm)",
+      "txDica": "From the PON port SFP module (class B+ or C+).",
+      "distancia": "Distance (km)",
+      "atenuacao": "Fiber attenuation (dB/km)",
+      "atenuacaoDica": "About 0.35 at 1310 nm and 0.25 at 1490 nm.",
+      "splitter": "Splitter {n}",
+      "semSplitter": "None",
+      "conectores": "Connectors",
+      "perdaConector": "Loss per connector (dB)",
+      "emendas": "Fusion splices",
+      "perdaEmenda": "Loss per splice (dB)",
+      "outras": "Other losses (dB)",
+      "outrasDica": "Margin, bends, a dirty connector…",
+      "referencia": "Typical splitter losses; the manufacturer's datasheet takes precedence.",
+      "rx": "Expected signal at the ONU",
+      "perdaTotal": "Total loss",
+      "itens": {
+        "fibra": "Fiber",
+        "splitter": "Splitter",
+        "conectores": "Connectors",
+        "emendas": "Splices",
+        "outras": "Other losses"
+      }
+    },
+    "dbm": {
+      "nome": "dBm ↔ mW",
+      "descricao": "Converts the power and tells the signal range at the ONU.",
+      "valor": "Power",
+      "unidade": "Unit",
+      "naOnu": "At a GPON ONU:"
+    },
+    "mtu": {
+      "nome": "MTU and MSS",
+      "descricao": "The MTU and MSS left after PPPoE, VLANs, MPLS and tunnels.",
+      "enlace": "Link MTU",
+      "vlans": "VLAN tags",
+      "vlansDica": "Only if the path does not accept larger frames.",
+      "mpls": "MPLS labels",
+      "tunel": "Tunnel",
+      "semTunel": "None",
+      "pppoe": "PPPoE",
+      "descontos": "Overheads",
+      "resultado": "Remaining MTU",
+      "teste": "Don't-fragment test",
+      "testeDica": "If it replies, the path handles this MTU; if not, the MTU is smaller.",
+      "itens": {
+        "pppoe": "PPPoE",
+        "vlan": "VLAN",
+        "mpls": "MPLS",
+        "gre": "GRE (24 bytes)",
+        "ipip": "IPIP (20 bytes)",
+        "eoip": "EoIP (42 bytes)",
+        "vxlan": "VXLAN (50 bytes)",
+        "l2tp": "L2TP (40 bytes)",
+        "wireguard4": "WireGuard over IPv4 (60 bytes)",
+        "wireguard6": "WireGuard over IPv6 (80 bytes)"
+      }
     }
   }
 }

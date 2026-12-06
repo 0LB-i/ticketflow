@@ -1,0 +1,28 @@
+{#- Fabricante e formatos de um MAC (field.macs), pela base do IEEE (pacote ieee-data). -#}
+{% from "tools/_macros.html" import facts, result_box, text, tool_form with context %}
+{% from "_ui.html" import alert, badge with context %}
+{%- if not vendor_ok %}{{ alert(t("ferramentas.mac.semBase"), "info") }}{% endif %}
+{% call tool_form("mac") %}
+{{ text("macs", t("ferramentas.mac.campo"), "F4:F5:E8:12:34:56\n0011.2233.4455\nda-a1-19-00-00-01", t("ferramentas.mac.dica"), rows=4) }}
+{% endcall %}
+{% call result_box() %}
+{%- for m in result %}
+<section class="flex flex-col gap-2" aria-label="{{ m.text }}">
+  <h2 class="flex flex-wrap items-center gap-2 font-semibold">
+    <span class="font-mono">{{ m.text }}</span>
+    {%- if m.digits is none %}{{ badge(t("ferramentas.mac.invalido"), "red") }}
+    {%- else %}
+    {{ badge(m.vendor or t("ferramentas.mac.desconhecido"), "blue" if m.vendor else "gray") }}
+    {%- if m.local %}{{ badge(t("ferramentas.mac.local"), "amber") }}{% endif %}
+    {%- if m.multicast %}{{ badge(t("ferramentas.mac.multicast"), "violet") }}{% endif %}
+    {%- endif %}
+  </h2>
+  {%- if m.local %}<p class="text-sm text-muted">{{ t("ferramentas.mac.localDica") }}</p>{% endif %}
+  {%- if m.formats %}
+  {%- set rows = [] %}
+  {%- for key, value in m.formats %}{% set rows = rows + [(t("ferramentas.mac.formatos." ~ key), value)] %}{% endfor %}
+  {{ facts(rows + [(t("ferramentas.mac.linkLocal"), m.link_local)]) }}
+  {%- endif %}
+</section>
+{%- endfor %}
+{% endcall %}

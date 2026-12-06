@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
-from chamados.modules.tools import ipcalc, links
+from chamados.modules.tools import field, ipcalc, links
 from chamados.modules.tools.ipcalc import ToolError
 from chamados.modules.tools.models import ToolLink
 from chamados.web.formatting import format_number
@@ -33,6 +33,7 @@ GROUPS: list[tuple[str, list[str]]] = [
         "ip",
         ["ipv4", "ipv6", "tipoIp", "mascara", "subRedes", "pertence", "delegacao", "faixa"],
     ),
+    ("campo", ["mac", "optico", "dbm", "mtu"]),
     ("atendimento", ["links"]),
 ]
 TOOLS = {tool for _, tools in GROUPS for tool in tools}
@@ -78,6 +79,26 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
         ),
     ),
     "faixa": ("faixa", lambda p: ipcalc.expand(p["faixa"], hosts_only=p["todos"] != "1")),
+    "mac": ("macs", lambda p: field.macs(p["macs"])),
+    "optico": (
+        "tx",
+        lambda p: field.budget(
+            p["tx"],
+            p["km"],
+            p["atenuacao"],
+            [p["splitter1"], p["splitter2"], p["splitter3"]],
+            p["conectores"],
+            p["perdaConector"],
+            p["emendas"],
+            p["perdaEmenda"],
+            p["outras"],
+        ),
+    ),
+    "dbm": ("valor", lambda p: field.power(p["valor"], p["unidade"] or "dbm")),
+    "mtu": (
+        "mtu",
+        lambda p: field.mtu(p["mtu"], p["pppoe"] == "1", p["vlans"], p["mpls"], p["tunel"]),
+    ),
 }
 
 
@@ -106,6 +127,12 @@ async def tools_page(page: LoggedPageDep, db: DB, f: str = DEFAULT) -> HTMLRespo
         context = _calculate(page, f, params)
     if f == "mascara":
         context["table"] = ipcalc.mask_table()
+    if f == "mac":
+        context["vendor_ok"] = field.vendor_base_ok()
+    if f == "optico":
+        context["splitters"] = field.splitter_options()
+    if f == "mtu":
+        context["tunnels"] = field.TUNNELS
     return await _render(
         page, db, f, params=params, number=partial(format_number, page.locale), **context
     )

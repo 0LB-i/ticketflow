@@ -190,6 +190,9 @@ fi
 etapa "dependências, CSS e migrações (update.sh)"
 como_servico "$DESTINO/update.sh --force" >/dev/null
 
+etapa "pacotes e ajustes da tela Ferramentas"
+"$DESTINO/scripts/ferramentas-sistema.sh"
+
 etapa "serviços systemd"
 cp "$DESTINO"/deploy/ticketflow*.service /etc/systemd/system/
 systemctl daemon-reload

@@ -1476,7 +1476,10 @@
       "vlsmSoIpv4": "A divisão por hosts é só para IPv4.",
       "hostsInvalidos": "Quantidade de hosts inválida: {valor}",
       "naoCabe": "Não cabe: faltou espaço para a sub-rede de {hosts} hosts.",
-      "faixaInvalida": "Faixa inválida: {valor}"
+      "faixaInvalida": "Faixa inválida: {valor}",
+      "numeroInvalido": "Número inválido: {valor}",
+      "positivo": "Use um valor maior que zero.",
+      "mtuPequeno": "Os encapsulamentos passam do MTU do enlace."
     },
     "tipos": {
       "publico": "Público",
@@ -1603,6 +1606,94 @@
       "todos": "Incluir o endereço de rede e o broadcast",
       "resumo": "{n} endereços.",
       "cortada": "A lista parou em {n}."
+    },
+    "sinal": {
+      "bom": "Sinal bom",
+      "limite": "No limite",
+      "ruim": "Sinal ruim",
+      "saturado": "Forte demais (satura)",
+      "legenda": "Na ONU GPON: acima de −8 dBm satura; de −8 a −25 dBm é bom; até −28 dBm, no limite; abaixo, ruim."
+    },
+    "mac": {
+      "nome": "Fabricante pelo MAC",
+      "descricao": "O fabricante pela base do IEEE e o MAC em outros formatos.",
+      "campo": "MACs",
+      "dica": "Um por linha, em qualquer formato (ou só os 6 primeiros dígitos).",
+      "semBase": "A base de fabricantes do IEEE não está instalada no servidor (pacote ieee-data): os formatos funcionam, o fabricante não.",
+      "invalido": "Inválido",
+      "desconhecido": "Fabricante desconhecido",
+      "local": "Administrado localmente",
+      "localDica": "MAC aleatório (o “endereço privado” de celulares e notebooks) ou definido à mão: não diz o fabricante e pode mudar.",
+      "multicast": "Multicast",
+      "linkLocal": "IPv6 link-local (EUI-64)",
+      "formatos": {
+        "doisPontos": "Com dois-pontos",
+        "hifen": "Com hífen",
+        "cisco": "Cisco",
+        "huawei": "Huawei",
+        "semSeparador": "Sem separador"
+      }
+    },
+    "optico": {
+      "nome": "Orçamento óptico",
+      "descricao": "O sinal que deve chegar à ONU, descontando a fibra, os splitters, os conectores e as emendas.",
+      "tx": "Potência da OLT (dBm)",
+      "txDica": "Do módulo SFP da porta PON (classe B+ ou C+).",
+      "distancia": "Distância (km)",
+      "atenuacao": "Atenuação da fibra (dB/km)",
+      "atenuacaoDica": "Cerca de 0,35 em 1310 nm e 0,25 em 1490 nm.",
+      "splitter": "Splitter {n}",
+      "semSplitter": "Nenhum",
+      "conectores": "Conectores",
+      "perdaConector": "Perda por conector (dB)",
+      "emendas": "Emendas por fusão",
+      "perdaEmenda": "Perda por emenda (dB)",
+      "outras": "Outras perdas (dB)",
+      "outrasDica": "Margem, curvas, um conector sujo…",
+      "referencia": "Perdas típicas dos splitters; a ficha do fabricante vale mais.",
+      "rx": "Sinal esperado na ONU",
+      "perdaTotal": "Perda total",
+      "itens": {
+        "fibra": "Fibra",
+        "splitter": "Splitter",
+        "conectores": "Conectores",
+        "emendas": "Emendas",
+        "outras": "Outras perdas"
+      }
+    },
+    "dbm": {
+      "nome": "dBm ↔ mW",
+      "descricao": "Converte a potência e diz a faixa do sinal na ONU.",
+      "valor": "Potência",
+      "unidade": "Unidade",
+      "naOnu": "Na ONU GPON:"
+    },
+    "mtu": {
+      "nome": "MTU e MSS",
+      "descricao": "O MTU e o MSS que sobram depois do PPPoE, das VLANs, do MPLS e dos túneis.",
+      "enlace": "MTU do enlace",
+      "vlans": "Tags de VLAN",
+      "vlansDica": "Só se o caminho não aceita quadros maiores.",
+      "mpls": "Rótulos MPLS",
+      "tunel": "Túnel",
+      "semTunel": "Nenhum",
+      "pppoe": "PPPoE",
+      "descontos": "Descontos",
+      "resultado": "MTU que sobra",
+      "teste": "Teste sem fragmentar",
+      "testeDica": "Se responder, o caminho aguenta esse MTU; se não, o MTU é menor.",
+      "itens": {
+        "pppoe": "PPPoE",
+        "vlan": "VLAN",
+        "mpls": "MPLS",
+        "gre": "GRE (24 bytes)",
+        "ipip": "IPIP (20 bytes)",
+        "eoip": "EoIP (42 bytes)",
+        "vxlan": "VXLAN (50 bytes)",
+        "l2tp": "L2TP (40 bytes)",
+        "wireguard4": "WireGuard sobre IPv4 (60 bytes)",
+        "wireguard6": "WireGuard sobre IPv6 (80 bytes)"
+      }
     }
   }
 }
