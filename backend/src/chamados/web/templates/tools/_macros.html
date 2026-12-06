@@ -29,7 +29,7 @@
   <span class="font-medium">{{ label }}</span>
   {%- set cls = "rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted " ~ ("font-mono" if mono else "") %}
   {%- if rows %}
-  <textarea name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}" spellcheck="false" class="py-2 {{ cls }}">{{ value }}</textarea>
+  <textarea name="{{ name }}" rows="{{ rows }}" placeholder="{{ placeholder }}" spellcheck="false" class="min-h-[calc(1lh+1rem+4px)] resize-y py-2 {{ cls }}">{{ value }}</textarea>
   {%- else %}
   <input type="text" name="{{ name }}" value="{{ value }}" placeholder="{{ placeholder }}" autocomplete="off" spellcheck="false"{% for attr, value in kwargs.items() %} {{ attr }}="{{ value }}"{% endfor %} class="h-10 {{ cls }}">
   {%- endif %}
@@ -83,10 +83,11 @@
 {{ badge(t("ferramentas.tipos." ~ kind.key) ~ " · " ~ kind.rfc, "green" if kind.public else ("amber" if kind.key in ("cgnat", "privado", "ula") else "gray")) }}
 {%- endmacro %}
 
-{#- Lista de endereços para copiar (textarea só de leitura). -#}
+{#- Lista de endereços para copiar (textarea só de leitura). As caixas de texto das ferramentas não
+    encolhem abaixo de uma linha (min-h) e só esticam na vertical. -#}
 {% macro copy_list(id, lines, rows=10) -%}
 <div class="flex flex-col gap-2">
-  <textarea id="{{ id }}" readonly rows="{{ rows }}" class="rounded-md border border-border-input bg-surface px-3 py-2 font-mono text-sm text-fg">{{ lines | join("\n") }}</textarea>
+  <textarea id="{{ id }}" readonly rows="{{ rows }}" class="min-h-[calc(1lh+1rem+4px)] resize-y rounded-md border border-border-input bg-surface px-3 py-2 font-mono text-sm text-fg">{{ lines | join("\n") }}</textarea>
   <div><button type="button" data-copia="{{ id }}" data-copiado="{{ t('comum.copiado') }}" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.copiar") }}</button></div>
 </div>
 {%- endmacro %}
