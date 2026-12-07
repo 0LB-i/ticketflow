@@ -269,6 +269,15 @@ document.addEventListener('change', (e) => {
   }
 })
 
+// Token de API: a linha Clientes aparece com o papel Administrador ou com um grupo que cadastra
+// clientes (data-cadastra-clientes); escondida, as caixas ficam desligadas.
+document.addEventListener('change', (e) => {
+  const form = e.target.form
+  if (!['role', 'team_ids'].includes(e.target.name) || !form?.querySelector('[data-se-clientes]')) return
+  const ligada = form.elements.role.value === 'admin' || Boolean(form.querySelector('[data-cadastra-clientes]:checked'))
+  for (const el of form.querySelectorAll('[data-se-clientes]')) el.hidden = el.disabled = !ligada
+})
+
 // Status em massa (lista de chamados): a janela do pé da tela aparece com a primeira seleção.
 function atualizarSelecao() {
   const barra = document.getElementById('em-massa')

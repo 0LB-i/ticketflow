@@ -142,6 +142,25 @@ def test_areas_de_administrador_so_com_o_papel(client: TestClient, db: Session) 
     assert r.status_code == 409
 
 
+def test_linha_clientes_pelo_papel_ou_pelo_grupo_marcado(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "adm@x.com", "admin")
+    entrar(client, "adm@x.com")
+    grupo(db, "Administradores", manages_clients=True)
+    html = client.get("/admin/tokens").text
+    # Com Colaborador e nenhum grupo, escondida e desligada; o grupo marcado a mostra na hora
+    assert 'value="clients.view" data-coluna="view" data-se-clientes hidden disabled' in html
+    marcado = r'name="team_ids" value="[^"]+" data-cadastra-clientes="".*?Administradores'
+    assert re.search(marcado, html, re.S)
+
+    # Colaborador fora do grupo marcado: recusa; com o papel Administrador, basta
+    status, _ = _criar(client, db, ["clients.view"])
+    assert status == 422
+    status, _ = _criar(client, db, ["clients.create"], nome="Cadastro", role="admin")
+    assert status == 201
+    r = client.get(f"/admin/tokens/{_token_de(db, 'Cadastro').public_id}")
+    assert 'value="clients.create" data-coluna="create" data-se-clientes checked' in r.text
+
+
 def test_api_cria(client: TestClient, db: Session) -> None:
     criar_usuario(db, "adm@x.com", "admin")
     entrar(client, "adm@x.com")

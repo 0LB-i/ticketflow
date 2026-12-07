@@ -20,11 +20,11 @@
       <fieldset class="flex flex-col gap-2">
         <legend class="mb-1 font-medium">{{ t("tokens.grupos") }}</legend>
         <p class="text-sm text-muted">{{ t("tokens.gruposDica") }}</p>
-        {%- for value, name in team_options %}
-        {{ checkbox("team_ids", name, value in teams, value) }}
+        {%- for value, name, manages in team_options %}
+        {{ checkbox("team_ids", name, value in teams, value, **({"data-cadastra-clientes": ""} if manages else {})) }}
         {%- endfor %}
       </fieldset>
-      {{ permission_matrix(areas, actions, selected, admin_areas, role) }}
+      {{ permission_matrix(areas, actions, selected, admin_areas, role, clients_on) }}
       {{ whatsapp_reach(channels, groups, reach) }}
       <div class="flex gap-2">
         <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>

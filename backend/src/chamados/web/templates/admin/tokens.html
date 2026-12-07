@@ -37,13 +37,13 @@
       <fieldset class="flex flex-col gap-2">
         <legend class="mb-1 font-medium">{{ t("tokens.grupos") }}</legend>
         <p class="text-sm text-muted">{{ t("tokens.gruposDica") }}</p>
-        {%- for value, name in team_options %}
-        {{ checkbox("team_ids", name, value in form.team_ids, value) }}
+        {%- for value, name, manages in team_options %}
+        {{ checkbox("team_ids", name, value in form.team_ids, value, **({"data-cadastra-clientes": ""} if manages else {})) }}
         {%- else %}
         <p class="text-muted">{{ t("usuarios.semGrupos") }}</p>
         {%- endfor %}
       </fieldset>
-      {{ permission_matrix(areas, actions, form.permissoes, admin_areas, form.role) }}
+      {{ permission_matrix(areas, actions, form.permissoes, admin_areas, form.role, clients_on) }}
       {{ whatsapp_reach(channels, groups, form.whatsapp) }}
       <div><button type="submit" class="{{ button_class() }}">{{ icon("plus", "size-4") }} {{ t("tokens.criar") }}</button></div>
     </form>

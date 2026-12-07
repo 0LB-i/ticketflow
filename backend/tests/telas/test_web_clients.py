@@ -23,8 +23,8 @@ def _admin_de_clientes(client: TestClient, db: Session) -> None:
     entrar(client, "ana@x.com")
 
 
-def test_so_o_grupo_marcado(client: TestClient, db: Session) -> None:
-    criar_usuario(db, "bia@x.com", "admin", grupos={"TI": "member"})
+def test_so_o_papel_admin_ou_o_grupo_marcado(client: TestClient, db: Session) -> None:
+    criar_usuario(db, "bia@x.com", "agent", grupos={"TI": "member"})
     entrar(client, "bia@x.com")
     for url in ("/admin/clientes", "/admin/clientes/novo"):
         r = client.get(url)

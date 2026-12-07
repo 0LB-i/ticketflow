@@ -2,8 +2,10 @@
     resumo da lista. `areas`: área → ações que ela tem; `actions`: as colunas. -#}
 
 {#- `admin_areas` (a criação e a edição): as áreas que só o papel Administrador alcança; a linha aparece com ele
-    (`data-se-papel`, app.js) e, escondida, as caixas ficam desligadas (não vão no formulário). -#}
-{% macro permission_matrix(areas, actions, selected, admin_areas=(), role="admin") -%}
+    (`data-se-papel`, app.js) e, escondida, as caixas ficam desligadas (não vão no formulário).
+    Clientes aparece com o papel Administrador ou um grupo que cadastra clientes (`clients_on`;
+    `data-se-clientes`, app.js). -#}
+{% macro permission_matrix(areas, actions, selected, admin_areas=(), role="admin", clients_on=True) -%}
 <div class="relative overflow-x-auto">
   <table class="w-full max-w-2xl border-collapse text-left">
     <caption class="sr-only">{{ t("tokens.permissoes") }}</caption>
@@ -21,7 +23,7 @@
         <th scope="row" class="py-2 pr-3 font-medium">{{ t("tokens.todasAsAreas") }}</th>
         {%- for action in actions %}
         {%- set column = namespace(all=True) %}
-        {%- for area, allowed in areas.items() if action in allowed and area ~ "." ~ action not in selected and (role == "admin" or area not in admin_areas) %}{% set column.all = False %}{% endfor %}
+        {%- for area, allowed in areas.items() if action in allowed and area ~ "." ~ action not in selected and (role == "admin" or area not in admin_areas) and (clients_on or area != "clients") %}{% set column.all = False %}{% endfor %}
         <td class="px-3 py-2 text-center">
           <input type="checkbox" data-marca-coluna="{{ action }}"{% if column.all %} checked{% endif %} aria-label="{{ t('tokens.todasAsAreas') }}: {{ t('tokens.acoes.' ~ action) }}" class="size-4 accent-(--tf-primary)">
         </td>
@@ -29,14 +31,15 @@
       </tr>
       {%- for area, allowed in areas.items() %}
       {%- set only_admin = area in admin_areas %}
-      {%- set off = only_admin and role != "admin" %}
-      <tr class="border-t border-border"{% if only_admin %} data-se-papel="admin"{% endif %}{% if off %} hidden{% endif %}>
+      {%- set by_clients = area == "clients" %}
+      {%- set off = (only_admin and role != "admin") or (by_clients and not clients_on) %}
+      <tr class="border-t border-border"{% if only_admin %} data-se-papel="admin"{% endif %}{% if by_clients %} data-se-clientes{% endif %}{% if off %} hidden{% endif %}>
         <th scope="row" class="py-2 pr-3 font-medium">{{ t("tokens.areas." ~ area) }}</th>
         {%- for action in actions %}
         <td class="px-3 py-2 text-center">
           {%- if action in allowed %}
           {%- set code = area ~ "." ~ action %}
-          <input type="checkbox" name="permissoes" value="{{ code }}" data-coluna="{{ action }}"{% if only_admin %} data-se-papel="admin"{% endif %}{% if off %} hidden disabled{% endif %}{% if code in selected %} checked{% endif %} aria-label="{{ t('tokens.areas.' ~ area) }}: {{ t('tokens.acoes.' ~ action) }}" class="size-4 accent-(--tf-primary)">
+          <input type="checkbox" name="permissoes" value="{{ code }}" data-coluna="{{ action }}"{% if only_admin %} data-se-papel="admin"{% endif %}{% if by_clients %} data-se-clientes{% endif %}{% if off %} hidden disabled{% endif %}{% if code in selected %} checked{% endif %} aria-label="{{ t('tokens.areas.' ~ area) }}: {{ t('tokens.acoes.' ~ action) }}" class="size-4 accent-(--tf-primary)">
           {%- else %}
           <span class="text-muted" aria-hidden="true">—</span>
           {%- endif %}

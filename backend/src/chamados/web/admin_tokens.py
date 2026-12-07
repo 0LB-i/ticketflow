@@ -2,10 +2,10 @@
 um assistente de IA): criar com o nome, o papel (Colaborador ou Administrador), os grupos e as
 permissões por área; ver os ativos; mudar o papel, os grupos, as permissões e o alcance no WhatsApp
 (`/admin/tokens/{id}`); revogar (a integração é desativada). Na tabela de permissões, as áreas de
-administrador aparecem só com o papel Administrador (`data-se-papel`, app.js), na criação e na
-edição; na edição, Clientes só se os grupos da integração cadastram clientes. O valor do token
-aparece uma vez só, na própria resposta da criação (sem redirecionar: um aviso no cookie o
-guardaria no navegador). Os dados vêm de `identity/admin_tokens.py`."""
+administrador aparecem só com o papel Administrador (`data-se-papel`, app.js), e Clientes com ele
+ou com um grupo que cadastra clientes (`data-se-clientes`), na hora, na criação e na edição. O
+valor do token aparece uma vez só, na própria resposta da criação (sem redirecionar: um aviso no
+cookie o guardaria no navegador). Os dados vêm de `identity/admin_tokens.py`."""
 
 import uuid
 from datetime import UTC, datetime
@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from chamados.core.permissions import Actor, P
+from chamados.core.permissions import P
 from chamados.db.session import DB
 from chamados.modules.identity import admin_tokens as api
 from chamados.modules.identity.schemas import (
@@ -24,7 +24,7 @@ from chamados.modules.identity.schemas import (
     ApiTokenIn,
     ApiTokenPermissionsIn,
 )
-from chamados.modules.identity.token_access import ACTIONS, AREA_NEEDS, AREAS, owner_areas
+from chamados.modules.identity.token_access import ACTIONS, AREA_NEEDS, AREAS
 from chamados.modules.organization.models import Team
 from chamados.modules.whatsapp import channels as whatsapp_channels
 from chamados.web.page import LoggedPage, check_csrf, requires, safe_next
@@ -40,7 +40,7 @@ NO_EXPIRY = "sem"  # a opção Sem validade do campo dias
 NO_REACH = {"channels": [], "chats": "all", "groups": []}
 ROLES = ("agent", "admin")
 # As áreas que só o papel Administrador alcança (as do Colaborador aparecem sempre; Clientes
-# depende do grupo que cadastra clientes, e o servidor confere).
+# aparece com o papel Administrador ou com o grupo que cadastra clientes, e o servidor confere).
 ADMIN_AREAS = frozenset(
     a for a, need in AREA_NEEDS.items() if need is not None and need != P.CLIENT_VIEW
 )
@@ -64,9 +64,17 @@ async def _whatsapp_options(db: DB) -> dict[str, Any]:
     }
 
 
-async def _team_options(db: DB) -> list[tuple[str, str]]:
+async def _team_options(db: DB) -> list[tuple[str, str, bool]]:
+    """Os grupos ativos: o id, o nome e se cadastra clientes."""
     teams = await db.scalars(select(Team).where(Team.is_active).order_by(Team.name))
-    return [(str(t.public_id), t.name) for t in teams]
+    return [(str(t.public_id), t.name, t.manages_clients) for t in teams]
+
+
+def _clients_on(role: str, team_ids: list[str], team_options: list[tuple[str, str, bool]]) -> bool:
+    """A linha Clientes da tabela aparece: papel Administrador ou um grupo que cadastra clientes."""
+    return role == "admin" or any(
+        manages and value in team_ids for value, _, manages in team_options
+    )
 
 
 async def _page(
@@ -78,24 +86,26 @@ async def _page(
     error: str | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
+    form = form or {
+        "nome": "",
+        "role": "agent",
+        "team_ids": [],
+        "permissoes": ["tickets.view"],
+        "dias": "90",
+        "whatsapp": NO_REACH,
+    }
+    team_options = await _team_options(db)
     return page.render(
         "admin/tokens.html",
         status_code=status_code,
         tokens=(await api.list_api_tokens(page.auth, db)).items,
         created=created,
-        form=form
-        or {
-            "nome": "",
-            "role": "agent",
-            "team_ids": [],
-            "permissoes": ["tickets.view"],
-            "dias": "90",
-            "whatsapp": NO_REACH,
-        },
+        form=form,
         role_options=[(r, page.t(f"usuarios.papeis.{r}")) for r in ROLES],
-        team_options=await _team_options(db),
+        team_options=team_options,
         areas=AREAS,
         admin_areas=ADMIN_AREAS,
+        clients_on=_clients_on(form["role"], form["team_ids"], team_options),
         actions=ACTIONS,
         error=error,
         days_options=[
@@ -189,23 +199,23 @@ async def _edit_page(
     except ValueError:
         raise HTTPException(404) from None
     out = api.token_out(token)
-    # As áreas que a integração alcança com os grupos dela e o papel Administrador; as de
-    # administrador só aparecem com ele escolhido (`admin_areas`).
-    manages_clients = any(m.team.manages_clients for m in token.user.memberships)
-    as_admin = Actor(user_id=0, role="admin", manages_clients=manages_clients)
+    role = out.integration.role if role is None else role
+    teams = [str(t.id) for t in out.integration.teams] if teams is None else teams
+    team_options = await _team_options(db)
     return page.render(
         "admin/token_edit.html",
         status_code=status_code,
         token=out,
-        role=out.integration.role if role is None else role,
+        role=role,
         role_options=[(r, page.t(f"usuarios.papeis.{r}")) for r in ROLES],
         selected=token.permissions if selected is None else selected,
-        teams=[str(t.id) for t in out.integration.teams] if teams is None else teams,
-        team_options=await _team_options(db),
+        teams=teams,
+        team_options=team_options,
         reach=out.whatsapp.model_dump(mode="json") if reach is None else reach,
         error=error,
-        areas=owner_areas(as_admin),
+        areas=AREAS,
         admin_areas=ADMIN_AREAS,
+        clients_on=_clients_on(role, teams, team_options),
         actions=ACTIONS,
         **await _whatsapp_options(db),
     )

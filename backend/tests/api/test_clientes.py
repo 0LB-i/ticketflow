@@ -217,12 +217,12 @@ def test_fora_do_grupo_so_escolhe_pelo_nome(client: TestClient, db: Session) -> 
     ("papel", "grupos", "pode"),
     [
         ("agent", {"SUPORTE": "supervisor"}, False),
-        ("admin", {}, False),  # o papel Administrador sozinho não basta
+        ("admin", {}, True),  # o papel Administrador basta
         ("agent", {"Administradores": "member"}, True),
         ("auditor", {"Administradores": "member"}, True),
     ],
 )
-def test_so_o_grupo_marcado_gerencia(
+def test_o_papel_admin_ou_o_grupo_marcado_gerencia(
     client: TestClient, db: Session, papel: str, grupos: dict[str, str], pode: bool
 ) -> None:
     grupo(db, "Administradores", manages_clients=True)

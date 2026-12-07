@@ -49,8 +49,8 @@ MATRIZ = {
     P.ADMIN_CATALOG: (N, N, S, N),
     P.ADMIN_SETTINGS: (N, N, S, N),
     P.AUDIT_VIEW: (N, N, S, S),
-    P.CLIENT_VIEW: (N, N, N, N),  # só pelo grupo marcado (teams.manages_clients)
-    P.CLIENT_MANAGE: (N, N, N, N),
+    P.CLIENT_VIEW: (N, N, S, N),  # e o grupo marcado (teams.manages_clients)
+    P.CLIENT_MANAGE: (N, N, S, N),
 }
 
 
@@ -87,18 +87,22 @@ def _migracao(arquivo: str) -> Any:
     return modulo
 
 
-def test_clientes_so_pelo_grupo_marcado() -> None:
+def test_clientes_pelo_papel_admin_ou_pelo_grupo_marcado() -> None:
     for permissao in ("client.view", "client.manage"):
         assert permissao in effective_permissions(admin_do_grupo)
-        assert permissao not in effective_permissions(admin)
+        assert permissao in effective_permissions(admin)
+        assert permissao not in effective_permissions(agente)
 
 
 def test_papeis_da_migracao_batem_com_o_catalogo() -> None:
-    # Os papéis do sistema e as permissões que a migração base grava em roles.permissions.
+    # Os papéis do sistema e as permissões que a migração base grava em roles.permissions, com as
+    # de clientes que a 0013 soma ao Administrador.
     papeis = _migracao("0001_base.py").SYSTEM_ROLES
+    clientes = _migracao("0013_admin_ve_clientes.py").PERMISSIONS
     assert {codigo for codigo, _, _ in papeis} == set(ROLES)
     for codigo, _, permissoes in papeis:
-        assert set(permissoes) == {str(p) for p in ROLES[codigo]}, codigo
+        somadas = clientes if codigo == "admin" else []
+        assert set(permissoes) | set(somadas) == {str(p) for p in ROLES[codigo]}, codigo
 
 
 def test_papel_cliente_nao_tem_nenhuma_permissao() -> None:

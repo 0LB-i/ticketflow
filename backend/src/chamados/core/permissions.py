@@ -8,9 +8,9 @@ O papel Cliente (`client`) não tem nenhuma: a pessoa é de uma empresa atendida
 clientes, `users.client_id`) e só vê o painel dela (web/client_panel.py), com os chamados da
 empresa (a visibilidade em modules/tickets/visibility.py). As telas e a API recusam o resto.
 
-A exceção são os clientes (client.view e client.manage): nenhum papel os tem; valem só para
-os membros do grupo marcado (`teams.manages_clients`, o Administradores da instalação; pedido do
-usuário), mesmo que o papel seja Administrador. Para escolher o cliente de um chamado, todos
+A exceção são os clientes (client.view e client.manage): o papel Administrador os tem, e o
+Colaborador só se for membro do grupo marcado (`teams.manages_clients`, o Administradores da
+instalação; pedido do usuário). Para escolher o cliente de um chamado, todos
 usam GET /clients/options, que devolve só o nome.
 
 O filtro de visibilidade de chamados (`ticket_visibility_filter`) fica em
@@ -79,7 +79,7 @@ ROLES: dict[str, frozenset[P]] = {
             P.KB_WRITE,
         }
     ),
-    "admin": frozenset(P) - {P.CLIENT_VIEW, P.CLIENT_MANAGE},
+    "admin": frozenset(P),
     "auditor": frozenset(
         {
             P.TICKET_VIEW_TEAM,
@@ -95,7 +95,7 @@ ROLES: dict[str, frozenset[P]] = {
 }
 
 # Quem é membro do grupo marcado (ativo, `teams.manages_clients`) vê, cadastra, altera e inativa
-# clientes (`Actor.manages_clients`).
+# clientes (`Actor.manages_clients`), mesmo com o papel Colaborador.
 CLIENTS = frozenset({P.CLIENT_VIEW, P.CLIENT_MANAGE})
 
 ROLE_NAMES = {
