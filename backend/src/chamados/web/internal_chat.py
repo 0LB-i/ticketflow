@@ -28,7 +28,7 @@ from chamados.modules.internal_chat.models import InternalChatMember, InternalMe
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
-from chamados.web.whatsapp import CONVERSATION_TARGETS, Labels, _filter, _order, _uuid
+from chamados.web.whatsapp import CONVERSATION_TARGETS, Labels, _filter, _order, _since, _uuid
 
 router = APIRouter()
 
@@ -109,6 +109,7 @@ async def _render(
     q: str = "",
     only_list: bool = False,
     known_list: str | None = None,
+    anteriores: int | None = None,
     draft: str = "",
     error: str | None = None,
     status_code: int = 200,
@@ -139,7 +140,9 @@ async def _render(
     }
     # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas.
     conversation = (
-        await _conversation(page, db, person, draft, error, empty=only_list) if person else {}
+        await _conversation(page, db, person, draft, error, empty=only_list, anteriores=anteriores)
+        if person
+        else {}
     )
     if only_chat:
         return page.render(
@@ -179,22 +182,33 @@ async def _conversation(
     error: str | None,
     *,
     empty: bool = False,
+    anteriores: int | None = None,
 ) -> dict[str, object]:
     """O que a conversa aberta (whatsapp/_interno_conversa.html) mostra; abri-la a marca como
     lida. `empty`: na atualização da lista, que só usa o #conversas, sem as consultas. Trocando só
     o #mensagens (a atualização da conversa aberta, enviar, apagar, editar: `hx-select`), sem o que
-    fica fora dele (as janelas Contato e Encaminhar, as mensagens rápidas)."""
+    fica fora dele (as janelas Contato e Encaminhar, as mensagens rápidas). `anteriores`: subindo
+    até o topo, mais `PAGE` mensagens antes desta (a mais antiga da tela)."""
     me = page.auth.actor.user_id
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     chat = None if empty else await service.find_chat(db, me, person.id)
     messages: list[InternalMessage] = []
+    since = None
     if chat is not None:
         await service.mark_read(db, chat, me)
-        messages = await service.list_messages(db, chat)
+        # Depois de carregar as anteriores, a tela pede desde a mais antiga dela (_since).
+        since = (
+            await service.older_start(db, chat, anteriores)
+            if anteriores is not None
+            else _since(page)
+        )
+        messages = await service.list_messages(db, chat, since=since)
     other = await service.member(db, chat, person.id) if chat else None
     return {
         "chat": chat,
         "bubbles": _bubbles(page, messages, other),
+        "older": chat is not None and await service.has_older(db, chat, messages),
+        "since": messages[0].id if since is not None and messages else None,
         "version": service.version(messages, other),
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
         "everyone": await service.everyone(db, me, but=person.id) if outside else [],
@@ -355,6 +369,7 @@ async def chat_page(
     page: LoggedPageDep,
     db: DB,
     versao: str | None = None,
+    anteriores: int | None = None,
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
@@ -363,11 +378,17 @@ async def chat_page(
     # A atualização pelo aviso (ou a reserva de 60 s): a versão numa consulta, sem carregar as
     # mensagens; 204 quando nada mudou (o HTMX não troca nada).
     if versao is not None and versao == await service.current_version(
-        db, page.auth.actor.user_id, person.id
+        db, page.auth.actor.user_id, person.id, _since(page)
     ):
         return Response(status_code=204)
     return await _render(
-        page, db, person=person, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
+        page,
+        db,
+        person=person,
+        anteriores=anteriores,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        q=q.strip(),
     )
 
 

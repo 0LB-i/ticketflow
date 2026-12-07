@@ -603,7 +603,65 @@ def test_a_conversa_aberta_so_atualiza_quando_algo_muda(
     assert f'data-ver-foto="{url}/arquivo/{foto.id}?baixar=1"' in r.text
 
 
+def _desde(html: str) -> str | None:
+    achou = re.search(r'id="mensagens"[^>]*data-desde="(\d+)"', html)
+    return achou.group(1) if achou else None
+
+
+def _anteriores(html: str) -> str | None:
+    achou = re.search(r'data-anteriores hx-get="[^"?]+\?anteriores=(\d+)&amp;', html)
+    return achou.group(1) if achou else None
+
+
+def test_subindo_ate_o_topo_carrega_as_anteriores_e_elas_ficam(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    """A conversa abre com as últimas 200; o topo pede mais 200 antes da mais antiga da tela, e a
+    atualização, com a mais antiga da tela (HX-Desde), não as tira."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    inicio = int(datetime(2026, 11, 1, 12, 0, tzinfo=UTC).timestamp())
+    _chega(
+        settings,
+        *(_msg(canal, f"W{n:03}", f"Msg {n:03}", ts=inicio + 60 * n) for n in range(450)),
+    )
+    chat = _conversa(db)
+
+    def id_de(n: int) -> str:
+        return str(db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.wa_id == f"W{n:03}")))
+
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}"
+    so_mensagens = {"HX-Request": "true", "HX-Target": "mensagens"}
+    html = client.get(url).text
+    assert "Msg 449<" in html and "Msg 250<" in html and "Msg 249<" not in html
+    assert _anteriores(html) == id_de(250) and _desde(html) is None
+
+    r = client.get(url, params={"anteriores": id_de(250)}, headers=so_mensagens)
+    assert "Msg 050<" in r.text and "Msg 049<" not in r.text and "Msg 449<" in r.text
+    assert _desde(r.text) == id_de(50) and _anteriores(r.text) == id_de(50)
+    r = client.get(url, params={"anteriores": id_de(50)}, headers=so_mensagens)
+    assert "Msg 000<" in r.text and "Msg 449<" in r.text
+    assert _desde(r.text) == id_de(0) and _anteriores(r.text) is None
+
+    # A atualização com a mais antiga da tela: sem mudança, 204; com mensagem nova, todas.
+    versao = _versao(r.text)
+    desde = {**so_mensagens, "HX-Desde": id_de(0)}
+    assert client.get(url, params={"versao": versao}, headers=desde).status_code == 204
+    _chega(settings, _msg(canal, "W450", "Msg 450", ts=inicio + 60 * 450))
+    r = client.get(url, params={"versao": versao}, headers=desde)
+    assert r.status_code == 200 and "Msg 000<" in r.text and "Msg 450<" in r.text
+    assert _desde(r.text) == id_de(0)
+    # Sem o cabeçalho (a conversa aberta de novo), as últimas 200.
+    r = client.get(url, params={"versao": versao}, headers=so_mensagens)
+    assert "Msg 251<" in r.text and "Msg 250<" not in r.text and _desde(r.text) is None
+    # A mensagem de outra conversa não vale como a mais antiga da tela.
+    r = client.get(url, params={"anteriores": "999999999"}, headers=so_mensagens)
+    assert r.status_code == 200 and "Msg 250<" not in r.text
+
+
 def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Settings) -> None:
+
     ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
     lid, outro_lid = "123@lid", "456@lid"

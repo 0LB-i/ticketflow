@@ -41,8 +41,15 @@
       {{ icon("paperclip", "size-10") }}
       <p class="text-lg font-semibold">{{ t("whatsapp.soltar") }}</p>
     </div>
-    <div id="mensagens" class="flex flex-1 flex-col gap-0.5 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions">
+    {#- data-desde: a mais antiga na tela, depois de carregar as anteriores; o whatsapp.js a manda
+        em cada pedido que troca o #mensagens, e elas continuam na tela. #}
+    <div id="mensagens" class="flex flex-1 flex-col gap-0.5 overflow-y-auto bg-conversa fundo-whatsapp px-6 py-4" data-rolar-fim aria-live="polite" aria-relevant="additions"{% if since %} data-desde="{{ since }}"{% endif %}>
       <div hx-get="/whatsapp/conversa/{{ chat.public_id }}?versao={{ version }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="whatsapp-mensagens from:body, every 60s" data-so-visivel hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden></div>
+      {#- As anteriores: chegando perto do topo, o whatsapp.js pede mais (o evento carregar). #}
+      {%- if older %}
+      <p data-anteriores hx-get="/whatsapp/conversa/{{ chat.public_id }}?anteriores={{ bubbles[0].message.id }}&amp;filtro={{ filtro }}&amp;ordem={{ ordem }}" hx-trigger="carregar" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ t("whatsapp.carregandoAnteriores") }}</p>
+      {%- endif %}
+
       {%- for b in bubbles %}
       {%- set m = b.message %}
       {%- if b.day %}

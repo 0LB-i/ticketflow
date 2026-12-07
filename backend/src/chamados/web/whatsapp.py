@@ -233,6 +233,15 @@ def list_version(
 CONVERSATION_TARGETS = {"conversa", "mensagens"}
 # A conversa pedida antes do clique (whatsapp.js, ao parar o mouse sobre ela na lista).
 PRELOADED = "HX-Preloaded"
+# A mais antiga na tela, depois de a pessoa carregar as anteriores (subindo até o topo): o
+# whatsapp.js a manda em cada pedido que troca o #mensagens (a atualização, enviar, apagar,
+# editar), e as anteriores continuam na tela.
+SINCE = "HX-Desde"
+
+
+def _since(page: LoggedPage) -> int | None:
+    value = page.request.headers.get(SINCE, "")
+    return int(value) if value.isdigit() and len(value) < 19 else None
 
 
 async def _render(
@@ -249,11 +258,14 @@ async def _render(
     known_rows: str | None = None,
     known_tags: str | None = None,
     messages: list[WhatsAppMessage] | None = None,
+    since: int | None = None,
     draft: str = "",
     error: str | None = None,
     status_code: int = 200,
 ) -> Response:
     only_chat = not only_list and page.request.headers.get("HX-Target") in CONVERSATION_TARGETS
+    if since is None:
+        since = _since(page)
     channels: list[WhatsAppChannel] = []
     channel: WhatsAppChannel | None = None
     if chat is not None and only_chat:
@@ -279,7 +291,7 @@ async def _render(
     list_changed = False
     if chat is not None and not only_list:
         if messages is None:
-            messages = await service.list_messages(db, chat)
+            messages = await service.list_messages(db, chat, since=since)
         if page.request.headers.get(PRELOADED) != "true":
             read = await service.mark_read(db, chat, page.auth.actor.user_id)
             list_changed = only_chat and read
@@ -322,7 +334,7 @@ async def _render(
             status_code=status_code,
             **with_tags(tags),
             manager=manager,
-            **await _conversation(page, db, chat, messages, draft, error),
+            **await _conversation(page, db, chat, messages, draft, error, since=since),
         )
         if list_changed:
             response.headers.update(LIST_CHANGED)
@@ -389,7 +401,9 @@ async def _render(
         status_code=status_code,
         **with_tags(state.tags),
         **(
-            await _conversation(page, db, chat, messages, draft, error, empty=only_list)
+            await _conversation(
+                page, db, chat, messages, draft, error, empty=only_list, since=since
+            )
             if chat
             else {}
         ),
@@ -414,14 +428,19 @@ async def _conversation(
     error: str | None,
     *,
     empty: bool = False,
+    since: int | None = None,
 ) -> dict[str, object]:
     """O que a conversa aberta (whatsapp/_conversa.html) mostra. `empty`: na atualização da lista,
     que só usa o #conversas, sem as consultas. Trocando só o #mensagens (a atualização da conversa
-    aberta, enviar, apagar, editar: `hx-select`), sem o que fica fora dele."""
+    aberta, enviar, apagar, editar: `hx-select`), sem o que fica fora dele. `since`: a pessoa
+    carregou as anteriores (a tela mostra desde a mais antiga dela)."""
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     replies = await service.replied(db, chat, messages)
     return {
         "bubbles": _bubbles(page, chat, messages, replies),
+        # Chegando ao topo, carrega as anteriores; depois, a tela pede desde a mais antiga dela.
+        "older": not empty and await service.has_older(db, chat, messages),
+        "since": messages[0].id if since is not None and messages else None,
         # Encaminhar só aparece com outra conversa no número (a lista vem ao abrir a janela).
         "can_forward": not empty and await service.can_forward(db, chat),
         "forwardable": service.forwardable,
@@ -468,6 +487,7 @@ async def chat_page(
     page: LoggedPageDep,
     db: DB,
     versao: str | None = None,
+    anteriores: int | None = None,
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
@@ -475,10 +495,12 @@ async def chat_page(
     chat = await _chat(page, db, chat_id)
     # A atualização da conversa aberta (o aviso do SSE ou a reserva de 60 s): a versão numa
     # consulta, sem carregar as mensagens.
-    if versao is not None and versao == await service.current_version(db, chat):
+    if versao is not None and versao == await service.current_version(db, chat, _since(page)):
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
+    # Subindo até o topo: mais `PAGE` mensagens antes de `anteriores` (a mais antiga da tela).
+    since = await service.older_start(db, chat, anteriores) if anteriores is not None else None
     return await _render(
-        page, db, chat=chat, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
+        page, db, chat=chat, since=since, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
     )
 
 

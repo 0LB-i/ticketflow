@@ -128,6 +128,7 @@ fora do atendimento dele.
 # Contra um laço do assistente, as mensagens da mesma pessoa por minuto: numa conversa do WhatsApp e
 # em todas as do mesmo número (o WhatsApp bane o número que parece disparar mensagens). As das
 # outras pessoas que atendem o número não contam.
+MESSAGES = 60  # as últimas mensagens de uma conversa (get_whatsapp_chat, get_internal_chat)
 WHATSAPP_PER_MINUTE = 10
 WHATSAPP_PER_NUMBER = 30
 TOO_FAST = "Muitas mensagens nesta conversa em pouco tempo. Espere um minuto."
@@ -738,7 +739,9 @@ def build(app: FastAPI) -> MCPServer:
         Não marca como lida."""
         async with call(ctx, "whatsapp.view") as (db, auth, _):
             chat, channel = await _wa_chat_of(db, auth, chat_id)
-            messages = await whatsapp.list_messages(db, chat, after=after_message_id)
+            messages = await whatsapp.list_messages(
+                db, chat, after=after_message_id, limit=MESSAGES
+            )
             replied = await whatsapp.replied(db, chat, messages)
             clients = await whatsapp.chat_clients(db, chat)
             return {
@@ -903,7 +906,8 @@ def build(app: FastAPI) -> MCPServer:
             chat = await internal.find_chat(db, me, other.id)
             if chat is None:
                 return {"person": _person(other), "messages": []}
-            messages = await internal.list_messages(db, chat)
+            messages = await internal.list_messages(db, chat, limit=MESSAGES)
+
             theirs = await internal.member(db, chat, other.id)
             return {
                 "person": _person(other),

@@ -1026,6 +1026,8 @@
     "semNumero": "Nenhum número do WhatsApp está ligado aos seus grupos.",
     "semConversas": "Nenhuma conversa ainda. As mensagens aparecem aqui assim que chegarem.",
     "escolhaConversa": "Escolha uma conversa para ver as mensagens.",
+    "carregandoAnteriores": "Carregando mensagens anteriores…",
+
     "voce": "Você",
     "grupo": "Grupo",
     "peloCelular": "Pelo celular",

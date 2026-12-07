@@ -1026,6 +1026,8 @@
     "semNumero": "No WhatsApp number is linked to your groups.",
     "semConversas": "No conversations yet. Messages show up here as soon as they arrive.",
     "escolhaConversa": "Choose a conversation to see its messages.",
+    "carregandoAnteriores": "Loading earlier messages…",
+
     "voce": "You",
     "grupo": "Group",
     "peloCelular": "From the phone",

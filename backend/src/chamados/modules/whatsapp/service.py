@@ -32,6 +32,7 @@ from sqlalchemy import (
     or_,
     select,
     true,
+    tuple_,
     update,
     values,
 )
@@ -58,7 +59,7 @@ from chamados.modules.whatsapp.models import (
 )
 
 MAX_TEXT = 4096
-PAGE = 60  # mensagens por vez na conversa aberta
+PAGE = 200  # mensagens por vez na conversa aberta (ao abrir e a cada subida até o topo)
 CHATS = 300  # conversas na lista
 
 NOT_FOUND = "Conversa não encontrada."
@@ -506,20 +507,85 @@ async def search_messages(
     return [(message, chat) for message, chat in rows]
 
 
+def _position() -> Any:
+    """A ordem da conversa: quando a mensagem foi mandada e, no mesmo instante, o id."""
+    return tuple_(WhatsAppMessage.sent_at, WhatsAppMessage.id)
+
+
+async def _key(
+    db: AsyncSession, chat: WhatsAppChat, message_id: int
+) -> tuple[datetime, int] | None:
+    """Onde a mensagem fica na ordem da conversa. None: não é desta conversa (ou sumiu)."""
+    row = (
+        await db.execute(
+            select(WhatsAppMessage.sent_at, WhatsAppMessage.id).where(
+                WhatsAppMessage.chat_id == chat.id, WhatsAppMessage.id == message_id
+            )
+        )
+    ).first()
+    return (row.sent_at, row.id) if row else None
+
+
+def _shown(
+    chat: WhatsAppChat, since: tuple[datetime, int] | None, limit: int
+) -> Select[WhatsAppMessage]:
+    """As mensagens que a conversa aberta mostra, da mais nova para a mais antiga: as últimas
+    `limit` ou, quando a pessoa carregou as anteriores, todas desde a mais antiga da tela
+    (`since`, a ordem dela)."""
+    query = (
+        select(WhatsAppMessage)
+        .where(WhatsAppMessage.chat_id == chat.id)
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+    )
+    return query.where(_position() >= since) if since else query.limit(limit)
+
+
 async def list_messages(
-    db: AsyncSession, chat: WhatsAppChat, *, after: int | None = None
+    db: AsyncSession,
+    chat: WhatsAppChat,
+    *,
+    after: int | None = None,
+    since: int | None = None,
+    limit: int = PAGE,
 ) -> list[WhatsAppMessage]:
-    """As últimas mensagens, da mais antiga para a mais nova; com `after`, só as que chegaram
-    depois desse id (a atualização da conversa aberta)."""
-    query = select(WhatsAppMessage).where(WhatsAppMessage.chat_id == chat.id)
+    """As últimas `limit` mensagens, da mais antiga para a mais nova; com `after`, só as que
+    chegaram depois desse id (a atualização da conversa aberta); com `since` (a mais antiga da
+    tela, depois de carregar as anteriores), todas desde ela."""
+    query = _shown(chat, await _key(db, chat, since) if since is not None else None, limit)
     if after is not None:
         query = query.where(WhatsAppMessage.id > after)
-    rows = (
-        await db.scalars(
-            query.order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc()).limit(PAGE)
-        )
-    ).all()
+    rows = (await db.scalars(query)).all()
     return list(reversed(rows))
+
+
+async def has_older(
+    db: AsyncSession, chat: WhatsAppChat, messages: Sequence[WhatsAppMessage]
+) -> bool:
+    """Há mensagens antes da primeira da tela: chegando ao topo, a conversa carrega mais."""
+    if not messages:
+        return False
+    first = messages[0]
+    older = select(WhatsAppMessage.id).where(
+        WhatsAppMessage.chat_id == chat.id, _position() < (first.sent_at, first.id)
+    )
+    return await db.scalar(older.limit(1)) is not None
+
+
+async def older_start(db: AsyncSession, chat: WhatsAppChat, before: int) -> int | None:
+    """Carregar as anteriores: a mais antiga das `PAGE` mensagens antes de `before` (a mais antiga
+    da tela), de onde a conversa passa a ser mostrada. None: `before` não é desta conversa."""
+    key = await _key(db, chat, before)
+    if key is None:
+        return None
+    older = (
+        select(WhatsAppMessage.id, WhatsAppMessage.sent_at)
+        .where(WhatsAppMessage.chat_id == chat.id, _position() < key)
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .limit(PAGE)
+        .subquery()
+    )
+    first = await db.scalar(select(older.c.id).order_by(older.c.sent_at, older.c.id).limit(1))
+    return before if first is None else first
 
 
 def version(messages: Sequence[WhatsAppMessage]) -> str:
@@ -539,16 +605,12 @@ def version(messages: Sequence[WhatsAppMessage]) -> str:
     return f"{last}-{ticks}-{files}-{deleted}-{edited}"
 
 
-async def current_version(db: AsyncSession, chat: WhatsAppChat) -> str:
-    """A version() das mensagens que a conversa mostra (as últimas `PAGE`), numa consulta só, sem
-    carregá-las."""
-    shown = (
-        select(WhatsAppMessage)
-        .where(WhatsAppMessage.chat_id == chat.id)
-        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
-        .limit(PAGE)
-        .subquery()
-    )
+async def current_version(db: AsyncSession, chat: WhatsAppChat, since: int | None = None) -> str:
+    """A version() das mensagens que a conversa mostra (as últimas `PAGE` ou, com `since`, desde
+    ela: list_messages), sem carregá-las."""
+    key = await _key(db, chat, since) if since is not None else None
+    shown = _shown(chat, key, PAGE).subquery()
+
     rank = case(*((shown.c.status == status, n) for status, n in RANK.items()), else_=0)
     newest = (
         select(shown.c.id)

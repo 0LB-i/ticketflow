@@ -2,9 +2,9 @@
 // campo cresce com o texto, os arquivos escolhidos (pelo clipe, arrastados sobre as mensagens ou
 // colados no campo) aparecem acima do campo em miniatura (com o X para tirar), o microfone grava
 // um áudio, o envio mostra o progresso, a conversa abre no fim e continua no fim quando chega
-// mensagem (se a pessoa estava lá embaixo), a lista de conversas não volta ao topo ao se atualizar e as fixadas
-// trocam de lugar arrastando, e o X fecha o painel lateral. Nas duas abas (WhatsApp e Interno), o
-// menu de cada mensagem responde (a mensagem aparece acima do campo), copia o texto e encaminha
+// mensagem (se a pessoa estava lá embaixo), subindo até o topo carrega as anteriores, a lista de
+// conversas não volta ao topo ao se atualizar e as fixadas trocam de lugar arrastando, e o X fecha
+// o painel lateral. Nas duas abas (WhatsApp e Interno), o menu de cada mensagem responde (a mensagem aparece acima do campo), copia o texto e encaminha
 // (abre a janela), o botão da carinha põe emojis no campo e o clipe abre o menu Anexar (arquivo,
 // contato, a localização atual e as mensagens rápidas) e o // no campo mostra as mensagens rápidas.
 
@@ -168,8 +168,28 @@ document.addEventListener('scroll', (e) => {
   requestAnimationFrame(() => {
     botaoAgendado = false
     atualizarBotaoDoFim()
+    carregarAnteriores()
   })
 }, true)
+
+// As mensagens anteriores (o [data-anteriores], no topo do #mensagens quando há mais antigas):
+// perto do topo, pede mais; a resposta traz o #mensagens inteiro desde elas, e a tela fica onde
+// estava (htmx:afterSwap, abaixo). Depois, cada pedido que troca o #mensagens (a atualização,
+// enviar, apagar, editar) leva a mais antiga da tela (o data-desde, no cabeçalho HX-Desde) e as
+// anteriores continuam lá.
+const PERTO_DO_TOPO = 300 // px
+
+function carregarAnteriores () {
+  const mensagens = document.getElementById('mensagens')
+  const anteriores = mensagens?.querySelector(':scope > [data-anteriores]')
+  if (!anteriores || anteriores.classList.contains('htmx-request') || mensagens.scrollTop > PERTO_DO_TOPO) return
+  htmx.trigger(anteriores, 'carregar')
+}
+
+document.addEventListener('htmx:configRequest', (e) => {
+  const desde = e.detail.target?.id === 'mensagens' && e.detail.target.dataset.desde
+  if (desde) e.detail.headers['HX-Desde'] = desde
+})
 
 // O menu de uma mensagem abre alinhado à direita da seta; num balão curto à esquerda ele passaria
 // da borda da conversa e ficaria cortado: aí abre alinhado à esquerda. Abre para baixo; nas últimas
@@ -1445,8 +1465,17 @@ document.addEventListener('htmx:beforeSwap', (e) => {
     e.detail.isError = false
   }
   if (alvo.id === 'mensagens') {
+    // A resposta de um pedido feito antes de outra troca do #mensagens (a atualização que chega
+    // depois das anteriores carregadas, ou o contrário): a tela já tem um #mensagens mais novo.
+    if (!alvo.isConnected) {
+      e.detail.shouldSwap = false
+      return
+    }
     rolagem.noFim = fim.indo || noFimDaConversa(alvo)
     rolagem.mensagens = alvo.scrollTop
+    // As anteriores carregadas: a mensagem que estava no topo fica no mesmo lugar da tela.
+    const primeira = e.detail.requestConfig?.elt?.hasAttribute('data-anteriores') && baloes(alvo)[0]
+    rolagem.ancora = primeira ? { id: primeira.id, topo: primeira.getBoundingClientRect().top } : null
     if ([422, 507].includes(e.detail.xhr.status)) {
       e.detail.shouldSwap = true
       e.detail.isError = false
@@ -1463,9 +1492,14 @@ document.addEventListener('htmx:afterSwap', (e) => {
   const mensagens = document.getElementById('mensagens')
   // Quem mandou a mensagem vai ao fim; quem lia mais acima continua onde estava.
   const enviou = ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
-  if (enviou || rolagem.noFim) rolarAteOFim()
+  const ancora = rolagem.ancora && document.getElementById(rolagem.ancora.id)
+  if (ancora) mensagens.scrollTop = ancora.getBoundingClientRect().top - rolagem.ancora.topo
+  else if (enviou || rolagem.noFim) rolarAteOFim()
   else if (mensagens) mensagens.scrollTop = rolagem.mensagens
+  rolagem.ancora = null
   atualizarBotaoDoFim()
+  carregarAnteriores()
+
   seguirAsFotos(mensagens)
   observarMensagens()
 })

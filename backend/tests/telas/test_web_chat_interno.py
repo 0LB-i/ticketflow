@@ -119,6 +119,51 @@ def test_a_conversa_e_a_lista_so_voltam_quando_mudam(client: TestClient, db: Ses
     assert r.status_code == 200 and 'aria-current="page"' in r.text  # a aberta, marcada
 
 
+def test_subindo_ate_o_topo_carrega_as_anteriores_e_elas_ficam(
+    client: TestClient, db: Session
+) -> None:
+    """Como no WhatsApp: abre com as últimas 200, o topo pede mais 200 e a atualização com a mais
+    antiga da tela (HX-Desde) não as tira."""
+    ana, bia, _ = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Msg 000")
+    (primeira,) = _mensagens(db)
+    db.add_all(
+        InternalMessage(chat_id=primeira.chat_id, author_id=ana.id, body=f"Msg {n:03}")
+        for n in range(1, 450)
+    )
+    db.commit()
+    ids = {m.body: str(m.id) for m in _mensagens(db)}
+    url = f"{URL}/{bia.public_id}"
+    so_mensagens = {"HX-Request": "true", "HX-Target": "mensagens"}
+
+    def anteriores(html: str) -> str | None:
+        achou = re.search(r'data-anteriores hx-get="[^"?]+\?anteriores=(\d+)&amp;', html)
+        return achou.group(1) if achou else None
+
+    def desde(html: str) -> str | None:
+        achou = re.search(r'id="mensagens"[^>]*data-desde="(\d+)"', html)
+        return achou.group(1) if achou else None
+
+    html = client.get(url).text
+    assert "Msg 449<" in html and "Msg 250<" in html and "Msg 249<" not in html
+    assert anteriores(html) == ids["Msg 250"] and desde(html) is None
+    r = client.get(url, params={"anteriores": ids["Msg 250"]}, headers=so_mensagens)
+    assert "Msg 050<" in r.text and "Msg 049<" not in r.text and "Msg 449<" in r.text
+    assert desde(r.text) == ids["Msg 050"] and anteriores(r.text) == ids["Msg 050"]
+    r = client.get(url, params={"anteriores": ids["Msg 050"]}, headers=so_mensagens)
+    assert "Msg 000<" in r.text and desde(r.text) == ids["Msg 000"] and anteriores(r.text) is None
+
+    versao = r.text.split("?versao=", 1)[1].split("&", 1)[0]
+    com_desde = {**so_mensagens, "HX-Desde": ids["Msg 000"]}
+    assert client.get(url, params={"versao": versao}, headers=com_desde).status_code == 204
+    data = {"csrf_token": token_csrf(client), "texto": "Msg 450"}
+    r = client.post(f"{url}/enviar", data=data, headers=com_desde)
+    assert "Msg 000<" in r.text and "Msg 450<" in r.text and desde(r.text) == ids["Msg 000"]
+    r = client.get(url, params={"versao": versao}, headers=so_mensagens)
+    assert "Msg 251<" in r.text and "Msg 250<" not in r.text and desde(r.text) is None
+
+
 def test_a_tela_se_atualiza_pelos_avisos_e_so_com_a_aba_visivel(
     client: TestClient, db: Session
 ) -> None:
