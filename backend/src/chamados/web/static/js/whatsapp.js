@@ -174,7 +174,8 @@ document.addEventListener('scroll', (e) => {
 
 // As mensagens anteriores (o [data-anteriores], no topo do #mensagens quando há mais antigas):
 // perto do topo, pede mais; a resposta traz o #mensagens inteiro desde elas, e a tela fica onde
-// estava (htmx:afterSwap, abaixo). Depois, cada pedido que troca o #mensagens (a atualização,
+// estava (htmx:afterSwap, abaixo). A conversa abre só com as últimas (rápida): logo depois
+// (data-anteriores-logo), pede as que faltam sem esperar a rolagem. Depois, cada pedido que troca o #mensagens (a atualização,
 // enviar, apagar, editar) leva a mais antiga da tela (o data-desde, no cabeçalho HX-Desde) e as
 // anteriores continuam lá.
 const PERTO_DO_TOPO = 300 // px
@@ -182,7 +183,8 @@ const PERTO_DO_TOPO = 300 // px
 function carregarAnteriores () {
   const mensagens = document.getElementById('mensagens')
   const anteriores = mensagens?.querySelector(':scope > [data-anteriores]')
-  if (!anteriores || anteriores.classList.contains('htmx-request') || mensagens.scrollTop > PERTO_DO_TOPO) return
+  if (!anteriores || anteriores.classList.contains('htmx-request')) return
+  if (!anteriores.hasAttribute('data-anteriores-logo') && mensagens.scrollTop > PERTO_DO_TOPO) return
   htmx.trigger(anteriores, 'carregar')
 }
 
@@ -460,6 +462,8 @@ function iniciar () {
   atualizarBotaoDoFim()
   seguirAsFotos(document.getElementById('mensagens'))
   observarMensagens()
+  carregarAnteriores()
+
   const campo = document.querySelector('[data-envia-com-enter]')
   if (campo) {
     if (!campo.value) campo.value = lerRascunho(campo.form)
@@ -1492,9 +1496,10 @@ document.addEventListener('htmx:afterSwap', (e) => {
   const mensagens = document.getElementById('mensagens')
   // Quem mandou a mensagem vai ao fim; quem lia mais acima continua onde estava.
   const enviou = ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
+  // Quem estava no fim (as que faltavam ao abrir chegaram acima) continua no fim.
   const ancora = rolagem.ancora && document.getElementById(rolagem.ancora.id)
-  if (ancora) mensagens.scrollTop = ancora.getBoundingClientRect().top - rolagem.ancora.topo
-  else if (enviou || rolagem.noFim) rolarAteOFim()
+  if (enviou || rolagem.noFim) rolarAteOFim()
+  else if (ancora) mensagens.scrollTop = ancora.getBoundingClientRect().top - rolagem.ancora.topo
   else if (mensagens) mensagens.scrollTop = rolagem.mensagens
   rolagem.ancora = null
   atualizarBotaoDoFim()

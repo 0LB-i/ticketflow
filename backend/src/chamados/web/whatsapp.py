@@ -244,6 +244,17 @@ def _since(page: LoggedPage) -> int | None:
     return int(value) if value.isdigit() and len(value) < 19 else None
 
 
+def _count(quantas: int) -> int:
+    """Quantas anteriores carregar: de 1 a `PAGE`."""
+    return max(1, min(quantas, service.PAGE))
+
+
+def more(since: int | None) -> int:
+    """Quantas anteriores o topo pede: logo depois de abrir (as últimas `FIRST`), as que faltam
+    para `PAGE`; depois, `PAGE`."""
+    return service.PAGE - service.FIRST if since is None else service.PAGE
+
+
 async def _render(
     page: LoggedPage,
     db: DB,
@@ -441,6 +452,7 @@ async def _conversation(
         # Chegando ao topo, carrega as anteriores; depois, a tela pede desde a mais antiga dela.
         "older": not empty and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
+        "more": more(since),
         # Encaminhar só aparece com outra conversa no número (a lista vem ao abrir a janela).
         "can_forward": not empty and await service.can_forward(db, chat),
         "forwardable": service.forwardable,
@@ -488,6 +500,7 @@ async def chat_page(
     db: DB,
     versao: str | None = None,
     anteriores: int | None = None,
+    quantas: int = service.PAGE,
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
@@ -497,8 +510,13 @@ async def chat_page(
     # consulta, sem carregar as mensagens.
     if versao is not None and versao == await service.current_version(db, chat, _since(page)):
         return Response(status_code=204)  # nada mudou: o HTMX não troca nada
-    # Subindo até o topo: mais `PAGE` mensagens antes de `anteriores` (a mais antiga da tela).
-    since = await service.older_start(db, chat, anteriores) if anteriores is not None else None
+    # Subindo até o topo (ou logo depois de abrir): mais `quantas` mensagens, até `PAGE`, antes de
+    # `anteriores` (a mais antiga da tela).
+    since = (
+        await service.older_start(db, chat, anteriores, _count(quantas))
+        if anteriores is not None
+        else None
+    )
     return await _render(
         page, db, chat=chat, since=since, filtro=_filter(filtro), ordem=_order(ordem), q=q.strip()
     )

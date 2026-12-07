@@ -31,7 +31,10 @@ from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.messages import Upload, _copy, disk_ok, kind_for
 from chamados.modules.whatsapp.service import EPOCH, MAX_TEXT, coordinates, typed_contact
 
-PAGE = 200  # mensagens por vez na conversa aberta (ao abrir e a cada subida até o topo)
+# A conversa aberta: abre com as últimas FIRST (rápida) e logo carrega as outras até PAGE; depois,
+# PAGE a cada subida até o topo.
+FIRST = 30
+PAGE = 100
 FOUND = 50  # mensagens achadas pela busca
 
 PERSON_NOT_FOUND = "Pessoa não encontrada."
@@ -320,7 +323,7 @@ def _shown(chat_id: Any, since: int | None, limit: int) -> Select[InternalMessag
 
 
 async def list_messages(
-    db: AsyncSession, chat: InternalChat, *, since: int | None = None, limit: int = PAGE
+    db: AsyncSession, chat: InternalChat, *, since: int | None = None, limit: int = FIRST
 ) -> list[InternalMessage]:
     """As últimas `limit` mensagens, da mais antiga para a mais nova; com `since` (a mais antiga
     da tela, depois de carregar as anteriores), todas desde ela."""
@@ -340,14 +343,14 @@ async def has_older(
     return await db.scalar(older.limit(1)) is not None
 
 
-async def older_start(db: AsyncSession, chat: InternalChat, before: int) -> int:
-    """Carregar as anteriores: a mais antiga das `PAGE` mensagens antes de `before` (a mais antiga
+async def older_start(db: AsyncSession, chat: InternalChat, before: int, count: int = PAGE) -> int:
+    """Carregar as anteriores: a mais antiga das `count` mensagens antes de `before` (a mais antiga
     da tela), de onde a conversa passa a ser mostrada."""
     older = (
         select(InternalMessage.id)
         .where(InternalMessage.chat_id == chat.id, InternalMessage.id < before)
         .order_by(InternalMessage.id.desc())
-        .limit(PAGE)
+        .limit(count)
         .subquery()
     )
     first = await db.scalar(select(func.min(older.c.id)))
@@ -370,7 +373,7 @@ def version(messages: Sequence[InternalMessage], other: InternalChatMember | Non
 
 
 async def current_version(db: AsyncSession, me: int, other: int, since: int | None = None) -> str:
-    """A version() da conversa com `other` (as últimas `PAGE` mensagens ou, com `since`, desde
+    """A version() da conversa com `other` (as últimas `FIRST` mensagens ou, com `since`, desde
     ela: list_messages; e o que ela leu e recebeu), numa consulta só, sem carregar as mensagens."""
 
     a, b = _pair(me, other)
@@ -379,7 +382,7 @@ async def current_version(db: AsyncSession, me: int, other: int, since: int | No
         .where(InternalChat.user_a_id == a, InternalChat.user_b_id == b)
         .scalar_subquery()
     )
-    shown = _shown(chat, since, PAGE).subquery()
+    shown = _shown(chat, since, FIRST).subquery()
 
     def theirs(column: Any) -> Any:
         return (

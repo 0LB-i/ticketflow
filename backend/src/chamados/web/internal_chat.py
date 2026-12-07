@@ -28,7 +28,16 @@ from chamados.modules.internal_chat.models import InternalChatMember, InternalMe
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
-from chamados.web.whatsapp import CONVERSATION_TARGETS, Labels, _filter, _order, _since, _uuid
+from chamados.web.whatsapp import (
+    CONVERSATION_TARGETS,
+    Labels,
+    _count,
+    _filter,
+    _order,
+    _since,
+    _uuid,
+    more,
+)
 
 router = APIRouter()
 
@@ -110,6 +119,7 @@ async def _render(
     only_list: bool = False,
     known_list: str | None = None,
     anteriores: int | None = None,
+    quantas: int = service.PAGE,
     draft: str = "",
     error: str | None = None,
     status_code: int = 200,
@@ -140,7 +150,16 @@ async def _render(
     }
     # Lida antes de montar a lista: a conversa aberta já sai da aba Não lidas.
     conversation = (
-        await _conversation(page, db, person, draft, error, empty=only_list, anteriores=anteriores)
+        await _conversation(
+            page,
+            db,
+            person,
+            draft,
+            error,
+            empty=only_list,
+            anteriores=anteriores,
+            quantas=quantas,
+        )
         if person
         else {}
     )
@@ -183,12 +202,14 @@ async def _conversation(
     *,
     empty: bool = False,
     anteriores: int | None = None,
+    quantas: int = service.PAGE,
 ) -> dict[str, object]:
     """O que a conversa aberta (whatsapp/_interno_conversa.html) mostra; abri-la a marca como
     lida. `empty`: na atualização da lista, que só usa o #conversas, sem as consultas. Trocando só
     o #mensagens (a atualização da conversa aberta, enviar, apagar, editar: `hx-select`), sem o que
     fica fora dele (as janelas Contato e Encaminhar, as mensagens rápidas). `anteriores`: subindo
-    até o topo, mais `PAGE` mensagens antes desta (a mais antiga da tela)."""
+    até o topo (ou logo depois de abrir), mais `quantas` mensagens antes desta (a mais antiga da
+    tela)."""
     me = page.auth.actor.user_id
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     chat = None if empty else await service.find_chat(db, me, person.id)
@@ -198,7 +219,7 @@ async def _conversation(
         await service.mark_read(db, chat, me)
         # Depois de carregar as anteriores, a tela pede desde a mais antiga dela (_since).
         since = (
-            await service.older_start(db, chat, anteriores)
+            await service.older_start(db, chat, anteriores, _count(quantas))
             if anteriores is not None
             else _since(page)
         )
@@ -209,6 +230,7 @@ async def _conversation(
         "bubbles": _bubbles(page, messages, other),
         "older": chat is not None and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
+        "more": more(since),
         "version": service.version(messages, other),
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
         "everyone": await service.everyone(db, me, but=person.id) if outside else [],
@@ -370,6 +392,7 @@ async def chat_page(
     db: DB,
     versao: str | None = None,
     anteriores: int | None = None,
+    quantas: int = service.PAGE,
     filtro: str | None = None,
     ordem: str | None = None,
     q: str = "",
@@ -386,6 +409,7 @@ async def chat_page(
         db,
         person=person,
         anteriores=anteriores,
+        quantas=quantas,
         filtro=_filter(filtro),
         ordem=_order(ordem),
         q=q.strip(),

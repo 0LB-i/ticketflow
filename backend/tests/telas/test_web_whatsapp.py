@@ -608,22 +608,28 @@ def _desde(html: str) -> str | None:
     return achou.group(1) if achou else None
 
 
-def _anteriores(html: str) -> str | None:
-    achou = re.search(r'data-anteriores hx-get="[^"?]+\?anteriores=(\d+)&amp;', html)
-    return achou.group(1) if achou else None
+def _anteriores(html: str) -> tuple[str, str, bool] | None:
+    """O pedido das anteriores no topo: a mais antiga da tela, quantas e se sai logo ao abrir."""
+    achou = re.search(
+        r'data-anteriores( data-anteriores-logo)? hx-get="[^"?]+'
+        r"\?anteriores=(\d+)&amp;quantas=(\d+)&amp;",
+        html,
+    )
+    return (achou.group(2), achou.group(3), bool(achou.group(1))) if achou else None
 
 
-def test_subindo_ate_o_topo_carrega_as_anteriores_e_elas_ficam(
+def test_abre_com_30_completa_100_e_o_topo_carrega_mais_100(
     client: TestClient, db: Session, settings: Settings
 ) -> None:
-    """A conversa abre com as últimas 200; o topo pede mais 200 antes da mais antiga da tela, e a
-    atualização, com a mais antiga da tela (HX-Desde), não as tira."""
+    """A conversa abre com as últimas 30 e logo pede as 70 que faltam para 100; depois, o topo
+    pede mais 100 antes da mais antiga da tela, e a atualização, com a mais antiga da tela
+    (HX-Desde), não as tira."""
     criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
     inicio = int(datetime(2026, 11, 1, 12, 0, tzinfo=UTC).timestamp())
     _chega(
         settings,
-        *(_msg(canal, f"W{n:03}", f"Msg {n:03}", ts=inicio + 60 * n) for n in range(450)),
+        *(_msg(canal, f"W{n:03}", f"Msg {n:03}", ts=inicio + 60 * n) for n in range(250)),
     )
     chat = _conversa(db)
 
@@ -634,30 +640,36 @@ def test_subindo_ate_o_topo_carrega_as_anteriores_e_elas_ficam(
     url = f"/whatsapp/conversa/{chat.public_id}"
     so_mensagens = {"HX-Request": "true", "HX-Target": "mensagens"}
     html = client.get(url).text
-    assert "Msg 449<" in html and "Msg 250<" in html and "Msg 249<" not in html
-    assert _anteriores(html) == id_de(250) and _desde(html) is None
+    assert "Msg 249<" in html and "Msg 220<" in html and "Msg 219<" not in html
+    assert _anteriores(html) == (id_de(220), "70", True) and _desde(html) is None
 
-    r = client.get(url, params={"anteriores": id_de(250)}, headers=so_mensagens)
-    assert "Msg 050<" in r.text and "Msg 049<" not in r.text and "Msg 449<" in r.text
-    assert _desde(r.text) == id_de(50) and _anteriores(r.text) == id_de(50)
-    r = client.get(url, params={"anteriores": id_de(50)}, headers=so_mensagens)
-    assert "Msg 000<" in r.text and "Msg 449<" in r.text
+    r = client.get(url, params={"anteriores": id_de(220), "quantas": 70}, headers=so_mensagens)
+    assert "Msg 150<" in r.text and "Msg 149<" not in r.text and "Msg 249<" in r.text
+    assert _desde(r.text) == id_de(150) and _anteriores(r.text) == (id_de(150), "100", False)
+    r = client.get(url, params={"anteriores": id_de(150), "quantas": 100}, headers=so_mensagens)
+    assert "Msg 050<" in r.text and "Msg 049<" not in r.text
+    assert _desde(r.text) == id_de(50) and _anteriores(r.text) == (id_de(50), "100", False)
+    # Mais que 100 de uma vez, não.
+    r = client.get(url, params={"anteriores": id_de(150), "quantas": 5000}, headers=so_mensagens)
+    assert "Msg 050<" in r.text and "Msg 049<" not in r.text
+    r = client.get(url, params={"anteriores": id_de(50), "quantas": 100}, headers=so_mensagens)
+    assert "Msg 000<" in r.text and "Msg 249<" in r.text
     assert _desde(r.text) == id_de(0) and _anteriores(r.text) is None
 
     # A atualização com a mais antiga da tela: sem mudança, 204; com mensagem nova, todas.
     versao = _versao(r.text)
     desde = {**so_mensagens, "HX-Desde": id_de(0)}
     assert client.get(url, params={"versao": versao}, headers=desde).status_code == 204
-    _chega(settings, _msg(canal, "W450", "Msg 450", ts=inicio + 60 * 450))
+    _chega(settings, _msg(canal, "W250", "Msg 250", ts=inicio + 60 * 250))
     r = client.get(url, params={"versao": versao}, headers=desde)
-    assert r.status_code == 200 and "Msg 000<" in r.text and "Msg 450<" in r.text
+    assert r.status_code == 200 and "Msg 000<" in r.text and "Msg 250<" in r.text
     assert _desde(r.text) == id_de(0)
-    # Sem o cabeçalho (a conversa aberta de novo), as últimas 200.
+    # Sem o cabeçalho (a conversa aberta de novo), as últimas 30.
     r = client.get(url, params={"versao": versao}, headers=so_mensagens)
-    assert "Msg 251<" in r.text and "Msg 250<" not in r.text and _desde(r.text) is None
+    assert "Msg 221<" in r.text and "Msg 220<" not in r.text and _desde(r.text) is None
     # A mensagem de outra conversa não vale como a mais antiga da tela.
     r = client.get(url, params={"anteriores": "999999999"}, headers=so_mensagens)
-    assert r.status_code == 200 and "Msg 250<" not in r.text
+    assert r.status_code == 200 and "Msg 220<" not in r.text
 
 
 def test_o_lid_com_o_numero_conhecido_junta_a_conversa(db: Session, settings: Settings) -> None:
