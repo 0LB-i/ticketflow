@@ -172,13 +172,22 @@ document.addEventListener('scroll', (e) => {
 }, true)
 
 // O menu de uma mensagem abre alinhado à direita da seta; num balão curto à esquerda ele passaria
-// da borda da conversa e ficaria cortado: aí abre alinhado à esquerda.
+// da borda da conversa e ficaria cortado: aí abre alinhado à esquerda. Abre para baixo; nas últimas
+// mensagens ele passaria do fim da conversa: aí abre para cima (se lá houver mais espaço).
 function encaixarMenu (details) {
   const menu = details.querySelector(':scope > [role="menu"]')
   if (!menu) return
   menu.classList.replace('left-0', 'right-0')
-  const limite = document.getElementById('mensagens').getBoundingClientRect().left
-  if (menu.getBoundingClientRect().left < limite) menu.classList.replace('right-0', 'left-0')
+  menu.classList.replace('bottom-full', 'top-full')
+  menu.classList.replace('mb-1', 'mt-1')
+  const caixa = document.getElementById('mensagens').getBoundingClientRect()
+  const r = menu.getBoundingClientRect()
+  if (r.left < caixa.left) menu.classList.replace('right-0', 'left-0')
+  const seta = details.getBoundingClientRect()
+  if (r.bottom > caixa.bottom && seta.top - caixa.top > caixa.bottom - seta.bottom) {
+    menu.classList.replace('top-full', 'bottom-full')
+    menu.classList.replace('mt-1', 'mb-1')
+  }
 }
 
 // Abrir ou fechar o menu de uma mensagem esconde ou mostra o botão (o toggle não sobe).

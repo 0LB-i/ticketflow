@@ -268,16 +268,16 @@
 </details>
 {%- endmacro %}
 
-{#- O menu das mensagens, um só na tela: responder, copiar o texto, encaminhar, baixar o arquivo,
-    editar e apagar para todos. `campos`: os campos escondidos do Apagar, além do CSRF. #}
+{#- O menu das mensagens, um só na tela: editar (primeiro, quando há), responder, copiar o texto,
+    encaminhar, baixar o arquivo e apagar para todos. `campos`: os campos escondidos do Apagar, além do CSRF. #}
 {% macro message_menu(campos, confirmar=None) -%}
 <template id="menu-mensagem">
   <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
+    <button type="button" role="menuitem" data-item="editar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
     <button type="button" role="menuitem" data-item="responder" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
     <button type="button" role="menuitem" data-item="copiar" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
     <button type="button" role="menuitem" data-item="encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
     <a download role="menuitem" data-item="baixar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("download", "size-4") }}{{ t("whatsapp.baixar") }}</a>
-    <button type="button" role="menuitem" data-item="editar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
     <form method="post" data-item="apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML"{% if confirmar %} hx-confirm="{{ confirmar }}"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {%- for nome, valor in campos.items() %}
