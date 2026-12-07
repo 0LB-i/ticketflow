@@ -51,23 +51,28 @@
 
 {%- else %}
 {%- set edited = tp.edited %}
-{% call center_panel(t("grupos.editar") if edited else t("grupos.novo"), back) %}
-<div class="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
-  <p>{{ panel_link(teams_back, "← " ~ t("grupos.todos"), "text-primary underline") }}</p>
-  <form id="form-grupo" method="post" action="/admin/usuarios/grupos/{{ edited.id if edited else 'novo' }}" class="flex flex-col gap-4">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="volta" value="{{ teams_back }}">
-    {%- if tp.error %}
-    {{ alert(tp.error) }}
-    {%- endif %}
-    {{ field("name", t("grupos.nome"), value=tp.form.name or "", required=True, minlength="2") }}
-    {{ field("description", t("grupos.descricao"), value=tp.form.description or "") }}
-    {{ select_field("notify_on_new", t("grupos.aviso"), tp.notify_options, tp.form.notify_on_new) }}
-    {%- if edited %}
-    {{ checkbox("is_active", t("comum.ativo"), tp.form.is_active) }}
-    {%- endif %}
-  </form>
+{#- Editar, no computador: larga, com os dados, os membros e o expediente lado a lado. Criar
+    (ainda sem membros nem expediente): estreita, numa coluna. #}
+{%- set cols = edited is not none %}
+{% call center_panel(t("grupos.editar") if edited else t("grupos.novo"), back, "max-w-6xl" if cols else "max-w-xl") %}
+<div class="flex flex-1 flex-col gap-6 overflow-y-auto p-4{{ ' lg:grid lg:grid-cols-3 lg:gap-0 lg:divide-x lg:divide-border' if cols }}">
+  <div class="flex flex-col gap-4{{ ' lg:pr-6' if cols }}">
+    <p>{{ panel_link(teams_back, "← " ~ t("grupos.todos"), "text-primary underline") }}</p>
+    <form id="form-grupo" method="post" action="/admin/usuarios/grupos/{{ edited.id if edited else 'novo' }}" class="flex flex-col gap-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="volta" value="{{ teams_back }}">
+      {%- if tp.error %}
+      {{ alert(tp.error) }}
+      {%- endif %}
+      {{ field("name", t("grupos.nome"), value=tp.form.name or "", required=True, minlength="2") }}
+      {{ field("description", t("grupos.descricao"), value=tp.form.description or "") }}
+      {{ select_field("notify_on_new", t("grupos.aviso"), tp.notify_options, tp.form.notify_on_new) }}
+      {%- if edited %}
+      {{ checkbox("is_active", t("comum.ativo"), tp.form.is_active) }}
+      {%- endif %}
+    </form>
+  </div>
 
-  <section class="flex flex-col gap-3 border-t border-border pt-4" aria-labelledby="membros">
+  <section class="flex flex-col gap-3 border-t border-border pt-4{{ ' lg:border-t-0 lg:px-6 lg:pt-0' if cols }}" aria-labelledby="membros">
     <h3 id="membros" class="font-semibold">{{ t("grupos.membros") }}</h3>
     {%- if not edited %}
     <p class="text-muted">{{ t("grupos.salveAntes") }}</p>
@@ -108,8 +113,11 @@
     {%- endif %}
   </section>
   {%- if tp.hours %}
-  {{ form_tag("form-expediente", "/admin/usuarios/grupos/" ~ edited.id ~ "/expediente", teams_back) }}
-  {{ panel_section(tp.hours, "form-expediente", t("expediente.semProprioGrupo")) }}
+  {#- Na coluna, a seção perde a linha de cima (lg:*:). #}
+  <div class="lg:pl-6 lg:*:border-t-0 lg:*:pt-0">
+    {{ form_tag("form-expediente", "/admin/usuarios/grupos/" ~ edited.id ~ "/expediente", teams_back) }}
+    {{ panel_section(tp.hours, "form-expediente", t("expediente.semProprioGrupo")) }}
+  </div>
   {%- endif %}
 </div>
 <div class="flex justify-end gap-2 border-t border-border p-4">

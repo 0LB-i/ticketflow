@@ -247,9 +247,10 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- endmacro %}
 
 {#- Janela no meio da tela, aberta pelo endereço como o side_panel (a agenda; os grupos, em
-    Usuários). Ao fechar, o endereço volta para `back` (static/js/app.js). -#}
-{% macro center_panel(title, back) -%}
-<dialog data-abre-ao-carregar data-volta="{{ back }}" aria-labelledby="painel-titulo" class="m-auto w-[calc(100vw-2rem)] max-w-xl overflow-hidden rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50">
+    Usuários). Ao fechar, o endereço volta para `back` (static/js/app.js). `width`: a largura máxima
+    (a classe max-w-* inteira, para o Tailwind achá-la). -#}
+{% macro center_panel(title, back, width="max-w-xl") -%}
+<dialog data-abre-ao-carregar data-volta="{{ back }}" aria-labelledby="painel-titulo" class="m-auto w-[calc(100vw-2rem)] {{ width }} overflow-hidden rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50">
   <div class="flex max-h-[calc(100dvh-2rem)] flex-col">
     <div class="flex items-start justify-between gap-4 border-b border-border p-4">
       <h2 id="painel-titulo" class="text-lg font-semibold">{{ title }}</h2>
