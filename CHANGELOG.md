@@ -6,6 +6,7 @@ Notas de cada versão para quem administra uma instalação: migrações, novas 
 
 ### Adicionado
 
+- Servidor MCP: as ferramentas equivalentes às rotas da API que faltavam. Um assistente de IA passa a cadastrar e alterar clientes, usuários (e mandar o link de acesso), grupos e membros, categorias e status; ver o relatório do período e a auditoria; mudar as configurações (empresa, expediente, filtros do relatório, lista de chamados, idioma, cores e logotipos); e, nos chamados, contar as filas, mudar o status de vários, aguardar, retomar, concluir e reabrir, trocar a lista de responsáveis e editar ou apagar uma tarefa. Cada ferramenta pede a mesma permissão do token que a rota da API e respeita o papel da integração. Ficam de fora os anexos, o PDF e o CSV dos relatórios e o que só a interface faz. Sem migração.
 - Fase 0: esqueleto do backend (FastAPI, `/api/health`, erros RFC 9457, comando `chamados`) e do frontend (Vue 3, design system inicial, layout, modo claro e escuro).
 - Migração `0001`: extensões `citext`, `unaccent`, `pg_trgm` e a configuração de busca `pt_br`.
 - Scripts de verificação, deploy e backup; arquivos do systemd e do nginx.

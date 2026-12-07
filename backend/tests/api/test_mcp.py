@@ -82,11 +82,25 @@ def test_ferramentas_anunciadas(
     escrita |= whatsapp | {"mark_whatsapp_chat_read"}
     escrita |= {"send_internal_message", "edit_internal_message", "mark_internal_chat_read"}
     escrita |= {"delete_internal_message"}
+    # As equivalentes às outras rotas da API (api_tools.py)
+    leitura |= {"get_me", "count_tickets", "list_clients", "get_client", "list_users", "get_user"}
+    leitura |= {"list_teams", "list_categories", "list_statuses", "list_resolution_codes"}
+    leitura |= {"report_options", "get_report", "get_company", "get_report_filters"}
+    leitura |= {"get_ticket_list_settings", "get_work_hours", "list_audit_log"}
+    apagar = {"delete_task", "delete_user", "remove_team_member", "delete_status", "remove_logo"}
+    escrita |= apagar | {"bulk_change_status", "transition_ticket", "set_ticket_assignees"}
+    escrita |= {"edit_task", "create_client", "update_client", "create_user", "update_user"}
+    escrita |= {"send_access_link", "create_team", "update_team", "set_team_member"}
+    escrita |= {"create_category", "update_category", "create_status", "rename_status"}
+    escrita |= {"reorder_statuses", "update_settings", "set_logo", "set_company"}
+    escrita |= {"set_report_filters", "set_ticket_list_settings", "set_work_hours"}
     assert set(tools) == leitura | escrita
     assert all(tools[n]["annotations"]["readOnlyHint"] for n in leitura)
     assert not any(tools[n]["annotations"]["readOnlyHint"] for n in escrita)
     destrutivas = {n for n in escrita if tools[n]["annotations"]["destructiveHint"]}
-    assert destrutivas == {"cancel_ticket", "delete_whatsapp_message", "delete_internal_message"}
+    assert destrutivas == {
+        "cancel_ticket", "delete_whatsapp_message", "delete_internal_message", *apagar
+    }  # fmt: skip
     # O que chega ao cliente, fora do TicketFlow
     assert {n for n in tools if tools[n]["annotations"]["openWorldHint"]} == whatsapp
 

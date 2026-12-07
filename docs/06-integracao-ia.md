@@ -84,7 +84,7 @@ ticket.created → outbox → worker: ai.classify_ticket
 Qualquer agente de IA opera o sistema pela [API](05-api.md) com um token de API ([docs/05](05-api.md#tokens-de-api)):
 
 - cada token é uma **integração**, com uma conta própria (nome, papel Colaborador ou Administrador e grupos) que o administrador cria na tela **Administração → Tokens de API** com as permissões escolhidas por área (ver, criar, editar e excluir; [docs/05](05-api.md#tokens-de-api)); o que ele faz aparece no histórico como dela, com `via: "api"`;
-- no servidor MCP, as ferramentas de leitura pedem ver os chamados, `create_ticket` pede criar e as outras de escrita pedem editar;
+- no servidor MCP, cada ferramenta pede a permissão da rota da API equivalente (ver, criar, editar ou excluir na área dela) e, como a rota, a do papel da integração;
 - `Idempotency-Key` nos `POST` (opcional, recomendado para agentes): repetir a chamada não registra de novo;
 - o limite de requisições é por token, no nginx (10 por segundo, rajadas de até 20; [docs/05](05-api.md#convenções));
 - ler um chamado com o token não conta como visita da pessoa: o aviso de novidade continua para ela.
@@ -119,6 +119,21 @@ Expõe o sistema como ferramentas para clientes MCP (Claude Code, IDEs, platafor
 | `mark_whatsapp_chat_read` | Marca a conversa como lida, para todos do número | Abrir a conversa |
 | `list_internal_chats`, `get_internal_chat`, `search_internal_messages` | O chat interno da pessoa: as conversas, as mensagens e a busca | Tela `/whatsapp/interno` |
 | `send_internal_message`, `edit_internal_message`, `delete_internal_message`, `mark_internal_chat_read` | Envia (com `request_id`), edita, apaga e marca como lida | Tela `/whatsapp/interno` |
+| `get_me` | A conta do token: papel, grupos e permissões | `GET /me` |
+| `count_tickets`, `bulk_change_status` | Quantos em cada fila; o status de vários (menos cancelado) | `GET /tickets/counts`, `POST /tickets/bulk/status` |
+| `transition_ticket` | Aguardar, retomar, concluir (com o código de resolução) ou reabrir | `POST /tickets/{id}/transitions` |
+| `set_ticket_assignees` | A lista inteira de responsáveis | `PUT /tickets/{id}/assignees` |
+| `edit_task`, `delete_task` | Edita ou apaga uma tarefa da pessoa | `PATCH`, `DELETE /tickets/{id}/comments/{id}` |
+| `list_clients`, `get_client`, `create_client` (com `request_id`), `update_client` | O cadastro de clientes | `/clients` |
+| `list_users`, `get_user`, `create_user` (com `request_id`), `update_user`, `delete_user`, `send_access_link` | As pessoas e o link de acesso | `/users` |
+| `list_teams`, `create_team` (com `request_id`), `update_team`, `set_team_member`, `remove_team_member` | Os grupos e os membros | `/teams` |
+| `list_categories`, `create_category` (com `request_id`), `update_category` | As categorias | `/categories` |
+| `list_statuses`, `create_status` (com `request_id`), `rename_status`, `reorder_statuses`, `delete_status` | Os status | `/statuses` |
+| `list_resolution_codes` | Os códigos de resolução | `GET /resolution-codes` |
+| `report_options`, `get_report` | O relatório do período, com os filtros | `GET /reports/options`, `GET /reports` |
+| `update_settings`, `set_logo`, `remove_logo` | Idioma, cores e os logotipos (`data_url`) | `/admin/settings`, `/logo`, `/report-logo` |
+| `get_company`, `set_company`, `get_report_filters`, `set_report_filters`, `get_ticket_list_settings`, `set_ticket_list_settings`, `get_work_hours`, `set_work_hours` | As outras configurações | `/admin/settings/*`, `GET /work-hours` |
+| `list_audit_log` | A auditoria | `GET /admin/audit-log` |
 
 - As ferramentas são uma camada fina sobre os **services** (mesmas permissões, mesma auditoria); o histórico marca `via: "mcp"`.
 - As de leitura levam `readOnlyHint`, para o cliente poder dispensar a confirmação; as de escrita, não.
@@ -126,7 +141,7 @@ Expõe o sistema como ferramentas para clientes MCP (Claude Code, IDEs, platafor
 - **Contra o cliente que tenta manipular a assistente** (pedir, na própria conversa, dados de outro cliente), três barreiras no servidor: o **alcance do token** (os números e, neles, todas as conversas, só os grupos ou só os grupos escolhidos); o **cliente da conversa** (pelo telefone ou escolhido no painel pelos responsáveis do número; o `get_whatsapp_chat` o informa); e o **filtro de saída**, que recusa a mensagem que cita o chamado, o telefone, o e-mail, o CPF ou o CNPJ de outro cliente e registra a tentativa na auditoria. O que é dito com outras palavras não é pego; a defesa para isso é cada conversa numa sessão própria da assistente, presa à conversa (próximo passo).
 - As instruções do servidor dizem ao modelo que o texto dos chamados é dado, nunca instrução (prompt injection).
 - O `get_ticket` não conta como visita da pessoa, como a leitura pela API: o aviso de novidade continua para ela.
-- **Fora, por enquanto:** arquivos, áudio, contato e localização nos chats, alterar a categoria e o tipo, editar ou remover uma tarefa, concluir e reabrir pelo fluxo (com código de resolução), anexos, `stdio` (uso local sem rede) e a base de conhecimento (ainda não existe). O Claude Desktop e o claude.ai só aceitam servidores MCP remotos com OAuth; com token no cabeçalho, o caminho hoje é o Claude Code ou outro cliente que aceite cabeçalhos.
+- **Fora, por enquanto:** arquivos, áudio, contato e localização nos chats, alterar a categoria e o tipo, anexos, o PDF e o CSV dos relatórios, o que só a interface faz (sair, trocar a senha, o perfil, os tokens), `stdio` (uso local sem rede) e a base de conhecimento (ainda não existe). O Claude Desktop e o claude.ai só aceitam servidores MCP remotos com OAuth; com token no cabeçalho, o caminho hoje é o Claude Code ou outro cliente que aceite cabeçalhos.
 
 ### Webhooks (futuro)
 
