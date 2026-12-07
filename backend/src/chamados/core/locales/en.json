@@ -1502,7 +1502,8 @@
       "dominioInvalido": "Invalid domain: {valor}",
       "dnsSemResposta": "DNS did not answer about {valor}. Try again.",
       "seletorInvalido": "Invalid selector: {valor}",
-      "muitosSeletores": "At most {maximo} selectors at a time."
+      "muitosSeletores": "At most {maximo} selectors at a time.",
+      "muitosEnderecos": "At most {maximo} addresses at a time."
     },
     "tipos": {
       "publico": "Public",
@@ -1784,6 +1785,32 @@
         "comparar": "Compare resolvers"
       },
       "palavras": "nslookup dig resolver record a aaaa mx txt ns ptr reverse propagation compare"
+    },
+    "reverso": {
+      "nome": "Reverse DNS (PTR)",
+      "ips": "IPs or blocks",
+      "ipsDica": "One per line, IPv4 or IPv6; a block (177.10.20.0/24, 2804:abc::/120) looks up each of its addresses, up to 256.",
+      "zona": "Reverse zone of {bloco}:",
+      "rfc2317": "the block is smaller than the zone: delegation is per RFC 2317 (CNAME).",
+      "comPtr": "{n} of {total} with PTR",
+      "naoConferem": "{n} do not point back to the IP",
+      "noResolvedor": "Resolver: {resolvedor}",
+      "confere": "Matches",
+      "naoConfere": "Does not match",
+      "idaVoltaDica": "Forward-confirmed: the PTR name points (A or AAAA) back to the same IP. Without it, many mail servers reject or send to spam what comes from the IP.",
+      "colunas": {
+        "ip": "IP",
+        "ptr": "PTR",
+        "situacao": "Status",
+        "idaVolta": "Forward-confirmed"
+      },
+      "status": {
+        "ok": "Has PTR",
+        "sem": "No PTR",
+        "tempo": "No reply",
+        "falha": "Failed"
+      },
+      "palavras": "ptr reverse rdns reverse dns in-addr.arpa ip6.arpa nslookup dig -x fcrdns forward confirmed ipv4 ipv6 block"
     },
     "resolvedores": {
       "extras": "Your resolvers (optional)",

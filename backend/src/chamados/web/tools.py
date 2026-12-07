@@ -45,6 +45,7 @@ GROUPS: list[tuple[str, list[str]]] = [
         [
             "rota",
             "dns",
+            "reverso",
             "porta",
             "http",
             "email",
@@ -152,6 +153,7 @@ LOOKUPS: dict[str, AsyncTool] = {
             else lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])
         ),
     ),
+    "reverso": ("ips", lambda p: lookup.reverse(p["ips"], p["resolvedor"])),
     "email": ("dominio", lambda p: mail.check(p["dominio"], p["seletor"])),
     "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
     "whois": (
@@ -233,7 +235,9 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS
     if f == "dns":
-        context["types"], context["public"] = lookup.TYPES, lookup.PUBLIC
+        context["types"] = lookup.TYPES
+    if f in ("dns", "reverso"):
+        context["public"] = lookup.PUBLIC
     return await _render(
         page,
         db,

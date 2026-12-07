@@ -1502,7 +1502,8 @@
       "dominioInvalido": "Domínio inválido: {valor}",
       "dnsSemResposta": "O DNS não respondeu sobre {valor}. Tente de novo.",
       "seletorInvalido": "Seletor inválido: {valor}",
-      "muitosSeletores": "No máximo {maximo} seletores por vez."
+      "muitosSeletores": "No máximo {maximo} seletores por vez.",
+      "muitosEnderecos": "No máximo {maximo} endereços por vez."
     },
     "tipos": {
       "publico": "Público",
@@ -1784,6 +1785,32 @@
         "comparar": "Comparar resolvedores"
       },
       "palavras": "nslookup dig resolvedor registro a aaaa mx txt ns ptr reverso propagação comparar"
+    },
+    "reverso": {
+      "nome": "Reverso (PTR)",
+      "ips": "IPs ou blocos",
+      "ipsDica": "Um por linha, IPv4 ou IPv6; um bloco (177.10.20.0/24, 2804:abc::/120) consulta cada endereço dele, até 256.",
+      "zona": "Zona do reverso de {bloco}:",
+      "rfc2317": "o bloco é menor que a zona: a delegação é pelo RFC 2317 (CNAME).",
+      "comPtr": "{n} de {total} com PTR",
+      "naoConferem": "{n} não voltam para o IP",
+      "noResolvedor": "Resolvedor: {resolvedor}",
+      "confere": "Confere",
+      "naoConfere": "Não confere",
+      "idaVoltaDica": "Ida e volta: o nome do PTR aponta (A ou AAAA) para o mesmo IP. Sem isso, muitos servidores de e-mail recusam ou mandam para o spam o que sai do IP.",
+      "colunas": {
+        "ip": "IP",
+        "ptr": "PTR",
+        "situacao": "Situação",
+        "idaVolta": "Ida e volta"
+      },
+      "status": {
+        "ok": "Com PTR",
+        "sem": "Sem PTR",
+        "tempo": "Sem resposta",
+        "falha": "Falhou"
+      },
+      "palavras": "ptr reverso rdns dns reverso in-addr.arpa ip6.arpa nslookup dig -x fcrdns ida e volta ipv4 ipv6 bloco"
     },
     "resolvedores": {
       "extras": "Seus resolvedores (opcional)",

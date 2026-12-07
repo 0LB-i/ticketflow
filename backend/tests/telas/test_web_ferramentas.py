@@ -246,6 +246,12 @@ def test_consultas_dns_e_testes_por_post(
     assert r.text.count("200.160.2.3") == 2 + len(lookup.PUBLIC)
     r = client.get(URL + "?f=resolvedores")  # quando eram duas ferramentas
     assert 'id="modo-comparar" name="modo" value="comparar" checked' in r.text
+    r = client.get(URL + "?f=reverso&ips=200.160.2.3%0A2804:abc::/126&resolvedor=1.1.1.1")
+    # O DNS falso responde 200.160.2.3 a tudo: só o IPv4 volta para o mesmo IP.
+    assert "5 de 5 com PTR" in r.text and "4 não voltam para o IP" in r.text
+    assert "Resolvedor: 1.1.1.1" in r.text and "Zona do reverso de 2804:abc::/126:" in r.text
+    r = client.get(URL + "?f=reverso&ips=10.0.0.0/16")
+    assert "No máximo 256 endereços por vez." in r.text
     r = client.get(URL + "?f=rbl&ip=177.10.20.30")
     assert "Spamhaus ZEN" in r.text and "Listado" in r.text
 
