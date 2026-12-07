@@ -36,46 +36,6 @@ def _dns(respostas: dict[tuple[str, str], Answer]) -> Callable[..., Awaitable[An
     return query
 
 
-def test_reverso_de_ips_e_blocos(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cada endereço de um bloco e cada IP, sem repetir; o PTR e a ida e volta (o nome volta para
-    o mesmo IP); a zona do reverso de cada bloco. Mais de 256 endereços, recusa."""
-    respostas = {
-        ("1.20.10.177.in-addr.arpa.", "*"): Answer("", "ok", ["cliente-1.provedor.net.br."]),
-        ("cliente-1.provedor.net.br", "*"): Answer("", "ok", ["177.10.20.1"]),
-        ("2.20.10.177.in-addr.arpa.", "*"): Answer("", "ok", ["mail.exemplo.com.br."]),
-        ("mail.exemplo.com.br", "*"): Answer("", "ok", ["200.1.1.1"]),
-        ("3.20.10.177.in-addr.arpa.", "*"): Answer("", "tempo"),
-    }
-    v6 = ipaddress.ip_address("2804:abc::1").reverse_pointer + "."
-    respostas[(v6, "*")] = Answer("", "ok", ["v6.provedor.net.br."])
-    respostas[("v6.provedor.net.br", "*")] = Answer("", "ok", ["2804:abc::1"])
-    monkeypatch.setattr(lookup, "query", _dns(respostas))
-
-    r = asyncio.run(lookup.reverse("177.10.20.0/30\n177.10.20.1; 2804:abc::1", "1.1.1.1"))
-    assert r.resolver == "1.1.1.1"
-    assert [(z.block, z.zone, z.classless) for z in r.zones] == [
-        ("177.10.20.0/30", "20.10.177.in-addr.arpa", True)
-    ]
-    assert [(i.ip, i.status, i.ptrs, i.confirmed) for i in r.items] == [
-        ("177.10.20.0", "sem", [], None),
-        ("177.10.20.1", "ok", ["cliente-1.provedor.net.br"], True),
-        ("177.10.20.2", "ok", ["mail.exemplo.com.br"], False),
-        ("177.10.20.3", "tempo", [], None),
-        ("2804:abc::1", "ok", ["v6.provedor.net.br"], True),
-    ]
-    assert r.items[0].name == "0.20.10.177.in-addr.arpa."
-    zona = asyncio.run(lookup.reverse("2804:abc::/120")).zones[0]
-    assert zona.zone == "0.0." * 11 + "c.b.a.0.4.0.8.2.ip6.arpa" and not zona.classless
-    assert len(asyncio.run(lookup.reverse("177.10.20.7/24")).items) == 256
-    for texto in ("2804:abc::/64", "177.10.20.0/24, 177.10.21.0/24"):
-        with pytest.raises(ToolError, match="muitosEnderecos"):
-            asyncio.run(lookup.reverse(texto))
-    with pytest.raises(ToolError, match="ipInvalido"):
-        asyncio.run(lookup.reverse("exemplo.com.br"))
-    with pytest.raises(ToolError, match="vazio"):
-        asyncio.run(lookup.reverse(" , "))
-
-
 def test_compara_e_marca_quem_responde_diferente(monkeypatch: pytest.MonkeyPatch) -> None:
     certo = Answer("", "ok", ["200.160.2.3"])
     monkeypatch.setattr(

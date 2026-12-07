@@ -1503,7 +1503,7 @@
       "dnsSemResposta": "O DNS não respondeu sobre {valor}. Tente de novo.",
       "seletorInvalido": "Seletor inválido: {valor}",
       "muitosSeletores": "No máximo {maximo} seletores por vez.",
-      "muitosEnderecos": "No máximo {maximo} endereços por vez."
+      "prefixoZona": "Zona do reverso inválida: {valor}"
     },
     "tipos": {
       "publico": "Público",
@@ -1789,28 +1789,19 @@
     "reverso": {
       "nome": "Reverso (PTR)",
       "ips": "IPs ou blocos",
-      "ipsDica": "Um por linha, IPv4 ou IPv6; um bloco (177.10.20.0/24, 2804:abc::/120) consulta cada endereço dele, até 256.",
-      "zona": "Zona do reverso de {bloco}:",
-      "rfc2317": "o bloco é menor que a zona: a delegação é pelo RFC 2317 (CNAME).",
-      "comPtr": "{n} de {total} com PTR",
-      "naoConferem": "{n} não voltam para o IP",
-      "noResolvedor": "Resolvedor: {resolvedor}",
-      "confere": "Confere",
-      "naoConfere": "Não confere",
-      "idaVoltaDica": "Ida e volta: o nome do PTR aponta (A ou AAAA) para o mesmo IP. Sem isso, muitos servidores de e-mail recusam ou mandam para o spam o que sai do IP.",
+      "ipsDica": "Um por linha, IPv4 ou IPv6. Um bloco (177.10.20.0/24, 2804:abc::/32) dá a zona do reverso dele.",
+      "zona4": "Zona do reverso IPv4",
+      "zona6": "Zona do reverso IPv6",
       "colunas": {
-        "ip": "IP",
-        "ptr": "PTR",
-        "situacao": "Situação",
-        "idaVolta": "Ida e volta"
+        "entrada": "IP ou bloco",
+        "nome": "Nome do reverso",
+        "zona": "Zona",
+        "registro": "No registro PTR"
       },
-      "status": {
-        "ok": "Com PTR",
-        "sem": "Sem PTR",
-        "tempo": "Sem resposta",
-        "falha": "Falhou"
-      },
-      "palavras": "ptr reverso rdns dns reverso in-addr.arpa ip6.arpa nslookup dig -x fcrdns ida e volta ipv4 ipv6 bloco"
+      "ehZona": "É a zona do reverso do bloco.",
+      "menorQueZona": "O bloco é menor que a zona: esta é a que o contém (no IPv4, a delegação é pelo RFC 2317).",
+      "registroDica": "Na zona, o registro PTR leva o nome da última coluna e aponta para o nome do equipamento (ex.: 30 IN PTR cliente-30.provedor.net.br.). Os nomes completos, para copiar:",
+      "palavras": "ptr reverso rdns dns reverso in-addr.arpa ip6.arpa zona arpa nibble cadastrar ipv4 ipv6 bloco"
     },
     "resolvedores": {
       "extras": "Seus resolvedores (opcional)",

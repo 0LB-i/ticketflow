@@ -1503,7 +1503,7 @@
       "dnsSemResposta": "DNS did not answer about {valor}. Try again.",
       "seletorInvalido": "Invalid selector: {valor}",
       "muitosSeletores": "At most {maximo} selectors at a time.",
-      "muitosEnderecos": "At most {maximo} addresses at a time."
+      "prefixoZona": "Invalid reverse zone: {valor}"
     },
     "tipos": {
       "publico": "Public",
@@ -1789,28 +1789,19 @@
     "reverso": {
       "nome": "Reverse DNS (PTR)",
       "ips": "IPs or blocks",
-      "ipsDica": "One per line, IPv4 or IPv6; a block (177.10.20.0/24, 2804:abc::/120) looks up each of its addresses, up to 256.",
-      "zona": "Reverse zone of {bloco}:",
-      "rfc2317": "the block is smaller than the zone: delegation is per RFC 2317 (CNAME).",
-      "comPtr": "{n} of {total} with PTR",
-      "naoConferem": "{n} do not point back to the IP",
-      "noResolvedor": "Resolver: {resolvedor}",
-      "confere": "Matches",
-      "naoConfere": "Does not match",
-      "idaVoltaDica": "Forward-confirmed: the PTR name points (A or AAAA) back to the same IP. Without it, many mail servers reject or send to spam what comes from the IP.",
+      "ipsDica": "One per line, IPv4 or IPv6. A block (177.10.20.0/24, 2804:abc::/32) gives its reverse zone.",
+      "zona4": "IPv4 reverse zone",
+      "zona6": "IPv6 reverse zone",
       "colunas": {
-        "ip": "IP",
-        "ptr": "PTR",
-        "situacao": "Status",
-        "idaVolta": "Forward-confirmed"
+        "entrada": "IP or block",
+        "nome": "Reverse name",
+        "zona": "Zone",
+        "registro": "In the PTR record"
       },
-      "status": {
-        "ok": "Has PTR",
-        "sem": "No PTR",
-        "tempo": "No reply",
-        "falha": "Failed"
-      },
-      "palavras": "ptr reverse rdns reverse dns in-addr.arpa ip6.arpa nslookup dig -x fcrdns forward confirmed ipv4 ipv6 block"
+      "ehZona": "This is the block's reverse zone.",
+      "menorQueZona": "The block is smaller than the zone: this is the one that contains it (in IPv4, delegation is per RFC 2317).",
+      "registroDica": "In the zone, the PTR record takes the name in the last column and points to the device name (e.g. 30 IN PTR customer-30.isp.net.). The full names, to copy:",
+      "palavras": "ptr reverse rdns reverse dns in-addr.arpa ip6.arpa zone arpa nibble register ipv4 ipv6 block"
     },
     "resolvedores": {
       "extras": "Your resolvers (optional)",

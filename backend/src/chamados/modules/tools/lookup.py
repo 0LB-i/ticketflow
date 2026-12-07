@@ -1,11 +1,9 @@
 """Consultas de DNS da tela Ferramentas: um registro num resolvedor, o mesmo registro em vários
-resolvedores lado a lado, o reverso (PTR) de IPs e blocos IPv4 e IPv6 e as listas negras (DNSBL)
-de um IP ou de um domínio e dos seus MX. Pelo dnspython, sem chamar o `dig`. As consultas saem do
-servidor do TicketFlow."""
+resolvedores lado a lado e as listas negras (DNSBL) de um IP ou de um domínio e dos seus MX. Pelo
+dnspython, sem chamar o `dig`. As consultas saem do servidor do TicketFlow."""
 
 import asyncio
 import ipaddress
-import re
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -16,7 +14,7 @@ import dns.name
 import dns.resolver
 import dns.reversename
 
-from chamados.modules.tools.ipcalc import IP, ToolError, parse_interface, parse_ip
+from chamados.modules.tools.ipcalc import ToolError, parse_ip
 from chamados.modules.tools.network import HOSTNAME
 
 TIMEOUT = 4.0  # segundos por resolvedor
@@ -140,90 +138,6 @@ async def compare(name_text: str, rtype: str, extra_text: str = "") -> Lookup:
     for a in answers:
         a.differs = (a.status, tuple(a.records)) != common
     return Lookup(name, rtype, answers)
-
-
-# --- reverso -----------------------------------------------------------------------------------
-
-MAX_REVERSE = 256  # endereços de uma consulta do reverso (um /24 ou um /120)
-REVERSE_AT_ONCE = 64  # consultas ao mesmo tempo
-
-
-@dataclass
-class Reverse:
-    ip: str
-    name: str  # o nome consultado: 4.3.2.1.in-addr.arpa, …ip6.arpa
-    status: str  # ok, sem, tempo, falha (ferramentas.reverso.status.<status>)
-    ptrs: list[str] = field(default_factory=list)
-    confirmed: bool | None = None  # um nome do PTR volta para o IP; None sem PTR ou sem resposta
-
-
-@dataclass
-class Zone:
-    block: str
-    zone: str  # a zona do reverso que contém o bloco
-    classless: bool  # o bloco é menor que a zona (IPv4 menor que /24: delegação do RFC 2317)
-
-
-@dataclass
-class Reverses:
-    resolver: str  # IP, ou "" para o do servidor
-    zones: list[Zone]
-    items: list[Reverse]
-
-
-def reverse_zone(net: ipaddress.IPv4Network | ipaddress.IPv6Network) -> Zone:
-    """A zona do reverso do bloco: a do bloco alinhado ao octeto (IPv4) ou ao nibble (IPv6) que o
-    contém."""
-    step = 8 if net.version == 4 else 4
-    labels = -(-(net.max_prefixlen - net.prefixlen) // step)  # arredondado para cima
-    name = net.network_address.reverse_pointer.split(".", labels)[-1]
-    return Zone(str(net), name, net.prefixlen % step != 0)
-
-
-def _reverse_targets(text: str) -> tuple[list[IP], list[Zone]]:
-    """Os endereços de cada linha (um IP, ou todos os de um bloco) sem repetir, e a zona de cada
-    bloco. Passou de MAX_REVERSE, recusa."""
-    ips: dict[IP, None] = {}
-    zones: list[Zone] = []
-    for line in filter(None, (p.strip() for p in re.split(r"[\n,;]+", text))):
-        if "/" not in line:
-            ips[parse_ip(line)] = None
-            continue
-        net = parse_interface(line).network
-        if net.num_addresses > MAX_REVERSE:
-            raise ToolError("muitosEnderecos", maximo=MAX_REVERSE)
-        zones.append(reverse_zone(net))
-        ips.update(dict.fromkeys(net))
-    if len(ips) > MAX_REVERSE:
-        raise ToolError("muitosEnderecos", maximo=MAX_REVERSE)
-    return list(ips), zones
-
-
-async def _reverse_one(ip: IP, server: str, limit: asyncio.Semaphore) -> Reverse:
-    name = dns.reversename.from_address(str(ip)).to_text()
-    async with limit:
-        answer = await query(name, "PTR", server)
-    if not answer.records:
-        status = "sem" if answer.status in ("nxdomain", "vazio") else answer.status
-        return Reverse(str(ip), name, status)
-    ptrs = [r.rstrip(".") for r in answer.records]
-    rtype = "AAAA" if ip.version == 6 else "A"
-    async with limit:
-        back = await asyncio.gather(*(query(ptr, rtype, server) for ptr in ptrs))
-    confirmed = any(ipaddress.ip_address(r) == ip for b in back for r in b.records)
-    return Reverse(str(ip), name, "ok", ptrs, confirmed)
-
-
-async def reverse(text: str, server_text: str = "") -> Reverses:
-    """O PTR de cada endereço (de um IP ou de cada endereço de um bloco, IPv4 ou IPv6) e se o nome
-    dele volta para o mesmo IP (a ida e volta, FCrDNS, que os servidores de e-mail conferem)."""
-    targets, zones = _reverse_targets(text)
-    if not targets:
-        raise ToolError("vazio")
-    server = parse_resolver(server_text)
-    limit = asyncio.Semaphore(REVERSE_AT_ONCE)
-    items = await asyncio.gather(*(_reverse_one(ip, server, limit) for ip in targets))
-    return Reverses(server, zones, list(items))
 
 
 # --- listas negras -----------------------------------------------------------------------------

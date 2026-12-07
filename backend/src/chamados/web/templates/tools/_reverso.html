@@ -1,57 +1,49 @@
-{#- Reverso (lookup.reverse): o PTR de IPs e de cada endereço de um bloco, IPv4 ou IPv6, e se o
-    nome volta para o mesmo IP (ida e volta). A zona do reverso de cada bloco vem antes. -#}
-{% from "tools/_macros.html" import result_box, text, tool_form with context %}
+{#- Reverso (ipcalc.reverse_names): o nome do reverso de cada IP, para cadastrar no DNS, partido na
+    zona do prefixo escolhido (a zona e o nome do registro PTR dentro dela); de um bloco, a zona
+    (ou as zonas) dele. Sem consultar o DNS. -#}
+{% from "tools/_macros.html" import choice, copy_list, result_box, text, tool_form with context %}
 {% from "_ui.html" import badge %}
-{% call tool_form("reverso", t("ferramentas.dns.consultar"), live=False, main="ips") %}
-{{ text("ips", t("ferramentas.reverso.ips"), "177.10.20.30\n2804:abc::1\n177.10.20.0/24", t("ferramentas.reverso.ipsDica"), rows=3) }}
-{{ text("resolvedor", t("ferramentas.dns.resolvedor"), t("ferramentas.dns.doServidor"), t("ferramentas.dns.resolvedorDica"), list="resolvedores-publicos") }}
-<datalist id="resolvedores-publicos">
-  {%- for ip, name in public.items() %}<option value="{{ ip }}">{{ name }}</option>{% endfor %}
-</datalist>
+{% call tool_form("reverso", main="ips") %}
+{{ text("ips", t("ferramentas.reverso.ips"), "177.10.20.30\n2804:abc:1234::1\n177.10.20.0/24", t("ferramentas.reverso.ipsDica"), rows=4) }}
+<div class="grid gap-4 sm:grid-cols-2">
+  {%- for version, name in ((4, "zona4"), (6, "zona6")) %}
+  {{ choice(name, t("ferramentas.reverso.zona" ~ version), zone_options[version], zone_defaults[version]) }}
+  {%- endfor %}
+</div>
 {% endcall %}
 {% call result_box() %}
-{%- set r = result %}
-{%- set colors = {"ok": "green", "sem": "amber", "tempo": "red", "falha": "red"} %}
-{%- for z in r.zones %}
-<p class="text-sm text-muted">
-  {{ t("ferramentas.reverso.zona", bloco=z.block) }} <span class="font-mono text-fg select-all">{{ z.zone }}</span>
-  {%- if z.classless %} · {{ t("ferramentas.reverso.rfc2317") }}{% endif %}
-</p>
-{%- endfor %}
-{%- set with_ptr = r.items | selectattr("status", "equalto", "ok") | list %}
-{%- set mismatch = with_ptr | rejectattr("confirmed") | list %}
-<p class="flex flex-wrap items-center gap-2">
-  {{ badge(t("ferramentas.reverso.comPtr", n=with_ptr | length, total=r.items | length), "green" if with_ptr else "gray") }}
-  {%- if mismatch %}{{ badge(t("ferramentas.reverso.naoConferem", n=mismatch | length), "amber") }}{% endif %}
-  <span class="text-sm text-muted">{{ t("ferramentas.reverso.noResolvedor", resolvedor=r.resolver or t("ferramentas.dns.doServidor")) }}</span>
-</p>
 <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
   <table class="w-full border-collapse text-left">
     <thead class="bg-surface-raised text-muted">
       <tr>
-        {%- for key in ("ip", "ptr", "situacao", "idaVolta") %}
+        {%- for key in ("entrada", "nome", "zona", "registro") %}
         <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.reverso.colunas." ~ key) }}</th>
         {%- endfor %}
       </tr>
     </thead>
     <tbody>
-      {%- for item in r.items %}
+      {%- for item in result %}
       <tr class="border-t border-border align-top">
-        <td class="px-3 py-2">
-          <span class="font-mono whitespace-nowrap select-all">{{ item.ip }}</span>
-          <span class="block font-mono text-xs break-all text-muted">{{ item.name }}</span>
-        </td>
-        <td class="px-3 py-2 font-mono text-sm break-all whitespace-pre-line select-all">{{ item.ptrs | join("\n") or "—" }}</td>
-        <td class="px-3 py-2">{{ badge(t("ferramentas.reverso.status." ~ item.status), colors[item.status]) }}</td>
-        <td class="px-3 py-2">
-          {%- if item.confirmed is none %}<span class="text-muted">—</span>
-          {%- elif item.confirmed %}{{ badge(t("ferramentas.reverso.confere"), "green") }}
-          {%- else %}{{ badge(t("ferramentas.reverso.naoConfere"), "amber") }}{% endif %}
-        </td>
+        <td class="px-3 py-2 font-mono break-all">{{ item.text }}</td>
+        {%- if item.name is none %}
+        <td colspan="3" class="px-3 py-2">{{ badge(t("ferramentas.tipoIp.invalido"), "red") }}</td>
+        {%- else %}
+        <td class="px-3 py-2 font-mono text-sm break-all select-all">{{ item.name }}</td>
+        {%- if item.label %}
+        <td class="px-3 py-2 font-mono text-sm break-all select-all">{{ item.zone }}</td>
+        <td class="px-3 py-2 font-mono text-sm break-all select-all">{{ item.label }}</td>
+        {%- else %}
+        <td colspan="2" class="px-3 py-2 text-muted">{{ t("ferramentas.reverso.menorQueZona" if item.classless else "ferramentas.reverso.ehZona") }}</td>
+        {%- endif %}
+        {%- endif %}
       </tr>
       {%- endfor %}
     </tbody>
   </table>
 </div>
-<p class="text-sm text-muted">{{ t("ferramentas.reverso.idaVoltaDica") }}</p>
+{%- set names = result | rejectattr("name", "none") | map(attribute="name") | unique | list %}
+{%- if names %}
+<p class="text-sm text-muted">{{ t("ferramentas.reverso.registroDica") }}</p>
+{{ copy_list("reversos", names, rows=[names | length, 8] | min) }}
+{%- endif %}
 {% endcall %}

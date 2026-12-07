@@ -149,3 +149,37 @@ def test_algarismos_estranhos_nao_quebram() -> None:
     with pytest.raises(ToolError, match="prefixoInvalido"):
         ipcalc.split("10.0.0.0/8", "²")
     assert ipcalc.delegation("2804::/32", "56", "²", "0").rows[0][0] == 1
+
+
+def test_nome_do_reverso() -> None:
+    """O nome do reverso de cada IP, partido na zona do prefixo escolhido (o que vai no registro
+    PTR); de um bloco, a zona, ou as zonas que o cobrem; menor que a menor zona, a que o contém."""
+    r = ipcalc.reverse_names("177.10.20.30\n2804:abc:1234::1; xx", "16", "48")
+    assert [(x.name, x.zone, x.label) for x in r] == [
+        ("30.20.10.177.in-addr.arpa.", "10.177.in-addr.arpa.", "30.20"),
+        (
+            "1." + "0." * 19 + "4.3.2.1.c.b.a.0.4.0.8.2.ip6.arpa.",
+            "4.3.2.1.c.b.a.0.4.0.8.2.ip6.arpa.",
+            "1" + ".0" * 19,
+        ),
+        (None, "", ""),
+    ]
+    assert ipcalc.reverse_names("177.10.20.30")[0].label == "30"  # padrão: /24 e /48
+
+    def zonas(bloco: str) -> list[tuple[str | None, bool]]:
+        return [(x.name, x.classless) for x in ipcalc.reverse_names(bloco)]
+
+    assert zonas("177.10.20.0/24") == [("20.10.177.in-addr.arpa.", False)]
+    assert zonas("177.10.20.64/26") == [("20.10.177.in-addr.arpa.", True)]
+    assert zonas("10.0.0.0/23") == [
+        ("0.0.10.in-addr.arpa.", False),
+        ("1.0.10.in-addr.arpa.", False),
+    ]
+    assert zonas("2804:abc::/32") == [("c.b.a.0.4.0.8.2.ip6.arpa.", False)]
+    assert [z for z, _ in zonas("2804:abc::/31")] == [
+        "c.b.a.0.4.0.8.2.ip6.arpa.",
+        "d.b.a.0.4.0.8.2.ip6.arpa.",
+    ]
+    for zona4, zona6 in (("20", ""), ("", "50"), ("x", "")):
+        with pytest.raises(ToolError, match="prefixoZona"):
+            ipcalc.reverse_names("10.0.0.1", zona4, zona6)

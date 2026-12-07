@@ -129,6 +129,78 @@ def classify_many(text: str) -> list[Classified]:
     return out
 
 
+# --- reverso ------------------------------------------------------------------------------------
+
+# Os prefixos da zona do reverso oferecidos na tela: no IPv4, de octeto em octeto; no IPv6, de
+# nibble em nibble (os comuns na delegação de um provedor).
+ZONE_PREFIXES = {4: (8, 16, 24), 6: tuple(range(16, 65, 4))}
+ZONE_DEFAULTS = {4: 24, 6: 48}
+
+
+@dataclass(frozen=True)
+class ReverseName:
+    text: str  # a linha como foi digitada
+    name: str | None  # o nome do reverso (com o ponto no fim); None: linha inválida
+    zone: str = ""  # a zona do reverso
+    label: str = ""  # o nome dentro da zona (o do registro PTR); vazio num bloco
+    classless: bool = False  # bloco menor que a zona (no IPv4, a delegação do RFC 2317)
+
+
+def _zone_prefix(text: str, version: int) -> int:
+    prefix = digits(text.strip().lstrip("/"), 3) if text.strip() else ZONE_DEFAULTS[version]
+    if prefix not in ZONE_PREFIXES[version]:
+        raise ToolError("prefixoZona", valor=text.strip())
+    return prefix
+
+
+def _split(pointer: str, keep: int) -> tuple[str, str]:
+    """O nome do reverso partido em (o nome dentro da zona, a zona), a zona com os últimos `keep`
+    rótulos antes do in-addr.arpa / ip6.arpa."""
+    labels = pointer.split(".")
+    cut = len(labels) - 2 - keep
+    return ".".join(labels[:cut]), ".".join(labels[cut:]) + "."
+
+
+def _block_zones(net: Network) -> list[tuple[str, bool]]:
+    """As zonas do reverso de um bloco: a dele, alinhado ao octeto (IPv4) ou ao nibble (IPv6); um
+    bloco que não fecha no octeto ou no nibble, as zonas do prefixo seguinte que o cobrem (um /22,
+    as quatro /24); menor que a menor zona (um IPv4 /26), a zona que o contém, marcada."""
+    step = 8 if net.version == 4 else 4
+    largest = net.max_prefixlen - step  # a menor zona: /24 ou /124
+    if net.prefixlen > largest:
+        zone = _split(net.network_address.reverse_pointer, largest // step)[1]
+        return [(zone, True)]
+    aligned = -(-net.prefixlen // step) * step
+    return [
+        (_split(sub.network_address.reverse_pointer, aligned // step)[1], False)
+        for sub in net.subnets(new_prefix=aligned)
+    ]
+
+
+def reverse_names(text: str, zone4: str = "", zone6: str = "") -> list[ReverseName]:
+    """O nome do reverso de cada IP (4.3.2.1.in-addr.arpa.), partido na zona do prefixo escolhido
+    (o que vai no registro PTR e a zona onde ele fica); de um bloco, a zona dele (a do bloco
+    zona (ou as zonas: `_block_zones`). Os inválidos voltam sem o nome."""
+    prefixes = {4: _zone_prefix(zone4, 4), 6: _zone_prefix(zone6, 6)}
+    out = []
+    for line in _lines(text):
+        try:
+            if "/" in line:
+                net = parse_network(line)
+            else:
+                ip = parse_ip(line)
+        except ToolError:
+            out.append(ReverseName(line, None))
+            continue
+        if "/" in line:
+            out += [ReverseName(line, z, z, "", small) for z, small in _block_zones(net)]
+            continue
+        keep = prefixes[ip.version] // (8 if ip.version == 4 else 4)
+        label, zone = _split(ip.reverse_pointer, keep)
+        out.append(ReverseName(line, ip.reverse_pointer + ".", zone, label))
+    return out
+
+
 # --- calculadoras IPv4 e IPv6 ------------------------------------------------------------------
 
 

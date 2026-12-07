@@ -45,7 +45,6 @@ GROUPS: list[tuple[str, list[str]]] = [
         [
             "rota",
             "dns",
-            "reverso",
             "porta",
             "http",
             "email",
@@ -55,7 +54,7 @@ GROUPS: list[tuple[str, list[str]]] = [
     ),
     (
         "ip",
-        ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "faixa"],
+        ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "faixa", "reverso"],
     ),
     ("campo", ["mac", "optico", "mtu"]),
 ]
@@ -114,6 +113,7 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
     ),
     "pertence": ("blocos", lambda p: ipcalc.contains(p["blocos"], p["ips"])),
     "faixa": ("faixa", lambda p: ipcalc.expand(p["faixa"], hosts_only=p["todos"] != "1")),
+    "reverso": ("ips", lambda p: ipcalc.reverse_names(p["ips"], p["zona4"], p["zona6"])),
     "mac": ("macs", lambda p: field.macs(p["macs"])),
     "optico": (
         "tx",
@@ -153,7 +153,6 @@ LOOKUPS: dict[str, AsyncTool] = {
             else lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])
         ),
     ),
-    "reverso": ("ips", lambda p: lookup.reverse(p["ips"], p["resolvedor"])),
     "email": ("dominio", lambda p: mail.check(p["dominio"], p["seletor"])),
     "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
     "whois": (
@@ -235,9 +234,12 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
     if f == "whois":
         context["roles"], context["events"] = registry.ROLES, registry.EVENTS
     if f == "dns":
-        context["types"] = lookup.TYPES
-    if f in ("dns", "reverso"):
-        context["public"] = lookup.PUBLIC
+        context["types"], context["public"] = lookup.TYPES, lookup.PUBLIC
+    if f == "reverso":
+        context["zone_options"] = {
+            v: [(p, f"/{p}") for p in prefixes] for v, prefixes in ipcalc.ZONE_PREFIXES.items()
+        }
+        context["zone_defaults"] = ipcalc.ZONE_DEFAULTS
     return await _render(
         page,
         db,

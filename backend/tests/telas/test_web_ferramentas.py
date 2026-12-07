@@ -114,6 +114,17 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
     criar_usuario(db, "ana@x.com")
     entrar(client, "ana@x.com")
 
+    # Reverso: o nome de cada IP partido na zona escolhida, e os nomes completos para copiar.
+    r = client.get(URL + "?f=reverso&ips=177.10.20.30%0A2804:abc::/30%0Axx&zona6=32")
+    assert (
+        ">30.20.10.177.in-addr.arpa.</td>" in r.text and ">20.10.177.in-addr.arpa.</td>" in r.text
+    )
+    assert ">30</td>" in r.text and r.text.count("É a zona do reverso do bloco.") == 4
+    assert r.text.count(".b.a.0.4.0.8.2.ip6.arpa.</td>") == 4 and "Inválido" in r.text
+    assert '<option value="32" selected>/32</option>' in r.text and 'id="reversos"' in r.text
+    r = client.get(URL + "?f=reverso&ips=177.10.20.30&zona4=20")
+    assert "Zona do reverso inválida: 20" in r.text
+
     # Sem nada digitado: só o formulário. Os campos vão na URL, e o resultado sai na página.
     r = client.get(URL + "?f=calculadora")
     assert r.status_code == 200 and 'name="ip"' in r.text and "192.168.10.0/26" not in r.text
@@ -129,6 +140,10 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
         "mascara": ("mascara=255.255.255.224", 'aria-current="true"'),
         "subRedes": ("rede=10.0.0.0/24&prefixo=26", "10.0.0.192/26"),
         "pertence": ("blocos=10.0.0.0/25%0A10.0.0.128/25&ips=10.0.0.200", "10.0.0.0/24"),
+        "reverso": (
+            "ips=177.10.20.30&zona4=16",
+            '<td class="px-3 py-2 font-mono text-sm break-all select-all">30.20</td>',
+        ),
         "subRedes&modo=delegacao": (
             "rede=2804:abcd::/32&tamanho=56&quantos=2",
             "2804:abcd:0:100::/56",
@@ -246,12 +261,6 @@ def test_consultas_dns_e_testes_por_post(
     assert r.text.count("200.160.2.3") == 2 + len(lookup.PUBLIC)
     r = client.get(URL + "?f=resolvedores")  # quando eram duas ferramentas
     assert 'id="modo-comparar" name="modo" value="comparar" checked' in r.text
-    r = client.get(URL + "?f=reverso&ips=200.160.2.3%0A2804:abc::/126&resolvedor=1.1.1.1")
-    # O DNS falso responde 200.160.2.3 a tudo: só o IPv4 volta para o mesmo IP.
-    assert "5 de 5 com PTR" in r.text and "4 não voltam para o IP" in r.text
-    assert "Resolvedor: 1.1.1.1" in r.text and "Zona do reverso de 2804:abc::/126:" in r.text
-    r = client.get(URL + "?f=reverso&ips=10.0.0.0/16")
-    assert "No máximo 256 endereços por vez." in r.text
     r = client.get(URL + "?f=rbl&ip=177.10.20.30")
     assert "Spamhaus ZEN" in r.text and "Listado" in r.text
 
