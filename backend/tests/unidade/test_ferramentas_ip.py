@@ -75,7 +75,8 @@ def test_mascara_em_qualquer_formato() -> None:
     with pytest.raises(ToolError):
         ipcalc.parse_mask("255.0.255.0")
     tabela = ipcalc.mask_table()
-    assert len(tabela) == 33 and (tabela[30].hosts, tabela[31].hosts, tabela[32].hosts) == (2, 2, 1)
+    assert len(tabela) == 33 and [r.prefix for r in (tabela[0], tabela[-1])] == [32, 0]
+    assert (tabela[0].hosts, tabela[1].hosts, tabela[2].hosts) == (1, 2, 2)
 
 
 def test_divisao_em_partes_iguais_e_por_hosts() -> None:

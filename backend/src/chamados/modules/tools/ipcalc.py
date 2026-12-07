@@ -339,8 +339,9 @@ class MaskRow:
 
 
 def mask_table() -> list[MaskRow]:
+    """De /32 a /0."""
     rows = []
-    for prefix in range(33):
+    for prefix in range(32, -1, -1):
         net = ipaddress.IPv4Network(f"0.0.0.0/{prefix}")
         hosts = first_last(net)[2]
         rows.append(MaskRow(prefix, str(net.netmask), str(net.hostmask), net.num_addresses, hosts))
