@@ -1,6 +1,6 @@
-{#- Grupos: o painel lateral da tela de Usuários (a lista dos grupos ou a edição de um, com os
-    membros e o expediente). `tp`: o que `_teams_panel` (web/admin.py) montou. -#}
-{% from "_ui.html" import alert, badge, button_class, checkbox, field, panel_link, select_field, side_panel with context %}
+{#- Grupos na tela de Usuários: a lista no painel lateral; criar e editar um (com os membros e o
+    expediente) numa janela no meio da tela. `tp`: o que `_teams_panel` (web/admin.py) montou. -#}
+{% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, field, panel_link, select_field, side_panel with context %}
 {% from "_icons.html" import icon %}
 {% from "admin/_expediente.html" import form_tag, panel_section with context %}
 {%- set tp = teams_panel %}
@@ -51,7 +51,8 @@
 
 {%- else %}
 {%- set edited = tp.edited %}
-{% call side_panel(t("grupos.editar") if edited else t("grupos.novo"), back) %}
+{#- Criar e editar: numa janela no meio da tela. #}
+{% call center_panel(t("grupos.editar") if edited else t("grupos.novo"), back) %}
 <div class="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
   <p>{{ panel_link(teams_back, "← " ~ t("grupos.todos"), "text-primary underline") }}</p>
   <form id="form-grupo" method="post" action="/admin/usuarios/grupos/{{ edited.id if edited else 'novo' }}" class="flex flex-col gap-4">
