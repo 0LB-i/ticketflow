@@ -22,9 +22,11 @@ from chamados.db import revision
 from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
 from chamados.modules.attachments.service import purge
+from chamados.modules.audit import service as audit
 from chamados.modules.jobs import service
 from chamados.modules.notifications import handlers
 from chamados.modules.notifications.tasks import send_email
+from chamados.modules.system.router import get_audit_retention
 from chamados.modules.whatsapp import consumer as whatsapp_consumer
 from chamados.modules.whatsapp.bridge import get_bridge
 from chamados.modules.whatsapp.channels import run_broadcast
@@ -106,6 +108,13 @@ async def _purge_attachments(db: AsyncSession, settings: Settings, _args: dict[s
     log.info("anexos_nao_vinculados_apagados", total=await purge(db, settings.files_dir))
 
 
+async def _purge_audit(db: AsyncSession, _settings: Settings, _args: dict[str, Any]) -> None:
+    """A auditoria e as sessões mais antigas que o prazo das Configurações (sem prazo, nada)."""
+    months = (await get_audit_retention(db)).months
+    logs, sessions = await audit.purge(db, months, datetime.now(UTC))
+    log.info("auditoria_apagada", registros=logs, sessoes=sessions)
+
+
 async def _send_whatsapp(db: AsyncSession, settings: Settings, args: dict[str, Any]) -> None:
     scheduled = bool(args.get("scheduled"))
     await retry_send(db, get_bridge(settings), int(args["message_id"]), scheduled=scheduled)
@@ -127,6 +136,7 @@ async def _whatsapp_avatars(db: AsyncSession, settings: Settings, args: dict[str
 
 TASKS: dict[str, service.Task] = {
     "attachments.purge": _purge_attachments,
+    "audit.purge": _purge_audit,
     "jobs.cleanup": service.cleanup,
     "notifications.send_email": send_email,
     "whatsapp.avatars": _whatsapp_avatars,
@@ -147,7 +157,11 @@ SLOW_LANES = 8
 # virou "entregue" pelos ticks, e a tarefa não o manda de novo (só envia a `pending`).
 SLOW_LEASE = timedelta(minutes=40)
 # Rotinas diárias (docs/10 §10.11), no horário da máquina.
-ROUTINES = {"attachments.purge": time(3, 0), "jobs.cleanup": time(3, 30)}
+ROUTINES = {
+    "attachments.purge": time(3, 0),
+    "audit.purge": time(3, 15),
+    "jobs.cleanup": time(3, 30),
+}
 # Eventos do outbox que viram tarefas: os e-mails dos chamados (docs/10 §10.10).
 HANDLERS: dict[str, service.Handler] = handlers.HANDLERS
 

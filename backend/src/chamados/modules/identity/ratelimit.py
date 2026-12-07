@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from chamados.modules.audit.models import AuditLog
 from chamados.modules.identity.models import LoginIpFailure
 
 IP_MAX_FAILURES = 20
@@ -61,6 +62,20 @@ async def ip_attempt(db: AsyncSession, ip: str) -> tuple[int, int | None]:
     attempt = await db.scalar(insert(LoginIpFailure).values(ip=ip).returning(LoginIpFailure.id))
     await db.commit()
     return 0, attempt
+
+
+async def ip_blocked_recently(db: AsyncSession, ip: str | None) -> bool:
+    """O bloqueio do IP já está na auditoria (`auth.ip_blocked` dentro da janela)?"""
+    found = await db.scalar(
+        select(AuditLog.id)
+        .where(
+            AuditLog.action == "auth.ip_blocked",
+            AuditLog.ip.is_(None) if ip is None else AuditLog.ip == ip,
+            AuditLog.created_at > func.now() - timedelta(seconds=IP_WINDOW_SECONDS),
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def ip_succeeded(db: AsyncSession, attempt: int) -> None:

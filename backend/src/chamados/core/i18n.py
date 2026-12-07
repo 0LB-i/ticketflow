@@ -125,6 +125,7 @@ EN: dict[str, str] = {
     "Você não tem acesso a este chamado.": "You don't have access to this ticket.",
     "Chamado não encontrado.": "Ticket not found.",
     "Cursor inválido.": "Invalid cursor.",
+    "IP ou faixa inválida.": "Invalid IP or range.",
     'Responsável: use "me" ou o id.': 'Assignee: use "me" or the id.',
     "Categoria não encontrada ou inativa.": "Category not found or inactive.",
     "Grupo não encontrado ou inativo.": "Team not found or inactive.",

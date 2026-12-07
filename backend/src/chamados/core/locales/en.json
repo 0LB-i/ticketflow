@@ -22,7 +22,8 @@
     "painel": "Dashboard",
     "whatsapp": "WhatsApp",
     "whatsappNumeros": "WhatsApp numbers",
-    "ferramentas": "Tools"
+    "ferramentas": "Tools",
+    "auditoria": "Audit"
   },
   "tema": {
     "titulo": "Theme",
@@ -769,6 +770,161 @@
     "invalida": "Enter a valid date and time.",
     "mesAnterior": "Previous month",
     "proximoMes": "Next month"
+  },
+  "auditoria": {
+    "titulo": "Audit",
+    "abas": {
+      "titulo": "Audit sections",
+      "acessos": "Access",
+      "sessoes": "Sessions",
+      "tudo": "Everything"
+    },
+    "pessoa": "Person",
+    "ip": "IP",
+    "periodo": "Period",
+    "soFalhas": "Failures and blocks only",
+    "tipo": "Type",
+    "todasAsPessoas": "Everyone",
+    "todosOsTipos": "All types",
+    "tipos": {
+      "acessos": "Access",
+      "usuarios": "Users and tokens",
+      "grupos": "Groups",
+      "configuracoes": "Settings, statuses and categories",
+      "clientes": "Clients",
+      "confidencial": "Confidential",
+      "relatorios": "Reports",
+      "whatsapp": "WhatsApp"
+    },
+    "filtrarIp": "Show only this IP",
+    "quando": "When",
+    "acao": "Action",
+    "alvo": "On",
+    "navegador": "Browser",
+    "detalhes": "Details",
+    "contaInexistente": "Unknown account",
+    "nenhum": "No entries.",
+    "nenhuma": "No sessions.",
+    "maisRecentes": "Newer",
+    "maisAntigos": "Older",
+    "maisCampos": "and {n} more",
+    "sim": "yes",
+    "nao": "no",
+    "avisos": "access blocks in the last 24 hours: {n}",
+    "sessoes": {
+      "resumo": "Sessions: {n} · total time: {tempo}",
+      "inicio": "Started",
+      "ultimaAtividade": "Last activity",
+      "duracao": "Duration",
+      "situacao": "Status",
+      "estados": {
+        "active": "Active",
+        "ended": "Ended",
+        "expired": "Expired"
+      }
+    },
+    "motivos": {
+      "conta inexistente ou inativa": "Unknown or inactive account",
+      "conta em espera": "Account on hold (too many attempts)",
+      "senha errada": "Wrong password"
+    },
+    "acoes": {
+      "auth": {
+        "login": "Signed in",
+        "logout": "Signed out",
+        "login_failed": "Failed sign-in",
+        "locked": "Account locked",
+        "ip_blocked": "IP blocked",
+        "password_changed": "Changed password",
+        "password_reset": "Reset password",
+        "password_reset_requested": "Requested new password",
+        "invite_accepted": "Accepted invite"
+      },
+      "user": {
+        "created": "Created user",
+        "updated": "Updated user",
+        "deleted": "Deleted user",
+        "invite_link_sent": "Sent invite",
+        "password_reset_link_sent": "Sent password link",
+        "work_hours_set": "Changed user's work hours"
+      },
+      "team": {
+        "created": "Created group",
+        "updated": "Updated group",
+        "member_set": "Added group member",
+        "member_removed": "Removed group member",
+        "work_hours_set": "Changed group's work hours"
+      },
+      "api_token": {
+        "created": "Created API token",
+        "updated": "Updated API token",
+        "revoked": "Revoked API token"
+      },
+      "category": {
+        "created": "Created category",
+        "updated": "Updated category"
+      },
+      "ticket_status": {
+        "created": "Created status",
+        "updated": "Updated status",
+        "deleted": "Removed status",
+        "reordered": "Reordered statuses"
+      },
+      "client": {
+        "created": "Added client",
+        "updated": "Updated client"
+      },
+      "settings": {
+        "updated": "Changed settings",
+        "company_changed": "Changed company details",
+        "logo_changed": "Changed logo",
+        "logo_removed": "Removed logo",
+        "report_logo_changed": "Changed report logo",
+        "report_logo_removed": "Removed report logo"
+      },
+      "ticket": {
+        "confidential_viewed": "Opened confidential ticket"
+      },
+      "attachment": {
+        "confidential_downloaded": "Downloaded confidential attachment"
+      },
+      "report": {
+        "exported": "Exported report"
+      },
+      "whatsapp_channel": {
+        "created": "Added WhatsApp number",
+        "updated": "Updated WhatsApp number",
+        "deleted": "Deleted WhatsApp number",
+        "disconnected": "Disconnected WhatsApp number",
+        "auto_reply": "Changed automatic messages"
+      },
+      "whatsapp_chat": {
+        "blocked": "Blocked contact",
+        "unblocked": "Unblocked contact",
+        "client_linked": "Linked chat to client",
+        "left_group": "Left WhatsApp group",
+        "participant_removed": "Removed WhatsApp group participant"
+      },
+      "whatsapp_tag": {
+        "created": "Created tag",
+        "updated": "Updated tag",
+        "deleted": "Deleted tag"
+      },
+      "whatsapp_broadcast": {
+        "created": "Scheduled broadcast",
+        "canceled": "Canceled broadcast"
+      },
+      "whatsapp": {
+        "send_blocked": "Send blocked (sensitive data)"
+      }
+    }
+  },
+  "auditoriaPrazo": {
+    "titulo": "Audit",
+    "guardar": "Keep the audit log and sessions for",
+    "sempre": "Forever",
+    "meses": "{n} months",
+    "dica": "Every day at 3:15 AM, anything older is permanently deleted."
   },
   "listaChamados": {
     "titulo": "Ticket list",

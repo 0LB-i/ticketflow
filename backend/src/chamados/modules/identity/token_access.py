@@ -132,6 +132,9 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...] | None] = {
     ("PUT", "/admin/settings/report-filters"): "settings.edit",
     ("GET", "/admin/settings/ticket-list"): "settings.view",
     ("PUT", "/admin/settings/ticket-list"): "settings.edit",
+    ("GET", "/admin/settings/audit-retention"): "settings.view",
+    # Encurtar o prazo apaga a auditoria: um token roubado não apaga o próprio rastro.
+    ("PUT", "/admin/settings/audit-retention"): None,
     ("PUT", "/admin/settings/work-hours"): "settings.edit",
     # audit
     ("GET", "/admin/audit-log"): "audit.view",

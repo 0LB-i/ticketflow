@@ -50,6 +50,11 @@ async def login(
     ip = client_ip(request) or "desconhecido"
     wait, attempt = await ratelimit.ip_attempt(db, ip)
     if attempt is None:
+        # Um registro por bloqueio, não um por tentativa recusada: um ataque não enche a
+        # auditoria.
+        if not await ratelimit.ip_blocked_recently(db, client_ip(request)):
+            record(db, "auth.ip_blocked", request=request)
+            await db.commit()
         raise HTTPException(
             429, "Muitas tentativas. Tente de novo mais tarde.", {"Retry-After": str(wait)}
         )

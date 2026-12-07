@@ -119,6 +119,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     ("/admin/whatsapp", "menu.whatsappNumeros", "smartphone", "admin.organization"),
     ("/admin/empresa", "menu.empresa", "building-2", "admin.settings"),
     ("/admin/configuracoes", "menu.configuracoes", "settings", "admin.settings"),
+    ("/admin/auditoria", "menu.auditoria", "shield-check", "audit.view"),
   ]),
 ] -%}
 <nav aria-label="{{ t('menu.titulo') }}" class="flex flex-col gap-4 p-3">
@@ -132,14 +133,16 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     {%- endif %}
     {%- for to, label, name, _ in visible.items %}
     {%- set active = path == to or path.startswith(to ~ "/") %}
-    {#- A agenda não é pré-carregada: abri-la apaga o aviso. Recolhido, o nome vira dica (title) e
-        os avisos (agenda e WhatsApp) vão para o canto do ícone. #}
-    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to != "/agenda" %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
+    {#- A agenda e a auditoria não são pré-carregadas: abri-las apaga o aviso. Recolhido, o nome
+        vira dica (title) e os avisos (agenda, WhatsApp e auditoria) vão para o canto do ícone. #}
+    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
       {{ icon(name, "size-5 shrink-0") }} <span class="truncate recolhido:sr-only">{{ t(label) }}</span>
       {%- if to == "/agenda" and alerts %}
       <span id="aviso-agenda" hx-get="/agenda/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
       {%- elif to == "/whatsapp" and alerts %}
       <span id="aviso-chat" hx-get="/whatsapp/aviso" hx-trigger="load, every 60s, whatsapp-lista from:body" hx-swap="outerHTML" class="ml-auto"></span>
+      {%- elif to == "/admin/auditoria" and alerts %}
+      <span id="aviso-auditoria" hx-get="/auditoria/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
       {%- endif %}
     </a>
     {%- endfor %}

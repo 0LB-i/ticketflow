@@ -7,6 +7,7 @@ from chamados.web import (
     admin_tokens,
     admin_whatsapp,
     agenda,
+    audit,
     auth,
     board,
     client_panel,
@@ -60,6 +61,7 @@ router.include_router(agenda.router)
 router.include_router(clients.router)
 router.include_router(admin.router)
 router.include_router(admin_tokens.router)
+router.include_router(audit.router)
 router.include_router(settings.router)
 router.include_router(company.router)
 router.include_router(reports.router)

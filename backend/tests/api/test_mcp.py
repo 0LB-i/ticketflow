@@ -87,6 +87,7 @@ def test_ferramentas_anunciadas(
     leitura |= {"list_teams", "list_categories", "list_statuses", "list_resolution_codes"}
     leitura |= {"report_options", "get_report", "get_company", "get_report_filters"}
     leitura |= {"get_ticket_list_settings", "get_work_hours", "list_audit_log"}
+    leitura |= {"get_audit_retention"}
     apagar = {"delete_task", "delete_user", "remove_team_member", "delete_status", "remove_logo"}
     escrita |= apagar | {"bulk_change_status", "transition_ticket", "set_ticket_assignees"}
     escrita |= {"edit_task", "create_client", "update_client", "create_user", "update_user"}

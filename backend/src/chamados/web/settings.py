@@ -1,5 +1,6 @@
 """Configurações da instalação (docs/13: /admin/configuracoes): idioma, cores, status dos chamados,
-expediente, o tamanho da página da lista de chamados e os filtros da tela de Relatórios; os
+expediente, o tamanho da página da lista de chamados, os filtros da tela de Relatórios e por
+quanto tempo a auditoria fica guardada; os
 logotipos ficam na tela Empresa (web/company.py).
 Exige admin.settings (conferido aqui por `requires`: na API fica numa dependência que não roda na
 chamada direta).
@@ -21,9 +22,11 @@ from chamados.modules.catalog import router as catalog_api
 from chamados.modules.catalog.router import StatusCreate, StatusOrder, StatusOut, StatusUpdate
 from chamados.modules.system import router as system_api
 from chamados.modules.system.router import (
+    AuditRetention,
     ReportFilters,
     SettingsUpdate,
     TicketList,
+    get_audit_retention,
     get_report_filters,
     get_ticket_list,
 )
@@ -46,6 +49,8 @@ Field = Annotated[str, Form()]
 KINDS = ("open", "waiting", "delivered", "closed", "canceled")
 PAGE_SIZES = (25, 50, 75, 100)  # as opções de TicketList.page_size; "todos" é o nulo
 ALL_TICKETS = "todos"
+RETENTION_MONTHS = (3, 6, 12, 24, 60)  # as opções de AuditRetention.months; "sempre" é o nulo
+FOREVER = "sempre"
 HOME = "/admin/configuracoes"
 # Os filtros da tela de Relatórios que se desligam (ReportFilters), com o rótulo de lá.
 REPORT_FILTERS = {
@@ -125,6 +130,9 @@ async def settings_page(
         page_size_options=[(str(n), str(n)) for n in PAGE_SIZES]
         + [(ALL_TICKETS, page.t("listaChamados.todos"))],
         page_size=str((await get_ticket_list(db)).page_size or ALL_TICKETS),
+        retention_options=[(FOREVER, page.t("auditoriaPrazo.sempre"))]
+        + [(str(n), page.t("auditoriaPrazo.meses", n=n)) for n in RETENTION_MONTHS],
+        retention=str((await get_audit_retention(db)).months or FOREVER),
     )
 
 
@@ -287,6 +295,32 @@ async def save_ticket_list(
         f"{HOME}#lista-chamados",
         lambda: system_api.set_ticket_list(
             TicketList.model_validate({"page_size": size}), page.auth, request, db
+        ),
+        page.t("comum.salvo"),
+    )
+
+
+# --- prazo da auditoria ----------------------------------------------------------------------
+
+
+@router.post("/admin/configuracoes/auditoria")
+async def save_audit_retention(
+    page: SettingsAdmin,
+    request: Request,
+    db: DB,
+    csrf_token: Field = "",
+    meses: Field = "",
+) -> Response:
+    """Um dos números de meses ou "sempre" (nulo: nada é apagado)."""
+    check_csrf(page, csrf_token)
+    months: int | str | None = None if meses == FOREVER else meses
+    if meses.isdigit():
+        months = int(meses)
+    return await run(
+        page,
+        f"{HOME}#auditoria",
+        lambda: system_api.set_audit_retention(
+            AuditRetention.model_validate({"months": months}), page.auth, request, db
         ),
         page.t("comum.salvo"),
     )

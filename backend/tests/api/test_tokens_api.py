@@ -168,6 +168,15 @@ def test_permissoes_por_area(client: TestClient, cenario: dict[str, Any], db: Se
     assert client.post(f"{API}/{numero}/comments", json={"body": "Não"}).status_code == 403
 
 
+def test_token_le_mas_nao_muda_o_prazo_da_auditoria(client: TestClient, db: Session) -> None:
+    """Encurtar o prazo apaga a auditoria: um token roubado não apaga o próprio rastro."""
+    criar_usuario(db, "adm@x.com", "admin")
+    com_token(client, criar_token(db, "adm@x.com", ["settings.view", "settings.edit"]))
+    url = "/api/v1/admin/settings/audit-retention"
+    assert client.get(url).json() == {"months": None}
+    assert client.put(url, json={"months": 3}).status_code == 403
+
+
 def test_token_nunca_passa_do_dono(client: TestClient, db: Session) -> None:
     criar_usuario(db, "ana@x.com")  # agente: sem admin.users
     com_token(client, criar_token(db, "ana@x.com", ["users.view", "audit.view"]))

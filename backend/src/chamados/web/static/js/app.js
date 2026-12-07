@@ -687,13 +687,14 @@ if (usaJanelas) {
   addEventListener('scroll', posicionarJanela, true)
 }
 
-// Avisos do menu (os trechos #aviso-agenda e #aviso-chat, as conversas não lidas do WhatsApp e do
-// chat interno, perguntados a cada minuto): havendo algum, o ícone da aba ganha a bolinha
-// vermelha, como nos aplicativos de mensagem (o título fica como está, sem o número).
+// Avisos do menu (os trechos #aviso-agenda, #aviso-chat e #aviso-auditoria: as conversas não lidas
+// do WhatsApp e do chat interno e os bloqueios de acesso, perguntados a cada minuto): havendo
+// algum, o ícone da aba ganha a bolinha vermelha, como nos aplicativos de mensagem (o título fica
+// como está, sem o número).
 const avisosDaAba = {}
 document.addEventListener('htmx:load', (e) => {
   const aviso = e.detail.elt
-  if (!['aviso-agenda', 'aviso-chat'].includes(aviso.id) || !('avisos' in aviso.dataset)) return
+  if (!['aviso-agenda', 'aviso-chat', 'aviso-auditoria'].includes(aviso.id) || !('avisos' in aviso.dataset)) return
   avisosDaAba[aviso.id] = Number(aviso.dataset.avisos)
   marcarFavicon(Object.values(avisosDaAba).some((avisos) => avisos > 0))
 })

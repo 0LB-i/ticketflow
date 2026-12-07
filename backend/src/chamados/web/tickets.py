@@ -260,13 +260,13 @@ async def tickets_page(
         kind_options=status_choices,
         client_names=client_names,
         period_error=period_error,
-        period_text=_period_text(page, start, end),
+        period_text=period_text(page, start, end),
         bulk=bulk,
         status_options=[(s.id, s.name) for s in statuses] if bulk else [],
     )
 
 
-def _period_text(page: LoggedPage, start: date | None, end: date | None) -> str:
+def period_text(page: LoggedPage, start: date | None, end: date | None) -> str:
     """O texto do campo Início da lista: as duas datas, uma só ou nenhuma."""
     if start and end:
         de, ate = format_date(page.locale, start), format_date(page.locale, end)

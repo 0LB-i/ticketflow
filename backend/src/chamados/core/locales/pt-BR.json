@@ -22,7 +22,8 @@
     "painel": "Painel",
     "whatsapp": "WhatsApp",
     "whatsappNumeros": "Números do WhatsApp",
-    "ferramentas": "Ferramentas"
+    "ferramentas": "Ferramentas",
+    "auditoria": "Auditoria"
   },
   "tema": {
     "titulo": "Tema",
@@ -769,6 +770,161 @@
     "invalida": "Informe uma data e hora válidas.",
     "mesAnterior": "Mês anterior",
     "proximoMes": "Próximo mês"
+  },
+  "auditoria": {
+    "titulo": "Auditoria",
+    "abas": {
+      "titulo": "Partes da auditoria",
+      "acessos": "Acessos",
+      "sessoes": "Sessões",
+      "tudo": "Tudo"
+    },
+    "pessoa": "Pessoa",
+    "ip": "IP",
+    "periodo": "Período",
+    "soFalhas": "Só falhas e bloqueios",
+    "tipo": "Tipo",
+    "todasAsPessoas": "Todas as pessoas",
+    "todosOsTipos": "Todos os tipos",
+    "tipos": {
+      "acessos": "Acessos",
+      "usuarios": "Usuários e tokens",
+      "grupos": "Grupos",
+      "configuracoes": "Configurações, status e categorias",
+      "clientes": "Clientes",
+      "confidencial": "Confidencial",
+      "relatorios": "Relatórios",
+      "whatsapp": "WhatsApp"
+    },
+    "filtrarIp": "Ver só este IP",
+    "quando": "Quando",
+    "acao": "Ação",
+    "alvo": "Em",
+    "navegador": "Navegador",
+    "detalhes": "Detalhes",
+    "contaInexistente": "Conta inexistente",
+    "nenhum": "Nenhum registro.",
+    "nenhuma": "Nenhuma sessão.",
+    "maisRecentes": "Mais recentes",
+    "maisAntigos": "Mais antigos",
+    "maisCampos": "e mais {n}",
+    "sim": "sim",
+    "nao": "não",
+    "avisos": "bloqueios de acesso nas últimas 24 horas: {n}",
+    "sessoes": {
+      "resumo": "Sessões: {n} · tempo total: {tempo}",
+      "inicio": "Início",
+      "ultimaAtividade": "Última atividade",
+      "duracao": "Duração",
+      "situacao": "Situação",
+      "estados": {
+        "active": "Ativa",
+        "ended": "Encerrada",
+        "expired": "Expirada"
+      }
+    },
+    "motivos": {
+      "conta inexistente ou inativa": "Conta inexistente ou inativa",
+      "conta em espera": "Conta em espera (muitas tentativas)",
+      "senha errada": "Senha errada"
+    },
+    "acoes": {
+      "auth": {
+        "login": "Entrou",
+        "logout": "Saiu",
+        "login_failed": "Falha no login",
+        "locked": "Conta bloqueada",
+        "ip_blocked": "IP bloqueado",
+        "password_changed": "Trocou a senha",
+        "password_reset": "Redefiniu a senha",
+        "password_reset_requested": "Pediu nova senha",
+        "invite_accepted": "Aceitou o convite"
+      },
+      "user": {
+        "created": "Criou usuário",
+        "updated": "Alterou usuário",
+        "deleted": "Excluiu usuário",
+        "invite_link_sent": "Enviou convite",
+        "password_reset_link_sent": "Enviou link de nova senha",
+        "work_hours_set": "Alterou o expediente do usuário"
+      },
+      "team": {
+        "created": "Criou grupo",
+        "updated": "Alterou grupo",
+        "member_set": "Pôs membro no grupo",
+        "member_removed": "Tirou membro do grupo",
+        "work_hours_set": "Alterou o expediente do grupo"
+      },
+      "api_token": {
+        "created": "Criou token de API",
+        "updated": "Alterou token de API",
+        "revoked": "Revogou token de API"
+      },
+      "category": {
+        "created": "Criou categoria",
+        "updated": "Alterou categoria"
+      },
+      "ticket_status": {
+        "created": "Criou status",
+        "updated": "Alterou status",
+        "deleted": "Removeu status",
+        "reordered": "Reordenou os status"
+      },
+      "client": {
+        "created": "Cadastrou cliente",
+        "updated": "Alterou cliente"
+      },
+      "settings": {
+        "updated": "Alterou as configurações",
+        "company_changed": "Alterou os dados da empresa",
+        "logo_changed": "Trocou o logotipo",
+        "logo_removed": "Removeu o logotipo",
+        "report_logo_changed": "Trocou o logotipo dos relatórios",
+        "report_logo_removed": "Removeu o logotipo dos relatórios"
+      },
+      "ticket": {
+        "confidential_viewed": "Abriu chamado confidencial"
+      },
+      "attachment": {
+        "confidential_downloaded": "Baixou anexo confidencial"
+      },
+      "report": {
+        "exported": "Exportou relatório"
+      },
+      "whatsapp_channel": {
+        "created": "Cadastrou número do WhatsApp",
+        "updated": "Alterou número do WhatsApp",
+        "deleted": "Excluiu número do WhatsApp",
+        "disconnected": "Desconectou número do WhatsApp",
+        "auto_reply": "Alterou as mensagens automáticas"
+      },
+      "whatsapp_chat": {
+        "blocked": "Bloqueou contato",
+        "unblocked": "Desbloqueou contato",
+        "client_linked": "Ligou conversa a cliente",
+        "left_group": "Saiu do grupo do WhatsApp",
+        "participant_removed": "Tirou participante do grupo do WhatsApp"
+      },
+      "whatsapp_tag": {
+        "created": "Criou etiqueta",
+        "updated": "Alterou etiqueta",
+        "deleted": "Apagou etiqueta"
+      },
+      "whatsapp_broadcast": {
+        "created": "Agendou envio em massa",
+        "canceled": "Cancelou envio em massa"
+      },
+      "whatsapp": {
+        "send_blocked": "Envio barrado (dado sensível)"
+      }
+    }
+  },
+  "auditoriaPrazo": {
+    "titulo": "Auditoria",
+    "guardar": "Guardar a auditoria e as sessões por",
+    "sempre": "Sempre",
+    "meses": "{n} meses",
+    "dica": "Todo dia, às 3h15, o que passar do prazo é apagado de vez."
   },
   "listaChamados": {
     "titulo": "Lista de chamados",

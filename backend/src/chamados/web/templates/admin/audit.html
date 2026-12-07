@@ -1,0 +1,154 @@
+{#- Auditoria (audit.view): abas Acessos, Sessões e Tudo (web/audit.py). Os filtros (pessoa, IP,
+    período e, por aba, só falhas ou o tipo) são aplicados ao mudar (data-envia-ao-mudar; o
+    período, ao escolher a segunda data no calendário). Clicar num IP filtra por ele. A lista vai
+    do mais novo para trás, 50 por vez. -#}
+{% extends "app.html" %}
+{% from "_ui.html" import badge, button_class, checkbox, field, select_field with context %}
+{% from "_icons.html" import icon %}
+
+{% block title %}{{ t("auditoria.titulo") }}{% endblock %}
+
+{% macro ip_link(value) -%}
+{%- if value -%}
+<a href="{{ ip_url(value) }}" class="font-mono text-sm text-primary underline" title="{{ t('auditoria.filtrarIp') }}">{{ value }}</a>
+{%- else -%}
+<span class="text-muted">—</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro details_cell(lines) -%}
+<td class="px-3 py-2 text-sm text-muted">
+  {%- for line in lines %}<span class="block break-all">{{ line }}</span>{% endfor -%}
+</td>
+{%- endmacro %}
+
+{% block content %}
+<div class="mx-auto flex max-w-pagina flex-col gap-4">
+  <h1 class="text-xl font-semibold">{{ t("auditoria.titulo") }}</h1>
+
+  <nav aria-label="{{ t('auditoria.abas.titulo') }}" class="flex flex-wrap gap-1 border-b border-border">
+    {%- for slug, to in tabs %}
+    <a href="{{ to }}" class="-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 {{ 'border-primary font-medium text-fg' if slug == tab else 'border-transparent text-muted hover:text-fg' }}"{% if slug == tab %} aria-current="page"{% endif %}>{{ t("auditoria.abas." ~ slug) }}</a>
+    {%- endfor %}
+  </nav>
+
+  <form method="get" action="/admin/auditoria" data-envia-ao-mudar class="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <input type="hidden" name="aba" value="{{ tab }}">
+    {{ select_field("pessoa", t("auditoria.pessoa"), people, filters.pessoa or "") }}
+    {{ field("ip", t("auditoria.ip"), value=filters.ip or "", error=ip_error, placeholder="45.186.88.0/24", maxlength=50) }}
+    <div class="flex flex-col gap-1">
+      <label for="campo-periodo" class="font-medium">{{ t("auditoria.periodo") }}</label>
+      <button type="button" id="campo-periodo" data-periodo="de ate" data-limpar="{{ t('chamados.filtros.limparPeriodo') }}" data-hoje="{{ t('chamados.filtros.hoje') }}"
+        {%- if period_error %} aria-invalid="true" aria-describedby="campo-periodo-erro"{% endif %}
+        class="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-md border bg-surface px-3 text-left text-fg hover:bg-surface-raised {{ 'border-danger' if period_error else 'border-border-input' }}">
+        <span class="truncate tabular-nums {{ '' if filters.de or filters.ate else 'text-muted' }}">{{ period_text }}</span>
+        {{- icon("chevron-down", "size-4 shrink-0 text-muted") }}
+      </button>
+      <input type="hidden" name="de" value="{{ filters.de or '' }}">
+      <input type="hidden" name="ate" value="{{ filters.ate or '' }}">
+      {%- if period_error %}
+      <p id="campo-periodo-erro" class="text-danger">{{ t("chamados.filtros.periodoInvalido") }}</p>
+      {%- endif %}
+    </div>
+    {%- if tab == "acessos" %}
+    <div class="flex h-full items-end pb-2">{{ checkbox("falhas", t("auditoria.soFalhas"), filters.falhas) }}</div>
+    {%- elif tab == "tudo" %}
+    {{ select_field("tipo", t("auditoria.tipo"), type_options, filters.tipo or "") }}
+    {%- endif %}
+  </form>
+
+  {%- if filtered %}
+  <div><a href="{{ clear_url }}" class="{{ button_class('ghost', 'sm') }}">{{ icon("x", "size-4") }} {{ t("chamados.limparFiltros") }}</a></div>
+  {%- endif %}
+
+  {%- if tab == "sessoes" %}
+  <p class="text-muted">{{ t("auditoria.sessoes.resumo", n=sessions.total, tempo=duration(sessions.total_minutes)) }}</p>
+  <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+    <table class="w-full border-collapse text-left">
+      <caption class="sr-only">{{ t("auditoria.abas.sessoes") }}</caption>
+      <thead class="bg-surface-raised text-xs whitespace-nowrap text-muted uppercase">
+        <tr>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.pessoa") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.sessoes.inicio") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.sessoes.ultimaAtividade") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.sessoes.duracao") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.ip") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.navegador") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.sessoes.situacao") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for s in sessions.items %}
+        <tr class="border-t border-border">
+          <td class="px-3 py-2 font-medium">{{ s.user_name }}</td>
+          <td class="px-3 py-2 whitespace-nowrap tabular-nums">{{ datetime(s.created_at) }}</td>
+          <td class="px-3 py-2 whitespace-nowrap tabular-nums">{{ datetime(s.last_seen_at) }}</td>
+          <td class="px-3 py-2 tabular-nums">{{ duration(s.minutes) }}</td>
+          <td class="px-3 py-2">{{ ip_link(s.ip) }}</td>
+          <td class="px-3 py-2" title="{{ s.user_agent or '' }}">{{ browser(s.user_agent) }}</td>
+          <td class="px-3 py-2">{{ badge(t("auditoria.sessoes.estados." ~ s.state), state_colors[s.state]) }}</td>
+        </tr>
+        {%- else %}
+        <tr><td colspan="7" class="px-3 py-6 text-center text-muted">{{ t("auditoria.nenhuma") }}</td></tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- else %}
+  <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+    <table class="w-full border-collapse text-left">
+      <caption class="sr-only">{{ t("auditoria.abas." ~ tab) }}</caption>
+      <thead class="bg-surface-raised text-xs whitespace-nowrap text-muted uppercase">
+        <tr>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.quando") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.pessoa") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.acao") }}</th>
+          {%- if tab == "tudo" %}
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.alvo") }}</th>
+          {%- endif %}
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.ip") }}</th>
+          {%- if tab == "acessos" %}
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.navegador") }}</th>
+          {%- endif %}
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("auditoria.detalhes") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for e, label, lines in entries %}
+        <tr class="border-t border-border align-top">
+          <td class="px-3 py-2 whitespace-nowrap tabular-nums" title="{{ ago(e.created_at) }}">{{ datetime(e.created_at) }}</td>
+          <td class="px-3 py-2">
+            {%- if e.actor_name %}{{ e.actor_name }}
+            {%- elif e.action == "auth.login_failed" %}<span class="text-muted">{{ t("auditoria.contaInexistente") }}</span>
+            {%- else %}<span class="text-muted">—</span>{% endif -%}
+          </td>
+          <td class="px-3 py-2">{{ badge(label, colors.get(e.action, "gray")) }}</td>
+          {%- if tab == "tudo" %}
+          <td class="px-3 py-2">{{ e.target_name or "" }}</td>
+          {%- endif %}
+          <td class="px-3 py-2">{{ ip_link(e.ip) }}</td>
+          {%- if tab == "acessos" %}
+          <td class="px-3 py-2" title="{{ e.user_agent or '' }}">{{ browser(e.user_agent) }}</td>
+          {%- endif %}
+          {{ details_cell(lines) }}
+        </tr>
+        {%- else %}
+        <tr><td colspan="6" class="px-3 py-6 text-center text-muted">{{ t("auditoria.nenhum") }}</td></tr>
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- endif %}
+
+  {%- if cursor or next_cursor %}
+  <div class="flex justify-between gap-2">
+    {%- if cursor %}
+    <a href="{{ newer_url }}" class="{{ button_class('secondary', 'sm') }}">{{ icon("chevron-left", "size-4") }} {{ t("auditoria.maisRecentes") }}</a>
+    {%- else %}<span></span>{% endif %}
+    {%- if next_cursor %}
+    <a href="{{ older_url(next_cursor) }}" class="{{ button_class('secondary', 'sm') }}">{{ t("auditoria.maisAntigos") }} {{ icon("chevron-right", "size-4") }}</a>
+    {%- endif %}
+  </div>
+  {%- endif %}
+</div>
+{% endblock %}

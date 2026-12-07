@@ -69,6 +69,9 @@ class User(Base):
     # Idioma escolhido pela pessoa; nulo segue o padrão do sistema (configurações).
     locale: Mapped[str | None] = mapped_column(Text)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A última vez que abriu a aba Acessos da auditoria: a bolinha do menu conta os bloqueios
+    # de depois (web/audit.py).
+    audit_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

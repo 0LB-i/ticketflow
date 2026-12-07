@@ -173,5 +173,21 @@
       <button type="submit" class="{{ button_class() }}">{{ t("filtrosRelatorios.salvar") }}</button>
     </div>
   </form>
+
+  {#- Por quanto tempo a auditoria e as sessões ficam guardadas (a rotina audit.purge do worker
+      apaga o que passar). Só por aqui: nenhum token de API muda o prazo. #}
+  <form id="auditoria" method="post" action="/admin/configuracoes/auditoria" aria-labelledby="auditoria-titulo" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md md:p-6">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <h2 id="auditoria-titulo" class="font-semibold">{{ t("auditoriaPrazo.titulo") }}</h2>
+      <p class="text-muted">{{ t("auditoriaPrazo.dica") }}</p>
+    </div>
+    <div class="flex items-end justify-between gap-2">
+      <div class="w-full max-w-xs">
+        {{ select_field("meses", t("auditoriaPrazo.guardar"), retention_options, retention) }}
+      </div>
+      <button type="submit" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
+    </div>
+  </form>
 </div>
 {% endblock %}

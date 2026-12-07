@@ -216,6 +216,21 @@ def test_limite_por_ip(client: TestClient, db: Session) -> None:
     assert int(r.headers["Retry-After"]) > 0
 
 
+def test_bloqueio_do_ip_vai_uma_vez_para_a_auditoria(client: TestClient, db: Session) -> None:
+    """A primeira recusa registra o bloqueio; as seguintes, na mesma janela, não."""
+    for _ in range(23):
+        client.post(LOGIN, json={"login": "ninguem@exemplo.com", "password": "x" * 12})
+    acoes = db.scalars(select(AuditLog.action).order_by(AuditLog.id)).all()
+    assert acoes == ["auth.login_failed"] * 20 + ["auth.ip_blocked"]
+
+    # Passada a janela, um novo bloqueio é outro registro.
+    janela = timedelta(seconds=ratelimit.IP_WINDOW_SECONDS + 1)
+    db.execute(update(AuditLog).values(created_at=AuditLog.created_at - janela))
+    db.commit()
+    assert client.post(LOGIN, json={"login": "x@x.com", "password": "x" * 12}).status_code == 429
+    assert db.scalar(select(func.count()).where(AuditLog.action == "auth.ip_blocked")) == 2
+
+
 def _em_paralelo(client: TestClient, n: int, login: str) -> list[int]:
     """n tentativas de login com a senha errada ao mesmo tempo (o TestClient atende todas no
     mesmo event loop, como o uvicorn)."""

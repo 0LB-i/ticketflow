@@ -27,6 +27,7 @@ from chamados.modules.tickets import router as tickets
 from chamados.web import admin, admin_whatsapp, auth, company, settings, ticket
 from chamados.web import admin_tokens as web_admin_tokens
 from chamados.web import agenda as web_agenda
+from chamados.web import audit as web_audit
 from chamados.web import board as web_board
 from chamados.web import client_panel as web_client_panel
 from chamados.web import clients as web_clients
@@ -58,7 +59,7 @@ WEB: tuple[ModuleType, ...] = (
 )
 WEB += (web_tickets, web_admin_tokens, web_board, web_client_panel, web_agenda, web_profile)
 WEB += (admin_whatsapp, web_whatsapp, web_whatsapp_panel, web_whatsapp_tags, web_internal_chat)
-WEB += (web_quick_replies, web_tools)
+WEB += (web_quick_replies, web_tools, web_audit)
 
 # Cada área da administração e o que as telas dela exigem.
 AREAS = {
@@ -70,6 +71,7 @@ AREAS = {
     "/admin/configuracoes": {P.ADMIN_SETTINGS},
     "/admin/empresa": {P.ADMIN_SETTINGS},
     "/admin/clientes": {P.CLIENT_VIEW, P.CLIENT_MANAGE},
+    "/admin/auditoria": {P.AUDIT_VIEW},
 }
 # Quem tem a da esquerda também tem as da direita (Actor.permissions dá as duas de clientes).
 IMPLIES: dict[P, set[P]] = {P.CLIENT_MANAGE: {P.CLIENT_VIEW}}

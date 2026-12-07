@@ -568,6 +568,12 @@ def register(server: MCPServer, app: FastAPI, call: Call, once: Once) -> None:
             return _dump(await system_api.set_ticket_list(data, auth, request(ctx), db))
 
     @server.tool(annotations=READ)
+    async def get_audit_retention(ctx: Context) -> dict[str, Any]:
+        """Por quantos meses a auditoria fica guardada (nulo: sempre). Só se muda pela tela."""
+        async with call(ctx, "settings.view", P.ADMIN_SETTINGS) as (db, auth, _):
+            return _dump(await system_api.audit_retention(auth, db))
+
+    @server.tool(annotations=READ)
     async def get_work_hours(ctx: Context) -> dict[str, Any]:
         """O expediente da empresa e os feriados."""
         async with call(ctx, ANY) as (db, auth, _):
@@ -587,10 +593,26 @@ def register(server: MCPServer, app: FastAPI, call: Call, once: Once) -> None:
         action: Annotated[
             str | None, Field(max_length=100, description="prefixo da ação, ex.: auth. ou user.")
         ] = None,
+        actor_id: Annotated[uuid.UUID | None, Field(description="quem fez (id da pessoa)")] = None,
+        ip: Annotated[
+            str | None, Field(max_length=50, description="IP ou faixa, ex.: 45.186.88.0/24")
+        ] = None,
+        since: Annotated[AwareDatetime | None, Field(description="a partir de")] = None,
+        until: Annotated[AwareDatetime | None, Field(description="antes de")] = None,
         cursor: Annotated[int | None, Field(description="o next_cursor da página anterior")] = None,
         limit: Annotated[int, Field(ge=1, le=200)] = 50,
     ) -> dict[str, Any]:
         """O log de auditoria, do mais novo para trás."""
         async with call(ctx, "audit.view", P.AUDIT_VIEW) as (db, auth, _):
-            page = await audit_api.list_audit(auth, db, action=action, cursor=cursor, limit=limit)
+            page = await audit_api.list_audit(
+                auth,
+                db,
+                action=[action] if action else None,
+                actor_id=actor_id,
+                ip=ip,
+                since=since,
+                until=until,
+                cursor=cursor,
+                limit=limit,
+            )
             return _dump(page)

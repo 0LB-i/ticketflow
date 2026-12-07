@@ -362,6 +362,47 @@ async def set_ticket_list(data: TicketList, auth: Admin, request: Request, db: D
     return data
 
 
+class AuditRetention(BaseModel):
+    """Por quanto tempo a auditoria e as sessões ficam guardadas; a rotina diária do worker
+    (`audit.purge`) apaga as mais antigas."""
+
+    months: Literal[3, 6, 12, 24, 60] | None = Field(
+        default=None, description="nulo: guardar sempre"
+    )
+
+
+async def get_audit_retention(db: AsyncSession) -> AuditRetention:
+    """Sem a linha, guarda sempre."""
+    return AuditRetention.model_validate(await get_value(db, "audit_retention") or {})
+
+
+@router.get("/admin/settings/audit-retention", response_model=AuditRetention)
+async def audit_retention(auth: Admin, db: DB) -> AuditRetention:
+    return await get_audit_retention(db)
+
+
+@router.put("/admin/settings/audit-retention", response_model=AuditRetention)
+async def set_audit_retention(
+    data: AuditRetention, auth: Admin, request: Request, db: DB
+) -> AuditRetention:
+    """Só pela tela: nenhum token muda o prazo (quem tivesse um apagaria o próprio rastro)."""
+    before = await get_audit_retention(db)
+    if data != before:
+        value = None if data == AuditRetention() else data.model_dump()
+        await set_value(db, "audit_retention", value, auth.user.id)
+        record(
+            db,
+            "settings.updated",
+            request=request,
+            actor_user_id=auth.user.id,
+            target_type="settings",
+            before={"audit_retention": before.model_dump()},
+            after={"audit_retention": data.model_dump()},
+        )
+        await db.commit()
+    return data
+
+
 @router.get("/work-hours", response_model=WorkHours)
 async def work_hours(auth: CurrentAuth, db: DB) -> WorkHours:
     """O expediente da instalação de hoje: o relatório de horas extras mostra a regra usada."""
