@@ -24,7 +24,7 @@ from chamados.core.permissions import P
 from chamados.db.session import DB
 from chamados.modules.audit.service import record
 from chamados.modules.identity.deps import Auth, CurrentAuth, require
-from chamados.modules.system.company import Company, CompanyIn, clean, get_company
+from chamados.modules.system.company import Company, CompanyIn, clean, get_company, save_company
 from chamados.modules.system.models import SystemSetting
 from chamados.modules.system.service import get_value, set_value
 from chamados.modules.system.work_hours import (
@@ -276,13 +276,10 @@ async def company(auth: Admin, db: DB) -> Company | None:
 
 @router.put("/admin/settings/company", response_model=Company)
 async def set_company(data: CompanyIn, auth: Admin, request: Request, db: DB) -> Company:
-    """Substitui os dados inteiros (o formulário envia todos os campos). A auditoria guarda só
-    quais campos mudaram."""
-    values = clean(data)
-    stored = await get_value(db, "company") or {}
-    changed = sorted(f for f, value in values.items() if stored.get(f) != value)
+    """Substitui os dados inteiros (o formulário envia todos os campos), no cliente da própria
+    empresa (`company.save_company`). A auditoria guarda só quais campos mudaram."""
+    company, changed = await save_company(db, clean(data))
     if changed:
-        await set_value(db, "company", values, auth.user.id)
         record(
             db,
             "settings.company_changed",
@@ -291,8 +288,8 @@ async def set_company(data: CompanyIn, auth: Admin, request: Request, db: DB) ->
             target_type="settings",
             after={"fields": changed},
         )
-        await db.commit()
-    return Company.model_validate(values)
+    await db.commit()
+    return company
 
 
 async def get_report_filters(db: AsyncSession) -> ReportFilters:

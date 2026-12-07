@@ -758,6 +758,7 @@
   },
   "empresa": {
     "titulo": "Company",
+    "descricao": "The company is also a client: choose it for internal tickets. It counts in the reports like the other clients and does not appear in the Clients list.",
     "site": "Website"
   },
   "dataHora": {

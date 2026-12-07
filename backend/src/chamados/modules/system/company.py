@@ -1,18 +1,21 @@
 """Os dados da empresa que usa o sistema (Administração › Empresa): razão social e CNPJ, os
-obrigatórios, e o resto opcional (inscrições, contato, endereço). Ficam na configuração
-`company`, normalizados como os dos clientes (só dígitos no CNPJ, telefone e CEP), e vão para o
-cabeçalho dos PDFs de relatório (`letterhead`).
+obrigatórios, e o resto opcional (inscrições, contato, endereço). A empresa é um cliente, o da
+própria empresa (`Client.is_own`): os chamados internos são dela e ela conta nos relatórios como
+os outros. Os dados são normalizados como os dos clientes (só dígitos no CNPJ, telefone e CEP); o
+telefone e o e-mail são os primeiros das listas do cliente. Também vão para o cabeçalho dos PDFs
+de relatório (`letterhead`).
 """
 
 from typing import Annotated, Any
 
 from fastapi import HTTPException
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from chamados.core.text import optional_text, required_text
 from chamados.modules.clients import documents as doc
-from chamados.modules.system.service import get_value
+from chamados.modules.clients.models import Client
 
 Text200 = Annotated[str, Field(max_length=200)]
 Short = Annotated[str, Field(max_length=50)]
@@ -71,9 +74,66 @@ def clean(data: CompanyIn) -> dict[str, Any]:
     return v
 
 
+# Os campos que têm a coluna com o mesmo nome em `clients` (o telefone e o e-mail são listas).
+COLUMNS = tuple(f for f in CompanyIn.model_fields if f not in ("phone", "email"))
+
+
+def _of(client: Client) -> Company:
+    return Company.model_validate(
+        {f: getattr(client, f) for f in COLUMNS}
+        | {
+            "phone": client.phones[0] if client.phones else None,
+            "email": client.emails[0] if client.emails else None,
+        }
+    )
+
+
 async def get_company(db: AsyncSession) -> Company | None:
-    stored = await get_value(db, "company")
-    return Company.model_validate(stored) if stored else None
+    client = await db.scalar(select(Client).where(Client.is_own))
+    return _of(client) if client else None
+
+
+async def save_company(db: AsyncSession, values: dict[str, Any]) -> tuple[Company, list[str]]:
+    """Grava os dados limpos (`clean`) no cliente da empresa, sem o commit; devolve como ficaram
+    e os campos que mudaram. Sem ele ainda, o cliente com o mesmo CNPJ (a empresa já cadastrada
+    como cliente) passa a ser o dela, sem o contrato (que a tela Empresa não mostra) e com o que
+    ela deixou vazio (os outros telefones e e-mails depois dos dela); sem esse, um novo. O nome e
+    o CNPJ não repetem os de outro cliente (409)."""
+    client = await db.scalar(select(Client).where(Client.is_own).with_for_update())
+    phones: list[str] = []
+    emails: list[str] = []
+    if client is None:
+        client = await db.scalar(select(Client).where(Client.document == values["document"]))
+        if client is not None:
+            client.is_own, client.kind, client.is_active = True, "company", True
+            client.id_number = client.birth_date = None
+            client.contract_type = client.contract_hours = None
+            values = {
+                f: getattr(client, f) if v is None and f in COLUMNS else v
+                for f, v in values.items()
+            }
+            phones, emails = client.phones, client.emails
+    others = select(Client.id).where(Client.id != (client.id if client else 0))
+    if await db.scalar(others.where(Client.document == values["document"])):
+        raise HTTPException(409, "Já existe um cliente com este CPF/CNPJ.")
+    if await db.scalar(
+        others.where(
+            func.lower(func.unaccent(Client.name)) == func.lower(func.unaccent(values["name"]))
+        )
+    ):
+        raise HTTPException(409, "Já existe um cliente com este nome.")
+    before = _of(client).model_dump() if client else {}
+    changed = sorted(f for f, value in values.items() if before.get(f) != value)
+    if client is None:
+        client = Client(is_own=True, kind="company")
+        db.add(client)
+    for field in COLUMNS:
+        setattr(client, field, values[field])
+    phone, email = values["phone"], values["email"]
+    client.phones = ([phone] if phone else []) + [p for p in phones if p != phone]
+    client.emails = ([email] if email else []) + [e for e in emails if e != email]
+    await db.flush()
+    return _of(client), changed
 
 
 def letterhead(company: Company | None) -> list[str]:

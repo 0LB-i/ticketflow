@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.clients.documents import valid_cnpj, valid_cpf
+from chamados.modules.clients.models import Client
 from chamados.modules.organization.models import Team
 from tests.apoio import EMPRESA, PESSOA
 from tests.conftest import criar_usuario, entrar, grupo
@@ -262,3 +263,40 @@ def test_grupo_chamado_administradores_sem_a_marca_nao_vale(
     entrar(client, "bia@x.com")
     assert client.get(API).status_code == 403
     assert "client.view" not in client.get("/api/v1/me").json()["permissions"]
+
+
+def test_a_propria_empresa_e_um_cliente(client: TestClient, db: Session) -> None:
+    """A empresa de Administração › Empresa é um cliente: aparece nas opções (os chamados
+    internos), mas fica fora da lista e do cadastro de clientes. Já cadastrada como cliente (o
+    mesmo CNPJ), esse cadastro vira o dela, sem o contrato. Nome e CNPJ não repetem."""
+    grupo(db, "Administradores", manages_clients=True)
+    criar_usuario(db, "adm@x.com", "admin", grupos={"Administradores": "member"})
+    entrar(client, "adm@x.com")
+    empresa = "/api/v1/admin/settings/company"
+    cnpj = "11.222.333/0001-81"
+    contrato = {"contract_type": "monthly", "contract_hours": 10}
+    ja_cliente = client.post(API, json={**EMPRESA, "document": cnpj, **contrato}).json()
+    r = client.put(empresa, json={"name": "TI Ltda", "document": cnpj, "phone": "1144445555"})
+    assert r.status_code == 200, r.text
+    propria = db.scalars(select(Client).where(Client.is_own)).one()
+    assert str(propria.public_id) == ja_cliente["id"]
+    assert (propria.name, propria.contract_type) == ("TI Ltda", None)
+    # O que a tela Empresa deixou vazio continua; o telefone dela vem antes dos que já havia.
+    assert propria.city == "São Paulo" and propria.phones == ["1144445555", "1133334444"]
+    r = client.put(empresa, json={"name": "TI Ltda", "document": cnpj})
+    db.expire_all()
+    depois = db.scalars(select(Client).where(Client.is_own)).one()
+    assert (depois.city, depois.phones) == (None, [])  # depois, vale o que a tela mostra
+    assert client.get(API).json()["items"] == []
+    assert client.get(f"{API}/{ja_cliente['id']}").status_code == 404
+    assert client.put(f"{API}/{ja_cliente['id']}", json=EMPRESA).status_code == 404
+    opcoes = client.get(f"{API}/options").json()["items"]
+    assert opcoes == [{"id": ja_cliente["id"], "label": "TI Ltda"}]
+
+    r = client.post(API, json={**EMPRESA, "name": "TI LTDA"})
+    assert r.status_code == 409 and r.json()["detail"] == "Já existe um cliente com este nome."
+    outro = client.post(API, json=EMPRESA).json()
+    r = client.put(empresa, json={"name": "TI Ltda", "document": EMPRESA["document"]})
+    assert r.json()["detail"] == "Já existe um cliente com este CPF/CNPJ."
+    r = client.put(empresa, json={"name": outro["name"], "document": cnpj})
+    assert r.json()["detail"] == "Já existe um cliente com este nome."

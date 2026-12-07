@@ -1,7 +1,8 @@
-"""Empresa (Administração › Empresa): os dados da empresa que usa o sistema, que vão para o
-cabeçalho dos PDFs de relatório, o logotipo do aplicativo e o dos relatórios. Exige
-admin.settings (conferido aqui por `requires`: na API fica numa dependência que não roda na
-chamada direta). Cada parte grava pela rota da API dela.
+"""Empresa (Administração › Empresa): os dados da empresa que usa o sistema, que também é um
+cliente (o dos chamados internos, `system/company.py`) e vai para o cabeçalho dos PDFs de
+relatório, o logotipo do aplicativo e o dos relatórios. Exige admin.settings (conferido aqui por
+`requires`: na API fica numa dependência que não roda na chamada direta). Cada parte grava pela
+rota da API dela.
 """
 
 import base64

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from chamados.modules.clients.models import Client
 from chamados.modules.system.models import SystemSetting
 from tests.conftest import criar_usuario, entrar, token_csrf
 
@@ -41,6 +42,11 @@ def _valor(db: Session, chave: str) -> Any:
     return db.scalar(select(SystemSetting.value).where(SystemSetting.key == chave))
 
 
+def _empresa(db: Session) -> Client | None:
+    db.expire_all()
+    return db.scalar(select(Client).where(Client.is_own))
+
+
 def test_so_admin(client: TestClient, db: Session) -> None:
     criar_usuario(db, grupos={"TI": "supervisor"})
     entrar(client)
@@ -49,7 +55,7 @@ def test_so_admin(client: TestClient, db: Session) -> None:
     arquivo = {"logo": ("logo.png", PNG, "image/png")}
     assert client.post(f"{URL}/logo", data=_form(client), files=arquivo).status_code == 403
     assert 'href="/admin/empresa"' not in client.get("/chamados").text
-    assert _valor(db, "company") is None
+    assert _empresa(db) is None
 
 
 def test_dados_da_empresa(client: TestClient, db: Session) -> None:
@@ -66,16 +72,17 @@ def test_dados_da_empresa(client: TestClient, db: Session) -> None:
     assert "Campo obrigatório." in r.text and "CNPJ inválido." in r.text
     assert "Informe o DDD e o número." in r.text and "O CEP tem 8 números." in r.text
     assert 'value="11.222.333/0001-82"' in r.text
-    assert _valor(db, "company") is None
+    assert _empresa(db) is None
     r = client.post(URL, data=_form(client, **DADOS), follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == URL
     r = client.get(URL)
     assert _aviso(r.text) == "Alterações salvas"
     assert 'value="11.222.333/0001-81"' in r.text and 'value="(11) 3333-4444"' in r.text
     assert 'value="01310-100"' in r.text
-    empresa = _valor(db, "company")
-    assert (empresa["document"], empresa["phone"], empresa["website"]) == (
-        "11222333000181", "1133334444", None
+    empresa = _empresa(db)
+    assert empresa is not None
+    assert (empresa.document, empresa.phones, empresa.website) == (
+        "11222333000181", ["1133334444"], None
     )  # fmt: skip
 
 

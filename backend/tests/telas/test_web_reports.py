@@ -574,7 +574,7 @@ def test_pdf_da_aba(
             value={"data": "aGVsbG8=", "content_type": "image/png", "sha256": "x"},
         )
     )
-    db.add(SystemSetting(key="company", value={"name": "TI Ltda", "document": "11222333000181"}))
+    db.add(Client(is_own=True, kind="company", name="TI Ltda", document="11222333000181"))
     db.commit()
     client.get(link)
     assert chamadas[-1][5] == b"hello"

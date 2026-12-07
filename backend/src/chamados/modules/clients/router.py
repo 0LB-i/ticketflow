@@ -8,6 +8,9 @@ obrigatórios; telefones e e-mails são listas. O contrato (mensal, anual ou avu
 horas contratadas valem só no mensal (por mês) e no anual (por ano), e nesses são obrigatórias.
 Não há exclusão: cliente que não é mais atendido fica inativo. A auditoria guarda só quais
 campos mudaram, não os dados pessoais.
+
+A própria empresa (`Client.is_own`) fica fora da lista e do cadastro daqui (404): é editada em
+Administração › Empresa. Nas opções ela aparece, para os chamados internos.
 """
 
 import re
@@ -193,7 +196,9 @@ async def _check_unique(db: AsyncSession, values: dict[str, Any], except_id: int
 
 
 async def _client(db: AsyncSession, public_id: uuid.UUID) -> Client:
-    client = await db.scalar(select(Client).where(Client.public_id == public_id))
+    client = await db.scalar(
+        select(Client).where(Client.public_id == public_id, Client.is_own.is_(False))
+    )
     if client is None:
         raise HTTPException(404, "Cliente não encontrado.")
     return client
@@ -222,7 +227,7 @@ async def list_clients(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ClientPage:
-    stmt = select(Client)
+    stmt = select(Client).where(Client.is_own.is_(False))
     if not inactive:
         stmt = stmt.where(Client.is_active)
     if kind:

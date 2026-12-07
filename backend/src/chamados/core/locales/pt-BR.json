@@ -758,6 +758,7 @@
   },
   "empresa": {
     "titulo": "Empresa",
+    "descricao": "A empresa também é um cliente: escolha-a nos chamados internos. Ela conta nos relatórios como os outros clientes e não aparece na lista de Clientes.",
     "site": "Site"
   },
   "dataHora": {
