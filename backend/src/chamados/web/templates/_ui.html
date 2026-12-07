@@ -246,8 +246,8 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 </dialog>
 {%- endmacro %}
 
-{#- Janela no meio da tela, aberta pelo endereço como o side_panel (a agenda; criar e editar um
-    grupo). Ao fechar, o endereço volta para `back` (static/js/app.js). -#}
+{#- Janela no meio da tela, aberta pelo endereço como o side_panel (a agenda; os grupos, em
+    Usuários). Ao fechar, o endereço volta para `back` (static/js/app.js). -#}
 {% macro center_panel(title, back) -%}
 <dialog data-abre-ao-carregar data-volta="{{ back }}" aria-labelledby="painel-titulo" class="m-auto w-[calc(100vw-2rem)] max-w-xl overflow-hidden rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50">
   <div class="flex max-h-[calc(100dvh-2rem)] flex-col">
