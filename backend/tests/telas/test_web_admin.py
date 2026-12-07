@@ -31,13 +31,14 @@ def _admin(client: TestClient, db: Session) -> User:
 def test_so_quem_tem_a_permissao(client: TestClient, db: Session) -> None:
     criar_usuario(db, grupos={"TI": "supervisor"})
     entrar(client)
-    for url in ("/admin/usuarios", "/admin/grupos"):
+    for url in ("/admin/usuarios", "/admin/usuarios?grupos=1"):
         assert client.get(url).status_code == 403, url
     # Mesmo enviando direto: a permissão da API fica numa dependência que a tela não usa.
     assert (
         client.post("/admin/usuarios/novo", data=_form(client, **NOVO_USUARIO)).status_code == 403
     )
-    assert client.post("/admin/grupos/novo", data=_form(client, name="Novo")).status_code == 403
+    r = client.post("/admin/usuarios/grupos/novo", data=_form(client, name="Novo"))
+    assert r.status_code == 403
     assert db.scalar(select(Team).where(Team.name == "Novo")) is None
 
 
@@ -127,37 +128,60 @@ def test_excluir_e_reativar(client: TestClient, db: Session) -> None:
 # --- grupos ----------------------------------------------------------------------------------
 
 
+def _painel(client: TestClient, url: str) -> str:
+    return client.get(url).text.split('id="painel"')[1]
+
+
+def test_grupos_ficam_na_tela_de_usuarios(client: TestClient, db: Session) -> None:
+    _admin(client, db)
+    grupo(db, "Suporte")
+    assert client.get("/admin/grupos").status_code == 404
+    r = client.get("/admin/usuarios")
+    assert 'href="/admin/usuarios?grupos=1"' in r.text  # o botão Grupos
+    assert 'href="/admin/grupos"' not in r.text  # nem no menu
+    painel = _painel(client, "/admin/usuarios?papel=agent&grupos=1")
+    assert "data-abre-ao-carregar" in painel and "Suporte" in painel
+    assert 'data-volta="/admin/usuarios?papel=agent"' in painel  # fechar volta à lista
+    assert 'href="/admin/usuarios?papel=agent&amp;grupos=1&amp;grupo_novo=1"' in painel
+
+
 def test_grupo_e_membros(client: TestClient, db: Session) -> None:
     _admin(client, db)
     bia = criar_usuario(db, "bia@x.com", nome="Bia")
+    volta = "/admin/usuarios?grupos=1"
     r = client.post(
-        "/admin/grupos/novo", data=_form(client, name="Suporte"), follow_redirects=False
+        "/admin/usuarios/grupos/novo",
+        data=_form(client, name="Suporte", volta=volta),
+        follow_redirects=False,
     )
     team = db.scalar(select(Team).where(Team.name == "Suporte"))
     assert team is not None
     # Criado, o painel continua aberto para incluir os membros.
-    assert r.headers["location"] == f"/admin/grupos?editar={team.public_id}"
+    assert r.headers["location"] == f"{volta}&grupo_editar={team.public_id}"
     r = client.get(r.headers["location"])
     assert f'<option value="{bia.public_id}">Bia (bia@x.com)</option>' in r.text
+    assert f'name="volta" value="{volta}"' in r.text
 
-    base = f"/admin/grupos/{team.public_id}"
+    base = f"/admin/usuarios/grupos/{team.public_id}"
     client.post(f"{base}/membros", data=_form(client, user_id=str(bia.public_id), role="member"))
     client.post(
         f"{base}/membros", data=_form(client, user_id=str(bia.public_id), role="supervisor")
     )
     membro = db.scalar(select(TeamMember).where(TeamMember.team_id == team.id))
     assert membro is not None and membro.role == "supervisor"
-    assert "Bia" in client.get("/admin/grupos").text  # coluna de supervisores
+    assert "Bia" in _painel(client, "/admin/usuarios?grupos=1")  # coluna de supervisores
     client.post(f"{base}/membros/{bia.public_id}/remover", data=_form(client))
     assert db.scalar(select(TeamMember).where(TeamMember.team_id == team.id)) is None
 
-    r = client.post(base, data=_form(client, name="Suporte N1", notify_on_new="queue_only"))
+    r = client.post(
+        base, data=_form(client, name="Suporte N1", notify_on_new="queue_only", volta=volta)
+    )
     assert _aviso(r.text) == "Alterações salvas"
     db.refresh(team)
     assert team.name == "Suporte N1"
     assert not team.is_active  # caixa "Ativo" desmarcada
-    assert "Suporte N1" not in client.get("/admin/grupos").text
-    assert "Suporte N1" in client.get("/admin/grupos?inativos=true").text
+    assert "Suporte N1" not in _painel(client, "/admin/usuarios?grupos=1")
+    assert "Suporte N1" in _painel(client, "/admin/usuarios?grupos=1&grupos_inativos=true")
 
 
 def test_filtros_da_lista_continuam(client: TestClient, db: Session) -> None:

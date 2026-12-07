@@ -1,4 +1,4 @@
-"""Grupos (docs/08, docs/13: /admin/grupos).
+"""Grupos (docs/08, docs/13: painel Grupos da tela /admin/usuarios).
 
 Listar exige estar logado (os formulários de chamado usam as listas). Alterar exige
 admin.organization.

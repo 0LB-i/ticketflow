@@ -62,9 +62,10 @@ WEB += (web_quick_replies, web_tools)
 
 # Cada área da administração e o que as telas dela exigem.
 AREAS = {
+    # Os grupos são um painel da tela de Usuários: exigem as duas.
+    "/admin/usuarios/grupos": {P.ADMIN_USERS, P.ADMIN_ORGANIZATION},
     "/admin/usuarios": {P.ADMIN_USERS},
     "/admin/tokens": {P.ADMIN_USERS},
-    "/admin/grupos": {P.ADMIN_ORGANIZATION},
     "/admin/whatsapp": {P.ADMIN_ORGANIZATION},
     "/admin/configuracoes": {P.ADMIN_SETTINGS},
     "/admin/empresa": {P.ADMIN_SETTINGS},

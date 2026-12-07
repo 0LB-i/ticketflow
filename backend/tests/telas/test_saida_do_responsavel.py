@@ -66,7 +66,7 @@ def test_tirar_do_grupo_sem_supervisor_avisa_na_tela(
 
     criar_usuario(db, "adm@x.com", "admin", nome="Adm")
     entrar(client, "adm@x.com")
-    url = f"/admin/grupos/{cenario['infra']}/membros/{cenario['caio']}/remover"
+    url = f"/admin/usuarios/grupos/{cenario['infra']}/membros/{cenario['caio']}/remover"
     r = client.post(url, data={"csrf_token": token_csrf(client)}, follow_redirects=False)
     assert r.status_code == 303
     # A Infra não tem supervisor: o chamado continua com o Caio, e a tela diz qual

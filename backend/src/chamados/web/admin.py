@@ -1,4 +1,4 @@
-"""Administração: usuários e grupos (docs/13 §13.5).
+"""Administração: usuários e grupos (docs/13 §13.5). Os grupos são um painel da tela de Usuários.
 
 Padrão das telas: lista, botão Novo e edição num painel lateral, aberto pelo endereço
 (`?novo=1` ou `?editar=<id>`). As regras e a gravação são as rotas da API
@@ -66,10 +66,6 @@ def _filters(volta: str, base: str) -> dict[str, str]:
     link de acesso, continua filtrada."""
     query = parse_qs(urlsplit(_back(volta, base)).query)
     return {k: v[0] for k, v in query.items() if k not in ("editar", "novo")}
-
-
-def _inactive(volta: str, base: str) -> bool:
-    return _filters(volta, base).get("inativos") == "true"
 
 
 USER_FILTERS = ("q", "papel", "grupo", "situacao")
@@ -179,8 +175,10 @@ async def _users_page(
     link_name: str = "",
     hours_form: dict[str, Any] | None = None,
     hours_error: str | None = None,
+    teams_panel: dict[str, Any] | None = None,
     status_code: int = 200,
 ) -> HTMLResponse:
+    """`teams_panel`: o painel dos grupos aberto no lugar do de um usuário (`_teams_panel`)."""
     filters = {k: (filters or {}).get(k, "") for k in USER_FILTERS}
     q, papel, grupo, situacao = (filters[k] for k in USER_FILTERS)
     users = (await users_api.list_users(page.auth, db)).items
@@ -196,12 +194,22 @@ async def _users_page(
             "cliente_nome": edited.client.name if edited.client else "",
         }
     owner = await db.scalar(select(User).where(User.public_id == edited.id)) if edited else None
+    # A lista dos grupos, com os filtros das duas listas: o volta dos formulários dos grupos.
+    teams_back = _list_url(
+        "/admin/usuarios",
+        {
+            **filters,
+            "grupos": "1",
+            "grupos_inativos": "true" if teams_panel and teams_panel["inactive"] else "",
+        },
+    )
     return page.render(
         "admin/users.html",
         status_code=status_code,
-        **_list_context(
-            "/admin/usuarios", {"q": q, "papel": papel, "grupo": grupo, "situacao": situacao}
-        ),
+        **_list_context("/admin/usuarios", filters),
+        teams_panel=teams_panel,
+        teams_back=teams_back,
+        teams_url=lambda **params: _with(teams_back, **params),
         users=[u for u in users if _user_matches(u, q, papel, grupo, situacao)],
         filters={"q": q, "papel": papel, "grupo": grupo, "situacao": situacao},
         role_options=[(r, page.t(f"usuarios.papeis.{r}")) for r in ROLES],
@@ -234,13 +242,26 @@ async def users_page(
     situacao: str = "",
     editar: str | None = None,
     novo: bool = False,
+    grupos: bool = False,
+    grupo_editar: str | None = None,
+    grupo_novo: bool = False,
+    grupos_inativos: bool = False,
 ) -> HTMLResponse:
+    """`?grupos=1` abre a lista dos grupos; `?grupo_editar=<id>` e `?grupo_novo=1`, um grupo."""
+    teams_panel = None
+    if grupos or grupo_editar or grupo_novo:
+        if not page.can(P.ADMIN_ORGANIZATION):
+            raise HTTPException(403, "Você não tem permissão para esta ação.")
+        teams_panel = await _teams_panel(
+            page, db, inactive=grupos_inativos, editing=grupo_editar, creating=grupo_novo
+        )
     return await _users_page(
         page,
         db,
         filters={"q": q, "papel": papel, "grupo": grupo, "situacao": situacao},
         editing=editar,
         creating=novo,
+        teams_panel=teams_panel,
     )
 
 
@@ -475,10 +496,17 @@ async def set_user_work_hours(
     )
 
 
-# --- grupos ----------------------------------------------------------------------------------
+# --- grupos (painel da tela de Usuários) ----------------------------------------------------
+
+# A tela de Usuários abre os grupos num painel: as ações deles exigem também a permissão dela.
+ALSO_USERS = [requires(P.ADMIN_USERS)]
 
 
-async def _teams_page(
+def _teams_inactive(volta: str) -> bool:
+    return _filters(volta, "/admin/usuarios").get("grupos_inativos") == "true"
+
+
+async def _teams_panel(
     page: LoggedPage,
     db: DB,
     *,
@@ -489,8 +517,8 @@ async def _teams_page(
     error: str | None = None,
     hours_form: dict[str, Any] | None = None,
     hours_error: str | None = None,
-    status_code: int = 200,
-) -> HTMLResponse:
+) -> dict[str, Any]:
+    """O painel dos grupos: a lista (`?grupos=1`) ou um grupo (`?grupo_editar=`, `?grupo_novo=`)."""
     teams = (await organization_api.list_teams(page.auth, db)).items
     edited: TeamOut | None = next((t for t in teams if str(t.id) == editing), None)
     if edited and form is None:
@@ -510,37 +538,36 @@ async def _teams_page(
             if u.status != "inativo" and u.id not in members
         ]
     owner = await db.scalar(select(Team).where(Team.public_id == edited.id)) if edited else None
-    return page.render(
-        "admin/teams.html",
-        status_code=status_code,
-        **_list_context("/admin/grupos", {"inativos": "true" if inactive else ""}),
-        teams=[t for t in teams if inactive or t.is_active],
-        inactive=inactive,
-        edited=edited,
-        creating=creating and edited is None,
-        form=form or {"notify_on_new": "queue_only", "is_active": True},
-        error=error,
-        notify_options=[
+    return {
+        "teams": [t for t in teams if inactive or t.is_active],
+        "inactive": inactive,
+        "edited": edited,
+        "creating": creating and edited is None,
+        "form": form or {"notify_on_new": "queue_only", "is_active": True},
+        "error": error,
+        "notify_options": [
             (n, page.t(f"grupos.avisos.{n}")) for n in ("queue_only", "email_all_members")
         ],
-        role_options=[(r, page.t(f"grupos.funcoes.{r}")) for r in ("member", "supervisor")],
-        candidates=candidates,
-        hours=await work_hours.panel(page, db, owner, hours_form, hours_error) if owner else None,
+        "role_options": [(r, page.t(f"grupos.funcoes.{r}")) for r in ("member", "supervisor")],
+        "candidates": candidates,
+        "hours": (
+            await work_hours.panel(page, db, owner, hours_form, hours_error) if owner else None
+        ),
+    }
+
+
+async def _teams_error(page: LoggedPage, db: DB, volta: str, **panel: Any) -> HTMLResponse:
+    """A tela volta com o painel do grupo aberto e o erro."""
+    return await _users_page(
+        page,
+        db,
+        filters=_user_filters(volta),
+        teams_panel=await _teams_panel(page, db, inactive=_teams_inactive(volta), **panel),
+        status_code=422,
     )
 
 
-@router.get("/admin/grupos")
-async def teams_page(
-    page: OrganizationAdmin,
-    db: DB,
-    inativos: bool = False,
-    editar: str | None = None,
-    novo: bool = False,
-) -> HTMLResponse:
-    return await _teams_page(page, db, inactive=inativos, editing=editar, creating=novo)
-
-
-@router.post("/admin/grupos/novo")
+@router.post("/admin/usuarios/grupos/novo", dependencies=ALSO_USERS)
 async def create_team(
     page: OrganizationAdmin,
     request: Request,
@@ -565,22 +592,14 @@ async def create_team(
         error = page.api_message(exc)
     else:
         response = RedirectResponse(
-            _with(_back(volta, "/admin/grupos"), editar=team.id), status_code=303
+            _with(_back(volta, "/admin/usuarios"), grupo_editar=team.id), status_code=303
         )
         page.flash(response, ("success", page.t("grupos.criado")))
         return response
-    return await _teams_page(
-        page,
-        db,
-        inactive=_inactive(volta, "/admin/grupos"),
-        creating=True,
-        form=form,
-        error=error,
-        status_code=422,
-    )
+    return await _teams_error(page, db, volta, creating=True, form=form, error=error)
 
 
-@router.post("/admin/grupos/{team_id}")
+@router.post("/admin/usuarios/grupos/{team_id}", dependencies=ALSO_USERS)
 async def update_team(
     team_id: uuid.UUID,
     page: OrganizationAdmin,
@@ -593,6 +612,7 @@ async def update_team(
     notify_on_new: Field = "queue_only",
     is_active: Field = "",
 ) -> Response:
+    """Salvo, volta para a lista dos grupos."""
     check_csrf(page, csrf_token)
     form = {
         "name": name,
@@ -610,21 +630,13 @@ async def update_team(
     except HTTPException as exc:
         error = page.api_message(exc)
     else:
-        response = RedirectResponse(_back(volta, "/admin/grupos"), status_code=303)
+        response = RedirectResponse(_back(volta, "/admin/usuarios"), status_code=303)
         page.flash(response, ("success", page.t("comum.salvo")))
         return response
-    return await _teams_page(
-        page,
-        db,
-        inactive=_inactive(volta, "/admin/grupos"),
-        editing=str(team_id),
-        form=form,
-        error=error,
-        status_code=422,
-    )
+    return await _teams_error(page, db, volta, editing=str(team_id), form=form, error=error)
 
 
-@router.post("/admin/grupos/{team_id}/membros")
+@router.post("/admin/usuarios/grupos/{team_id}/membros", dependencies=ALSO_USERS)
 async def put_member(
     team_id: uuid.UUID,
     page: OrganizationAdmin,
@@ -639,7 +651,7 @@ async def put_member(
     check_csrf(page, csrf_token)
     return await _run(
         page,
-        _with(_back(volta, "/admin/grupos"), editar=team_id),
+        _with(_back(volta, "/admin/usuarios"), grupo_editar=team_id),
         lambda: organization_api.put_member(
             team_id,
             UUID.validate_python(user_id),
@@ -652,7 +664,7 @@ async def put_member(
     )
 
 
-@router.post("/admin/grupos/{team_id}/membros/{user_id}/remover")
+@router.post("/admin/usuarios/grupos/{team_id}/membros/{user_id}/remover", dependencies=ALSO_USERS)
 async def remove_member(
     team_id: uuid.UUID,
     user_id: uuid.UUID,
@@ -665,14 +677,14 @@ async def remove_member(
     check_csrf(page, csrf_token)
     return await _run(
         page,
-        _with(_back(volta, "/admin/grupos"), editar=team_id),
+        _with(_back(volta, "/admin/usuarios"), grupo_editar=team_id),
         lambda: organization_api.remove_member(team_id, user_id, page.auth, request, db),
         None,
         _left_with(page, db, user_id, team_id),
     )
 
 
-@router.post("/admin/grupos/{team_id}/expediente")
+@router.post("/admin/usuarios/grupos/{team_id}/expediente", dependencies=ALSO_USERS)
 async def set_team_work_hours(
     team_id: uuid.UUID,
     page: OrganizationAdmin,
@@ -701,14 +713,8 @@ async def set_team_work_hours(
         db,
         team,
         form,
-        _with(_back(volta, "/admin/grupos"), editar=team_id),
-        lambda error: _teams_page(
-            page,
-            db,
-            inactive=_inactive(volta, "/admin/grupos"),
-            editing=str(team_id),
-            hours_form=form,
-            hours_error=error,
-            status_code=422,
+        _with(_back(volta, "/admin/usuarios"), grupo_editar=team_id),
+        lambda error: _teams_error(
+            page, db, volta, editing=str(team_id), hours_form=form, hours_error=error
         ),
     )

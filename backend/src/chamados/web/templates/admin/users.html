@@ -17,7 +17,12 @@
 <div class="mx-auto flex max-w-pagina flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-xl font-semibold">{{ t("usuarios.titulo") }}</h1>
-    {{ panel_link(panel_url(novo=1), t("usuarios.novo"), button_class()) }}
+    <div class="flex flex-wrap gap-2">
+      {%- if page.can("admin.organization") %}
+      {{ panel_link(panel_url(grupos=1), t("grupos.titulo"), button_class("secondary")) }}
+      {%- endif %}
+      {{ panel_link(panel_url(novo=1), t("usuarios.novo"), button_class()) }}
+    </div>
   </div>
 
   {#- Os filtros são aplicados enquanto se digita (HTMX troca só a lista). #}
@@ -64,7 +69,9 @@
 </div>
 
 <div id="painel">
-  {%- if edited or creating %}
+  {%- if teams_panel %}
+  {% include "admin/_grupos.html" %}
+  {%- elif edited or creating %}
   {%- set description = (edited.email or t("usuarios.usuarioLogin", usuario=edited.username)) if edited else None %}
   {% call side_panel(t("usuarios.editar") if edited else t("usuarios.novo"), back, description) %}
   <form id="form-usuario" data-por-papel method="post" action="/admin/usuarios/{{ edited.id if edited else 'novo' }}" class="flex min-h-0 flex-1 flex-col">

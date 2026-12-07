@@ -61,8 +61,7 @@ flowchart LR
 | `/conhecimento` | Base de conhecimento da equipe | Todos | 2 |
 | `/relatorios` | Painéis e relatórios ([14](14-relatorios-e-indicadores.md)) | Todos (cada um vê o seu painel; supervisores, admin e auditor veem os demais) | 2 |
 | `/perfil` | Dados pessoais, senha, sessões ativas, notificações, tema, MFA | Todos | 1 (MFA e notificações: 2) |
-| `/admin/usuarios` | Usuários: criar (senha inicial, grupos como membro), excluir, papel | Admin | 1 |
-| `/admin/grupos` | Grupos, membros e supervisores | Admin | 1 |
+| `/admin/usuarios` | Usuários: criar (senha inicial, grupos como membro), excluir, papel. O botão Grupos abre os grupos, os membros e os supervisores no painel lateral (desde 2026-12-06; antes, a tela `/admin/grupos`) | Admin | 1 |
 | `/admin/categorias` | Árvore de categorias, grupo padrão, tipo, aprovação, confidencialidade | Admin | 1 (aprovação: 2) |
 | `/admin/status` | Status (criar com `kind`, renomear, ordenar) e códigos de resolução | Admin | 1 |
 | `/admin/empresa` | Dados da empresa que usa o sistema (razão social, CNPJ, inscrições, contato e endereço; o nome fantasia, a razão social, o CNPJ e o e-mail vão para o cabeçalho dos PDFs de relatório), o logotipo (menu e login) e o logotipo dos relatórios (PDFs). Desde 2026-10-28; os logotipos ficavam em Configurações. Desde 2026-12-06, a empresa também é um cliente: é escolhida nos chamados internos e conta nos relatórios, mas não aparece na lista de Clientes | Admin | 1 |

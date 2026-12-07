@@ -53,7 +53,8 @@ def test_so_quem_tem_a_permissao(client: TestClient, db: Session) -> None:
     ana = db.scalar(select(User).where(User.email == "ana@exemplo.com"))
     assert ana is not None
     dados = _form(client, valid_from=_hoje(), **SEG_A_QUI)
-    assert client.post(f"/admin/grupos/{ti.public_id}/expediente", data=dados).status_code == 403
+    r = client.post(f"/admin/usuarios/grupos/{ti.public_id}/expediente", data=dados)
+    assert r.status_code == 403
     r = client.post(f"/admin/usuarios/{ana.public_id}/expediente", data=dados)
     assert r.status_code == 403
     assert _vigencias(db) == []
@@ -63,14 +64,14 @@ def test_vigencia_do_grupo(client: TestClient, db: Session) -> None:
     _admin(client, db)
     criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
     suporte = grupo(db, "Suporte")
-    url = f"/admin/grupos?editar={suporte.public_id}"
+    url = f"/admin/usuarios?grupo_editar={suporte.public_id}"
     r = client.get(url)
     assert "Segue o da instalação (Seg–Sex 08:00–12:00, 13:30–18:00)" in r.text
-    assert 'action="/admin/grupos/' in r.text and "/expediente" in r.text
+    assert 'action="/admin/usuarios/grupos/' in r.text and "/expediente" in r.text
 
     dados = _form(client, valid_from=_hoje(), **SEG_A_QUI)
     r = client.post(
-        f"/admin/grupos/{suporte.public_id}/expediente", data=dados, follow_redirects=False
+        f"/admin/usuarios/grupos/{suporte.public_id}/expediente", data=dados, follow_redirects=False
     )
     assert r.headers["location"] == url  # volta com o painel aberto
     r = client.get(r.headers["location"])
@@ -86,7 +87,7 @@ def test_vigencia_do_grupo(client: TestClient, db: Session) -> None:
 
     # Sem expediente próprio a partir de uma data: volta ao da instalação dali em diante.
     client.post(
-        f"/admin/grupos/{suporte.public_id}/expediente",
+        f"/admin/usuarios/grupos/{suporte.public_id}/expediente",
         data=_form(client, valid_from="2099-01-01", sem_proprio="1", **SEG_A_QUI),
     )
     vigencias = _vigencias(db, team_id=suporte.id)
@@ -102,7 +103,7 @@ def test_vigencia_do_grupo(client: TestClient, db: Session) -> None:
 def test_erro_devolve_o_painel(client: TestClient, db: Session) -> None:
     _admin(client, db)
     suporte = grupo(db, "Suporte")
-    base = f"/admin/grupos/{suporte.public_id}/expediente"
+    base = f"/admin/usuarios/grupos/{suporte.public_id}/expediente"
     r = client.post(base, data=_form(client, valid_from=_hoje(), **{**SEG_A_QUI, "end": "06:00"}))
     assert r.status_code == 422
     assert "data-abre-ao-carregar" in r.text
@@ -159,7 +160,7 @@ def test_origem_do_grupo_e_aviso_de_dois_grupos(client: TestClient, db: Session)
     bia = criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
     suporte = grupo(db, "Suporte")
     client.post(
-        f"/admin/grupos/{suporte.public_id}/expediente",
+        f"/admin/usuarios/grupos/{suporte.public_id}/expediente",
         data=_form(client, valid_from=_hoje(), **SEG_A_QUI),
     )
     url = f"/admin/usuarios?editar={bia.public_id}"
@@ -170,11 +171,11 @@ def test_origem_do_grupo_e_aviso_de_dois_grupos(client: TestClient, db: Session)
     redes = db.scalar(select(Team).where(Team.name == "Redes"))
     assert redes is not None
     client.post(
-        f"/admin/grupos/{redes.public_id}/membros",
+        f"/admin/usuarios/grupos/{redes.public_id}/membros",
         data=_form(client, user_id=str(bia.public_id), role="member"),
     )
     client.post(
-        f"/admin/grupos/{redes.public_id}/expediente",
+        f"/admin/usuarios/grupos/{redes.public_id}/expediente",
         data=_form(client, valid_from=_hoje(), weekdays=["4"], start="10:00", end="14:00"),
     )
     r = client.get(url)

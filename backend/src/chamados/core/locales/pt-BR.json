@@ -11,7 +11,6 @@
     "titulo": "Menu principal",
     "administracao": "Administração",
     "usuarios": "Usuários",
-    "grupos": "Grupos",
     "chamados": "Chamados",
     "quadro": "Kanban",
     "agenda": "Agenda",
@@ -176,7 +175,7 @@
     "excluirTitulo": "Excluir {nome}?",
     "excluirAviso": "A pessoa não consegue mais entrar, sai da lista e dos grupos, e o e-mail fica livre para outro cadastro. Nos chamados e nas horas o nome dela continua aparecendo; os chamados abertos dela passam a outro responsável ou ao supervisor do grupo. Não dá para desfazer.",
     "excluido": "Usuário excluído",
-    "gruposAviso": "Os grupos de cada pessoa são definidos na tela de Grupos.",
+    "gruposAviso": "Os grupos de cada pessoa são definidos no botão Grupos, no alto desta tela.",
     "filtros": {
       "todosOsPapeis": "Todos os papéis",
       "todosOsGrupos": "Todos os grupos",
@@ -199,6 +198,7 @@
   },
   "grupos": {
     "titulo": "Grupos",
+    "todos": "Todos os grupos",
     "novo": "Novo grupo",
     "nome": "Nome",
     "descricao": "Descrição",

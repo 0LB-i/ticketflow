@@ -11,7 +11,6 @@
     "titulo": "Main menu",
     "administracao": "Administration",
     "usuarios": "Users",
-    "grupos": "Teams",
     "chamados": "Tickets",
     "quadro": "Kanban",
     "agenda": "Calendar",
@@ -176,7 +175,7 @@
     "excluirTitulo": "Delete {nome}?",
     "excluirAviso": "The person can no longer sign in, leaves the list and the teams, and the email becomes free for a new user. Tickets and hours keep showing their name; their open tickets go to another assignee or to the team supervisor. This cannot be undone.",
     "excluido": "User deleted",
-    "gruposAviso": "Each person's teams are set on the Teams screen.",
+    "gruposAviso": "Each person's teams are set with the Teams button, at the top of this screen.",
     "filtros": {
       "todosOsPapeis": "All roles",
       "todosOsGrupos": "All teams",
@@ -199,6 +198,7 @@
   },
   "grupos": {
     "titulo": "Teams",
+    "todos": "All teams",
     "novo": "New team",
     "nome": "Name",
     "descricao": "Description",

@@ -45,8 +45,8 @@
 {%- endmacro %}
 
 {#- O formulário da seção do painel: vazio, com o token e a volta; os campos o apontam. -#}
-{% macro form_tag(form_id, action) -%}
-<form id="{{ form_id }}" method="post" action="{{ action }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="volta" value="{{ back }}"></form>
+{% macro form_tag(form_id, action, volta=None) -%}
+<form id="{{ form_id }}" method="post" action="{{ action }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="volta" value="{{ volta or back }}"></form>
 {%- endmacro %}
 
 {#- A seção Expediente do painel de um grupo ou de uma pessoa (`hours`: web/work_hours.panel). -#}
