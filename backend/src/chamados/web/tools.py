@@ -23,7 +23,7 @@ from fastapi.responses import (
 
 from chamados.core.permissions import P
 from chamados.db.session import DB
-from chamados.modules.tools import field, ipcalc, links, lookup, network, probes, registry
+from chamados.modules.tools import field, ipcalc, links, lookup, mail, network, probes, registry
 from chamados.modules.tools.ipcalc import ToolError
 from chamados.modules.tools.models import ToolLink
 from chamados.web.formatting import format_number
@@ -47,6 +47,7 @@ GROUPS: list[tuple[str, list[str]]] = [
             "dns",
             "porta",
             "http",
+            "email",
             "rbl",
             "whois",
         ],
@@ -140,8 +141,8 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
 
 type AsyncTool = tuple[str, Callable[[Params], Awaitable[Any]]]
 
-# As consultas que saem do servidor sem mexer em nada (DNS, RDAP, RIPEstat): pela URL, como as
-# calculadoras, mas só ao enviar (não a cada tecla).
+# As consultas que saem do servidor sem mexer em nada (DNS, e-mail do domínio, RDAP, RIPEstat):
+# pela URL, como as calculadoras, mas só ao enviar (não a cada tecla).
 LOOKUPS: dict[str, AsyncTool] = {
     "dns": (
         "nome",
@@ -151,6 +152,7 @@ LOOKUPS: dict[str, AsyncTool] = {
             else lookup.lookup(p["nome"], p["tipo"] or "A", p["resolvedor"])
         ),
     ),
+    "email": ("dominio", lambda p: mail.check(p["dominio"], p["seletor"])),
     "rbl": ("ip", lambda p: lookup.blacklists(p["ip"])),
     "whois": (
         "recurso",

@@ -1,0 +1,121 @@
+{#- E-mail do domínio (mail.check): o que está errado no topo (os erros primeiro); depois os MX com
+    o PTR de cada IP, o SPF com as consultas que ele gasta e os include, o DMARC e o DKIM dos
+    seletores digitados. -#}
+{% from "tools/_macros.html" import result_box, text, tool_form with context %}
+{% from "_ui.html" import badge %}
+
+{#- Um registro DNS para ler e copiar. -#}
+{% macro record(value) -%}
+<p class="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm break-all shadow-md select-all">{{ value }}</p>
+{%- endmacro %}
+
+{% call tool_form("email", t("ferramentas.dns.consultar"), live=False) %}
+<div class="grid gap-4 sm:grid-cols-[2fr_1fr]">
+  {{ text("dominio", t("ferramentas.email.dominio"), "exemplo.com.br", t("ferramentas.email.dominioDica"), autofocus=True) }}
+  {{ text("seletor", t("ferramentas.email.seletor"), "selector1, google", t("ferramentas.email.seletorDica")) }}
+</div>
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+<p class="flex flex-wrap items-center gap-2">
+  <span class="text-lg font-semibold">{{ r.domain }}</span>
+  {%- if r.errors %}{{ badge(t("ferramentas.email.erros", n=r.errors), "red") }}{% endif %}
+  {%- if r.warnings %}{{ badge(t("ferramentas.email.avisos", n=r.warnings), "amber") }}{% endif %}
+  {%- if not r.problems %}{{ badge(t("ferramentas.email.tudoCerto"), "green") }}{% endif %}
+</p>
+{%- if r.problems %}
+<ul class="flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 shadow-md">
+  {%- for p in r.problems %}
+  <li class="flex items-start gap-2">{{ badge(t("ferramentas.email.niveis." ~ p.level), "red" if p.level == "erro" else "amber") }} <span>{{ t("ferramentas.email.problemas." ~ p.key, **p.values) }}</span></li>
+  {%- endfor %}
+</ul>
+{%- endif %}
+
+<section class="flex flex-col gap-2" aria-labelledby="email-mx">
+  <h2 id="email-mx" class="font-semibold">{{ t("ferramentas.email.mx") }}</h2>
+  {%- if r.mx %}
+  <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+    <table class="w-full border-collapse text-left">
+      <thead class="bg-surface-raised text-muted">
+        <tr>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.email.prioridade") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.email.servidor") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.ip.endereco") }}</th>
+          <th scope="col" class="px-3 py-2 font-medium">{{ t("ferramentas.email.reverso") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {%- for m in r.mx %}
+        {%- for ip in m.ips or [none] %}
+        <tr class="border-t border-border align-top">
+          {%- if loop.first %}
+          <td rowspan="{{ [m.ips | length, 1] | max }}" class="px-3 py-2 tabular-nums">{{ m.preference }}</td>
+          <td rowspan="{{ [m.ips | length, 1] | max }}" class="px-3 py-2 font-mono text-sm break-all select-all">{{ m.host }}</td>
+          {%- endif %}
+          {%- if ip %}
+          <td class="px-3 py-2 font-mono text-sm select-all">{{ ip.ip }}</td>
+          <td class="px-3 py-2 text-sm">
+            {%- if not ip.ptr %}{{ badge(t("ferramentas.email.semPtr"), "amber") }}
+            {%- else %}<span class="font-mono break-all">{{ ip.ptr }}</span>
+            {%- if not ip.confirmed %} {{ badge(t("ferramentas.email.naoConfere"), "amber") }}{% endif %}
+            {%- endif %}
+          </td>
+          {%- else %}
+          <td colspan="2" class="px-3 py-2">{{ badge(t("ferramentas.email.semIp"), "red") }}</td>
+          {%- endif %}
+        </tr>
+        {%- endfor %}
+        {%- endfor %}
+      </tbody>
+    </table>
+  </div>
+  {%- else %}
+  <p class="text-muted">{{ t("ferramentas.email.nenhumMx") }}</p>
+  {%- endif %}
+</section>
+
+<section class="flex flex-col gap-2" aria-labelledby="email-spf">
+  <h2 id="email-spf" class="flex flex-wrap items-center gap-2 font-semibold">SPF
+    {%- if r.spf %} {{ badge(t("ferramentas.email.consultas", n=r.spf.lookups, maximo=10), "red" if r.spf.lookups > 10 else "gray") }}{% endif %}</h2>
+  {%- if r.spf %}
+  {{ record(r.spf.record) }}
+  {%- if r.spf.includes %}
+  <details class="rounded-lg border border-border bg-surface shadow-md">
+    <summary class="cursor-pointer px-4 py-2 font-medium hover:bg-surface-raised">{{ t("ferramentas.email.includes", n=r.spf.includes | length) }}</summary>
+    <ul class="flex flex-col gap-2 border-t border-border p-4">
+      {%- for i in r.spf.includes %}
+      <li class="flex flex-col {{ ['', 'pl-6', 'pl-12', 'pl-18'][[i.depth - 1, 3] | min] }}">
+        <span class="font-mono text-sm font-medium">{{ i.name }}</span>
+        {%- if i.record %}<span class="font-mono text-xs break-all text-muted">{{ i.record }}</span>
+        {%- else %}<span>{{ badge(t("ferramentas.email.semSpfNoInclude"), "red") }}</span>{% endif %}
+      </li>
+      {%- endfor %}
+    </ul>
+  </details>
+  {%- endif %}
+  {%- else %}
+  <p class="text-muted">{{ t("ferramentas.email.nenhumSpf") }}</p>
+  {%- endif %}
+</section>
+
+<section class="flex flex-col gap-2" aria-labelledby="email-dmarc">
+  <h2 id="email-dmarc" class="flex flex-wrap items-center gap-2 font-semibold">DMARC
+    {%- if r.policy %} {{ badge(t("ferramentas.email.politica", p=r.policy), "green" if r.policy == "reject" else ("blue" if r.policy == "quarantine" else "amber")) }}{% endif %}</h2>
+  {%- if r.dmarc %}{{ record(r.dmarc) }}{% else %}<p class="text-muted">{{ t("ferramentas.email.nenhumDmarc") }}</p>{% endif %}
+</section>
+
+<section class="flex flex-col gap-2" aria-labelledby="email-dkim">
+  <h2 id="email-dkim" class="font-semibold">DKIM</h2>
+  {%- for d in r.dkim %}
+  <div class="flex flex-col gap-1">
+    <p class="flex flex-wrap items-center gap-2">
+      <span class="font-mono text-sm">{{ d.selector }}._domainkey.{{ r.domain }}</span>
+      {%- if d.record %}{{ badge(d.key_type | upper ~ (" · " ~ t("ferramentas.email.bits", n=d.bits) if d.bits else ""), "gray") }}{% endif %}
+    </p>
+    {%- if d.record %}{{ record(d.record) }}{% endif %}
+  </div>
+  {%- else %}
+  <p class="text-muted">{{ t("ferramentas.email.semSeletor") }}</p>
+  {%- endfor %}
+</section>
+{% endcall %}

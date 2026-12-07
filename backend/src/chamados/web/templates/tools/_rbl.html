@@ -1,19 +1,18 @@
-{#- O IP nas listas negras de e-mail (lookup.blacklists). -#}
+{#- Listas negras (lookup.blacklists): um IP nas listas de IP; um domínio nas listas de domínio e os
+    IPs dos seus servidores de e-mail (MX) nas de IP, cada um na sua tabela. -#}
 {% from "tools/_macros.html" import result_box, text, tool_form with context %}
-{% from "_ui.html" import badge %}
-{% call tool_form("rbl", t("ferramentas.dns.consultar"), live=False) %}
-{{ text("ip", t("ferramentas.rbl.ip"), "177.10.20.30", t("ferramentas.rbl.ipDica"), autofocus=True) }}
-{% endcall %}
-{% call result_box() %}
-{%- set ip, listings = result %}
+{% from "_ui.html" import alert, badge %}
+
+{#- Os selos do que foi conferido: em quantas está listado, quantas não responderam. -#}
+{% macro summary(listings) -%}
 {%- set listed = listings | selectattr("status", "equalto", "listado") | list %}
-<p class="flex flex-wrap items-center gap-2">
-  <span class="font-mono">{{ ip }}</span>
-  {%- set unknown = listings | rejectattr("status", "in", ["limpo", "listado"]) | list %}
-  {%- if listed %}{{ badge(t("ferramentas.rbl.listadoEm", n=listed | length), "red") }}{% endif %}
-  {%- if unknown %}{{ badge(t("ferramentas.rbl.semResposta", n=unknown | length), "amber") }}{% endif %}
-  {%- if not listed and not unknown %}{{ badge(t("ferramentas.rbl.nenhuma"), "green") }}{% endif %}
-</p>
+{%- set unknown = listings | rejectattr("status", "in", ["limpo", "listado"]) | list %}
+{%- if listed %}{{ badge(t("ferramentas.rbl.listadoEm", n=listed | length), "red") }}{% endif %}
+{%- if unknown %}{{ badge(t("ferramentas.rbl.semResposta", n=unknown | length), "amber") }}{% endif %}
+{%- if not listed and not unknown %}{{ badge(t("ferramentas.rbl.nenhuma"), "green") }}{% endif %}
+{%- endmacro %}
+
+{% macro table(listings) -%}
 {%- set colors = {"limpo": "green", "listado": "red", "recusado": "gray", "falha": "gray"} %}
 <div class="overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
   <table class="w-full border-collapse text-left">
@@ -41,4 +40,35 @@
     </tbody>
   </table>
 </div>
+{%- endmacro %}
+
+{% call tool_form("rbl", t("ferramentas.dns.consultar"), live=False) %}
+{{ text("ip", t("ferramentas.rbl.ip"), "177.10.20.30 · exemplo.com.br", t("ferramentas.rbl.ipDica"), autofocus=True) }}
+{% endcall %}
+{% call result_box() %}
+{%- set r = result %}
+{%- if not r.domain %}
+{%- set c = r.checked[0] %}
+<p class="flex flex-wrap items-center gap-2"><span class="font-mono">{{ c.target }}</span> {{ summary(c.listings) }}</p>
+{{ table(c.listings) }}
+{%- else %}
+{%- set all = namespace(items=[]) %}
+{%- for c in r.checked %}{% set all.items = all.items + c.listings %}{% endfor %}
+<p class="flex flex-wrap items-center gap-2"><span class="text-lg font-semibold">{{ r.query }}</span> {{ summary(all.items) }}</p>
+{%- if r.implicit %}{{ alert(t("ferramentas.rbl.semMx"), "info") }}{% endif %}
+{%- if r.no_ipv4 %}{{ alert(t("ferramentas.rbl.mxSemIpv4", hosts=r.no_ipv4 | join(", ")), "info") }}{% endif %}
+{%- if r.checked | length == 1 %}<p class="text-muted">{{ t("ferramentas.rbl.semIps") }}</p>{% endif %}
+{%- for c in r.checked %}
+<section class="flex flex-col gap-2" aria-label="{{ c.target }}">
+  <h2 class="flex flex-wrap items-center gap-2 font-semibold">
+    {%- if loop.first %}{{ t("ferramentas.rbl.dominio") }} <span class="font-mono">{{ c.target }}</span>
+    {%- else %}<span class="font-mono">{{ c.target }}</span>
+    {%- if c.hosts %} <span class="text-sm font-normal text-muted">{{ t("ferramentas.rbl.doMx", hosts=c.hosts | join(", ")) }}</span>{% endif %}
+    {%- endif %}
+    {{ summary(c.listings) }}
+  </h2>
+  {{ table(c.listings) }}
+</section>
+{%- endfor %}
+{%- endif %}
 {% endcall %}

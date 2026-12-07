@@ -1,6 +1,6 @@
 """Consultas de DNS da tela Ferramentas: um registro num resolvedor, o mesmo registro em vários
-resolvedores lado a lado e as listas negras (DNSBL) de um IP. Pelo dnspython, sem chamar o `dig`.
-As consultas saem do servidor do TicketFlow."""
+resolvedores lado a lado e as listas negras (DNSBL) de um IP ou de um domínio e dos seus MX. Pelo
+dnspython, sem chamar o `dig`. As consultas saem do servidor do TicketFlow."""
 
 import asyncio
 import ipaddress
@@ -72,25 +72,41 @@ def _resolver(server: str) -> dns.asyncresolver.Resolver:
     return resolver
 
 
+async def _resolve(name: str, rtype: str, server: str = "") -> dns.resolver.Answer | str:
+    """A resposta do DNS ou, sem ela, a situação (nxdomain, vazio, tempo, falha)."""
+    try:
+        return await _resolver(server).resolve(name, rtype, search=False)
+    except dns.resolver.NXDOMAIN:
+        return "nxdomain"
+    except dns.resolver.NoAnswer:
+        return "vazio"
+    except dns.exception.Timeout:
+        return "tempo"
+    except (dns.resolver.NoNameservers, dns.exception.DNSException, OSError):
+        return "falha"
+
+
 async def query(name: str, rtype: str, server: str = "") -> Answer:
     """Uma consulta: os registros em texto (ordenados), o TTL e o tempo de resposta."""
     start = time.monotonic()
     answer = Answer(server, "ok")
-    try:
-        result = await _resolver(server).resolve(name, rtype, search=False)
-    except dns.resolver.NXDOMAIN:
-        answer.status = "nxdomain"
-    except dns.resolver.NoAnswer:
-        answer.status = "vazio"
-    except dns.exception.Timeout:
-        answer.status = "tempo"
-    except (dns.resolver.NoNameservers, dns.exception.DNSException, OSError):
-        answer.status = "falha"
+    result = await _resolve(name, rtype, server)
+    if isinstance(result, str):
+        answer.status = result
     else:
         answer.records = sorted(r.to_text() for r in result)
         answer.ttl = result.rrset.ttl if result.rrset is not None else None
     answer.ms = round((time.monotonic() - start) * 1000)
     return answer
+
+
+async def txt(name: str) -> tuple[str, list[str]]:
+    """Os TXT de um nome no resolvedor do servidor, cada um com as partes juntas (um TXT vem em
+    pedaços de até 255 bytes; o SPF e o DKIM longos são assim), e a situação, como a do `query`."""
+    result = await _resolve(name, "TXT")
+    if isinstance(result, str):
+        return result, []
+    return "ok", [b"".join(r.strings).decode("utf-8", "replace") for r in result]
 
 
 @dataclass
@@ -140,6 +156,17 @@ DNSBL = [
     ("dnsbl.dronebl.org", "DroneBL", "https://dronebl.org/lookup"),
     ("all.s5h.net", "s5h", "https://www.usenix.org.uk/content/rbl.html"),
 ]
+# O endereço de teste das listas de IP: toda lista o mantém listado.
+IP_TEST = "2.0.0.127"
+# Listas de domínios (os que aparecem nos links e remetentes de spam e phishing): a consulta é o
+# próprio nome. (zona, nome, onde pedir a retirada, o nome de teste que a lista mantém listado)
+DOMAIN_BL = [
+    ("dbl.spamhaus.org", "Spamhaus DBL", "https://check.spamhaus.org/", "dbltest.com"),
+    ("multi.surbl.org", "SURBL", "https://surbl.org/surbl-analysis", "test.surbl.org"),
+    ("multi.uribl.com", "URIBL", "https://admin.uribl.com/", "test.uribl.com"),
+]
+MAX_MX = 10  # servidores MX conferidos de um domínio
+MAX_IPS = 10  # IPs conferidos de um domínio, somando os de todos os MX
 
 
 @dataclass
@@ -152,33 +179,139 @@ class Listing:
     reason: str = ""
 
 
-def _refused(found: Answer) -> bool:
-    """127.255.255.x: a lista recusou a consulta (a Spamhaus não responde a quem usa um resolvedor
-    público ou passa do limite), não é uma listagem."""
-    return bool(found.records) and all(c.startswith("127.255.255.") for c in found.records)
+@dataclass
+class Checked:
+    target: str  # o IP ou o domínio conferido
+    hosts: list[str]  # os MX que levam a este IP (vazio: o próprio domínio ou o IP digitado)
+    listings: list[Listing]
 
 
-async def _check(reversed_ip: str, zone: str, name: str, removal: str) -> Listing:
-    """O IP numa lista. Junto, o endereço de teste 127.0.0.2, que toda lista mantém listado: se ele
-    não aparecer, a lista não está respondendo a este servidor, e "fora" não seria verdade."""
-    item = Listing(zone, name, removal, "limpo")
-    query_name = f"{reversed_ip}.{zone}"
-    found, test = await asyncio.gather(query(query_name, "A"), query(f"2.0.0.127.{zone}", "A"))
-    if found.status == "ok" and not _refused(found):
+@dataclass
+class Blacklists:
+    query: str  # o IP ou o domínio digitado
+    checked: list[Checked]
+    domain: bool = False
+    implicit: bool = False  # sem MX: os IPs são os do próprio domínio (registro A)
+    no_ipv4: list[str] = field(default_factory=list)  # MX sem IPv4 (as listas são de IPv4)
+
+
+def _refused(found: Answer, domain: bool = False) -> bool:
+    """A lista recusou a consulta, não é uma listagem: 127.255.255.x (a Spamhaus não responde a
+    quem usa um resolvedor público ou passa do limite) e, nas de domínio, 127.0.0.1 (a SURBL e a
+    URIBL bloqueando o resolvedor)."""
+    return bool(found.records) and all(
+        c.startswith("127.255.255.") or (domain and c == "127.0.0.1") for c in found.records
+    )
+
+
+async def _works(zone: str, test: str, domain: bool) -> bool:
+    """A lista responde a este servidor: o nome de teste aparece listado. Sem isso, "fora" não
+    seria verdade."""
+    found = await query(f"{test}.{zone}", "A")
+    return found.status == "ok" and not _refused(found, domain)
+
+
+async def _check(
+    name: str, zone: str, label: str, removal: str, works: bool, domain: bool = False
+) -> Listing:
+    """O nome (o IP invertido ou o domínio) numa lista; `works`: a lista respondeu ao teste."""
+    item = Listing(zone, label, removal, "limpo")
+    query_name = f"{name}.{zone}"
+    found = await query(query_name, "A")
+    if found.status == "ok" and not _refused(found, domain):
         item.status, item.codes = "listado", found.records
         reason = await query(query_name, "TXT")
         item.reason = " ".join(r.strip('"') for r in reason.records)
     elif found.status not in ("ok", "nxdomain", "vazio"):
         item.status = "falha"  # a consulta do IP não teve resposta: não dá para dizer "fora"
-    elif _refused(found) or test.status != "ok" or _refused(test):
+    elif _refused(found, domain) or not works:
         item.status = "recusado"
     return item
 
 
-async def blacklists(ip_text: str) -> tuple[ipaddress.IPv4Address, list[Listing]]:
-    ip = parse_ip(ip_text.split("/")[0])
+async def _check_ips(ips: list[ipaddress.IPv4Address]) -> list[list[Listing]]:
+    """Cada IP em todas as listas de IP; o teste de cada lista vai uma vez só."""
+    works = await asyncio.gather(*(_works(zone, IP_TEST, False) for zone, _, _ in DNSBL))
+    return list(
+        await asyncio.gather(
+            *(
+                asyncio.gather(
+                    *(
+                        _check(_reversed(ip), *entry, ok)
+                        for entry, ok in zip(DNSBL, works, strict=True)
+                    )
+                )
+                for ip in ips
+            )
+        )
+    )
+
+
+async def _check_domain(name: str) -> list[Listing]:
+    async def one(zone: str, label: str, removal: str, test: str) -> Listing:
+        return await _check(name, zone, label, removal, await _works(zone, test, True), True)
+
+    return list(await asyncio.gather(*(one(*entry) for entry in DOMAIN_BL)))
+
+
+def _reversed(ip: ipaddress.IPv4Address) -> str:
+    return ".".join(reversed(str(ip).split(".")))
+
+
+def parse_domain(text: str) -> str:
+    """Um domínio; de um e-mail (fulano@exemplo.com.br), a parte depois do @."""
+    name = text.strip().rsplit("@", 1)[-1].strip().rstrip(".").lower()
+    if not name:
+        raise ToolError("vazio")
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        if "." in name and HOSTNAME.fullmatch(name):
+            return name
+    raise ToolError("dominioInvalido", valor=name)
+
+
+async def _ipv4(host: str) -> list[ipaddress.IPv4Address]:
+    return [ipaddress.IPv4Address(r) for r in (await query(host, "A")).records]
+
+
+async def blacklists(text: str) -> Blacklists:
+    """Um IPv4 nas listas de IP; um domínio (ou e-mail) nas listas de domínio e os IPv4 dos seus
+    servidores de e-mail (MX; sem MX, os do próprio domínio) nas listas de IP."""
+    text = text.strip()
+    try:
+        ip = ipaddress.ip_address(text.split("/")[0].strip())
+    except ValueError:
+        return await _domain_blacklists(parse_domain(text))
     if not isinstance(ip, ipaddress.IPv4Address):
         raise ToolError("soIpv4")
-    reversed_ip = ".".join(reversed(str(ip).split(".")))
-    listings = await asyncio.gather(*(_check(reversed_ip, *entry) for entry in DNSBL))
-    return ip, list(listings)
+    [listings] = await _check_ips([ip])
+    return Blacklists(str(ip), [Checked(str(ip), [], listings)])
+
+
+async def _domain_blacklists(domain: str) -> Blacklists:
+    mx = await query(domain, "MX")
+    if mx.status == "nxdomain":
+        raise ToolError("naoResolveu", valor=domain)
+    if mx.status not in ("ok", "vazio"):
+        raise ToolError("dnsSemResposta", valor=domain)
+    implicit = mx.status == "vazio"
+    if implicit:
+        hosts = [domain]
+    else:
+        # "10 mx.exemplo.com.br." pela prioridade; o MX nulo (".") diz que não recebe e-mail.
+        pairs = sorted((int(p), h.rstrip(".").lower()) for p, h in (r.split() for r in mx.records))
+        hosts = list(dict.fromkeys(h for _, h in pairs if h))[:MAX_MX]
+    found = await asyncio.gather(*(_ipv4(h) for h in hosts))
+    by_ip: dict[ipaddress.IPv4Address, list[str]] = {}
+    for host, ips in zip(hosts, found, strict=True):
+        for ip in ips:
+            by_ip.setdefault(ip, []).append(host)
+    ips = list(by_ip)[:MAX_IPS]
+    domain_listings, ip_listings = await asyncio.gather(_check_domain(domain), _check_ips(ips))
+    checked = [Checked(domain, [], domain_listings)] + [
+        Checked(str(ip), [] if implicit else by_ip[ip], listings)
+        for ip, listings in zip(ips, ip_listings, strict=True)
+    ]
+    no_ipv4 = [] if implicit else [h for h, ips in zip(hosts, found, strict=True) if not ips]
+    return Blacklists(domain, checked, domain=True, implicit=implicit, no_ipv4=no_ipv4)

@@ -335,3 +335,43 @@ def test_whois_e_bgp_na_tela(
     assert "RPKI AS263432: inválido" in r.text
     r = client.get(URL + "?f=bgp")  # quando era uma ferramenta à parte
     assert 'id="modo-bgp" name="modo" value="bgp" checked' in r.text
+
+
+def test_email_do_dominio_e_listas_negras_de_dominio(
+    client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    criar_usuario(db, "ana@x.com")
+    entrar(client, "ana@x.com")
+    registros = {
+        ("exemplo.com.br", "MX"): ["10 mx.exemplo.com.br."],
+        ("mx.exemplo.com.br", "A"): ["177.10.20.30"],
+        ("exemplo.com.br", "TXT"): ["v=spf1 ip4:177.10.20.0/24 +all"],
+        ("_dmarc.exemplo.com.br", "TXT"): ["v=DMARC1; p=quarantine; rua=mailto:d@exemplo.com.br"],
+        ("2.0.0.127.bl.spamcop.net", "A"): ["127.0.0.2"],
+        ("30.20.10.177.bl.spamcop.net", "A"): ["127.0.0.2"],
+    }
+
+    async def query(name: str, rtype: str, server: str = "") -> lookup.Answer:
+        if (name, rtype) in registros:
+            return lookup.Answer(server, "ok", registros[name, rtype], 60)
+        return lookup.Answer(server, "nxdomain")
+
+    async def txt(name: str) -> tuple[str, list[str]]:
+        return ("ok", registros[name, "TXT"]) if (name, "TXT") in registros else ("nxdomain", [])
+
+    monkeypatch.setattr(lookup, "query", query)
+    monkeypatch.setattr(lookup, "txt", txt)
+    r = client.get(URL + "?f=email&dominio=fulano@exemplo.com.br")
+    assert r.status_code == 200 and "mx.exemplo.com.br" in r.text
+    assert "O SPF termina em +all" in r.text  # o erro primeiro
+    assert r.text.index("O SPF termina em +all") < r.text.index("não tem reverso (PTR)")
+    assert "Erros: 1" in r.text and "Avisos: 1" in r.text
+    assert "0 de 10 consultas DNS" in r.text and "Política: quarantine" in r.text
+    assert "Para conferir o DKIM, digite o seletor" in r.text
+    r = client.get(URL + "?f=email&dominio=exemplo.com.br&seletor=s/1")
+    assert "Seletor inválido: s/1" in r.text
+
+    # As listas negras de um domínio: o domínio e o IP do MX, cada um com as suas.
+    r = client.get(URL + "?f=rbl&ip=exemplo.com.br")
+    assert "Spamhaus DBL" in r.text and "MX mx.exemplo.com.br" in r.text
+    assert "Listado em 1" in r.text  # o IP do MX no SpamCop

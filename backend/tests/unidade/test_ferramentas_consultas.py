@@ -62,14 +62,64 @@ def test_listas_negras(monkeypatch: pytest.MonkeyPatch) -> None:
     # Esta lista não respondeu nem o endereço de teste: "fora" não seria verdade.
     del respostas[("2.0.0.127.psbl.surriel.com", "*")]
     monkeypatch.setattr(lookup, "query", _dns(respostas))
-    _, listas = asyncio.run(lookup.blacklists("177.10.20.30"))
-    situacao = {x.zone: x.status for x in listas}
+    r = asyncio.run(lookup.blacklists("177.10.20.30"))
+    assert not r.domain and [c.target for c in r.checked] == ["177.10.20.30"]
+    situacao = {x.zone: x.status for x in r.checked[0].listings}
     assert situacao["bl.spamcop.net"] == "listado"
     assert situacao["zen.spamhaus.org"] == "recusado"
     assert situacao["psbl.surriel.com"] == "recusado"
     assert situacao["b.barracudacentral.org"] == "limpo"
     with pytest.raises(ToolError, match="soIpv4"):
         asyncio.run(lookup.blacklists("2804::1"))
+
+
+def test_listas_negras_de_um_dominio(monkeypatch: pytest.MonkeyPatch) -> None:
+    ok = Answer("", "ok", ["127.0.0.2"])
+    respostas = {(f"2.0.0.127.{zona}", "*"): ok for zona, _, _ in lookup.DNSBL}
+    respostas |= {(f"{teste}.{zona}", "*"): ok for zona, _, _, teste in lookup.DOMAIN_BL}
+    respostas |= {
+        ("exemplo.com.br", "*"): Answer(
+            "", "ok", ["20 mx2.exemplo.com.br.", "10 MX1.exemplo.com.br."]
+        ),
+        ("mx1.exemplo.com.br", "*"): Answer("", "ok", ["177.10.20.30"]),
+        ("exemplo.com.br.dbl.spamhaus.org", "*"): Answer("", "ok", ["127.0.1.2"]),
+        # A URIBL bloqueando o resolvedor: 127.0.0.1 não é listagem.
+        ("exemplo.com.br.multi.uribl.com", "*"): Answer("", "ok", ["127.0.0.1"]),
+        ("30.20.10.177.bl.spamcop.net", "*"): Answer("", "ok", ["127.0.0.2"]),
+    }
+    monkeypatch.setattr(lookup, "query", _dns(respostas))
+    r = asyncio.run(lookup.blacklists("Fulano@Exemplo.com.br"))
+    assert r.domain and r.query == "exemplo.com.br" and not r.implicit
+    assert [(c.target, c.hosts) for c in r.checked] == [
+        ("exemplo.com.br", []),
+        ("177.10.20.30", ["mx1.exemplo.com.br"]),
+    ]
+    assert r.no_ipv4 == ["mx2.exemplo.com.br"]  # sem IPv4, não conferido
+    dominio = {x.zone: x.status for x in r.checked[0].listings}
+    assert dominio == {
+        "dbl.spamhaus.org": "listado",
+        "multi.surbl.org": "limpo",
+        "multi.uribl.com": "recusado",
+    }
+    assert {x.zone: x.status for x in r.checked[1].listings}["bl.spamcop.net"] == "listado"
+
+    # Sem MX, o e-mail vai para o próprio domínio (registro A): são os IPs dele.
+    respostas[("exemplo.com.br", "*")] = Answer("", "vazio")
+    respostas[("exemplo.com.br", "A")] = Answer("", "ok", ["177.10.20.31"])
+
+    async def por_tipo(name: str, rtype: str, server: str = "") -> Answer:
+        pronta = respostas.get((name, rtype)) or respostas.get((name, "*"))
+        return pronta or Answer(server, "nxdomain")
+
+    monkeypatch.setattr(lookup, "query", por_tipo)
+    r = asyncio.run(lookup.blacklists("exemplo.com.br"))
+    assert r.implicit and [c.target for c in r.checked] == ["exemplo.com.br", "177.10.20.31"]
+    for texto, erro in [("a b", "dominioInvalido"), ("localhost", "dominioInvalido")]:
+        with pytest.raises(ToolError, match=erro):
+            asyncio.run(lookup.blacklists(texto))
+    respostas[("exemplo.com.br", "*")] = Answer("", "nxdomain")
+    with pytest.raises(ToolError, match="naoResolveu"):
+        asyncio.run(lookup.blacklists("exemplo.com.br"))
 
 
 def test_portas_e_http(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -217,8 +267,8 @@ def test_rbl_sem_resposta_do_ip_nao_vira_fora(monkeypatch: pytest.MonkeyPatch) -
         return respostas.get((name, "*")) or Answer(server, "nxdomain")
 
     monkeypatch.setattr(lookup, "query", query)
-    _, listas = asyncio.run(lookup.blacklists("177.10.20.30"))
-    assert {x.status for x in listas} == {"falha"}
+    r = asyncio.run(lookup.blacklists("177.10.20.30"))
+    assert {x.status for x in r.checked[0].listings} == {"falha"}
 
 
 def test_udp_inalcancavel_e_sem_resposta() -> None:
