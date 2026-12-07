@@ -1483,9 +1483,6 @@
       "hostsInvalidos": "Invalid number of hosts: {valor}",
       "naoCabe": "It does not fit: no room for the {hosts}-host subnet.",
       "faixaInvalida": "Invalid range: {valor}",
-      "numeroInvalido": "Invalid number: {valor}",
-      "positivo": "Use a value greater than zero.",
-      "mtuPequeno": "The encapsulations exceed the link MTU.",
       "alvoInvalido": "Invalid target: {valor}",
       "naoResolveu": "The name {valor} was not found in DNS.",
       "alvoProibido": "This address cannot be tested from here: {valor}",
@@ -1630,13 +1627,6 @@
       "cortada": "The list stopped at {n}.",
       "palavras": "list range expand interval addresses"
     },
-    "sinal": {
-      "bom": "Good signal",
-      "limite": "Borderline",
-      "ruim": "Poor signal",
-      "saturado": "Too strong (saturates)",
-      "legenda": "At a GPON ONU: above −8 dBm saturates; −8 to −25 dBm is good; down to −28 dBm, borderline; below, poor."
-    },
     "mac": {
       "nome": "MAC vendor lookup",
       "campo": "MACs",
@@ -1656,69 +1646,6 @@
         "semSeparador": "No separator"
       },
       "palavras": "vendor manufacturer oui eui-64 format random"
-    },
-    "optico": {
-      "nome": "Optical signal",
-      "tx": "OLT power (dBm)",
-      "txDica": "From the PON port SFP module (class B+ or C+).",
-      "distancia": "Distance (km)",
-      "atenuacao": "Fiber attenuation (dB/km)",
-      "atenuacaoDica": "About 0.35 at 1310 nm and 0.25 at 1490 nm.",
-      "splitter": "Splitter {n}",
-      "semSplitter": "None",
-      "conectores": "Connectors",
-      "perdaConector": "Loss per connector (dB)",
-      "emendas": "Fusion splices",
-      "perdaEmenda": "Loss per splice (dB)",
-      "outras": "Other losses (dB)",
-      "outrasDica": "Margin, bends, a dirty connector…",
-      "referencia": "Typical splitter losses; the manufacturer's datasheet takes precedence.",
-      "rx": "Expected signal at the ONU",
-      "perdaTotal": "Total loss",
-      "itens": {
-        "fibra": "Fiber",
-        "splitter": "Splitter",
-        "conectores": "Connectors",
-        "emendas": "Splices",
-        "outras": "Other losses"
-      },
-      "modos": {
-        "orcamento": "Budget",
-        "converter": "dBm ↔ mW"
-      },
-      "palavras": "dbm mw µw gpon onu olt splitter attenuation fiber power signal budget"
-    },
-    "dbm": {
-      "valor": "Power",
-      "unidade": "Unit",
-      "naOnu": "At a GPON ONU:"
-    },
-    "mtu": {
-      "nome": "MTU and MSS",
-      "enlace": "Link MTU",
-      "vlans": "VLAN tags",
-      "vlansDica": "Only if the path does not accept larger frames.",
-      "mpls": "MPLS labels",
-      "tunel": "Tunnel",
-      "semTunel": "None",
-      "pppoe": "PPPoE",
-      "descontos": "Overheads",
-      "resultado": "Remaining MTU",
-      "teste": "Don't-fragment test",
-      "testeDica": "If it replies, the path handles this MTU; if not, the MTU is smaller.",
-      "itens": {
-        "pppoe": "PPPoE",
-        "vlan": "VLAN",
-        "mpls": "MPLS",
-        "gre": "GRE",
-        "ipip": "IPIP",
-        "eoip": "EoIP",
-        "vxlan": "VXLAN",
-        "l2tp": "L2TP",
-        "wireguard4": "WireGuard over IPv4",
-        "wireguard6": "WireGuard over IPv6"
-      },
-      "palavras": "mss pppoe vlan qinq mpls tunnel gre wireguard fragmentation"
     },
     "rede": {
       "alvo": "Address or name",

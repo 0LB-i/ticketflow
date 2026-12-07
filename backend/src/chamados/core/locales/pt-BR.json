@@ -1483,9 +1483,6 @@
       "hostsInvalidos": "Quantidade de hosts inválida: {valor}",
       "naoCabe": "Não cabe: faltou espaço para a sub-rede de {hosts} hosts.",
       "faixaInvalida": "Faixa inválida: {valor}",
-      "numeroInvalido": "Número inválido: {valor}",
-      "positivo": "Use um valor maior que zero.",
-      "mtuPequeno": "Os encapsulamentos passam do MTU do enlace.",
       "alvoInvalido": "Alvo inválido: {valor}",
       "naoResolveu": "O nome {valor} não foi encontrado no DNS.",
       "alvoProibido": "Este endereço não pode ser testado daqui: {valor}",
@@ -1630,13 +1627,6 @@
       "cortada": "A lista parou em {n}.",
       "palavras": "lista range expandir intervalo endereços"
     },
-    "sinal": {
-      "bom": "Sinal bom",
-      "limite": "No limite",
-      "ruim": "Sinal ruim",
-      "saturado": "Forte demais (satura)",
-      "legenda": "Na ONU GPON: acima de −8 dBm satura; de −8 a −25 dBm é bom; até −28 dBm, no limite; abaixo, ruim."
-    },
     "mac": {
       "nome": "Fabricante pelo MAC",
       "campo": "MACs",
@@ -1656,69 +1646,6 @@
         "semSeparador": "Sem separador"
       },
       "palavras": "fabricante oui vendor eui-64 formato aleatório"
-    },
-    "optico": {
-      "nome": "Sinal óptico",
-      "tx": "Potência da OLT (dBm)",
-      "txDica": "Do módulo SFP da porta PON (classe B+ ou C+).",
-      "distancia": "Distância (km)",
-      "atenuacao": "Atenuação da fibra (dB/km)",
-      "atenuacaoDica": "Cerca de 0,35 em 1310 nm e 0,25 em 1490 nm.",
-      "splitter": "Splitter {n}",
-      "semSplitter": "Nenhum",
-      "conectores": "Conectores",
-      "perdaConector": "Perda por conector (dB)",
-      "emendas": "Emendas por fusão",
-      "perdaEmenda": "Perda por emenda (dB)",
-      "outras": "Outras perdas (dB)",
-      "outrasDica": "Margem, curvas, um conector sujo…",
-      "referencia": "Perdas típicas dos splitters; a ficha do fabricante vale mais.",
-      "rx": "Sinal esperado na ONU",
-      "perdaTotal": "Perda total",
-      "itens": {
-        "fibra": "Fibra",
-        "splitter": "Splitter",
-        "conectores": "Conectores",
-        "emendas": "Emendas",
-        "outras": "Outras perdas"
-      },
-      "modos": {
-        "orcamento": "Orçamento",
-        "converter": "dBm ↔ mW"
-      },
-      "palavras": "dbm mw µw gpon onu olt splitter atenuação fibra potência sinal orçamento"
-    },
-    "dbm": {
-      "valor": "Potência",
-      "unidade": "Unidade",
-      "naOnu": "Na ONU GPON:"
-    },
-    "mtu": {
-      "nome": "MTU e MSS",
-      "enlace": "MTU do enlace",
-      "vlans": "Tags de VLAN",
-      "vlansDica": "Só se o caminho não aceita quadros maiores.",
-      "mpls": "Rótulos MPLS",
-      "tunel": "Túnel",
-      "semTunel": "Nenhum",
-      "pppoe": "PPPoE",
-      "descontos": "Descontos",
-      "resultado": "MTU que sobra",
-      "teste": "Teste sem fragmentar",
-      "testeDica": "Se responder, o caminho aguenta esse MTU; se não, o MTU é menor.",
-      "itens": {
-        "pppoe": "PPPoE",
-        "vlan": "VLAN",
-        "mpls": "MPLS",
-        "gre": "GRE",
-        "ipip": "IPIP",
-        "eoip": "EoIP",
-        "vxlan": "VXLAN",
-        "l2tp": "L2TP",
-        "wireguard4": "WireGuard sobre IPv4",
-        "wireguard6": "WireGuard sobre IPv6"
-      },
-      "palavras": "mss pppoe vlan qinq mpls túnel gre wireguard fragmentação"
     },
     "rede": {
       "alvo": "Endereço ou nome",

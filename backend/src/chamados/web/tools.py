@@ -56,7 +56,7 @@ GROUPS: list[tuple[str, list[str]]] = [
         "ip",
         ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "faixa", "reverso"],
     ),
-    ("campo", ["mac", "optico", "mtu"]),
+    ("campo", ["mac"]),
 ]
 TOOLS = {tool for _, tools in GROUPS for tool in tools}
 DEFAULT = "links"
@@ -77,12 +77,6 @@ async def _render(
 
 
 type Params = Mapping[str, str]
-
-
-def _given(p: Params, key: str) -> str:
-    """O campo do orçamento óptico como veio; fora da URL, o mesmo padrão que a tela mostra (um
-    campo esvaziado vale 0)."""
-    return p[key] if key in p else field.BUDGET_DEFAULTS[key]
 
 
 # As calculadoras: o campo que precisa estar preenchido para calcular e a conta, que recebe os
@@ -115,28 +109,6 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
     "faixa": ("faixa", lambda p: ipcalc.expand(p["faixa"], hosts_only=p["todos"] != "1")),
     "reverso": ("ips", lambda p: ipcalc.reverse_names(p["ips"], p["zona4"], p["zona6"])),
     "mac": ("macs", lambda p: field.macs(p["macs"])),
-    "optico": (
-        "tx",
-        lambda p: (
-            field.power(p["valor"], p["unidade"] or "dbm")
-            if p["modo"] == "converter"
-            else field.budget(
-                p["tx"],
-                p["km"],
-                _given(p, "atenuacao"),
-                [p["splitter1"], p["splitter2"], p["splitter3"]],
-                _given(p, "conectores"),
-                _given(p, "perdaConector"),
-                _given(p, "emendas"),
-                _given(p, "perdaEmenda"),
-                p["outras"],
-            )
-        ),
-    ),
-    "mtu": (
-        "mtu",
-        lambda p: field.mtu(p["mtu"], p["pppoe"] == "1", p["vlans"], p["mpls"], p["tunel"]),
-    ),
 }
 
 
@@ -178,8 +150,6 @@ PORT_SETS = [
     ("remoto", "22, 23, 3389"),
 ]
 
-# Os modos cujo campo principal é outro (o converter dBm não tem a potência da OLT).
-MAIN_BY_MODE = {("optico", "converter"): "valor"}
 # Os campos que também precisam estar preenchidos para calcular, por modo (o primeiro modo vale
 # sem nada na URL): enquanto um deles está vazio, nem resultado nem erro, em vez de "Use um
 # prefixo de 0 a 32" antes de a pessoa chegar ao campo.
@@ -194,7 +164,6 @@ async def _calculate(page: LoggedPage, tool: str, params: Params) -> dict[str, A
     """O resultado da ferramenta ou o erro traduzido; sem o campo principal, nenhum dos dois."""
     main, calculate = CALCULATORS.get(tool) or LOOKUPS.get(tool) or PROBES[tool]
     mode = params.get("modo", "")
-    main = MAIN_BY_MODE.get((tool, mode), main)
     needed = (main, *NEEDS_BY_MODE.get((tool, mode), ()))
     if not all(params.get(name, "").strip() for name in needed):
         return {}
@@ -220,11 +189,6 @@ async def _tool(page: LoggedPage, db: DB, f: str, params: Params) -> HTMLRespons
         context["table"] = ipcalc.mask_table()
     if f == "mac":
         context["vendor_ok"] = field.vendor_base_ok()
-    if f == "optico":
-        context["splitters"] = field.splitter_options()
-        context["defaults"] = field.BUDGET_DEFAULTS
-    if f == "mtu":
-        context["tunnels"] = [(key, field.OVERHEAD[key]) for key in field.TUNNELS]
     if f == "rota" or f in LOOKUPS or f in PROBES:
         context["server"] = socket.gethostname()
     if f == "porta":
@@ -261,7 +225,6 @@ ALIASES = {
     "resolvedores": ("dns", "modo", "comparar"),
     "bgp": ("whois", "modo", "bgp"),
     "delegacao": ("subRedes", "modo", "delegacao"),
-    "dbm": ("optico", "modo", "converter"),
 }
 
 

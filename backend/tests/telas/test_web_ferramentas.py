@@ -189,26 +189,12 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
 def test_ferramentas_de_campo(client: TestClient, db: Session) -> None:
     criar_usuario(db, "ana@x.com")
     entrar(client, "ana@x.com")
-    casos = {
-        "mac": ("macs=00:11:22:33:44:55", "00-11-22-33-44-55"),
-        "optico": (
-            "tx=3&km=2&atenuacao=0,35&splitter1=1x16&conectores=2&perdaConector=0,5",
-            "-12.80 dBm",  # com as 4 emendas padrão, que a tela mostra preenchidas
-        ),
-        "optico&modo=converter": ("valor=-30&unidade=dbm", "Sinal ruim"),
-        "mtu": ("mtu=1500&pppoe=1&tunel=gre", "PPPoE (−8), GRE (−24)"),
-    }
-    for tool, (query, esperado) in casos.items():
-        r = client.get(f"{URL}?f={tool}&{query}")
-        assert r.status_code == 200 and esperado in r.text, tool
-    # Um link só com a potência e a distância usa os padrões da tela: 3 − 3,5 − 2 − 0,4.
-    assert "-2.90 dBm" in client.get(URL + "?f=optico&tx=3&km=10").text
-    # Potência absurda no conversor: o aviso, não um erro 500.
-    r = client.get(URL + "?f=optico&modo=converter&valor=4000")
-    assert r.status_code == 200 and "Número inválido: 4000" in r.text
-    # Sem nada na URL, o MTU abre com o PPPoE marcado; enviado sem ele, desmarcado.
-    assert 'name="pppoe" value="1" checked' in client.get(URL + "?f=mtu").text
-    assert 'name="pppoe" value="1" checked' not in client.get(URL + "?f=mtu&mtu=1500").text
+    r = client.get(f"{URL}?f=mac&macs=00:11:22:33:44:55")
+    assert r.status_code == 200 and "00-11-22-33-44-55" in r.text
+    # O sinal óptico e o MTU saíram: os endereços guardados abrem a tela no começo (os links).
+    for antiga in ("optico&tx=3&km=10", "dbm&valor=-20", "mtu&mtu=1500"):
+        r = client.get(f"{URL}?f={antiga}")
+        assert r.status_code == 200 and "Sinal óptico" not in r.text and "MTU e MSS" not in r.text
 
 
 def test_diagnostico_com_a_saida_aos_poucos(

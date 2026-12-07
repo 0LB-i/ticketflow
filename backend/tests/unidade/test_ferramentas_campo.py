@@ -36,38 +36,3 @@ def test_mac_em_qualquer_formato(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert ruim.digits is None
     with pytest.raises(ToolError, match="vazio"):
         field.macs(" ")
-
-
-def test_potencia_e_faixa_do_sinal() -> None:
-    p = field.power("-21,5", "dbm")
-    assert round(p.mw, 5) == 0.00708 and p.level == "bom"
-    assert round(field.power("1", "mw").dbm, 2) == 0
-    assert round(field.power("1", "uw").dbm, 2) == -30 and field.power("1", "uw").level == "ruim"
-    assert field.power("-5", "dbm").level == "saturado"
-    assert field.power("-26", "dbm").level == "limite"
-    with pytest.raises(ToolError, match="positivo"):
-        field.power("0", "mw")
-    with pytest.raises(ToolError, match="numeroInvalido"):
-        field.power("abc", "dbm")
-
-
-def test_orcamento_optico() -> None:
-    r = field.budget("+3", "2", "0,35", ["1x8", "10/90:10", ""], "4", "0,5", "4", "0,1", "")
-    assert [(k, round(perda, 2)) for k, _, perda in r.items] == [
-        ("fibra", 0.7),
-        ("splitter", 10.5),
-        ("splitter", 10.8),
-        ("conectores", 2.0),
-        ("emendas", 0.4),
-    ]
-    assert round(r.total, 2) == 24.4 and round(r.rx, 2) == -21.4 and r.level == "bom"
-    with pytest.raises(ToolError):
-        field.budget("3", "-1", "0.35", [], "", "", "", "", "")
-
-
-def test_mtu_e_mss() -> None:
-    r = field.mtu("1500", True, "1", "", "")
-    assert (r.mtu, r.mss4, r.mss6, r.ping_payload) == (1488, 1448, 1428, 1460)
-    assert field.mtu("", False, "", "2", "gre").mtu == 1468
-    with pytest.raises(ToolError, match="mtuPequeno"):
-        field.mtu("100", True, "", "", "wireguard6")
