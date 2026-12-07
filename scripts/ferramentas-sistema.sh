@@ -9,6 +9,9 @@ SERVICO="${SERVICO:-ticketflow}"
 
 PACOTES=(iputils-ping traceroute mtr-tiny ieee-data)
 if ! dpkg -s "${PACOTES[@]}" >/dev/null 2>&1; then
+  # A lista do apt de um servidor instalado há meses aponta para versões que já saíram do
+  # repositório: atualizada antes, o pacote que falta não dá 404.
+  apt-get update -q >/dev/null
   apt-get install -y -q --no-upgrade "${PACOTES[@]}" >/dev/null
 fi
 echo "Ferramentas: pacotes ok (${PACOTES[*]})"
