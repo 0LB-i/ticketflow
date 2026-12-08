@@ -889,7 +889,7 @@ def _whatsapp(ctx: Contexto, clientes: Mapping[str, Client]) -> list[Cenario]:
             f"m-{i}"
             for (i,) in ctx.linhas(
                 "SELECT m.id FROM whatsapp_messages m JOIN whatsapp_chats ch ON ch.id = m.chat_id "
-                "WHERE ch.public_id = :c ORDER BY m.sent_at DESC, m.id DESC LIMIT 60",
+                "WHERE ch.public_id = :c ORDER BY m.sent_at DESC, m.id DESC LIMIT 30",
                 c=conversa,
             )
         }

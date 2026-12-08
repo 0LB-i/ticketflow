@@ -3,7 +3,7 @@
     conversa pela lista). -#}
 {%- from "_ui.html" import alert with context %}
 {%- from "_icons.html" import icon %}
-{%- from "whatsapp/_macros.html" import attach_menu, recording_bar, send_buttons, attachment, end_button, message_menu, message_menu_button, photo_viewer, contact_dialog, emoji_picker, location_form, quick_replies_dialog, quick_reply_suggestions, chat_avatar, ticks with context %}
+{%- from "whatsapp/_macros.html" import attach_menu, recording_bar, send_buttons, attachment, end_button, message_menu, message_menu_button, photo_viewer, contact_dialog, emoji_picker, location_form, quick_replies_dialog, quick_reply_suggestions, chat_avatar, sending_bubble, ticks with context %}
 
 {#- O texto curto de uma mensagem: na resposta. #}
 {% macro snippet(m) -%}
@@ -131,6 +131,7 @@
           ícone e a extensão (o whatsapp.js preenche, com o ícone deste template), e o progresso
           do envio. #}
       <template id="icone-arquivo">{{ icon("file-text", "size-8") }}</template>
+      {{ sending_bubble() }}
       <ul id="anexos" class="flex flex-wrap gap-3 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
       <p id="progresso" class="text-sm text-muted" role="status" hidden></p>
       <div class="relative flex items-end gap-2" data-linha-escrever>

@@ -308,6 +308,17 @@
 {%- endif %}
 {%- endmacro %}
 
+{#- O balão do texto que está indo (o whatsapp.js o põe no fim da conversa ao enviar, com o
+    relógio, até a resposta do servidor trazer a mensagem de verdade). Os dois chats. #}
+{% macro sending_bubble() -%}
+<template id="balao-enviando">
+  <div data-enviando class="relative flex max-w-[70%] flex-col gap-1 self-end rounded-lg bg-balao-enviado px-3 py-2 shadow-sm">
+    <p data-texto class="texto-whatsapp pr-6 break-words whitespace-pre-wrap"></p>
+    <p class="flex items-center justify-end gap-1 self-end text-xs text-muted"><span data-hora></span>{{ ticks("pending") }}</p>
+  </div>
+</template>
+{%- endmacro %}
+
 {#- No topo da lista: as conversas do WhatsApp ou as do chat interno, cada aba com quantas
     conversas têm mensagem não lida (as duas, mesmo a aberta). #}
 {% macro sources(current, interno=0, whatsapp=0) -%}

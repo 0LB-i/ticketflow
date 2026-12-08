@@ -1,5 +1,5 @@
-// Chat do WhatsApp (web/templates/whatsapp/index.html): Enter envia (Shift+Enter quebra a linha), o
-// campo cresce com o texto, os arquivos escolhidos (pelo clipe, arrastados sobre as mensagens ou
+// Chat do WhatsApp (web/templates/whatsapp/index.html): Enter envia (Shift+Enter quebra a linha; o
+// texto aparece na conversa na hora, sem esperar o servidor), o campo cresce com o texto, os arquivos escolhidos (pelo clipe, arrastados sobre as mensagens ou
 // colados no campo) aparecem acima do campo em miniatura (com o X para tirar), o microfone grava
 // um áudio, o envio mostra o progresso, a conversa abre no fim e continua no fim quando chega
 // mensagem (se a pessoa estava lá embaixo), subindo até o topo carrega as anteriores, a lista de
@@ -456,6 +456,7 @@ function iniciar () {
   if (!tela || tela.dataset.iniciada) return
   tela.dataset.iniciada = '1'
   marcarAberta()
+  colocarEnviando()
   // A conversa abre no fim: o que está nela já foi visto, e as fotos que carregam depois a
   // mantêm no fim (enquanto a pessoa não subir).
   rolarAteOFim()
@@ -1434,15 +1435,116 @@ document.addEventListener('change', (e) => {
   else previa.removeAttribute('src')
 })
 
-// Sem texto, sem arquivo e sem áudio gravado, não envia.
+// Sem texto, sem arquivo e sem áudio gravado, não envia. Só o texto (sem editar): vai pela fila
+// abaixo, sem o pedido do formulário (o stopPropagation para o htmx, que não olha o preventDefault).
 document.addEventListener('submit', (e) => {
   const form = e.target
   if (form.id !== 'escrever') return
   const texto = form.querySelector('[data-envia-com-enter]')
   const arquivos = form.querySelector('[data-anexos-entrada]')
   const gravado = form.querySelector('[data-gravacao]')
-  if (!texto?.value.trim() && !arquivos?.files.length && !gravado?.files.length) e.preventDefault()
+  if (!texto?.value.trim() && !arquivos?.files.length && !gravado?.files.length) {
+    e.preventDefault()
+  } else if (texto?.value.trim() && !arquivos?.files.length && !gravado?.files.length && !editando()) {
+    e.preventDefault()
+    e.stopPropagation()
+    enfileirarTexto(form)
+  }
 }, true)
+
+// O texto sai sem esperar o servidor (como no WhatsApp): o campo fica limpo na hora e a mensagem
+// aparece no fim da conversa com o relógio (o #balao-enviando, sending_bubble()), até a resposta
+// do envio trocar o #mensagens com a de verdade. Os textos seguidos saem um por vez, na ordem
+// (envios), também depois de trocar de conversa no meio (aí a resposta não troca nada). Os
+// pedidos saem do #envios, fora do #conversa que se troca, só com os valores guardados no Enter:
+// o que se escreve ou escolhe depois não vai junto. No erro, o balão sai e o texto volta ao campo
+// (ou ao rascunho da conversa, se a pessoa foi para outra); o 422 mostra o aviso na conversa.
+const envios = [] // { url, valores, balao, troca }
+let emEnvio = null
+
+function enfileirarTexto (form) {
+  const campo = form.querySelector('[data-envia-com-enter]')
+  const valores = {}
+  for (const nome of ['csrf_token', 'texto', 'responde', 'filtro', 'ordem']) valores[nome] = form.elements[nome]?.value ?? ''
+  const balao = document.getElementById('balao-enviando').content.firstElementChild.cloneNode(true)
+  balao.querySelector('[data-texto]').textContent = valores.texto.trim()
+  balao.querySelector('[data-hora]').textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' })
+  envios.push({ url: form.getAttribute('action'), valores, balao, troca: false })
+  campo.value = ''
+  guardarRascunho(campo)
+  ajustarAltura(campo)
+  limparResposta()
+  colocarEnviando()
+  rolarAteOFim()
+  enviarProximo()
+}
+
+// Os balões dos textos da conversa aberta que ainda vão, no fim do #mensagens (o novo, depois de
+// cada troca). `proprio`: o desta resposta, que já veio de verdade.
+function colocarEnviando (proprio = null) {
+  const mensagens = document.getElementById('mensagens')
+  const aberta = document.getElementById('escrever')?.getAttribute('action')
+  if (!mensagens) return
+  for (const item of envios) {
+    if (item === proprio || item.url !== aberta || item.balao.parentElement === mensagens) continue
+    // Seguido de outra nossa, sem a cauda (como os do servidor).
+    const primeiro = !mensagens.lastElementChild?.classList.contains('self-end')
+    item.balao.classList.toggle('mt-1.5', primeiro)
+    item.balao.classList.toggle('rounded-tr-none', primeiro)
+    item.balao.classList.toggle('cauda-direita', primeiro)
+    mensagens.append(item.balao)
+  }
+}
+
+function enviarProximo () {
+  if (emEnvio || !envios.length) return
+  emEnvio = envios[0]
+  let fonte = document.getElementById('envios')
+  if (!fonte) {
+    fonte = document.createElement('span')
+    fonte.id = 'envios'
+    fonte.hidden = true
+    document.body.append(fonte)
+  }
+  emEnvio.troca = document.getElementById('escrever')?.getAttribute('action') === emEnvio.url
+  htmx.ajax('POST', emEnvio.url, {
+    source: fonte,
+    target: emEnvio.troca ? '#mensagens' : fonte,
+    select: '#mensagens',
+    swap: emEnvio.troca ? 'outerHTML' : 'none',
+    values: emEnvio.valores
+  }).catch(() => {})
+}
+
+// Enquanto o texto da conversa aberta vai, a atualização das mensagens espera: a resposta do envio
+// já traz tudo até ele, e no meio a mensagem apareceria duas vezes (a de verdade e o balão).
+document.addEventListener('htmx:beforeRequest', (e) => {
+  if (emEnvio?.troca && e.detail.elt?.matches?.('#mensagens > [data-so-visivel]')) e.preventDefault()
+})
+
+// A resposta do envio (no #envios ou, se ele saiu da tela, no body): o próximo da fila.
+document.addEventListener('htmx:afterRequest', (e) => {
+  if (e.detail.requestConfig?.elt?.id !== 'envios' || !emEnvio) return
+  const item = emEnvio
+  emEnvio = null
+  envios.splice(envios.indexOf(item), 1)
+  if (e.detail.xhr.status !== 200) devolverTexto(item)
+  setTimeout(enviarProximo)
+})
+
+function devolverTexto (item) {
+  item.balao.remove()
+  const juntar = (agora) => (agora.trim() ? `${item.valores.texto}\n${agora}` : item.valores.texto)
+  const campo = document.querySelector('[data-envia-com-enter]')
+  if (campo && !editando() && campo.form.getAttribute('action') === item.url) {
+    campo.value = juntar(campo.value)
+    ajustarAltura(campo)
+    guardarRascunho(campo)
+    return
+  }
+  try { sessionStorage.setItem(RASCUNHO + item.url, juntar(lerRascunhoDe(item.url))) } catch {}
+  marcarRascunhos()
+}
 
 // O progresso do envio dos arquivos.
 document.addEventListener('htmx:xhr:progress', (e) => {
@@ -1494,8 +1596,11 @@ document.addEventListener('htmx:afterSwap', (e) => {
   if (lista && rolagem.lista !== undefined) lista.scrollTop = rolagem.lista
   if (e.detail.target?.id !== 'mensagens') return
   const mensagens = document.getElementById('mensagens')
+  // Os textos que ainda vão continuam no fim (menos o desta resposta, que já veio de verdade).
+  const envio = e.detail.requestConfig?.elt?.id === 'envios'
+  colocarEnviando(envio ? emEnvio : null)
   // Quem mandou a mensagem vai ao fim; quem lia mais acima continua onde estava.
-  const enviou = ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
+  const enviou = envio || ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
   // Quem estava no fim (as que faltavam ao abrir chegaram acima) continua no fim.
   const ancora = rolagem.ancora && document.getElementById(rolagem.ancora.id)
   if (enviou || rolagem.noFim) rolarAteOFim()
