@@ -420,3 +420,158 @@ def test_largura_da_coluna(client: TestClient, cenario: dict[str, Any], db: Sess
     assert _post(client, f"{outra}/colunas/{coluna}/largura", largura=150).status_code == 404
     bia = _como(client, "bia@x.com")
     assert _post(bia, caminho, largura=150).status_code == 404
+
+
+# Importar planilha --------------------------------------------------------------------------------
+
+PLANILHA = (
+    ",SERVIDOR BKP,MIKROTIK,OLT-VSOL,VERSAO,\r\n"
+    "CLIENTE PADRAO,172.16.10.14,OK,ok,NETKEEP,Verificar\r\n"
+    "BNTEL,172.16.254.50,ok,Parcial,3,\r\n"
+    "ITALYNET,,,7,,\r\n"
+    ",,,,,\r\n"
+    "Servidor de arquivos,10.0.0.1,-,,2,PRONTO\r\n"
+    ",,,,,\r\n"
+)
+
+
+def _enviar(client: TestClient, url: str, conteudo: bytes, nome: str = "aba.csv") -> Any:
+    return client.post(
+        f"{url}/importar",
+        data={"csrf_token": token_csrf(client)},
+        files={"arquivo": (nome, conteudo, "text/csv")},
+    )
+
+
+def _campo_csv(html: str) -> str:
+    found = re.search(r'name="csv" value="([^"]*)"', html, re.S)
+    assert found
+    return found.group(1).replace("&#34;", '"').replace("&quot;", '"').replace("&amp;", "&")
+
+
+def test_importar_previa(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
+    url = _url(client)
+    assert (
+        'action="' + url + '/importar" enctype="multipart/form-data"'
+        in client.get(f"{url}?importar=1").text
+    )
+    r = _enviar(client, url, PLANILHA.encode())
+    assert r.status_code == 200, r.text
+    html = r.text
+    # As colunas: B (IP) e E (versão) de texto; C e D de status (o 7 vira status novo); a F, sem
+    # cabeçalho, ganha o nome pela letra.
+    tipos = dict(
+        re.findall(r'name="coluna_(\d+)_tipo".*?<option value="(\w+)" selected', html, re.S)
+    )
+    assert tipos == {"1": "text", "2": "status", "3": "status", "4": "text", "5": "text"}
+    assert 'name="coluna_5_nome" value="Coluna F"' in html
+    assert "Status novos: 7" in html
+    # As linhas: o cliente achado pelo nome (sem acentos e maiúsculas); os outros, nome livre.
+    assert re.search(
+        rf'name="linha_1".*?<option value="{cenario["cliente"]}" selected>Cliente Padrão',
+        html,
+        re.S,
+    )
+    assert re.search(
+        r'name="linha_2".*?<option value="livre" selected>Nome livre: BNTEL', html, re.S
+    )
+    assert "1 de 4 achadas no cadastro de clientes" in html
+    # Nada gravado ainda.
+    assert db.scalar(select(ImplementationColumn)) is None
+
+
+def test_importar_confirma(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
+    url = _url(client)
+    _coluna(client, db, url, "Mikrotik")  # aproveitada (mesmo nome e tipo)
+    csv_text = _campo_csv(_enviar(client, url, PLANILHA.encode()).text)
+    form = {
+        "csrf_token": token_csrf(client),
+        "csv": csv_text,
+        **{f"coluna_{i}_incluir": "1" for i in (1, 2, 3, 4)},  # a F fica de fora
+        **{
+            f"coluna_{i}_tipo": t
+            for i, t in {1: "text", 2: "status", 3: "status", 4: "text"}.items()
+        },
+        "coluna_1_nome": "Servidor BKP",
+        "coluna_2_nome": "MIKROTIK",
+        "coluna_3_nome": "OLT-VSOL",
+        "coluna_4_nome": "Versão",
+        "linha_1": cenario["cliente"],
+        "linha_2": "livre",
+        "linha_3": "pular",
+        "linha_5": "livre",
+    }
+    r = client.post(f"{url}/importar/confirmar", data=form, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert r.headers["location"] == url
+
+    db.expire_all()
+    colunas = db.scalars(select(ImplementationColumn.name).order_by(ImplementationColumn.position))
+    assert colunas.all() == ["Mikrotik", "Servidor BKP", "OLT-VSOL", "Versão"]
+    linhas = db.scalars(select(ImplementationRow).order_by(ImplementationRow.id)).all()
+    assert [(r.client_id is not None, r.label) for r in linhas] == [
+        (True, None),
+        (False, "BNTEL"),
+        (False, "Servidor de arquivos"),
+    ]
+    # O 7 da ITALYNET não entrou (linha pulada): nenhum status novo.
+    assert db.scalar(select(ImplementationStatus).where(ImplementationStatus.name == "7")) is None
+    html = client.get(url).text
+    assert ">172.16.10.14</textarea>" in html
+    assert ">NETKEEP</textarea>" in html
+    ok = _status(db, "OK")
+    assert f'<option value="{ok}" selected' in html
+    # "-" é o Não se aplica.
+    assert f'<option value="{_status(db, "Não se aplica")}" selected' in html
+    assert "Verificar" not in html
+
+    # De novo, com a mesma planilha: aproveita as linhas e as colunas, sem duplicar.
+    r = client.post(f"{url}/importar/confirmar", data=form, follow_redirects=False)
+    assert r.status_code == 303
+    db.expire_all()
+    assert len(db.scalars(select(ImplementationRow)).all()) == 3
+    assert len(db.scalars(select(ImplementationColumn)).all()) == 4
+
+
+def test_importar_status_novo_e_erros(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    csv_text = _campo_csv(_enviar(client, url, PLANILHA.encode()).text)
+    base = {"csrf_token": token_csrf(client), "csv": csv_text, "coluna_3_incluir": "1"}
+    base |= {"coluna_3_nome": "OLT-VSOL", "coluna_3_tipo": "status"}
+
+    # O mesmo cliente em duas linhas é recusado, com a prévia de volta e nada gravado.
+    form = base | {"linha_1": cenario["cliente"], "linha_2": cenario["cliente"]}
+    r = client.post(f"{url}/importar/confirmar", data=form)
+    assert r.status_code == 422
+    assert "O mesmo cliente foi escolhido em duas linhas." in r.text
+    assert 'name="csv"' in r.text
+    assert db.scalar(select(ImplementationColumn)) is None
+
+    r = client.post(f"{url}/importar/confirmar", data=base | {"linha_1": "x"})
+    assert r.status_code == 422 and "Cliente inválido." in r.text
+
+    # O 7 vira status novo, cinza, no fim.
+    assert (
+        client.post(f"{url}/importar/confirmar", data=base, follow_redirects=False).status_code
+        == 303
+    )
+    db.expire_all()
+    novo = db.scalar(select(ImplementationStatus).where(ImplementationStatus.name == "7"))
+    assert novo and novo.color == "gray" and novo.position == 5
+
+
+def test_importar_arquivo_invalido(client: TestClient, cenario: dict[str, Any]) -> None:
+    url = _url(client)
+    r = _enviar(client, url, b"so o cabecalho\n")
+    assert r.status_code == 422
+    assert "A planilha precisa do cabeçalho e de pelo menos uma linha." in r.text
+    r = _enviar(client, url, b"x" * (300 * 1024))
+    assert r.status_code == 422 and "A planilha pode ter até 256 KB." in r.text
+    # Excel: ponto e vírgula e Windows-1252.
+    r = _enviar(client, url, ";Situação\r\nJoão;OK\r\n".encode("cp1252"))
+    assert r.status_code == 200
+    assert 'value="Situação"' in r.text and "Nome livre: João" in r.text
+    r = client.post(f"{url}/importar", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 422 and "Escolha o arquivo da planilha." in r.text

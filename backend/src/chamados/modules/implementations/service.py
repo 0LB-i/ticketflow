@@ -227,7 +227,7 @@ async def remove(db: AsyncSession, auth: Auth, lst: ImplementationList) -> None:
     await db.commit()
 
 
-async def _touch(db: AsyncSession, lst: ImplementationList) -> None:
+async def touch(db: AsyncSession, lst: ImplementationList) -> None:
     """Cada mudança na grade conta como mexer na lista (a ordem da tela inicial)."""
     await db.execute(
         update(ImplementationList)
@@ -408,7 +408,7 @@ async def set_cell(
             .values(**key, **changes)
             .on_conflict_do_update(index_elements=list(key), set_=changes)
         )
-    await _touch(db, lst)
+    await touch(db, lst)
     found = (
         await db.execute(
             _cell_query().where(
@@ -443,10 +443,10 @@ async def _move(
         items[index], items[other] = items[other], items[index]
     for position, item in enumerate(items):
         item.position = position
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
-async def _next_position(db: AsyncSession, lst: ImplementationList, model: Ordered) -> int:
+async def next_position(db: AsyncSession, lst: ImplementationList, model: Ordered) -> int:
     last = await db.scalar(select(func.max(model.position)).where(model.list_id == lst.id))
     return 0 if last is None else last + 1
 
@@ -454,7 +454,7 @@ async def _next_position(db: AsyncSession, lst: ImplementationList, model: Order
 # As colunas --------------------------------------------------------------------------------------
 
 
-def _column_name(value: str) -> str:
+def column_name(value: str) -> str:
     return _text(
         value,
         COLUMN_MAX,
@@ -466,19 +466,19 @@ def _column_name(value: str) -> str:
 async def add_column(db: AsyncSession, lst: ImplementationList, name: str, kind: str) -> None:
     if kind not in KINDS:
         raise HTTPException(422, "Tipo de coluna inválido.")
-    position = await _next_position(db, lst, ImplementationColumn)
+    position = await next_position(db, lst, ImplementationColumn)
     db.add(
-        ImplementationColumn(list_id=lst.id, name=_column_name(name), kind=kind, position=position)
+        ImplementationColumn(list_id=lst.id, name=column_name(name), kind=kind, position=position)
     )
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
 async def rename_column(
     db: AsyncSession, lst: ImplementationList, column_id: int, name: str
 ) -> None:
     column = await _column(db, lst, column_id)
-    column.name = _column_name(name)
-    await _touch(db, lst)
+    column.name = column_name(name)
+    await touch(db, lst)
 
 
 async def resize_column(
@@ -490,7 +490,7 @@ async def resize_column(
     if width is not None and not WIDTH_MIN <= width <= WIDTH_MAX:
         raise HTTPException(422, "Largura inválida.")
     column.width = width
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
 async def move_column(db: AsyncSession, lst: ImplementationList, column_id: int, step: int) -> None:
@@ -500,7 +500,7 @@ async def move_column(db: AsyncSession, lst: ImplementationList, column_id: int,
 async def remove_column(db: AsyncSession, lst: ImplementationList, column_id: int) -> None:
     """Apaga a coluna e as células dela (pelo ON DELETE CASCADE)."""
     await db.delete(await _column(db, lst, column_id))
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
 # Os status ---------------------------------------------------------------------------------------
@@ -520,9 +520,9 @@ def _status_values(name: str, color: str) -> tuple[str, str]:
 
 async def add_status(db: AsyncSession, lst: ImplementationList, name: str, color: str) -> None:
     name, color = _status_values(name, color)
-    position = await _next_position(db, lst, ImplementationStatus)
+    position = await next_position(db, lst, ImplementationStatus)
     db.add(ImplementationStatus(list_id=lst.id, name=name, color=color, position=position))
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
 async def edit_status(
@@ -530,7 +530,7 @@ async def edit_status(
 ) -> None:
     status = await _status(db, lst, status_id)
     status.name, status.color = _status_values(name, color)
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
 async def move_status(db: AsyncSession, lst: ImplementationList, status_id: int, step: int) -> None:
@@ -540,7 +540,7 @@ async def move_status(db: AsyncSession, lst: ImplementationList, status_id: int,
 async def remove_status(db: AsyncSession, lst: ImplementationList, status_id: int) -> None:
     """Apaga o status; as células com ele ficam vazias (pelo ON DELETE CASCADE)."""
     await db.delete(await _status(db, lst, status_id))
-    await _touch(db, lst)
+    await touch(db, lst)
 
 
 # As linhas ---------------------------------------------------------------------------------------
@@ -562,7 +562,7 @@ async def clients_to_add(db: AsyncSession, lst: ImplementationList) -> list[tupl
     return [(str(c.public_id), c.trade_name or c.label) for c in found]
 
 
-def _label(value: str) -> str:
+def row_label(value: str) -> str:
     return _text(
         value,
         LABEL_MAX,
@@ -599,7 +599,7 @@ async def add_rows(
     names = []
     for line in labels.splitlines():
         if line.strip():
-            name = _label(line)
+            name = row_label(line)
             if name not in existing:
                 existing.add(name)
                 names.append(name)
@@ -614,7 +614,7 @@ async def add_rows(
         added += len(result.all())
     db.add_all(ImplementationRow(list_id=lst.id, label=name) for name in names)
     added += len(names)
-    await _touch(db, lst)
+    await touch(db, lst)
     return added
 
 
@@ -622,11 +622,11 @@ async def rename_row(db: AsyncSession, lst: ImplementationList, row_id: int, lab
     row = await _row(db, lst, row_id)
     if row.client_id is not None:
         raise HTTPException(422, "A linha de um cliente leva o nome do cadastro.")
-    row.label = _label(label)
-    await _touch(db, lst)
+    row.label = row_label(label)
+    await touch(db, lst)
 
 
 async def remove_row(db: AsyncSession, lst: ImplementationList, row_id: int) -> None:
     """Apaga a linha e as células dela (pelo ON DELETE CASCADE)."""
     await db.delete(await _row(db, lst, row_id))
-    await _touch(db, lst)
+    await touch(db, lst)

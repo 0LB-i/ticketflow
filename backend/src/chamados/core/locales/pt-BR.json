@@ -1287,6 +1287,31 @@
       "parcial": "Parcial",
       "ok": "OK",
       "naoSeAplica": "Não se aplica"
+    },
+    "importar": {
+      "botao": "Importar",
+      "titulo": "Importar planilha",
+      "dica": "Exporte uma aba da planilha em CSV (no Google Planilhas: Arquivo › Fazer download › Valores separados por vírgula). A primeira linha é o cabeçalho, com o nome das colunas, e a primeira coluna é o nome das linhas, os clientes. Antes de importar, aparece a prévia para conferir.",
+      "arquivo": "Arquivo CSV",
+      "verPrevia": "Ver a prévia",
+      "colunas": "Colunas",
+      "colunasDica": "Escolha as colunas que entram, o nome e o tipo de cada uma. Uma coluna com o mesmo nome e tipo que já está na lista é aproveitada.",
+      "incluir": "Importar",
+      "colunaDaPlanilha": "Coluna {letra} da planilha",
+      "nomeNaLista": "Nome na lista",
+      "valores": "Valores",
+      "vazia": "vazia",
+      "novosStatus": "Status novos: {nomes}",
+      "linhas": "Linhas",
+      "linhasDica": "{achadas} de {total} achadas no cadastro de clientes. Nas outras, escolha o cliente, deixe como nome livre ou não importe.",
+      "naPlanilha": "Na planilha",
+      "vaiPara": "Vai para",
+      "nomeLivre": "Nome livre: {nome}",
+      "naoImportar": "Não importar",
+      "naoAchado": "Não achado no cadastro",
+      "outroArquivo": "Escolher outro arquivo",
+      "confirmar": "Importar",
+      "feito": "Planilha importada: {linhas} linhas novas, {colunas} colunas novas, {status} status novos e {celulas} células preenchidas."
     }
   },
   "whatsapp": {

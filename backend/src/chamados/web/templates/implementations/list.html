@@ -26,6 +26,7 @@
     {{ panel_button(url, "linhas", "rows-3", t("implantacoes.linhas")) }}
     {{ panel_button(url, "colunas", "columns-3", t("implantacoes.colunas")) }}
     {{ panel_button(url, "status", "tag", t("implantacoes.status")) }}
+    {{ panel_button(url, "importar", "file-spreadsheet", t("implantacoes.importar.botao")) }}
     {{ panel_button(url, "editar", "pencil", t("implantacoes.editar")) }}
   </div>
 </div>
@@ -78,6 +79,7 @@
     <div class="flex flex-wrap justify-center gap-2">
       {%- if not grid.columns %}{{ panel_button(url, "colunas", "columns-3", t("implantacoes.adicionarColunas"), "primary") }}{% endif %}
       {%- if not grid.rows %}{{ panel_button(url, "linhas", "rows-3", t("implantacoes.adicionarLinhas"), "primary") }}{% endif %}
+      {{ panel_button(url, "importar", "file-spreadsheet", t("implantacoes.importar.titulo")) }}
     </div>
   </div>
 </div>
@@ -252,6 +254,115 @@
   <div class="flex justify-end border-t border-border p-4">
     <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
   </div>
+  {% endcall %}
+  {%- elif panel == "importar" %}
+  {#- Importar uma planilha: primeiro o arquivo; depois a prévia, com o que fazer com cada coluna e
+      cada linha (web/implementations.py, modules/implementations/importing.py). #}
+  {% call center_panel(t("implantacoes.importar.titulo"), url, "max-w-4xl" if plan else "max-w-lg") %}
+  {%- if not plan %}
+  <form id="form-importar" method="post" action="{{ url }}/importar" enctype="multipart/form-data" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    <p class="text-sm text-muted">{{ t("implantacoes.importar.dica") }}</p>
+    <div class="flex flex-col gap-1">
+      <label for="campo-arquivo" class="font-medium">{{ t("implantacoes.importar.arquivo") }}<span class="text-danger" aria-hidden="true"> *</span></label>
+      <input id="campo-arquivo" name="arquivo" type="file" accept=".csv,text/csv" required autofocus class="text-sm text-fg file:mr-3 file:h-10 file:rounded-md file:border file:border-border-input file:bg-surface file:px-4 file:font-medium file:text-fg file:transition-colors hover:file:bg-surface-raised">
+    </div>
+  </form>
+  <div class="flex justify-end gap-2 border-t border-border p-4">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" form="form-importar" class="{{ button_class() }}">{{ t("implantacoes.importar.verPrevia") }}</button>
+  </div>
+  {%- else %}
+  <form id="form-importar" method="post" action="{{ url }}/importar/confirmar" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="csv" value="{{ csv_text }}">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    <section class="flex flex-col gap-2">
+      <h3 class="font-medium">{{ t("implantacoes.importar.colunas") }}</h3>
+      <p class="text-sm text-muted">{{ t("implantacoes.importar.colunasDica") }}</p>
+      <table class="w-full text-sm">
+        <thead class="text-left text-muted">
+          <tr class="border-b border-border">
+            <th scope="col" class="px-2 py-1.5 font-medium">{{ t("implantacoes.importar.incluir") }}</th>
+            <th scope="col" class="px-2 py-1.5 font-medium">{{ t("implantacoes.importar.nomeNaLista") }}</th>
+            <th scope="col" class="px-2 py-1.5 font-medium">{{ t("implantacoes.tipo") }}</th>
+            <th scope="col" class="px-2 py-1.5 font-medium">{{ t("implantacoes.importar.valores") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for c in plan.columns %}
+          {%- set prefix = "coluna_" ~ c.index ~ "_" %}
+          <tr class="border-b border-border align-top">
+            <td class="px-2 py-1.5">
+              <label class="inline-flex cursor-pointer items-center gap-2 text-muted" title="{{ t('implantacoes.importar.colunaDaPlanilha', letra=c.letter) }}">
+                <input type="checkbox" name="{{ prefix }}incluir" value="1"{% if c.include %} checked{% endif %} class="size-4 accent-(--tf-primary)">
+                {{ c.letter }}
+              </label>
+            </td>
+            <td class="px-2 py-1.5"><input type="text" name="{{ prefix }}nome" value="{{ c.name }}" required maxlength="60" autocomplete="off" aria-label="{{ t('implantacoes.nomeDaColuna') }} ({{ c.letter }})" class="h-8 w-full min-w-40 rounded-md border border-border-input bg-surface px-3 text-fg"></td>
+            <td class="px-2 py-1.5">
+              <select name="{{ prefix }}tipo" aria-label="{{ t('implantacoes.tipo') }} ({{ c.letter }})" class="h-8 rounded-md border border-border-input bg-surface px-2 text-fg">
+                {%- for kind in ("status", "text") %}
+                <option value="{{ kind }}"{% if c.kind == kind %} selected{% endif %}>{{ t("implantacoes.tipos." ~ kind) }}</option>
+                {%- endfor %}
+              </select>
+            </td>
+            <td class="px-2 py-1.5 text-muted">
+              {{- c.samples | join(", ") if c.samples else t("implantacoes.importar.vazia") }}
+              {%- if c.kind == "status" and c.new_statuses %}
+              <p class="text-xs">{{ t("implantacoes.importar.novosStatus", nomes=c.new_statuses | join(", ")) }}</p>
+              {%- endif %}
+            </td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+    </section>
+    <section class="flex flex-col gap-2">
+      <h3 class="font-medium">{{ t("implantacoes.importar.linhas") }}</h3>
+      <p class="text-sm text-muted">{{ t("implantacoes.importar.linhasDica", achadas=plan.rows | selectattr("matched") | list | length, total=plan.rows | length) }}</p>
+      <table class="w-full text-sm">
+        <thead class="text-left text-muted">
+          <tr class="border-b border-border">
+            <th scope="col" class="px-2 py-1.5 font-medium">{{ t("implantacoes.importar.naPlanilha") }}</th>
+            <th scope="col" class="px-2 py-1.5 font-medium">{{ t("implantacoes.importar.vaiPara") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for r in plan.rows %}
+          <tr class="border-b border-border">
+            <th scope="row" id="importar-linha-{{ r.index }}" class="px-2 py-1.5 text-left font-medium">
+              {{- r.label }}
+              {%- if not r.matched %} {{ badge(t("implantacoes.importar.naoAchado"), "amber") }}{% endif -%}
+            </th>
+            <td class="px-2 py-1.5">
+              <select name="linha_{{ r.index }}" aria-labelledby="importar-linha-{{ r.index }}" class="h-8 w-full max-w-sm rounded-md border border-border-input bg-surface px-2 text-fg">
+                <option value="{{ FREE }}"{% if r.target == FREE %} selected{% endif %}>{{ t("implantacoes.importar.nomeLivre", nome=r.label) }}</option>
+                <option value="{{ SKIP }}"{% if r.target == SKIP %} selected{% endif %}>{{ t("implantacoes.importar.naoImportar") }}</option>
+                <optgroup label="{{ t('implantacoes.clientes') }}">
+                  {%- for id, name in client_choices %}
+                  <option value="{{ id }}"{% if r.target == id %} selected{% endif %}>{{ name }}</option>
+                  {%- endfor %}
+                </optgroup>
+              </select>
+            </td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+    </section>
+  </form>
+  <div class="flex justify-end gap-2 border-t border-border p-4">
+    <a href="{{ url }}?importar=1" hx-get="{{ url }}?importar=1" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" class="{{ button_class('secondary') }} mr-auto">{{ t("implantacoes.importar.outroArquivo") }}</a>
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" form="form-importar" class="{{ button_class() }}">{{ t("implantacoes.importar.confirmar") }}</button>
+  </div>
+  {%- endif %}
   {% endcall %}
   {%- endif %}
 </div>

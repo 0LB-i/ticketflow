@@ -4,25 +4,31 @@ livres) e as colunas (itens a implantar).
 Na grade, cada célula salva na hora (HTMX, `/celula`), e a resposta é a célula redesenhada; um
 erro vem em texto, que o `static/js/implantacao.js` mostra no aviso do canto. As janelas no meio
 da tela abrem pelo endereço: nova (na lista, `?nova=1`), editar (`?editar=1`), colunas
-(`?colunas=1`), status (`?status=1`) e linhas (`?linhas=1`). As mudanças nelas são formulários
-comuns que voltam à mesma janela.
+(`?colunas=1`), status (`?status=1`), linhas (`?linhas=1`) e importar (`?importar=1`). As mudanças
+nelas são formulários comuns que voltam à mesma janela.
+
+Importar tem duas etapas (`modules/implementations/importing.py`): o envio do CSV (`/importar`)
+responde a prévia, na mesma janela, com o texto do arquivo num campo escondido; a confirmação
+(`/importar/confirmar`) lê o arquivo de novo, aplica o que a pessoa mudou na prévia e importa.
 """
 
+import csv
+import io
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Form, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from chamados.db.session import DB
-from chamados.modules.implementations import service
+from chamados.modules.implementations import importing, service
 from chamados.modules.implementations.models import COLORS, ImplementationList
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 
 router = APIRouter()
 
 URL = "/implantacoes"
-PANELS = ("editar", "colunas", "status", "linhas")
+PANELS = ("editar", "colunas", "status", "linhas", "importar")
 
 FormField = Annotated[str, Form()]
 FormInt = Annotated[int, Form()]
@@ -106,6 +112,8 @@ async def _grid_page(
     form: dict[str, str] | None = None,
     error: str | None = None,
     status_code: int = 200,
+    plan: importing.Plan | None = None,
+    csv_text: str = "",
 ) -> HTMLResponse:
     team = await service.team_public(db, lst)
     return page.render(
@@ -122,6 +130,11 @@ async def _grid_page(
         colors=COLORS,
         form=form or {"nome": lst.name, "grupo": team[0] if team else ""},
         error=error,
+        plan=plan,
+        csv_text=csv_text,
+        client_choices=await importing.client_choices(db) if plan else [],
+        FREE=importing.FREE,
+        SKIP=importing.SKIP,
     )
 
 
@@ -134,9 +147,10 @@ async def grid_page(
     colunas: str | None = None,
     status: str | None = None,
     linhas: str | None = None,
+    importar: str | None = None,
 ) -> HTMLResponse:
     lst = await service.get(db, page.auth, list_id)
-    chosen = dict(zip(PANELS, (editar, colunas, status, linhas), strict=True))
+    chosen = dict(zip(PANELS, (editar, colunas, status, linhas, importar), strict=True))
     panel = next((name for name, value in chosen.items() if value), None)
     return await _grid_page(page, db, lst, panel=panel)
 
@@ -453,3 +467,73 @@ async def remove_row(
         "linhas",
         lambda lst: service.remove_row(db, lst, row_id),
     )
+
+
+# Importar uma planilha (CSV): o envio mostra a prévia; a confirmação importa ----------------------
+
+
+@router.post(URL + "/{list_id}/importar")
+async def import_preview(
+    list_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: FormField = "",
+    arquivo: Annotated[UploadFile | None, File()] = None,
+) -> Response:
+    check_csrf(page, csrf_token)
+    lst = await service.get(db, page.auth, list_id)
+    try:
+        if arquivo is None or not arquivo.filename:
+            raise HTTPException(422, "Escolha o arquivo da planilha.")
+        raw = await arquivo.read(importing.MAX_BYTES + 1)
+        table = importing.read_csv(raw)
+        # O texto vai para a prévia já lido (UTF-8), para a confirmação não depender da codificação.
+        csv_text = _to_csv(table)
+        plan = await importing.plan(db, lst, table)
+    except HTTPException as exc:
+        return await _grid_page(
+            page, db, lst, panel="importar", error=page.api_message(exc), status_code=422
+        )
+    return await _grid_page(page, db, lst, panel="importar", plan=plan, csv_text=csv_text)
+
+
+def _to_csv(table: list[list[str]]) -> str:
+    out = io.StringIO()
+    csv.writer(out).writerows(table)
+    return out.getvalue()
+
+
+@router.post(URL + "/{list_id}/importar/confirmar")
+async def import_confirm(list_id: str, page: LoggedPageDep, db: DB) -> Response:
+    form = {k: v for k, v in (await page.request.form()).items() if isinstance(v, str)}
+    check_csrf(page, form.get("csrf_token", ""))
+    lst = await service.get(db, page.auth, list_id)
+    csv_text = form.get("csv", "")
+    plan = None
+    try:
+        table = importing.read_csv(csv_text.encode())
+        plan = await importing.plan(db, lst, table)
+        importing.choose(plan, form)
+        result = await importing.run(db, page.auth, lst, table, plan)
+    except HTTPException as exc:
+        # O importing.run confere tudo antes de gravar: no erro, não há o que desfazer.
+        return await _grid_page(
+            page,
+            db,
+            lst,
+            panel="importar",
+            error=page.api_message(exc),
+            status_code=422,
+            plan=plan,
+            csv_text=csv_text if plan else "",
+        )
+    response = RedirectResponse(_url(lst), status_code=303)
+    message = page.t(
+        "implantacoes.importar.feito",
+        linhas=result.rows,
+        colunas=result.columns,
+        status=result.statuses,
+        celulas=result.cells,
+    )
+    page.flash(response, ("success", message))
+    return response

@@ -1287,6 +1287,31 @@
       "parcial": "Partial",
       "ok": "OK",
       "naoSeAplica": "Not applicable"
+    },
+    "importar": {
+      "botao": "Import",
+      "titulo": "Import spreadsheet",
+      "dica": "Export a spreadsheet tab as CSV (in Google Sheets: File › Download › Comma-separated values). The first row is the header, with the column names, and the first column is the row names, the clients. A preview appears before importing.",
+      "arquivo": "CSV file",
+      "verPrevia": "Preview",
+      "colunas": "Columns",
+      "colunasDica": "Choose which columns to import, and the name and type of each. A column with the same name and type already in the list is reused.",
+      "incluir": "Import",
+      "colunaDaPlanilha": "Spreadsheet column {letra}",
+      "nomeNaLista": "Name in the list",
+      "valores": "Values",
+      "vazia": "empty",
+      "novosStatus": "New statuses: {nomes}",
+      "linhas": "Rows",
+      "linhasDica": "{achadas} of {total} found in the client records. For the others, choose the client, keep the free name or skip them.",
+      "naPlanilha": "In the spreadsheet",
+      "vaiPara": "Goes to",
+      "nomeLivre": "Free name: {nome}",
+      "naoImportar": "Do not import",
+      "naoAchado": "Not found in the records",
+      "outroArquivo": "Choose another file",
+      "confirmar": "Import",
+      "feito": "Spreadsheet imported: {linhas} new rows, {colunas} new columns, {status} new statuses and {celulas} cells filled."
     }
   },
   "whatsapp": {

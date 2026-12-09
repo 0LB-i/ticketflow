@@ -315,6 +315,23 @@ EN: dict[str, str] = {
     "A linha de um cliente leva o nome do cadastro.": (
         "A client row takes its name from the client record."
     ),
+    "Escolha o arquivo da planilha.": "Choose the spreadsheet file.",
+    "A planilha pode ter até 256 KB.": "The spreadsheet can have up to 256 KB.",
+    "Não foi possível ler a planilha. Envie um arquivo CSV.": (
+        "The spreadsheet could not be read. Send a CSV file."
+    ),
+    "A planilha precisa do cabeçalho e de pelo menos uma linha.": (
+        "The spreadsheet needs the header and at least one row."
+    ),
+    "A planilha pode ter até 1000 linhas.": "The spreadsheet can have up to 1000 rows.",
+    "A planilha pode ter até 100 colunas.": "The spreadsheet can have up to 100 columns.",
+    "Escolha ao menos uma coluna ou uma linha para importar.": (
+        "Choose at least one column or row to import."
+    ),
+    "O mesmo cliente foi escolhido em duas linhas.": "The same client was chosen for two rows.",
+    "Uma célula da planilha passa de 200 caracteres.": (
+        "A spreadsheet cell has more than 200 characters."
+    ),
     # Mensagens rápidas
     "Mensagem rápida não encontrada.": "Quick reply not found.",
     "O atalho pode ter até 30 letras, números, - ou _ (sem espaços).": (
