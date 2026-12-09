@@ -8,12 +8,9 @@
 {%- set SWATCHES = {"red": "bg-red-solid", "orange": "bg-orange-solid", "amber": "bg-amber-solid", "yellow": "bg-yellow-solid", "lime": "bg-lime-solid", "green": "bg-green-solid", "teal": "bg-teal-solid", "cyan": "bg-cyan-solid", "blue": "bg-blue-solid", "indigo": "bg-indigo-solid", "violet": "bg-violet-solid", "fuchsia": "bg-fuchsia-solid", "pink": "bg-pink-solid", "gray": "bg-gray-solid"} %}
 
 {#- A cor de um status: as classes (status_class) e, na cor livre (#rrggbb, já conferida pelo
-    service), o fundo no style (status_style), com o texto preto ou, na cor escura, branco (pelo
-    brilho: 0,299 R + 0,587 G + 0,114 B). #}
+    service), o fundo no style (status_style). O texto é sempre preto, qualquer que seja a cor. #}
 {% macro status_class(color) -%}
-{%- if color in STATUS_COLORS %}{{ STATUS_COLORS[color] }}
-{%- elif (color[1:3] | int(base=16)) * 299 + (color[3:5] | int(base=16)) * 587 + (color[5:7] | int(base=16)) * 114 >= 128000 %}text-on-solid
-{%- else %}text-on-solid-dark{% endif -%}
+{{ STATUS_COLORS[color] if color in STATUS_COLORS else "text-on-solid" }}
 {%- endmacro %}
 
 {% macro status_style(color) -%}
