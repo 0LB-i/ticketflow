@@ -113,13 +113,13 @@
 
   /* Status das implantações: as cores vivas das planilhas (as do Excel e do Google Planilhas)
      com o texto preto, iguais nos dois modos, como o dourado do entregue (de 5,3:1 no vermelho a
-     19,6:1 no amarelo; o verde é o do Excel, não o verde-escuro, que daria 3,8:1). */
+     19,6:1 no amarelo; o verde, o do OK, é o escuro que a equipe escolheu, com 3,8:1). */
   --tf-red-solid: #ff0000;
   --tf-orange-solid: #ff9900;
   --tf-amber-solid: #ffc000;
   --tf-yellow-solid: #ffff00;
   --tf-lime-solid: #92d050;
-  --tf-green-solid: #00b050;
+  --tf-green-solid: #007a02;
   --tf-teal-solid: #00c4a7;
   --tf-cyan-solid: #00e5ff;
   --tf-blue-solid: #4a86e8;

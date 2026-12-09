@@ -204,11 +204,12 @@
       <li data-id="{{ s.id }}" class="flex flex-col gap-1 bg-surface p-2">
         <div class="flex items-center gap-1">
           {{ drag_handle() }}
-          <form id="status-{{ s.id }}" method="post" action="{{ url }}/status/{{ s.id }}" class="flex min-w-0 flex-1 items-center gap-2">
+          {#- Sem botão de salvar: mudar a cor ou o nome (Enter ou sair da caixa) já grava
+              (data-salva-sozinho, implantacao.js), pelo HTMX da janela. #}
+          <form id="status-{{ s.id }}" data-salva-sozinho method="post" action="{{ url }}/status/{{ s.id }}" class="flex min-w-0 flex-1 items-center gap-2">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             {{ status_chip(s.name, s.color) }}
             <input type="text" name="nome" value="{{ s.name }}" required maxlength="40" autocomplete="off" aria-label="{{ t('implantacoes.nomeDoStatus') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
-            <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
           </form>
           {{ remove_button(url ~ "/status/" ~ s.id ~ "/remover", t("implantacoes.removerStatus"), t("implantacoes.confirmarRemoverStatus", nome=s.name)) }}
         </div>
