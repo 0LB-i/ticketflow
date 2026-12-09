@@ -1889,18 +1889,6 @@
       },
       "palavras": "dividir divisor vlsm sub-rede delegação ipv6 pd prefix delegation /56 /64 cliente"
     },
-    "pertence": {
-      "nome": "IP no bloco e sumarização",
-      "blocos": "Blocos",
-      "ips": "IPs (opcional)",
-      "ipsDica": "Para saber em qual bloco cada um está.",
-      "invalidos": "Ignorados (inválidos): {lista}",
-      "noBloco": "Está em",
-      "nenhum": "Em nenhum",
-      "sumarizacao": "Sumarização",
-      "sumarizacaoDica": "{antes} bloco(s) viram {depois} prefixo(s).",
-      "palavras": "contém bloco pertence sumarizar sumarização agregar juntar"
-    },
     "delegacao": {
       "tamanho": "Tamanho de cada delegação",
       "inicio": "A partir do nº",

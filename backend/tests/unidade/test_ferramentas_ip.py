@@ -103,17 +103,6 @@ def test_divisao_em_partes_iguais_e_por_hosts() -> None:
         ipcalc.vlsm("192.168.0.0/26", "60, 10")
 
 
-def test_ip_no_bloco_e_sumarizacao() -> None:
-    r = ipcalc.contains("177.10.0.0/24\n177.10.1.0/24\nlixo\n2804::/32", "177.10.1.77\n10.0.0.1\nx")
-    assert r.invalid == ["lixo"]
-    assert [(m.text, [str(b) for b in m.blocks]) for m in r.members] == [
-        ("177.10.1.77", ["177.10.1.0/24"]),
-        ("10.0.0.1", []),
-        ("x", []),
-    ]
-    assert [str(n) for n in r.summary] == ["177.10.0.0/23", "2804::/32"]
-
-
 def test_delegacao_ipv6() -> None:
     r = ipcalc.delegation("2804:abcd::/32", "56", "1", "3", "2804:abcd:0:1f00::1")
     assert r.count == 2**24

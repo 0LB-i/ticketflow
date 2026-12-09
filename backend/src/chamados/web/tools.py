@@ -54,7 +54,7 @@ GROUPS: list[tuple[str, list[str]]] = [
     ),
     (
         "ip",
-        ["calculadora", "tipoIp", "mascara", "subRedes", "pertence", "faixa", "reverso"],
+        ["calculadora", "tipoIp", "mascara", "subRedes", "faixa", "reverso"],
     ),
     ("campo", ["mac"]),
 ]
@@ -105,7 +105,6 @@ CALCULATORS: dict[str, tuple[str, Callable[[Params], Any]]] = {
             else ipcalc.split(p["rede"], p["prefixo"])
         ),
     ),
-    "pertence": ("blocos", lambda p: ipcalc.contains(p["blocos"], p["ips"])),
     "faixa": ("faixa", lambda p: ipcalc.expand(p["faixa"], hosts_only=p["todos"] != "1")),
     "reverso": ("ips", lambda p: ipcalc.reverse_names(p["ips"], p["zona4"], p["zona6"])),
     "mac": ("macs", lambda p: field.macs(p["macs"])),

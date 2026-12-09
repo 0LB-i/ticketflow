@@ -449,50 +449,6 @@ def vlsm(network_text: str, hosts_text: str) -> Split:
     return result
 
 
-# --- pertence ao bloco e sumarização -----------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Membership:
-    text: str
-    ip: IP | None
-    blocks: list[Network]
-
-
-@dataclass
-class Containment:
-    blocks: list[Network]
-    invalid: list[str]
-    members: list[Membership]
-    summary: list[Network]
-
-
-def contains(blocks_text: str, ips_text: str) -> Containment:
-    """Em quais blocos cada IP está, e os blocos juntados no menor número de prefixos."""
-    blocks: list[Network] = []
-    invalid: list[str] = []
-    for line in _lines(blocks_text):
-        try:
-            blocks.append(parse_network(line))
-        except ToolError:
-            invalid.append(line)
-    if not blocks and not invalid:
-        raise ToolError("vazio")
-    members = []
-    for line in _lines(ips_text):
-        try:
-            ip = parse_ip(line)
-        except ToolError:
-            members.append(Membership(line, None, []))
-        else:
-            members.append(Membership(line, ip, [b for b in blocks if ip in b]))
-    summary: list[Network] = []
-    for version in (4, 6):
-        same: Iterable[Any] = [b for b in blocks if b.version == version]
-        summary += list(ipaddress.collapse_addresses(same))
-    return Containment(blocks, invalid, members, summary)
-
-
 # --- delegação IPv6 ----------------------------------------------------------------------------
 
 

@@ -139,7 +139,6 @@ def test_calculadoras_de_ip(client: TestClient, db: Session) -> None:
         "tipoIp": ("ips=100.64.0.1", "CGNAT"),
         "mascara": ("mascara=255.255.255.224", 'aria-current="true"'),
         "subRedes": ("rede=10.0.0.0/24&prefixo=26", "10.0.0.192/26"),
-        "pertence": ("blocos=10.0.0.0/25%0A10.0.0.128/25&ips=10.0.0.200", "10.0.0.0/24"),
         "reverso": (
             "ips=177.10.20.30&zona4=16",
             '<td class="px-3 py-2 font-mono text-sm break-all select-all">30.20</td>',

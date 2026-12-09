@@ -1889,18 +1889,6 @@
       },
       "palavras": "split splitter vlsm subnet delegation ipv6 pd prefix delegation /56 /64 customer"
     },
-    "pertence": {
-      "nome": "IP in block and summarization",
-      "blocos": "Blocks",
-      "ips": "IPs (optional)",
-      "ipsDica": "To find which block each one is in.",
-      "invalidos": "Ignored (invalid): {lista}",
-      "noBloco": "In",
-      "nenhum": "In none",
-      "sumarizacao": "Summarization",
-      "sumarizacaoDica": "{antes} block(s) become {depois} prefix(es).",
-      "palavras": "contains block belongs summarize summarization aggregate merge"
-    },
     "delegacao": {
       "tamanho": "Size of each delegation",
       "inicio": "Starting at #",
