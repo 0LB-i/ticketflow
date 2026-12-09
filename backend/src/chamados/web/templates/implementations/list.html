@@ -4,7 +4,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, field, select_field with context %}
 {% from "_icons.html" import icon %}
-{% from "implementations/_macros.html" import add_button, color_choice, grid_cell, status_chip, move_buttons, panel_button, remove_button with context %}
+{% from "implementations/_macros.html" import add_button, color_choice, drag_handle, grid_cell, panel_button, remove_button, status_chip with context %}
 
 {% block title %}{{ lst.name }}{% endblock %}
 
@@ -31,6 +31,9 @@
   </div>
 </div>
 
+{#- A grade (ou o aviso da lista vazia); as janelas de colunas, status e linhas a trocam sem
+    recarregar a página (hx-select-oob). #}
+<div id="grade" class="flex min-h-0 flex-1 flex-col">
 {%- if grid.columns or grid.rows %}
 <div class="min-h-0 flex-1 overflow-auto p-4">
   {#- O + à direita do cabeçalho abre a janela das colunas; o + embaixo, a das linhas. #}
@@ -86,6 +89,7 @@
   </div>
 </div>
 {%- endif %}
+</div>
 
 {#- O menu do título da coluna ou da linha: o implantacao.js põe o texto e o endereço de remover
     daquele (e, na coluna, o nome para renomear) e o abre logo abaixo do título (popover: Esc ou
@@ -109,6 +113,7 @@
 </div>
 
 <div id="painel">
+  {%- set boost %}id="painel-conteudo" class="contents" hx-boost="true" hx-target="#painel-conteudo" hx-select="#painel-conteudo" hx-swap="outerHTML" hx-select-oob="#grade" hx-push-url="false"{% endset %}
   {%- if panel == "editar" %}
   {% call center_panel(t("implantacoes.editarLista"), url, "max-w-md") %}
   <form id="form-lista" method="post" action="{{ url }}" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -146,25 +151,32 @@
 
   {%- elif panel == "colunas" %}
   {% call center_panel(t("implantacoes.colunas"), url, "max-w-xl") %}
+  {#- A janela fica aberta: os formulários vão pelo HTMX (hx-boost), que troca só o conteúdo
+      dela e, fora da janela, a grade (#grade, hx-select-oob). #}
+  <div {{ boost }}>
   <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
     {%- if error %}
     {{ alert(error) }}
     {%- endif %}
     {%- if grid.columns %}
-    <ul class="divide-y divide-border rounded-md border border-border">
+    {#- A ordem muda arrastando a alça (implantacao.js), que envia o #ordem-colunas. #}
+    <ul data-ordenavel="ordem-colunas" data-ordem="{{ grid.columns | map(attribute='id') | join(',') }}" class="divide-y divide-border rounded-md border border-border">
       {%- for c in grid.columns %}
-      <li class="flex items-center gap-1 p-2">
+      <li data-id="{{ c.id }}" class="flex items-center gap-1 bg-surface p-2">
+        {{ drag_handle() }}
         <form method="post" action="{{ url }}/colunas/{{ c.id }}" class="flex min-w-0 flex-1 items-center gap-2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="text" name="nome" value="{{ c.name }}" required maxlength="60" autocomplete="off" aria-label="{{ t('implantacoes.nomeDaColuna') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
           {{ badge(t("implantacoes.tipos." ~ c.kind), "gray") }}
           <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
         </form>
-        {{ move_buttons(url ~ "/colunas/" ~ c.id ~ "/mover", loop.first, loop.last, "chevron-left", "chevron-right", t("implantacoes.paraEsquerda"), t("implantacoes.paraDireita")) }}
         {{ remove_button(url ~ "/colunas/" ~ c.id ~ "/remover", t("implantacoes.removerColuna"), t("implantacoes.confirmarRemoverColuna", nome=c.name)) }}
       </li>
       {%- endfor %}
     </ul>
+    <form id="ordem-colunas" method="post" action="{{ url }}/ordem/colunas" hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
     {%- endif %}
     <form method="post" action="{{ url }}/colunas" class="flex flex-col gap-3 rounded-md border border-border p-3">
       <h3 class="font-medium">{{ t("implantacoes.novaColuna") }}</h3>
@@ -178,33 +190,40 @@
   <div class="flex justify-end border-t border-border p-4">
     <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
   </div>
+  </div>
   {% endcall %}
 
   {%- elif panel == "status" %}
   {% call center_panel(t("implantacoes.status"), url, "max-w-xl") %}
+  {#- A janela fica aberta: os formulários vão pelo HTMX (hx-boost), que troca só o conteúdo
+      dela e, fora da janela, a grade (#grade, hx-select-oob). #}
+  <div {{ boost }}>
   <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
     {%- if error %}
     {{ alert(error) }}
     {%- endif %}
     <p class="text-sm text-muted">{{ t("implantacoes.statusDica") }}</p>
     {%- if grid.statuses %}
-    <ul class="divide-y divide-border rounded-md border border-border">
+    <ul data-ordenavel="ordem-status" data-ordem="{{ grid.statuses | map(attribute='id') | join(',') }}" class="divide-y divide-border rounded-md border border-border">
       {%- for s in grid.statuses %}
-      <li class="flex flex-col gap-1 p-2">
+      <li data-id="{{ s.id }}" class="flex flex-col gap-1 bg-surface p-2">
         <div class="flex items-center gap-1">
+          {{ drag_handle() }}
           <form id="status-{{ s.id }}" method="post" action="{{ url }}/status/{{ s.id }}" class="flex min-w-0 flex-1 items-center gap-2">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             {{ status_chip(s.name, s.color) }}
             <input type="text" name="nome" value="{{ s.name }}" required maxlength="40" autocomplete="off" aria-label="{{ t('implantacoes.nomeDoStatus') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
             <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
           </form>
-          {{ move_buttons(url ~ "/status/" ~ s.id ~ "/mover", loop.first, loop.last, "arrow-up", "arrow-down", t("implantacoes.paraCima"), t("implantacoes.paraBaixo")) }}
           {{ remove_button(url ~ "/status/" ~ s.id ~ "/remover", t("implantacoes.removerStatus"), t("implantacoes.confirmarRemoverStatus", nome=s.name)) }}
         </div>
-        {{ color_choice("status-" ~ s.id, s.color) }}
+        <div class="pl-7">{{ color_choice("status-" ~ s.id, s.color) }}</div>
       </li>
       {%- endfor %}
     </ul>
+    <form id="ordem-status" method="post" action="{{ url }}/ordem/status" hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    </form>
     {%- endif %}
     <form id="status-novo" method="post" action="{{ url }}/status" class="flex flex-col gap-3 rounded-md border border-border p-3">
       <h3 class="font-medium">{{ t("implantacoes.novoStatus") }}</h3>
@@ -220,10 +239,14 @@
   <div class="flex justify-end border-t border-border p-4">
     <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
   </div>
+  </div>
   {% endcall %}
 
   {%- elif panel == "linhas" %}
   {% call center_panel(t("implantacoes.linhas"), url, "max-w-xl") %}
+  {#- A janela fica aberta: os formulários vão pelo HTMX (hx-boost), que troca só o conteúdo
+      dela e, fora da janela, a grade (#grade, hx-select-oob). #}
+  <div {{ boost }}>
   <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
     {%- if error %}
     {{ alert(error) }}
@@ -276,6 +299,7 @@
   </div>
   <div class="flex justify-end border-t border-border p-4">
     <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
+  </div>
   </div>
   {% endcall %}
   {%- elif panel == "importar" %}

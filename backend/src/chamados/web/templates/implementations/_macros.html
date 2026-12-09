@@ -36,15 +36,9 @@
 </td>
 {%- endmacro %}
 
-{#- Os botões de mudar de lugar (← → nas colunas, ↑ ↓ nos status). #}
-{% macro move_buttons(action, first, last, before_icon, after_icon, before_label, after_label) -%}
-{%- for step, glyph, label, disabled in ((-1, before_icon, before_label, first), (1, after_icon, after_label, last)) %}
-<form method="post" action="{{ action }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="passo" value="{{ step }}">
-  <button type="submit"{% if disabled %} disabled{% endif %} class="{{ button_class('ghost', 'sm') }} px-2" title="{{ label }}" aria-label="{{ label }}">{{ icon(glyph, "size-4") }}</button>
-</form>
-{%- endfor %}
+{#- A alça de arrastar para mudar a ordem (as colunas e os status, implantacao.js). #}
+{% macro drag_handle() -%}
+<span data-alca-ordem title="{{ t('implantacoes.arrasteOrdem') }}" aria-hidden="true" class="inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-muted hover:bg-surface-raised hover:text-fg active:cursor-grabbing">{{ icon("grip-vertical", "size-4") }}</span>
 {%- endmacro %}
 
 {#- Remover pede a confirmação num segundo clique, como no editar do projeto. #}

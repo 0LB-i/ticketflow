@@ -7,6 +7,9 @@
 //   texto e dá o tamanho dela. Enter salva (sai da caixa, e o HTMX envia no change); Shift+Enter
 //   quebra a linha.
 // - Na janela de linhas, "Todos os clientes" marca e desmarca todos de uma vez.
+// - Ordem das colunas e dos status (nas janelas): a alça (data-alca-ordem) deixa a linha
+//   arrastável; ela anda na lista enquanto se arrasta e, ao soltar, o formulário da lista
+//   (data-ordenavel: o id dele) vai com os ids na ordem nova, pelo HTMX, sem fechar a janela.
 // - Clicar no título de uma coluna ou de uma linha (data-menu-titulo) abre o menu de remover
 //   (#menu-grade) logo abaixo dele, com o texto e o endereço daquele; o da coluna também traz o
 //   nome para renomear (Enter ou Salvar grava).
@@ -126,4 +129,64 @@ document.addEventListener('click', (e) => {
   } else {
     menu.querySelector('[data-menu-botao]').focus()
   }
+})
+
+let arrastando = null
+
+document.addEventListener('pointerdown', (e) => {
+  const alca = e.target.closest('[data-alca-ordem]')
+  if (alca) alca.closest('li').draggable = true
+})
+
+// Um clique na alça sem arrastar não deixa a linha arrastável (o texto dela continua selecionável).
+document.addEventListener('pointerup', () => {
+  if (arrastando) return
+  for (const item of document.querySelectorAll('[data-ordenavel] > li[draggable="true"]')) {
+    item.draggable = false
+  }
+})
+
+document.addEventListener('dragstart', (e) => {
+  const item = e.target.closest?.('[data-ordenavel] > li')
+  if (!item?.draggable) return
+  arrastando = item
+  e.dataTransfer.effectAllowed = 'move'
+  item.classList.add('opacity-50')
+})
+
+document.addEventListener('dragover', (e) => {
+  if (!arrastando) return
+  const lista = arrastando.parentElement
+  if (!lista.contains(e.target)) return
+  e.preventDefault()
+  const alvo = e.target.closest('li')
+  if (!alvo || alvo === arrastando || alvo.parentElement !== lista) return
+  const caixa = alvo.getBoundingClientRect()
+  const depois = e.clientY > caixa.top + caixa.height / 2
+  lista.insertBefore(arrastando, depois ? alvo.nextSibling : alvo)
+})
+
+document.addEventListener('drop', (e) => {
+  if (arrastando) e.preventDefault()
+})
+
+document.addEventListener('dragend', () => {
+  if (!arrastando) return
+  const item = arrastando
+  arrastando = null
+  item.draggable = false
+  item.classList.remove('opacity-50')
+  const lista = item.parentElement
+  const ids = [...lista.children].map((li) => li.dataset.id)
+  if (ids.join(',') === lista.dataset.ordem) return
+  const form = document.getElementById(lista.dataset.ordenavel)
+  for (const campo of form.querySelectorAll('input[name="ordem"]')) campo.remove()
+  for (const id of ids) {
+    const campo = document.createElement('input')
+    campo.type = 'hidden'
+    campo.name = 'ordem'
+    campo.value = id
+    form.append(campo)
+  }
+  form.requestSubmit()
 })

@@ -425,24 +425,17 @@ async def set_cell(
 Ordered = type[ImplementationColumn] | type[ImplementationStatus]
 
 
-async def _move(
-    db: AsyncSession, lst: ImplementationList, model: Ordered, item_id: int, step: int, missing: str
+async def reorder(
+    db: AsyncSession, lst: ImplementationList, model: Ordered, ids: Sequence[int]
 ) -> None:
-    """Troca o item de lugar com o vizinho (`step`: -1, o de antes; 1, o de depois) e renumera
-    as posições de todos."""
-    items: list[Any] = list(
-        await db.scalars(
-            select(model).where(model.list_id == lst.id).order_by(model.position, model.id)
-        )
-    )
-    index = next((i for i, item in enumerate(items) if item.id == item_id), None)
-    if index is None:
-        raise HTTPException(404, missing)
-    other = index + (1 if step > 0 else -1)
-    if 0 <= other < len(items):
-        items[index], items[other] = items[other], items[index]
-    for position, item in enumerate(items):
-        item.position = position
+    """A ordem nova das colunas ou dos status (arrastados na janela): `ids` são todos os da lista,
+    na ordem. Se a lista mudou nesse meio tempo (outra pessoa acrescentou ou apagou), recusa."""
+    items: list[Any] = list(await db.scalars(select(model).where(model.list_id == lst.id)))
+    if sorted(ids) != sorted(item.id for item in items):
+        raise HTTPException(422, "A lista mudou enquanto você arrastava. Tente de novo.")
+    by_id = {item.id: item for item in items}
+    for position, item_id in enumerate(ids):
+        by_id[item_id].position = position
     await touch(db, lst)
 
 
@@ -493,10 +486,6 @@ async def resize_column(
     await touch(db, lst)
 
 
-async def move_column(db: AsyncSession, lst: ImplementationList, column_id: int, step: int) -> None:
-    await _move(db, lst, ImplementationColumn, column_id, step, "Coluna não encontrada.")
-
-
 async def remove_column(db: AsyncSession, lst: ImplementationList, column_id: int) -> None:
     """Apaga a coluna e as células dela (pelo ON DELETE CASCADE)."""
     await db.delete(await _column(db, lst, column_id))
@@ -531,10 +520,6 @@ async def edit_status(
     status = await _status(db, lst, status_id)
     status.name, status.color = _status_values(name, color)
     await touch(db, lst)
-
-
-async def move_status(db: AsyncSession, lst: ImplementationList, status_id: int, step: int) -> None:
-    await _move(db, lst, ImplementationStatus, status_id, step, "Status não encontrado.")
 
 
 async def remove_status(db: AsyncSession, lst: ImplementationList, status_id: int) -> None:

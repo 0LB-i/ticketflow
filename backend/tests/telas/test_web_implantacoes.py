@@ -266,11 +266,19 @@ def test_colunas(client: TestClient, cenario: dict[str, Any], db: Session) -> No
         return re.findall(r'/colunas/\d+/remover"[^>]*>([^<]+)</button>', client.get(url).text)
 
     assert ordem() == ["Mikrotik", "Huawei"]
-    assert _post(client, f"{url}/colunas/{b}/mover", passo=-1).status_code == 303
+    # A ordem nova, arrastada na janela: todos os ids, na ordem.
+    r = _post(client, f"{url}/ordem/colunas", ordem=[b, a])
+    assert r.status_code == 303 and r.headers["location"] == f"{url}?colunas=1"
     assert ordem() == ["Huawei", "Mikrotik"]
-    # Mover a primeira para trás não muda nada.
-    _post(client, f"{url}/colunas/{b}/mover", passo=-1)
+    # Faltando uma (a lista mudou nesse meio tempo), recusa e não muda nada.
+    r = _post(client, f"{url}/ordem/colunas", ordem=[a])
+    assert r.status_code == 422
+    assert "A lista mudou enquanto você arrastava. Tente de novo." in r.text
     assert ordem() == ["Huawei", "Mikrotik"]
+    # A janela leva a alça e a ordem atual.
+    html = client.get(f"{url}?colunas=1").text
+    assert f'data-ordenavel="ordem-colunas" data-ordem="{b},{a}"' in html
+    assert "data-alca-ordem" in html and "/mover" not in html
 
     _post(client, f"{url}/colunas/{a}", nome="  MikroTik ")
     assert ordem() == ["Huawei", "MikroTik"]
@@ -304,7 +312,8 @@ def test_status_novo_editado_e_removido(
     assert status and (status.name, status.color) == ("Aguardando", "pink")
 
     # O último sobe um lugar.
-    _post(client, f"{url}/status/{novo}/mover", passo=-1)
+    ids = db.scalars(select(ImplementationStatus.id).order_by(ImplementationStatus.position)).all()
+    _post(client, f"{url}/ordem/status", ordem=[*ids[:-2], ids[-1], ids[-2]])
     db.expire_all()
     nomes = db.scalars(
         select(ImplementationStatus.name).order_by(ImplementationStatus.position)
@@ -607,3 +616,22 @@ def test_remover_pelo_titulo_volta_a_grade(
     # A que já não existe volta à grade com o aviso.
     r = _post(client, f"{url}/linhas/{linha}/remover", volta="grade")
     assert r.status_code == 303 and r.headers["location"] == url
+
+
+def test_janela_pelo_htmx_continua_aberta(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    _coluna(client, db, url, "Mikrotik")
+    html = client.get(f"{url}?colunas=1").text
+    # A janela vai pelo HTMX (troca o conteúdo dela e a grade, fora dela).
+    assert 'id="painel-conteudo" class="contents" hx-boost="true"' in html
+    assert 'hx-select-oob="#grade"' in html and '<div id="grade" ' in html
+    # O erro, pelo HTMX, vem com 200, para a janela mostrá-lo.
+    r = client.post(
+        f"{url}/colunas",
+        data={"csrf_token": token_csrf(client), "nome": "", "tipo": "status"},
+        headers={"HX-Request": "true"},
+    )
+    assert r.status_code == 200
+    assert "Informe o nome da coluna." in r.text

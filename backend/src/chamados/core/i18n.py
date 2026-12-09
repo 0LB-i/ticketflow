@@ -307,6 +307,9 @@ EN: dict[str, str] = {
     ),
     "Tipo de coluna inválido.": "Invalid column type.",
     "Largura inválida.": "Invalid width.",
+    "A lista mudou enquanto você arrastava. Tente de novo.": (
+        "The list changed while you were dragging. Try again."
+    ),
     "O nome do status pode ter até 40 caracteres.": "The status name can have up to 40 characters.",
     "Cliente inválido.": "Invalid client.",
     "Informe o nome da linha.": "Enter the row name.",

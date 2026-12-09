@@ -22,7 +22,12 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 
 from chamados.db.session import DB
 from chamados.modules.implementations import importing, service
-from chamados.modules.implementations.models import COLORS, ImplementationList
+from chamados.modules.implementations.models import (
+    COLORS,
+    ImplementationColumn,
+    ImplementationList,
+    ImplementationStatus,
+)
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 
 router = APIRouter()
@@ -251,8 +256,10 @@ async def _panel_change(
             response = RedirectResponse(_url(lst), status_code=303)
             page.flash(response, ("error", page.api_message(exc)))
             return response
+        # Pelo HTMX (a janela aberta), o erro vem com 200, para ele trocar a janela e mostrá-lo.
+        status = 200 if page.request.headers.get("HX-Request") else exc.status_code
         return await _grid_page(
-            page, db, lst, panel=panel, error=page.api_message(exc), status_code=exc.status_code
+            page, db, lst, panel=panel, error=page.api_message(exc), status_code=status
         )
     return RedirectResponse(_url(lst, panel), status_code=303)
 
@@ -320,22 +327,41 @@ async def resize_column(
     return Response(status_code=204)
 
 
-@router.post(URL + "/{list_id}/colunas/{column_id}/mover")
-async def move_column(
+@router.post(URL + "/{list_id}/ordem/colunas")
+async def reorder_columns(
     list_id: str,
-    column_id: int,
     page: LoggedPageDep,
     db: DB,
-    passo: FormInt,
     csrf_token: FormField = "",
+    ordem: Annotated[list[int] | None, Form()] = None,
 ) -> Response:
+    """A ordem nova das colunas, arrastadas na janela (implantacao.js)."""
     return await _panel_change(
         page,
         db,
         list_id,
         csrf_token,
         "colunas",
-        lambda lst: service.move_column(db, lst, column_id, passo),
+        lambda lst: service.reorder(db, lst, ImplementationColumn, ordem or []),
+    )
+
+
+@router.post(URL + "/{list_id}/ordem/status")
+async def reorder_statuses(
+    list_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: FormField = "",
+    ordem: Annotated[list[int] | None, Form()] = None,
+) -> Response:
+    """A ordem nova dos status, arrastados na janela (implantacao.js)."""
+    return await _panel_change(
+        page,
+        db,
+        list_id,
+        csrf_token,
+        "status",
+        lambda lst: service.reorder(db, lst, ImplementationStatus, ordem or []),
     )
 
 
@@ -395,25 +421,6 @@ async def edit_status(
         csrf_token,
         "status",
         lambda lst: service.edit_status(db, lst, status_id, nome, cor),
-    )
-
-
-@router.post(URL + "/{list_id}/status/{status_id}/mover")
-async def move_status(
-    list_id: str,
-    status_id: int,
-    page: LoggedPageDep,
-    db: DB,
-    passo: FormInt,
-    csrf_token: FormField = "",
-) -> Response:
-    return await _panel_change(
-        page,
-        db,
-        list_id,
-        csrf_token,
-        "status",
-        lambda lst: service.move_status(db, lst, status_id, passo),
     )
 
 
