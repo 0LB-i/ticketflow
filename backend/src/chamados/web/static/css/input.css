@@ -110,6 +110,24 @@
   --tf-fuchsia-bg: #fdf4ff;
   --tf-pink-fg: #be185d;
   --tf-pink-bg: #fdf2f8;
+
+  /* Status das implantações: o fundo forte (o tom 400 de cada cor) com o texto preto, igual
+     nos dois modos (de 6:1 a 13:1, como o dourado do entregue). */
+  --tf-red-solid: #f87171;
+  --tf-orange-solid: #fb923c;
+  --tf-amber-solid: #fbbf24;
+  --tf-yellow-solid: #facc15;
+  --tf-lime-solid: #a3e635;
+  --tf-green-solid: #4ade80;
+  --tf-teal-solid: #2dd4bf;
+  --tf-cyan-solid: #22d3ee;
+  --tf-blue-solid: #60a5fa;
+  --tf-indigo-solid: #818cf8;
+  --tf-violet-solid: #a78bfa;
+  --tf-fuchsia-solid: #e879f9;
+  --tf-pink-solid: #f472b6;
+  --tf-gray-solid: #a3a3a3;
+  --tf-on-solid: #0a0a0a;
 }
 
 /* Na impressão, sempre o tema claro. */
@@ -219,6 +237,21 @@
   --color-fuchsia-bg: var(--tf-fuchsia-bg);
   --color-pink-fg: var(--tf-pink-fg);
   --color-pink-bg: var(--tf-pink-bg);
+  --color-red-solid: var(--tf-red-solid);
+  --color-orange-solid: var(--tf-orange-solid);
+  --color-amber-solid: var(--tf-amber-solid);
+  --color-yellow-solid: var(--tf-yellow-solid);
+  --color-lime-solid: var(--tf-lime-solid);
+  --color-green-solid: var(--tf-green-solid);
+  --color-teal-solid: var(--tf-teal-solid);
+  --color-cyan-solid: var(--tf-cyan-solid);
+  --color-blue-solid: var(--tf-blue-solid);
+  --color-indigo-solid: var(--tf-indigo-solid);
+  --color-violet-solid: var(--tf-violet-solid);
+  --color-fuchsia-solid: var(--tf-fuchsia-solid);
+  --color-pink-solid: var(--tf-pink-solid);
+  --color-gray-solid: var(--tf-gray-solid);
+  --color-on-solid: var(--tf-on-solid);
   --color-conversa: var(--tf-conversa);
   --color-balao-enviado: var(--tf-balao, var(--tf-balao-enviado));
 }

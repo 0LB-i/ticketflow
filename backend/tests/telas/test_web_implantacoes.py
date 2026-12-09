@@ -209,7 +209,7 @@ def test_celulas_de_status_e_de_texto(
     r = _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor=ok)
     assert r.status_code == 200
     # A célula volta redesenhada, com a cor do status e quem mudou.
-    assert f'<option value="{ok}" selected class="bg-green-bg text-green-fg ' in r.text
+    assert f'<option value="{ok}" selected class="bg-green-solid text-on-solid ' in r.text
     assert 'title="Alterado por Ana em ' in r.text
     r = _post(client, f"{url}/celula", linha=linha, coluna=ip, valor="  172.16.10.14 ")
     assert ">172.16.10.14</textarea>" in r.text
@@ -294,7 +294,7 @@ def test_status_novo_editado_e_removido(
     assert r.headers["location"] == f"{url}?status=1"
     novo = _status(db, "Aguardando o cliente")
     html = client.get(url).text
-    assert f'<option value="{novo}" class="bg-violet-bg text-violet-fg ' in html
+    assert f'<option value="{novo}" class="bg-violet-solid text-on-solid ' in html
 
     r = _post(client, f"{url}/status/{novo}", nome="Aguardando", cor="roxo")
     assert r.status_code == 422 and "Cor inválida." in r.text

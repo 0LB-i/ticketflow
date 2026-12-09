@@ -4,7 +4,7 @@
 {% extends "app.html" %}
 {% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, field, select_field with context %}
 {% from "_icons.html" import icon %}
-{% from "implementations/_macros.html" import add_button, color_choice, grid_cell, move_buttons, panel_button, remove_button with context %}
+{% from "implementations/_macros.html" import add_button, color_choice, grid_cell, status_chip, move_buttons, panel_button, remove_button with context %}
 
 {% block title %}{{ lst.name }}{% endblock %}
 
@@ -36,16 +36,16 @@
   {#- O + à direita do cabeçalho abre a janela das colunas; o + embaixo, a das linhas. #}
   <div class="flex w-max items-start gap-2">
   <div class="flex flex-col items-start gap-2">
-  <table data-grade data-url="{{ url }}" data-erro="{{ t('implantacoes.erroSalvar') }}" hx-vals='{{ {"csrf_token": csrf_token} | tojson }}' class="border-separate border-spacing-0 rounded-md border-t border-l border-border bg-surface shadow-md">
+  <table data-grade data-url="{{ url }}" data-erro="{{ t('implantacoes.erroSalvar') }}" hx-vals='{{ {"csrf_token": csrf_token} | tojson }}' class="border-separate border-spacing-0 rounded-md border-t border-l border-border bg-surface text-xs shadow-md">
     <thead>
       <tr>
-        <th scope="col" class="sticky top-0 left-0 z-30 border-r border-b border-border bg-surface-raised px-3 py-2 text-left font-semibold">
+        <th scope="col" class="sticky top-0 left-0 z-30 border-r border-b border-border bg-surface-raised px-2 py-1.5 text-left font-semibold">
           {{- t("implantacoes.clientes") -}}
         </th>
         {%- for c in grid.columns %}
         {#- A borda direita (data-redimensiona) muda a largura arrastando, como no Excel
             (implantacao.js); o duplo clique volta a acompanhar o conteúdo. #}
-        <th scope="col" id="coluna-{{ c.id }}" data-coluna="{{ c.id }}"{% if c.width %} data-fixa style="width: {{ c.width }}px; min-width: {{ c.width }}px"{% endif %} class="sticky top-0 z-20 border-r border-b border-border bg-surface-raised px-3 py-2 text-center font-semibold whitespace-nowrap data-fixa:whitespace-normal data-fixa:wrap-anywhere">
+        <th scope="col" id="coluna-{{ c.id }}" data-coluna="{{ c.id }}"{% if c.width %} data-fixa style="width: {{ c.width }}px; min-width: {{ c.width }}px"{% endif %} class="sticky top-0 z-20 border-r border-b border-border bg-surface-raised px-2 py-1.5 text-center font-semibold whitespace-nowrap data-fixa:whitespace-normal data-fixa:wrap-anywhere">
           {#- Clicar no nome abre o menu de remover (#menu-grade, implantacao.js). #}
           <button type="button" data-menu-titulo data-acao="{{ url }}/colunas/{{ c.id }}/remover" data-confirma="{{ t('implantacoes.confirmarRemoverColuna', nome=c.name) }}" data-botao="{{ t('implantacoes.removerColuna') }}" aria-haspopup="dialog" title="{{ t('implantacoes.cliqueParaRemover') }}" class="cursor-pointer rounded hover:text-primary hover:underline">{{ c.name }}</button>
           <span data-redimensiona title="{{ t('implantacoes.arrasteLargura') }}" aria-hidden="true" class="absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/50"></span>
@@ -56,9 +56,9 @@
     <tbody>
       {%- for r in grid.rows %}
       <tr>
-        <th scope="row" id="linha-{{ r.id }}" title="{{ r.full_label }}" class="sticky left-0 z-10 border-r border-b border-border bg-surface px-3 py-1.5 text-left font-medium whitespace-nowrap">
+        <th scope="row" id="linha-{{ r.id }}" title="{{ r.full_label }}" class="sticky left-0 z-10 border-r border-b border-border bg-surface px-2 py-1 text-left font-medium whitespace-nowrap">
           <button type="button" data-menu-titulo data-acao="{{ url }}/linhas/{{ r.id }}/remover" data-confirma="{{ t('implantacoes.confirmarRemoverLinha', nome=r.label) }}" data-botao="{{ t('implantacoes.removerLinha') }}" aria-haspopup="dialog" title="{{ t('implantacoes.cliqueParaRemover') }}" class="cursor-pointer rounded hover:text-primary hover:underline">{{ r.label }}</button>
-          {%- if r.inactive %} <span class="text-sm font-normal text-muted">({{ t("comum.inativo") }})</span>{% endif -%}
+          {%- if r.inactive %} <span class="font-normal text-muted">({{ t("comum.inativo") }})</span>{% endif -%}
         </th>
         {%- for c in grid.columns %}
         {{ grid_cell(url, r.id, c, grid.cells.get((r.id, c.id)), grid.statuses) }}
@@ -187,7 +187,7 @@
         <div class="flex items-center gap-1">
           <form id="status-{{ s.id }}" method="post" action="{{ url }}/status/{{ s.id }}" class="flex min-w-0 flex-1 items-center gap-2">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            {{ badge(s.name, s.color) }}
+            {{ status_chip(s.name, s.color) }}
             <input type="text" name="nome" value="{{ s.name }}" required maxlength="40" autocomplete="off" aria-label="{{ t('implantacoes.nomeDoStatus') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
             <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
           </form>

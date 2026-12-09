@@ -2,10 +2,10 @@
 {% from "_icons.html" import icon %}
 {% from "_ui.html" import button_class %}
 
-{#- As cores dos status (implementation_statuses.color), as mesmas do badge(): o fundo da célula e
-    a bolinha de escolher. #}
-{%- set STATUS_COLORS = {"red": "bg-red-bg text-red-fg", "orange": "bg-orange-bg text-orange-fg", "amber": "bg-amber-bg text-amber-fg", "yellow": "bg-yellow-bg text-yellow-fg", "lime": "bg-lime-bg text-lime-fg", "green": "bg-green-bg text-green-fg", "teal": "bg-teal-bg text-teal-fg", "cyan": "bg-cyan-bg text-cyan-fg", "blue": "bg-blue-bg text-blue-fg", "indigo": "bg-indigo-bg text-indigo-fg", "violet": "bg-violet-bg text-violet-fg", "fuchsia": "bg-fuchsia-bg text-fuchsia-fg", "pink": "bg-pink-bg text-pink-fg", "gray": "bg-gray-bg text-gray-fg"} %}
-{%- set SWATCHES = {"red": "bg-red-fg", "orange": "bg-orange-fg", "amber": "bg-amber-fg", "yellow": "bg-yellow-fg", "lime": "bg-lime-fg", "green": "bg-green-fg", "teal": "bg-teal-fg", "cyan": "bg-cyan-fg", "blue": "bg-blue-fg", "indigo": "bg-indigo-fg", "violet": "bg-violet-fg", "fuchsia": "bg-fuchsia-fg", "pink": "bg-pink-fg", "gray": "bg-gray-fg"} %}
+{#- As cores dos status (implementation_statuses.color): o fundo forte com o texto preto (os
+    tokens *-solid e on-solid, input.css), na célula, na lista e na bolinha de escolher. #}
+{%- set STATUS_COLORS = {"red": "bg-red-solid text-on-solid", "orange": "bg-orange-solid text-on-solid", "amber": "bg-amber-solid text-on-solid", "yellow": "bg-yellow-solid text-on-solid", "lime": "bg-lime-solid text-on-solid", "green": "bg-green-solid text-on-solid", "teal": "bg-teal-solid text-on-solid", "cyan": "bg-cyan-solid text-on-solid", "blue": "bg-blue-solid text-on-solid", "indigo": "bg-indigo-solid text-on-solid", "violet": "bg-violet-solid text-on-solid", "fuchsia": "bg-fuchsia-solid text-on-solid", "pink": "bg-pink-solid text-on-solid", "gray": "bg-gray-solid text-on-solid"} %}
+{%- set SWATCHES = {"red": "bg-red-solid", "orange": "bg-orange-solid", "amber": "bg-amber-solid", "yellow": "bg-yellow-solid", "lime": "bg-lime-solid", "green": "bg-green-solid", "teal": "bg-teal-solid", "cyan": "bg-cyan-solid", "blue": "bg-blue-solid", "indigo": "bg-indigo-solid", "violet": "bg-violet-solid", "fuchsia": "bg-fuchsia-solid", "pink": "bg-pink-solid", "gray": "bg-gray-solid"} %}
 
 {#- Uma célula da grade. A de status é uma lista de escolha com a cor do status (a lista
     arredondada do sistema, input.css, sem a seta, para não repetir em cada célula); a de texto, um
@@ -15,10 +15,10 @@
     arrastada), a célula leva data-fixa: o conteúdo quebra na largura em vez de esticá-la. #}
 {% macro grid_cell(url, row_id, column, cell, statuses) -%}
 {%- set current = (statuses | selectattr("id", "equalto", cell.status_id) | first) if cell and cell.status_id else none %}
-<td data-coluna="{{ column.id }}"{% if column.width %} data-fixa{% endif %} class="h-9 border-r border-b border-border p-0"{% if cell %} title="{{ t('implantacoes.alteradoPor', nome=cell.updated_by, quando=datetime(cell.updated_at)) }}"{% endif %}>
+<td data-coluna="{{ column.id }}"{% if column.width %} data-fixa{% endif %} class="h-7 border-r border-b border-border p-0"{% if cell %} title="{{ t('implantacoes.alteradoPor', nome=cell.updated_by, quando=datetime(cell.updated_at)) }}"{% endif %}>
   {%- set attrs %}name="valor" aria-labelledby="linha-{{ row_id }} coluna-{{ column.id }}" hx-post="{{ url }}/celula" hx-vals='{"linha": {{ row_id }}, "coluna": {{ column.id }}}' hx-target="closest td" hx-swap="outerHTML"{% endset %}
   {%- if column.kind == "status" %}
-  <select {{ attrs }} class="h-full min-h-9 w-full min-w-28 cursor-pointer justify-center in-data-fixa:min-w-0 px-3 text-center [&::picker-icon]:hidden font-medium outline-none hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus {{ STATUS_COLORS[current.color] if current else 'bg-surface text-muted hover:bg-surface-raised' }}">
+  <select {{ attrs }} class="h-full min-h-7 w-full min-w-20 cursor-pointer justify-center in-data-fixa:min-w-0 px-2 text-center [&::picker-icon]:hidden font-medium outline-none hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus {{ STATUS_COLORS[current.color] if current else 'bg-surface text-muted hover:bg-surface-raised' }}">
     <option value="" class="bg-surface text-muted">–</option>
     {%- for s in statuses %}
     <option value="{{ s.id }}"{% if current and s.id == current.id %} selected{% endif %} class="{{ STATUS_COLORS[s.color] }} my-0.5 hover:brightness-95">{{ s.name }}</option>
@@ -28,9 +28,9 @@
   {#- O texto cresce com o que se escreve: o <span data-medida> por trás repete o texto (o
       implantacao.js o atualiza) e dá a largura da célula, até max-w-80, e a altura, quebrando as
       linhas. A caixa ocupa o mesmo lugar, por cima. #}
-  <div class="grid h-full max-w-80 min-w-32 in-data-fixa:max-w-none in-data-fixa:min-w-0">
-    <span data-medida aria-hidden="true" class="invisible col-start-1 row-start-1 px-3 py-1.5 text-center break-words whitespace-pre-wrap in-data-fixa:wrap-anywhere">{{ cell.value if cell else '' }} </span>
-    <textarea {{ attrs }} rows="1" maxlength="200" autocomplete="off" data-celula-texto class="col-start-1 row-start-1 min-h-0 resize-none overflow-hidden bg-transparent px-3 py-1.5 text-center break-words text-fg in-data-fixa:wrap-anywhere outline-none hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">{{ cell.value if cell else '' }}</textarea>
+  <div class="grid h-full max-w-80 min-w-24 in-data-fixa:max-w-none in-data-fixa:min-w-0">
+    <span data-medida aria-hidden="true" class="invisible col-start-1 row-start-1 px-2 py-1 text-center break-words whitespace-pre-wrap in-data-fixa:wrap-anywhere">{{ cell.value if cell else '' }} </span>
+    <textarea {{ attrs }} rows="1" maxlength="200" autocomplete="off" data-celula-texto class="col-start-1 row-start-1 min-h-0 resize-none overflow-hidden bg-transparent px-2 py-1 text-center break-words text-fg in-data-fixa:wrap-anywhere outline-none hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">{{ cell.value if cell else '' }}</textarea>
   </div>
   {%- endif %}
 </td>
@@ -61,7 +61,7 @@
 
 {#- O + ao lado da grade: abre a janela das colunas ou a das linhas. #}
 {% macro add_button(url, name, label) -%}
-<a href="{{ url }}?{{ name }}=1" hx-get="{{ url }}?{{ name }}=1" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" title="{{ label }}" aria-label="{{ label }}" class="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-border-input text-muted transition-colors hover:border-primary hover:bg-surface-raised hover:text-primary">{{ icon("plus", "size-4") }}</a>
+<a href="{{ url }}?{{ name }}=1" hx-get="{{ url }}?{{ name }}=1" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" title="{{ label }}" aria-label="{{ label }}" class="inline-flex size-7 shrink-0 items-center justify-center rounded-md border border-dashed border-border-input text-muted transition-colors hover:border-primary hover:bg-surface-raised hover:text-primary">{{ icon("plus", "size-4") }}</a>
 {%- endmacro %}
 
 {#- Os botões da barra da grade que abrem as janelas (editar, colunas, status e linhas). #}
@@ -80,4 +80,9 @@
   </label>
   {%- endfor %}
 </span>
+{%- endmacro %}
+
+{#- O nome do status na cor dele (a janela de status), como fica na célula. #}
+{% macro status_chip(name, color) -%}
+<span class="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium {{ STATUS_COLORS[color] }}">{{ name }}</span>
 {%- endmacro %}
