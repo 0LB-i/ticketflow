@@ -8,7 +8,8 @@
 //   quebra a linha.
 // - Na janela de linhas, "Todos os clientes" marca e desmarca todos de uma vez.
 // - Clicar no título de uma coluna ou de uma linha (data-menu-titulo) abre o menu de remover
-//   (#menu-grade) logo abaixo dele, com o texto e o endereço daquele.
+//   (#menu-grade) logo abaixo dele, com o texto e o endereço daquele; o da coluna também traz o
+//   nome para renomear (Enter ou Salvar grava).
 // - Largura da coluna, como no Excel: arrastar a borda direita do cabeçalho (data-redimensiona)
 //   muda a largura na hora e, ao soltar, a grava (/colunas/<id>/largura); o duplo clique na borda
 //   volta a coluna a acompanhar o conteúdo. A coluna com largura leva data-fixa no cabeçalho e nas
@@ -104,7 +105,13 @@ document.addEventListener('click', (e) => {
   const titulo = e.target.closest('[data-menu-titulo]')
   if (!titulo) return
   const menu = document.getElementById('menu-grade')
-  menu.querySelector('form').action = titulo.dataset.acao
+  const renomear = menu.querySelector('[data-menu-renomear]')
+  renomear.hidden = !titulo.dataset.renomear
+  if (titulo.dataset.renomear) {
+    renomear.action = titulo.dataset.renomear
+    renomear.elements.nome.value = titulo.dataset.nome
+  }
+  menu.querySelector('[data-menu-remover]').action = titulo.dataset.acao
   menu.querySelector('[data-menu-texto]').textContent = titulo.dataset.confirma
   menu.querySelector('[data-menu-botao]').textContent = titulo.dataset.botao
   menu.showPopover()
@@ -113,5 +120,10 @@ document.addEventListener('click', (e) => {
   const esquerda = Math.min(caixa.left, window.innerWidth - menu.offsetWidth - 8)
   menu.style.left = `${Math.max(8, esquerda)}px`
   menu.style.top = `${caixa.bottom + 4}px`
-  menu.querySelector('[data-menu-botao]').focus()
+  if (titulo.dataset.renomear) {
+    renomear.elements.nome.focus()
+    renomear.elements.nome.select()
+  } else {
+    menu.querySelector('[data-menu-botao]').focus()
+  }
 })

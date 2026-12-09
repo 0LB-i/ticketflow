@@ -588,6 +588,14 @@ def test_remover_pelo_titulo_volta_a_grade(
     assert f'data-acao="{url}/colunas/{coluna}/remover"' in html
     assert f'data-acao="{url}/linhas/{linha}/remover"' in html
     assert 'id="menu-grade" popover' in html
+    # A coluna também se renomeia pelo menu, de volta à grade.
+    assert f'data-renomear="{url}/colunas/{coluna}" data-nome="Mikrotik"' in html
+    r = _post(client, f"{url}/colunas/{coluna}", nome=" MikroTik ", volta="grade")
+    assert r.headers["location"] == url
+    db.expire_all()
+    assert db.get(ImplementationColumn, coluna).name == "MikroTik"  # type: ignore[union-attr]
+    r = _post(client, f"{url}/colunas/{coluna}", nome="", volta="grade")
+    assert r.status_code == 303 and r.headers["location"] == url
 
     r = _post(client, f"{url}/colunas/{coluna}/remover", volta="grade")
     assert r.headers["location"] == url

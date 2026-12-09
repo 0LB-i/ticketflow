@@ -284,13 +284,15 @@ async def rename_column(
     db: DB,
     csrf_token: FormField = "",
     nome: FormField = "",
+    volta: FormField = "",
 ) -> Response:
+    """Da janela das colunas ou do menu do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,
         list_id,
         csrf_token,
-        "colunas",
+        None if volta == "grade" else "colunas",
         lambda lst: service.rename_column(db, lst, column_id, nome),
     )
 
