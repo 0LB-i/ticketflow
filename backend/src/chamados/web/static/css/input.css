@@ -111,23 +111,24 @@
   --tf-pink-fg: #be185d;
   --tf-pink-bg: #fdf2f8;
 
-  /* Status das implantações: o fundo forte (o tom 400 de cada cor) com o texto preto, igual
-     nos dois modos (de 6:1 a 13:1, como o dourado do entregue). */
-  --tf-red-solid: #f87171;
-  --tf-orange-solid: #fb923c;
-  --tf-amber-solid: #fbbf24;
-  --tf-yellow-solid: #facc15;
-  --tf-lime-solid: #a3e635;
-  --tf-green-solid: #4ade80;
-  --tf-teal-solid: #2dd4bf;
-  --tf-cyan-solid: #22d3ee;
-  --tf-blue-solid: #60a5fa;
-  --tf-indigo-solid: #818cf8;
-  --tf-violet-solid: #a78bfa;
-  --tf-fuchsia-solid: #e879f9;
-  --tf-pink-solid: #f472b6;
-  --tf-gray-solid: #a3a3a3;
-  --tf-on-solid: #0a0a0a;
+  /* Status das implantações: as cores vivas das planilhas (as do Excel e do Google Planilhas)
+     com o texto preto, iguais nos dois modos, como o dourado do entregue (de 5,3:1 no vermelho a
+     19,6:1 no amarelo; o verde é o do Excel, não o verde-escuro, que daria 3,8:1). */
+  --tf-red-solid: #ff0000;
+  --tf-orange-solid: #ff9900;
+  --tf-amber-solid: #ffc000;
+  --tf-yellow-solid: #ffff00;
+  --tf-lime-solid: #92d050;
+  --tf-green-solid: #00b050;
+  --tf-teal-solid: #00c4a7;
+  --tf-cyan-solid: #00e5ff;
+  --tf-blue-solid: #4a86e8;
+  --tf-indigo-solid: #7b7bff;
+  --tf-violet-solid: #a06bff;
+  --tf-fuchsia-solid: #ff00ff;
+  --tf-pink-solid: #ff5fb4;
+  --tf-gray-solid: #b7b7b7;
+  --tf-on-solid: #000000;
 }
 
 /* Na impressão, sempre o tema claro. */
