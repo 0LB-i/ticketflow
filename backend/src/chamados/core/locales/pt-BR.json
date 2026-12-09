@@ -1280,6 +1280,7 @@
     "cliente": "Cliente",
     "nomeDaLinha": "Nome da linha",
     "removerLinha": "Remover linha",
+    "cliqueParaRemover": "Clique para remover",
     "confirmarRemoverLinha": "Remover a linha \"{nome}\" e o que está nela?",
     "statusPadrao": {
       "pendente": "Pendente",

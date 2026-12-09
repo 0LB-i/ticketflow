@@ -46,7 +46,8 @@
         {#- A borda direita (data-redimensiona) muda a largura arrastando, como no Excel
             (implantacao.js); o duplo clique volta a acompanhar o conteúdo. #}
         <th scope="col" id="coluna-{{ c.id }}" data-coluna="{{ c.id }}"{% if c.width %} data-fixa style="width: {{ c.width }}px; min-width: {{ c.width }}px"{% endif %} class="sticky top-0 z-20 border-r border-b border-border bg-surface-raised px-3 py-2 text-center font-semibold whitespace-nowrap data-fixa:whitespace-normal data-fixa:wrap-anywhere">
-          {{- c.name -}}
+          {#- Clicar no nome abre o menu de remover (#menu-grade, implantacao.js). #}
+          <button type="button" data-menu-titulo data-acao="{{ url }}/colunas/{{ c.id }}/remover" data-confirma="{{ t('implantacoes.confirmarRemoverColuna', nome=c.name) }}" data-botao="{{ t('implantacoes.removerColuna') }}" aria-haspopup="dialog" title="{{ t('implantacoes.cliqueParaRemover') }}" class="cursor-pointer rounded hover:text-primary hover:underline">{{ c.name }}</button>
           <span data-redimensiona title="{{ t('implantacoes.arrasteLargura') }}" aria-hidden="true" class="absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/50"></span>
         </th>
         {%- endfor %}
@@ -56,7 +57,8 @@
       {%- for r in grid.rows %}
       <tr>
         <th scope="row" id="linha-{{ r.id }}" title="{{ r.full_label }}" class="sticky left-0 z-10 border-r border-b border-border bg-surface px-3 py-1.5 text-left font-medium whitespace-nowrap">
-          {{- r.label }}{% if r.inactive %} <span class="text-sm font-normal text-muted">({{ t("comum.inativo") }})</span>{% endif -%}
+          <button type="button" data-menu-titulo data-acao="{{ url }}/linhas/{{ r.id }}/remover" data-confirma="{{ t('implantacoes.confirmarRemoverLinha', nome=r.label) }}" data-botao="{{ t('implantacoes.removerLinha') }}" aria-haspopup="dialog" title="{{ t('implantacoes.cliqueParaRemover') }}" class="cursor-pointer rounded hover:text-primary hover:underline">{{ r.label }}</button>
+          {%- if r.inactive %} <span class="text-sm font-normal text-muted">({{ t("comum.inativo") }})</span>{% endif -%}
         </th>
         {%- for c in grid.columns %}
         {{ grid_cell(url, r.id, c, grid.cells.get((r.id, c.id)), grid.statuses) }}
@@ -84,6 +86,20 @@
   </div>
 </div>
 {%- endif %}
+
+{#- O menu do título da coluna ou da linha: o implantacao.js põe o texto e o endereço de remover
+    daquele e o abre logo abaixo do título (popover: Esc ou um clique fora fecha). #}
+<div id="menu-grade" popover class="fixed inset-auto m-0 w-72 rounded-md border border-border bg-surface p-3 text-fg shadow-lg">
+  <form method="post" class="flex flex-col gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="volta" value="grade">
+    <p data-menu-texto class="text-sm"></p>
+    <div class="flex justify-end gap-2">
+      <button type="button" popovertarget="menu-grade" popovertargetaction="hide" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.cancelar") }}</button>
+      <button type="submit" data-menu-botao class="{{ button_class('danger', 'sm') }}"></button>
+    </div>
+  </form>
+</div>
 
 <div id="painel">
   {%- if panel == "editar" %}

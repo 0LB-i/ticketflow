@@ -1280,6 +1280,7 @@
     "cliente": "Client",
     "nomeDaLinha": "Row name",
     "removerLinha": "Remove row",
+    "cliqueParaRemover": "Click to remove",
     "confirmarRemoverLinha": "Remove the row \"{nome}\" and everything in it?",
     "statusPadrao": {
       "pendente": "Pending",

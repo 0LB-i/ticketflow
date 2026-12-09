@@ -209,7 +209,7 @@ def test_celulas_de_status_e_de_texto(
     r = _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor=ok)
     assert r.status_code == 200
     # A célula volta redesenhada, com a cor do status e quem mudou.
-    assert f'<option value="{ok}" selected class="bg-green-bg text-green-fg">OK</option>' in r.text
+    assert f'<option value="{ok}" selected class="bg-green-bg text-green-fg ' in r.text
     assert 'title="Alterado por Ana em ' in r.text
     r = _post(client, f"{url}/celula", linha=linha, coluna=ip, valor="  172.16.10.14 ")
     assert ">172.16.10.14</textarea>" in r.text
@@ -263,7 +263,7 @@ def test_colunas(client: TestClient, cenario: dict[str, Any], db: Session) -> No
     _linha(client, db, url, "Servidor")
 
     def ordem() -> list[str]:
-        return re.findall(r'id="coluna-\d+"[^>]*>([^<]+)<', client.get(url).text)
+        return re.findall(r'/colunas/\d+/remover"[^>]*>([^<]+)</button>', client.get(url).text)
 
     assert ordem() == ["Mikrotik", "Huawei"]
     assert _post(client, f"{url}/colunas/{b}/mover", passo=-1).status_code == 303
@@ -294,7 +294,7 @@ def test_status_novo_editado_e_removido(
     assert r.headers["location"] == f"{url}?status=1"
     novo = _status(db, "Aguardando o cliente")
     html = client.get(url).text
-    assert f'<option value="{novo}" class="bg-violet-bg text-violet-fg">' in html
+    assert f'<option value="{novo}" class="bg-violet-bg text-violet-fg ' in html
 
     r = _post(client, f"{url}/status/{novo}", nome="Aguardando", cor="roxo")
     assert r.status_code == 422 and "Cor inválida." in r.text
@@ -337,7 +337,7 @@ def test_linhas_de_clientes_e_livres(
     assert r.status_code == 303
     html = client.get(url).text
     # Em ordem alfabética, e o nome livre repetido entra uma vez só.
-    assert re.findall(r'id="linha-\d+"[^>]*>([^<]+)<', html) == [
+    assert re.findall(r'/linhas/\d+/remover"[^>]*>([^<]+)</button>', html) == [
         "Cliente Padrão",
         "Rack",
         "Servidor",
@@ -369,7 +369,7 @@ def test_linhas_de_clientes_e_livres(
     # O cliente que ficou inativo continua na lista, marcado.
     db.execute(update(Client).values(is_active=False))
     db.commit()
-    assert "Cliente Padrão <span" in client.get(url).text
+    assert "Cliente Padrão</button> <span" in client.get(url).text
 
 
 def test_papel_cliente_vai_para_o_painel(client: TestClient, db: Session) -> None:
@@ -575,3 +575,27 @@ def test_importar_arquivo_invalido(client: TestClient, cenario: dict[str, Any]) 
     assert 'value="Situação"' in r.text and "Nome livre: João" in r.text
     r = client.post(f"{url}/importar", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 422 and "Escolha o arquivo da planilha." in r.text
+
+
+def test_remover_pelo_titulo_volta_a_grade(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    coluna = _coluna(client, db, url, "Mikrotik")
+    linha = _linha(client, db, url, "Servidor")
+    html = client.get(url).text
+    # O título da coluna e o da linha abrem o menu de remover.
+    assert f'data-acao="{url}/colunas/{coluna}/remover"' in html
+    assert f'data-acao="{url}/linhas/{linha}/remover"' in html
+    assert 'id="menu-grade" popover' in html
+
+    r = _post(client, f"{url}/colunas/{coluna}/remover", volta="grade")
+    assert r.headers["location"] == url
+    r = _post(client, f"{url}/linhas/{linha}/remover", volta="grade")
+    assert r.headers["location"] == url
+    db.expire_all()
+    assert db.scalar(select(ImplementationColumn)) is None
+    assert db.scalar(select(ImplementationRow)) is None
+    # A que já não existe volta à grade com o aviso.
+    r = _post(client, f"{url}/linhas/{linha}/remover", volta="grade")
+    assert r.status_code == 303 and r.headers["location"] == url

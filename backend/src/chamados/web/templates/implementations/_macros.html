@@ -7,7 +7,8 @@
 {%- set STATUS_COLORS = {"red": "bg-red-bg text-red-fg", "orange": "bg-orange-bg text-orange-fg", "amber": "bg-amber-bg text-amber-fg", "yellow": "bg-yellow-bg text-yellow-fg", "lime": "bg-lime-bg text-lime-fg", "green": "bg-green-bg text-green-fg", "teal": "bg-teal-bg text-teal-fg", "cyan": "bg-cyan-bg text-cyan-fg", "blue": "bg-blue-bg text-blue-fg", "indigo": "bg-indigo-bg text-indigo-fg", "violet": "bg-violet-bg text-violet-fg", "fuchsia": "bg-fuchsia-bg text-fuchsia-fg", "pink": "bg-pink-bg text-pink-fg", "gray": "bg-gray-bg text-gray-fg"} %}
 {%- set SWATCHES = {"red": "bg-red-fg", "orange": "bg-orange-fg", "amber": "bg-amber-fg", "yellow": "bg-yellow-fg", "lime": "bg-lime-fg", "green": "bg-green-fg", "teal": "bg-teal-fg", "cyan": "bg-cyan-fg", "blue": "bg-blue-fg", "indigo": "bg-indigo-fg", "violet": "bg-violet-fg", "fuchsia": "bg-fuchsia-fg", "pink": "bg-pink-fg", "gray": "bg-gray-fg"} %}
 
-{#- Uma célula da grade. A de status é uma lista de escolha com a cor do status; a de texto, um
+{#- Uma célula da grade. A de status é uma lista de escolha com a cor do status (a lista
+    arredondada do sistema, input.css, sem a seta, para não repetir em cada célula); a de texto, um
     campo. Os dois salvam ao mudar (HTMX) e voltam redesenhados; o csrf_token vem do hx-vals da
     tabela. O nome da linha e o da coluna (aria-labelledby) dizem ao leitor de tela qual é a célula.
     Quem mudou por último aparece ao parar o mouse. Na coluna com largura (a borda do cabeçalho
@@ -17,10 +18,10 @@
 <td data-coluna="{{ column.id }}"{% if column.width %} data-fixa{% endif %} class="h-9 border-r border-b border-border p-0"{% if cell %} title="{{ t('implantacoes.alteradoPor', nome=cell.updated_by, quando=datetime(cell.updated_at)) }}"{% endif %}>
   {%- set attrs %}name="valor" aria-labelledby="linha-{{ row_id }} coluna-{{ column.id }}" hx-post="{{ url }}/celula" hx-vals='{"linha": {{ row_id }}, "coluna": {{ column.id }}}' hx-target="closest td" hx-swap="outerHTML"{% endset %}
   {%- if column.kind == "status" %}
-  <select {{ attrs }} class="h-full min-h-9 w-full min-w-28 cursor-pointer in-data-fixa:min-w-0 appearance-none px-3 text-center font-medium outline-none hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus {{ STATUS_COLORS[current.color] if current else 'bg-surface text-muted hover:bg-surface-raised' }}">
+  <select {{ attrs }} class="h-full min-h-9 w-full min-w-28 cursor-pointer justify-center in-data-fixa:min-w-0 px-3 text-center [&::picker-icon]:hidden font-medium outline-none hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus {{ STATUS_COLORS[current.color] if current else 'bg-surface text-muted hover:bg-surface-raised' }}">
     <option value="" class="bg-surface text-muted">–</option>
     {%- for s in statuses %}
-    <option value="{{ s.id }}"{% if current and s.id == current.id %} selected{% endif %} class="{{ STATUS_COLORS[s.color] }}">{{ s.name }}</option>
+    <option value="{{ s.id }}"{% if current and s.id == current.id %} selected{% endif %} class="{{ STATUS_COLORS[s.color] }} my-0.5 hover:brightness-95">{{ s.name }}</option>
     {%- endfor %}
   </select>
   {%- else %}

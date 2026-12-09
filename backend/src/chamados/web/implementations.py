@@ -237,14 +237,20 @@ async def _panel_change(
     db: DB,
     list_id: str,
     csrf_token: str,
-    panel: str,
+    panel: str | None,
     change: Callable[[ImplementationList], Awaitable[object]],
 ) -> Response:
+    """Faz a mudança e volta à janela (`panel`) ou, sem ela, à grade (o menu do título da coluna
+    ou da linha), com o erro num aviso."""
     check_csrf(page, csrf_token)
     lst = await service.get(db, page.auth, list_id)
     try:
         await change(lst)
     except HTTPException as exc:
+        if panel is None:
+            response = RedirectResponse(_url(lst), status_code=303)
+            page.flash(response, ("error", page.api_message(exc)))
+            return response
         return await _grid_page(
             page, db, lst, panel=panel, error=page.api_message(exc), status_code=exc.status_code
         )
@@ -333,14 +339,20 @@ async def move_column(
 
 @router.post(URL + "/{list_id}/colunas/{column_id}/remover")
 async def remove_column(
-    list_id: str, column_id: int, page: LoggedPageDep, db: DB, csrf_token: FormField = ""
+    list_id: str,
+    column_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: FormField = "",
+    volta: FormField = "",
 ) -> Response:
+    """Da janela das colunas ou do menu do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,
         list_id,
         csrf_token,
-        "colunas",
+        None if volta == "grade" else "colunas",
         lambda lst: service.remove_column(db, lst, column_id),
     )
 
@@ -457,14 +469,20 @@ async def rename_row(
 
 @router.post(URL + "/{list_id}/linhas/{row_id}/remover")
 async def remove_row(
-    list_id: str, row_id: int, page: LoggedPageDep, db: DB, csrf_token: FormField = ""
+    list_id: str,
+    row_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: FormField = "",
+    volta: FormField = "",
 ) -> Response:
+    """Da janela das linhas ou do menu do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,
         list_id,
         csrf_token,
-        "linhas",
+        None if volta == "grade" else "linhas",
         lambda lst: service.remove_row(db, lst, row_id),
     )
 

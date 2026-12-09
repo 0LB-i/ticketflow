@@ -7,6 +7,8 @@
 //   texto e dá o tamanho dela. Enter salva (sai da caixa, e o HTMX envia no change); Shift+Enter
 //   quebra a linha.
 // - Na janela de linhas, "Todos os clientes" marca e desmarca todos de uma vez.
+// - Clicar no título de uma coluna ou de uma linha (data-menu-titulo) abre o menu de remover
+//   (#menu-grade) logo abaixo dele, com o texto e o endereço daquele.
 // - Largura da coluna, como no Excel: arrastar a borda direita do cabeçalho (data-redimensiona)
 //   muda a largura na hora e, ao soltar, a grava (/colunas/<id>/largura); o duplo clique na borda
 //   volta a coluna a acompanhar o conteúdo. A coluna com largura leva data-fixa no cabeçalho e nas
@@ -96,4 +98,20 @@ document.addEventListener('dblclick', (e) => {
   const th = alca.closest('th')
   fixarColuna(th, null)
   gravarLargura(th, null)
+})
+
+document.addEventListener('click', (e) => {
+  const titulo = e.target.closest('[data-menu-titulo]')
+  if (!titulo) return
+  const menu = document.getElementById('menu-grade')
+  menu.querySelector('form').action = titulo.dataset.acao
+  menu.querySelector('[data-menu-texto]').textContent = titulo.dataset.confirma
+  menu.querySelector('[data-menu-botao]').textContent = titulo.dataset.botao
+  menu.showPopover()
+  // Abaixo do título, sem passar da borda direita da janela.
+  const caixa = titulo.getBoundingClientRect()
+  const esquerda = Math.min(caixa.left, window.innerWidth - menu.offsetWidth - 8)
+  menu.style.left = `${Math.max(8, esquerda)}px`
+  menu.style.top = `${caixa.bottom + 4}px`
+  menu.querySelector('[data-menu-botao]').focus()
 })
