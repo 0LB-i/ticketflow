@@ -1240,7 +1240,6 @@
     "linhas": "Rows",
     "colunas": "Columns",
     "status": "Statuses",
-    "linha": "Row",
     "gradeVazia": "The list is still empty",
     "gradeVaziaDica": "Add the columns (the items to roll out) and the rows (clients or other names) to build the grid.",
     "adicionarColunas": "Add columns",

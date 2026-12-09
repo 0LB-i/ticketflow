@@ -1240,7 +1240,6 @@
     "linhas": "Linhas",
     "colunas": "Colunas",
     "status": "Status",
-    "linha": "Linha",
     "gradeVazia": "A lista ainda está vazia",
     "gradeVaziaDica": "Adicione as colunas (os itens a implantar) e as linhas (os clientes ou outros nomes) para montar a grade.",
     "adicionarColunas": "Adicionar colunas",
