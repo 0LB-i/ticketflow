@@ -586,25 +586,44 @@ def test_importar_arquivo_invalido(client: TestClient, cenario: dict[str, Any]) 
     assert r.status_code == 422 and "Escolha o arquivo da planilha." in r.text
 
 
-def test_remover_pelo_titulo_volta_a_grade(
+def test_pelo_titulo_volta_a_grade(
     client: TestClient, cenario: dict[str, Any], db: Session
 ) -> None:
     url = _url(client)
     coluna = _coluna(client, db, url, "Mikrotik")
+    outra = _coluna(client, db, url, "Huawei")
     linha = _linha(client, db, url, "Servidor")
     html = client.get(url).text
-    # O título da coluna e o da linha abrem o menu de remover.
+    # Os títulos da coluna e da linha livre se renomeiam, a coluna se arrasta e os dois se
+    # removem (#menu-grade).
+    assert (
+        f'data-titulo data-mover data-renomear="{url}/colunas/{coluna}" data-nome="Mikrotik"'
+        in html
+    )
+    assert f'data-renomear="{url}/linhas/{linha}" data-nome="Servidor"' in html
     assert f'data-acao="{url}/colunas/{coluna}/remover"' in html
     assert f'data-acao="{url}/linhas/{linha}/remover"' in html
-    assert 'id="menu-grade" popover' in html
-    # A coluna também se renomeia pelo menu, de volta à grade.
-    assert f'data-renomear="{url}/colunas/{coluna}" data-nome="Mikrotik"' in html
+    assert 'id="menu-grade" popover' in html and "data-rolagem" in html
     r = _post(client, f"{url}/colunas/{coluna}", nome=" MikroTik ", volta="grade")
+    assert r.headers["location"] == url
+    r = _post(client, f"{url}/linhas/{linha}", nome="Servidor 2", volta="grade")
+    assert r.headers["location"] == url
+    r = _post(client, f"{url}/ordem/colunas", ordem=[outra, coluna], volta="grade")
     assert r.headers["location"] == url
     db.expire_all()
     assert db.get(ImplementationColumn, coluna).name == "MikroTik"  # type: ignore[union-attr]
+    assert db.get(ImplementationColumn, coluna).position == 1  # type: ignore[union-attr]
+    assert db.get(ImplementationRow, linha).label == "Servidor 2"  # type: ignore[union-attr]
     r = _post(client, f"{url}/colunas/{coluna}", nome="", volta="grade")
     assert r.status_code == 303 and r.headers["location"] == url
+    # Pelo HTMX, o erro vem em texto, para o aviso do canto.
+    r = client.post(
+        f"{url}/colunas/{coluna}",
+        data={"csrf_token": token_csrf(client), "nome": "", "volta": "grade"},
+        headers={"HX-Request": "true"},
+    )
+    assert r.status_code == 422 and r.text == "Informe o nome da coluna."
+    _post(client, f"{url}/colunas/{outra}/remover", volta="grade")
 
     r = _post(client, f"{url}/colunas/{coluna}/remover", volta="grade")
     assert r.headers["location"] == url

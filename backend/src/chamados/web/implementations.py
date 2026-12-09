@@ -245,14 +245,17 @@ async def _panel_change(
     panel: str | None,
     change: Callable[[ImplementationList], Awaitable[object]],
 ) -> Response:
-    """Faz a mudança e volta à janela (`panel`) ou, sem ela, à grade (o menu do título da coluna
-    ou da linha), com o erro num aviso."""
+    """Faz a mudança e volta à janela (`panel`) ou, sem ela, à grade (o título da coluna ou da
+    linha na grade), com o erro num aviso; pelo HTMX, o erro da grade vem em texto, como o da
+    célula (implantacao.js o mostra)."""
     check_csrf(page, csrf_token)
     lst = await service.get(db, page.auth, list_id)
     try:
         await change(lst)
     except HTTPException as exc:
         if panel is None:
+            if page.request.headers.get("HX-Request"):
+                return PlainTextResponse(page.api_message(exc), status_code=exc.status_code)
             response = RedirectResponse(_url(lst), status_code=303)
             page.flash(response, ("error", page.api_message(exc)))
             return response
@@ -293,7 +296,7 @@ async def rename_column(
     nome: FormField = "",
     volta: FormField = "",
 ) -> Response:
-    """Da janela das colunas ou do menu do título na grade (`volta=grade`)."""
+    """Da janela das colunas ou do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,
@@ -334,14 +337,16 @@ async def reorder_columns(
     db: DB,
     csrf_token: FormField = "",
     ordem: Annotated[list[int] | None, Form()] = None,
+    volta: FormField = "",
 ) -> Response:
-    """A ordem nova das colunas, arrastadas na janela (implantacao.js)."""
+    """A ordem nova das colunas, arrastadas na janela ou pelo título na grade (`volta=grade`,
+    implantacao.js)."""
     return await _panel_change(
         page,
         db,
         list_id,
         csrf_token,
-        "colunas",
+        None if volta == "grade" else "colunas",
         lambda lst: service.reorder(db, lst, ImplementationColumn, ordem or []),
     )
 
@@ -374,7 +379,7 @@ async def remove_column(
     csrf_token: FormField = "",
     volta: FormField = "",
 ) -> Response:
-    """Da janela das colunas ou do menu do título na grade (`volta=grade`)."""
+    """Da janela das colunas ou do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,
@@ -465,13 +470,15 @@ async def rename_row(
     db: DB,
     csrf_token: FormField = "",
     nome: FormField = "",
+    volta: FormField = "",
 ) -> Response:
+    """Da janela das linhas ou do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,
         list_id,
         csrf_token,
-        "linhas",
+        None if volta == "grade" else "linhas",
         lambda lst: service.rename_row(db, lst, row_id, nome),
     )
 
@@ -485,7 +492,7 @@ async def remove_row(
     csrf_token: FormField = "",
     volta: FormField = "",
 ) -> Response:
-    """Da janela das linhas ou do menu do título na grade (`volta=grade`)."""
+    """Da janela das linhas ou do título na grade (`volta=grade`)."""
     return await _panel_change(
         page,
         db,

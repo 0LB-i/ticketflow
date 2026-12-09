@@ -1277,7 +1277,9 @@
     "cliente": "Client",
     "nomeDaLinha": "Row name",
     "removerLinha": "Remove row",
-    "cliqueParaRemover": "Click to remove",
+    "dicaTituloColuna": "Click to select, double-click to rename, drag to move. Right-click or Delete removes.",
+    "dicaTituloLinha": "Click to select, double-click to rename. Right-click or Delete removes.",
+    "dicaTituloCliente": "Click to select. Right-click or Delete removes.",
     "confirmarRemoverLinha": "Remove the row \"{nome}\" and everything in it?",
     "statusPadrao": {
       "pendente": "Pending",

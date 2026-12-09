@@ -1277,7 +1277,9 @@
     "cliente": "Cliente",
     "nomeDaLinha": "Nome da linha",
     "removerLinha": "Remover linha",
-    "cliqueParaRemover": "Clique para remover",
+    "dicaTituloColuna": "Clique para selecionar, duplo clique para renomear, arraste para mudar de lugar. Botão direito ou Delete remove.",
+    "dicaTituloLinha": "Clique para selecionar, duplo clique para renomear. Botão direito ou Delete remove.",
+    "dicaTituloCliente": "Clique para selecionar. Botão direito ou Delete remove.",
     "confirmarRemoverLinha": "Remover a linha \"{nome}\" e o que está nela?",
     "statusPadrao": {
       "pendente": "Pendente",

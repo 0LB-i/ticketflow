@@ -10,9 +10,12 @@
 // - Ordem das colunas e dos status (nas janelas): a alça (data-alca-ordem) deixa a linha
 //   arrastável; ela anda na lista enquanto se arrasta e, ao soltar, o formulário da lista
 //   (data-ordenavel: o id dele) vai com os ids na ordem nova, pelo HTMX, sem fechar a janela.
-// - Clicar no título de uma coluna ou de uma linha (data-menu-titulo) abre o menu de remover
-//   (#menu-grade) logo abaixo dele, com o texto e o endereço daquele; o da coluna também traz o
-//   nome para renomear (Enter ou Salvar grava).
+// - O título de uma coluna ou de uma linha (data-titulo), como no Excel: o clique seleciona
+//   (data-selecionada no cabeçalho); o duplo clique troca o nome por uma caixa (Enter ou sair dela
+//   grava, Esc desiste); segurar e arrastar (data-mover, só a coluna) a leva para outro lugar, com
+//   as células junto, e ao soltar grava a ordem; o botão direito, ou o Delete com ele selecionado,
+//   abre o remover (#menu-grade). Tudo vai pelo HTMX e troca só a #grade, sem recarregar a página
+//   e sem perder a rolagem; o erro aparece no aviso do canto, como o da célula.
 // - Largura da coluna, como no Excel: arrastar a borda direita do cabeçalho (data-redimensiona)
 //   muda a largura na hora e, ao soltar, a grava (/colunas/<id>/largura); o duplo clique na borda
 //   volta a coluna a acompanhar o conteúdo. A coluna com largura leva data-fixa no cabeçalho e nas
@@ -104,32 +107,201 @@ document.addEventListener('dblclick', (e) => {
   gravarLargura(th, null)
 })
 
-document.addEventListener('click', (e) => {
-  const titulo = e.target.closest('[data-menu-titulo]')
-  if (!titulo) return
-  const menu = document.getElementById('menu-grade')
-  const renomear = menu.querySelector('[data-menu-renomear]')
-  renomear.hidden = !titulo.dataset.renomear
-  if (titulo.dataset.renomear) {
-    renomear.action = titulo.dataset.renomear
-    renomear.elements.nome.value = titulo.dataset.nome
+// A grade troca inteira (pelo HTMX) e volta com a mesma rolagem.
+let rolagem = null
+document.addEventListener('htmx:beforeSwap', () => {
+  const area = document.querySelector('[data-rolagem]')
+  rolagem = area && { x: area.scrollLeft, y: area.scrollTop }
+})
+document.addEventListener('htmx:afterSwap', () => {
+  const area = document.querySelector('[data-rolagem]')
+  if (area && rolagem) area.scrollTo(rolagem.x, rolagem.y)
+})
+
+// Envia uma mudança do título (o csrf vem da tabela) e troca a grade pela que volta; depois,
+// seleciona de novo o título de `manter` (o id do cabeçalho), se ele ainda existir. Recusada (o
+// aviso do canto diz por quê), a grade volta a ser a do servidor: desfaz o nome ou a ordem que
+// já se via na tela.
+function enviarDaGrade(url, valores, manter) {
+  const grade = document.querySelector('[data-grade]')
+  const trocar = { target: '#grade', select: '#grade', swap: 'outerHTML' }
+  const depois = () => {
+    if (grade.isConnected) return htmx.ajax('GET', grade.dataset.url, trocar)
+    if (manter) selecionar(document.querySelector(`#${manter} [data-titulo]`))
   }
-  menu.querySelector('[data-menu-remover]').action = titulo.dataset.acao
+  const valoresComVolta = { ...valores, volta: 'grade' }
+  htmx.ajax('POST', url, { ...trocar, source: grade, values: valoresComVolta }).then(depois, depois)
+}
+
+const tituloDe = (alvo) => alvo.closest?.('th')?.querySelector(':scope > [data-titulo]')
+
+let selecionado = null
+
+function selecionar(titulo) {
+  selecionado?.closest('th').removeAttribute('data-selecionada')
+  selecionado = titulo || null
+  if (!titulo) return
+  titulo.closest('th').setAttribute('data-selecionada', '')
+  titulo.focus({ preventScroll: true })
+}
+
+function abrirRemover(titulo, x, y) {
+  const menu = document.getElementById('menu-grade')
+  const form = menu.querySelector('[data-menu-remover]')
+  form.action = titulo.dataset.acao
   menu.querySelector('[data-menu-texto]').textContent = titulo.dataset.confirma
   menu.querySelector('[data-menu-botao]').textContent = titulo.dataset.botao
   menu.showPopover()
-  // Abaixo do título, sem passar da borda direita da janela.
+  // Junto ao clique (ou abaixo do título), sem passar das bordas da janela.
   const caixa = titulo.getBoundingClientRect()
-  const esquerda = Math.min(caixa.left, window.innerWidth - menu.offsetWidth - 8)
+  const esquerda = Math.min(x ?? caixa.left, window.innerWidth - menu.offsetWidth - 8)
+  const topo = Math.min(y ?? caixa.bottom + 4, window.innerHeight - menu.offsetHeight - 8)
   menu.style.left = `${Math.max(8, esquerda)}px`
-  menu.style.top = `${caixa.bottom + 4}px`
-  if (titulo.dataset.renomear) {
-    renomear.elements.nome.focus()
-    renomear.elements.nome.select()
-  } else {
-    menu.querySelector('[data-menu-botao]').focus()
-  }
+  menu.style.top = `${Math.max(8, topo)}px`
+  menu.querySelector('[data-menu-botao]').focus()
+}
+
+document.addEventListener('submit', (e) => {
+  if (!e.target.matches('[data-menu-remover]')) return
+  e.preventDefault()
+  document.getElementById('menu-grade').hidePopover()
+  selecionar(null)
+  enviarDaGrade(e.target.action, {})
 })
+
+// Fechado o remover sem remover, o título continua selecionado (o Delete abre de novo).
+document.addEventListener(
+  'toggle',
+  (e) => {
+    if (e.target.id === 'menu-grade' && e.newState === 'closed' && selecionado?.isConnected) {
+      selecionado.focus({ preventScroll: true })
+    }
+  },
+  true,
+)
+
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('#menu-grade, [data-redimensiona], [data-titulo-campo]')) return
+  const titulo = tituloDe(e.target)
+  if (!titulo) {
+    selecionar(null)
+    return
+  }
+  if (e.button === 2) return // o menu do botão direito seleciona
+  selecionar(titulo)
+  if (e.button === 0 && titulo.hasAttribute('data-mover')) comecarArrasto(titulo, e)
+})
+
+document.addEventListener('contextmenu', (e) => {
+  const titulo = tituloDe(e.target)
+  if (!titulo || e.target.closest('[data-titulo-campo]')) return
+  e.preventDefault()
+  selecionar(titulo)
+  abrirRemover(titulo, e.clientX, e.clientY)
+})
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return
+  if (!selecionado || document.activeElement !== selecionado) return
+  e.preventDefault()
+  abrirRemover(selecionado)
+})
+
+document.addEventListener('dblclick', (e) => {
+  const titulo = tituloDe(e.target)
+  if (!titulo?.dataset.renomear || e.target.closest('[data-redimensiona], [data-titulo-campo]')) {
+    return
+  }
+  const campo = document.createElement('input')
+  campo.type = 'text'
+  campo.value = titulo.dataset.nome
+  campo.maxLength = titulo.dataset.renomear.includes('/colunas/') ? 60 : 120
+  campo.setAttribute('aria-label', titulo.dataset.rotulo)
+  campo.setAttribute('data-titulo-campo', '')
+  campo.className =
+    'w-full min-w-24 rounded border border-primary bg-surface px-1 text-fg select-text focus:outline-none'
+  titulo.hidden = true
+  titulo.after(campo)
+  campo.focus()
+  campo.select()
+  let feito = false
+  const terminar = (gravar) => {
+    if (feito) return
+    feito = true
+    const nome = campo.value.trim()
+    campo.remove()
+    titulo.hidden = false
+    if (gravar && nome && nome !== titulo.dataset.nome) {
+      titulo.textContent = nome
+      enviarDaGrade(titulo.dataset.renomear, { nome }, titulo.closest('th').id)
+    } else {
+      selecionar(titulo)
+    }
+  }
+  campo.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault()
+      terminar(true)
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault()
+      terminar(false)
+    }
+    ev.stopPropagation() // o Delete escrevendo não remove a coluna
+  })
+  campo.addEventListener('blur', () => terminar(true))
+})
+
+// Arrastar a coluna pelo título: depois de andar uns pixels, ela vai para o lado da coluna que
+// está sob o ponteiro, com as células de cada linha junto; ao soltar, grava a ordem nova.
+function comecarArrasto(titulo, e) {
+  const th = titulo.closest('th')
+  const cabecalho = th.parentElement
+  const grade = th.closest('[data-grade]')
+  const inicioX = e.clientX
+  const ordemInicial = colunasEm(cabecalho).join(',')
+  let movendo = false
+  titulo.setPointerCapture(e.pointerId)
+
+  const mover = (ev) => {
+    if (!movendo) {
+      if (Math.abs(ev.clientX - inicioX) < 5) return
+      movendo = true
+      th.classList.add('opacity-50')
+      titulo.style.cursor = document.body.style.cursor = 'grabbing'
+    }
+    const alvo = [...cabecalho.querySelectorAll('th[data-coluna]')].find((outro) => {
+      const caixa = outro.getBoundingClientRect()
+      return ev.clientX >= caixa.left && ev.clientX < caixa.right
+    })
+    if (!alvo || alvo === th) return
+    const caixa = alvo.getBoundingClientRect()
+    const depois = ev.clientX > caixa.left + caixa.width / 2
+    if ((depois ? alvo.nextElementSibling : alvo.previousElementSibling) === th) return
+    alvo[depois ? 'after' : 'before'](th)
+    for (const linha of grade.tBodies[0].rows) {
+      const celula = linha.querySelector(`td[data-coluna="${th.dataset.coluna}"]`)
+      const vizinha = linha.querySelector(`td[data-coluna="${alvo.dataset.coluna}"]`)
+      vizinha[depois ? 'after' : 'before'](celula)
+    }
+  }
+  const soltar = () => {
+    titulo.removeEventListener('pointermove', mover)
+    titulo.removeEventListener('pointerup', soltar)
+    titulo.removeEventListener('pointercancel', soltar)
+    th.classList.remove('opacity-50')
+    titulo.style.cursor = document.body.style.cursor = ''
+    const ordem = colunasEm(cabecalho)
+    if (ordem.join(',') !== ordemInicial) {
+      enviarDaGrade(`${grade.dataset.url}/ordem/colunas`, { ordem }, th.id)
+    }
+  }
+  titulo.addEventListener('pointermove', mover)
+  titulo.addEventListener('pointerup', soltar)
+  titulo.addEventListener('pointercancel', soltar)
+}
+
+const colunasEm = (cabecalho) =>
+  [...cabecalho.querySelectorAll('th[data-coluna]')].map((th) => th.dataset.coluna)
 
 let arrastando = null
 
