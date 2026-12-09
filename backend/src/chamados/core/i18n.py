@@ -253,6 +253,32 @@ EN: dict[str, str] = {
     "O fim do compromisso precisa ser depois do início.": "The event must end after it starts.",
     "Só quem criou o compromisso pode alterá-lo.": "Only the creator can change this event.",
     "Só quem criou o compromisso pode removê-lo.": "Only the creator can delete this event.",
+    # Projetos
+    "Projeto não encontrado.": "Project not found.",
+    "Informe o nome do projeto.": "Enter the project name.",
+    "O nome do projeto pode ter até 120 caracteres.": (
+        "The project name can have up to 120 characters."
+    ),
+    "Grupo inválido.": "Invalid group.",
+    "Só quem criou o projeto ou o supervisor do grupo muda o dono.": (
+        "Only whoever created the project or the group supervisor can change the owner."
+    ),
+    "Só quem criou o projeto ou o supervisor do grupo o apaga.": (
+        "Only whoever created the project or the group supervisor can delete it."
+    ),
+    "Etapa não encontrada.": "Step not found.",
+    "Informe o título da etapa.": "Enter the step title.",
+    "O título da etapa pode ter até 200 caracteres.": (
+        "The step title can have up to 200 characters."
+    ),
+    "Posição inválida.": "Invalid position.",
+    "Forma inválida.": "Invalid shape.",
+    "Lado inválido.": "Invalid side.",
+    "Cor inválida.": "Invalid color.",
+    "Uma etapa não se liga a ela mesma.": "A step cannot link to itself.",
+    "Essa ligação fecharia um ciclo entre as etapas.": (
+        "This link would close a loop between the steps."
+    ),
     # Chat interno
     "Pessoa não encontrada.": "Person not found.",
     "Mensagem não encontrada.": "Message not found.",

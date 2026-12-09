@@ -15,6 +15,7 @@ from chamados.web import (
     company,
     internal_chat,
     profile,
+    projects,
     quick_replies,
     reports,
     reports_all_clients,
@@ -58,6 +59,7 @@ router.include_router(tickets.router)
 router.include_router(ticket.router)
 router.include_router(board.router)
 router.include_router(agenda.router)
+router.include_router(projects.router)
 router.include_router(clients.router)
 router.include_router(admin.router)
 router.include_router(admin_tokens.router)

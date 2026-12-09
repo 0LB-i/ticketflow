@@ -9,6 +9,7 @@ from chamados.modules.identity.models import AuthToken, User, UserSession
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.jobs.models import Job, OutboxEvent
 from chamados.modules.organization.models import Role, Team, TeamMember
+from chamados.modules.projects.models import Project, ProjectLink, ProjectStep
 from chamados.modules.quick_replies.models import QuickReply
 from chamados.modules.reports.models import ReportExport
 from chamados.modules.system.models import SystemSetting, WorkSchedule
@@ -40,6 +41,9 @@ __all__ = [
     "InternalMessage",
     "Job",
     "OutboxEvent",
+    "Project",
+    "ProjectLink",
+    "ProjectStep",
     "QuickReply",
     "ReportExport",
     "ResolutionCode",
