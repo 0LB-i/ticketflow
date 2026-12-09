@@ -1260,7 +1260,6 @@
     "arrasteOrdem": "Arraste para mudar a ordem",
     "removerColuna": "Remover coluna",
     "confirmarRemoverColuna": "Remover a coluna \"{nome}\" e o que está nela?",
-    "statusDica": "Os status que as colunas de status desta lista usam, na ordem em que aparecem para escolher.",
     "nomeDoStatus": "Nome do status",
     "nomeDoStatusExemplo": "Ex.: Aguardando o cliente",
     "novoStatus": "Novo status",

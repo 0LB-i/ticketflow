@@ -1260,7 +1260,6 @@
     "arrasteOrdem": "Drag to change the order",
     "removerColuna": "Remove column",
     "confirmarRemoverColuna": "Remove the column \"{nome}\" and everything in it?",
-    "statusDica": "The statuses this list's status columns use, in the order they are offered.",
     "nomeDoStatus": "Status name",
     "nomeDoStatusExemplo": "E.g.: Waiting for the client",
     "novoStatus": "New status",

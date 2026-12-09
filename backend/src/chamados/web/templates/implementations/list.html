@@ -197,7 +197,6 @@
     {%- if error %}
     {{ alert(error) }}
     {%- endif %}
-    <p class="text-sm text-muted">{{ t("implantacoes.statusDica") }}</p>
     {%- if grid.statuses %}
     <ul data-ordenavel="ordem-status" data-ordem="{{ grid.statuses | map(attribute='id') | join(',') }}" class="divide-y divide-border rounded-md border border-border">
       {%- for s in grid.statuses %}
