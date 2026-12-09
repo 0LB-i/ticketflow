@@ -129,6 +129,8 @@
   --tf-pink-solid: #ff5fb4;
   --tf-gray-solid: #d9d9d9;
   --tf-on-solid: #000000;
+  /* O texto sobre uma cor livre escura (a escolhida na tela de cor do status). */
+  --tf-on-solid-dark: #ffffff;
 }
 
 /* Na impressão, sempre o tema claro. */
@@ -253,6 +255,7 @@
   --color-pink-solid: var(--tf-pink-solid);
   --color-gray-solid: var(--tf-gray-solid);
   --color-on-solid: var(--tf-on-solid);
+  --color-on-solid-dark: var(--tf-on-solid-dark);
   --color-conversa: var(--tf-conversa);
   --color-balao-enviado: var(--tf-balao, var(--tf-balao-enviado));
 }

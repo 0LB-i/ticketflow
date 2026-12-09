@@ -7,6 +7,8 @@
 //   texto e dá o tamanho dela. Enter salva (sai da caixa, e o HTMX envia no change); Shift+Enter
 //   quebra a linha.
 // - Na janela de linhas, "Todos os clientes" marca e desmarca todos de uma vez.
+// - Na janela de status, a cor livre (a última bolinha) abre a tela de cor do navegador; a cor
+//   escolhida vai para o rádio e para a bolinha.
 // - Ordem das colunas e dos status (nas janelas): a alça (data-alca-ordem) deixa a linha
 //   arrastável; ela anda na lista enquanto se arrasta e, ao soltar, o formulário da lista
 //   (data-ordenavel: o id dele) vai com os ids na ordem nova, pelo HTMX, sem fechar a janela.
@@ -29,6 +31,16 @@ function avisarErroDaCelula(e) {
 }
 document.addEventListener('htmx:responseError', avisarErroDaCelula)
 document.addEventListener('htmx:sendError', avisarErroDaCelula)
+
+// A cor livre do status: a cor escolhida na tela de cor vai para o rádio (o valor enviado) e para
+// a bolinha, e o rádio fica marcado.
+document.addEventListener('input', (e) => {
+  if (!e.target.matches('input[data-cor-livre]')) return
+  const radio = e.target.parentElement.querySelector('input[type="radio"]')
+  radio.value = e.target.value
+  radio.checked = true
+  e.target.parentElement.querySelector('[data-cor-livre-amostra]').style.background = e.target.value
+})
 
 document.addEventListener('change', (e) => {
   if (!e.target.matches('[data-marca-todos]')) return

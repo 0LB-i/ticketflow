@@ -1266,6 +1266,7 @@
     "novoStatus": "New status",
     "cor": "Color",
     "adicionarStatus": "Add status",
+    "outraCor": "Other color",
     "removerStatus": "Remove status",
     "confirmarRemoverStatus": "Remove the status \"{nome}\"? Cells with it become empty.",
     "clientes": "Clients",

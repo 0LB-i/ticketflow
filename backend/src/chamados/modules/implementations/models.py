@@ -38,6 +38,9 @@ COLORS = (
     "gray",
 )
 
+# Ou uma cor livre, escolhida na tela de cor: "#rrggbb", em minúsculas.
+FREE_COLOR = r"#[0-9a-f]{6}"
+
 # Coluna de status (a célula é um dos status da lista) ou de texto (um IP, a versão, uma nota).
 KINDS = ("status", "text")
 
@@ -67,12 +70,13 @@ class ImplementationList(Base):
 
 
 class ImplementationStatus(Base):
-    """Um status que as colunas de status da lista usam (OK, Pendente…), com a cor do badge."""
+    """Um status que as colunas de status da lista usam (OK, Pendente…), com uma das cores
+    (`COLORS`) ou uma livre (`FREE_COLOR`)."""
 
     __tablename__ = "implementation_statuses"
     __table_args__ = (
         CheckConstraint("length(name) BETWEEN 1 AND 40", name="name"),
-        CheckConstraint(f"color IN {COLORS}", name="color"),
+        CheckConstraint(f"color IN {COLORS} OR color ~ '^{FREE_COLOR}$'", name="color"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

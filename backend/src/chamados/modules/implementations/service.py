@@ -12,6 +12,7 @@ Não há API nem auditoria por enquanto, como nos projetos. Cada mudança atuali
 da lista; a célula guarda quem a mudou por último e quando.
 """
 
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,6 +31,7 @@ from chamados.modules.identity.deps import Auth
 from chamados.modules.identity.models import User
 from chamados.modules.implementations.models import (
     COLORS,
+    FREE_COLOR,
     KINDS,
     ImplementationCell,
     ImplementationColumn,
@@ -496,7 +498,8 @@ async def remove_column(db: AsyncSession, lst: ImplementationList, column_id: in
 
 
 def _status_values(name: str, color: str) -> tuple[str, str]:
-    if color not in COLORS:
+    color = color.strip().lower()
+    if color not in COLORS and not re.fullmatch(FREE_COLOR, color):
         raise HTTPException(422, "Cor inválida.")
     status = _text(
         name,

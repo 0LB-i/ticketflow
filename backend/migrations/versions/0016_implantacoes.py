@@ -86,7 +86,8 @@ def upgrade() -> None:
             "length(name) BETWEEN 1 AND 40", name=op.f("implementation_statuses_name_check")
         ),
         sa.CheckConstraint(
-            f"color IN ({COLORS})", name=op.f("implementation_statuses_color_check")
+            f"color IN ({COLORS}) OR color ~ '^#[0-9a-f]{{6}}$'",
+            name=op.f("implementation_statuses_color_check"),
         ),
         _list_fk("implementation_statuses"),
         sa.PrimaryKeyConstraint("id", name=op.f("implementation_statuses_pkey")),

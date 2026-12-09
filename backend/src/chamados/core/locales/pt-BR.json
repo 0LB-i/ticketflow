@@ -1266,6 +1266,7 @@
     "novoStatus": "Novo status",
     "cor": "Cor",
     "adicionarStatus": "Adicionar status",
+    "outraCor": "Outra cor",
     "removerStatus": "Remover status",
     "confirmarRemoverStatus": "Remover o status \"{nome}\"? As células com ele ficam vazias.",
     "clientes": "Clientes",

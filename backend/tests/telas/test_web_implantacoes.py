@@ -311,6 +311,23 @@ def test_status_novo_editado_e_removido(
     status = db.get(ImplementationStatus, novo)
     assert status and (status.name, status.color) == ("Aguardando", "pink")
 
+    # A cor livre (a tela de cor): #rrggbb, guardada em minúsculas; o texto fica preto na clara e
+    # branco na escura.
+    assert 'data-cor-livre value="#808080"' in client.get(f"{url}?status=1").text
+    _post(client, f"{url}/status/{novo}", nome="Aguardando", cor="#1A2B3C")
+    db.expire_all()
+    assert db.get(ImplementationStatus, novo).color == "#1a2b3c"  # type: ignore[union-attr]
+    html = client.get(f"{url}?status=1").text
+    assert 'text-on-solid-dark" style="background-color: #1a2b3c"' in html
+    assert 'value="#1a2b3c" form="status-' in html and "checked" in html
+    _post(client, f"{url}/status/{novo}", nome="Aguardando", cor="#ffee00")
+    assert 'text-on-solid my-0.5 hover:brightness-95" style="background-color: #ffee00"' in (
+        client.get(url).text
+    )
+    for ruim in ("#12345", "#gggggg", "1a2b3c"):
+        r = _post(client, f"{url}/status/{novo}", nome="Aguardando", cor=ruim)
+        assert r.status_code == 422 and "Cor inválida." in r.text
+
     # O último sobe um lugar.
     ids = db.scalars(select(ImplementationStatus.id).order_by(ImplementationStatus.position)).all()
     _post(client, f"{url}/ordem/status", ordem=[*ids[:-2], ids[-1], ids[-2]])
