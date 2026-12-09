@@ -6,6 +6,13 @@ from chamados.modules.audit.models import AuditLog
 from chamados.modules.catalog.models import Category, ResolutionCode, TicketStatus
 from chamados.modules.clients.models import Client
 from chamados.modules.identity.models import AuthToken, User, UserSession
+from chamados.modules.implementations.models import (
+    ImplementationCell,
+    ImplementationColumn,
+    ImplementationList,
+    ImplementationRow,
+    ImplementationStatus,
+)
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.jobs.models import Job, OutboxEvent
 from chamados.modules.organization.models import Role, Team, TeamMember
@@ -36,6 +43,11 @@ __all__ = [
     "AuthToken",
     "Category",
     "Client",
+    "ImplementationCell",
+    "ImplementationColumn",
+    "ImplementationList",
+    "ImplementationRow",
+    "ImplementationStatus",
     "InternalChat",
     "InternalChatMember",
     "InternalMessage",

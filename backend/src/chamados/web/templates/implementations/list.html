@@ -1,0 +1,258 @@
+{#- A grade de uma lista de implantação: as linhas (clientes ou nomes livres) por colunas, cada
+    célula salva na hora (implementations/_macros.html: grid_cell). Editar, colunas, status e
+    linhas abrem numa janela no meio da tela (web/implementations.py). -#}
+{% extends "app.html" %}
+{% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, field, select_field with context %}
+{% from "_icons.html" import icon %}
+{% from "implementations/_macros.html" import add_button, color_choice, grid_cell, move_buttons, panel_button, remove_button with context %}
+
+{% block title %}{{ lst.name }}{% endblock %}
+
+{% block head %}
+<script src="{{ static('js/implantacao.js') }}" defer></script>
+{% endblock %}
+
+{#- A grade ocupa a área inteira e rola nos dois sentidos, com o cabeçalho e a primeira coluna
+    fixos. #}
+{% block main_class %}flex min-h-0 min-w-0 flex-1 flex-col{% endblock %}
+
+
+{% block content %}
+<div class="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2">
+  <a href="/implantacoes" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('implantacoes.voltar') }}" title="{{ t('implantacoes.voltar') }}" data-pre-carrega>{{ icon("arrow-left", "size-4") }}</a>
+  <h1 class="min-w-0 truncate text-lg font-semibold">{{ lst.name }}</h1>
+  {{ badge(team_name if team_name else t("implantacoes.pessoal"), "blue" if team_name else "gray") }}
+  <div class="ml-auto flex flex-wrap items-center gap-1">
+    {{ panel_button(url, "linhas", "rows-3", t("implantacoes.linhas")) }}
+    {{ panel_button(url, "colunas", "columns-3", t("implantacoes.colunas")) }}
+    {{ panel_button(url, "status", "tag", t("implantacoes.status")) }}
+    {{ panel_button(url, "editar", "pencil", t("implantacoes.editar")) }}
+  </div>
+</div>
+
+{%- if grid.columns or grid.rows %}
+<div class="min-h-0 flex-1 overflow-auto p-4">
+  {#- O + à direita do cabeçalho abre a janela das colunas; o + embaixo, a das linhas. #}
+  <div class="flex w-max items-start gap-2">
+  <div class="flex flex-col items-start gap-2">
+  <table data-grade data-url="{{ url }}" data-erro="{{ t('implantacoes.erroSalvar') }}" hx-vals='{{ {"csrf_token": csrf_token} | tojson }}' class="border-separate border-spacing-0 rounded-md border-t border-l border-border bg-surface shadow-md">
+    <thead>
+      <tr>
+        <th scope="col" class="sticky top-0 left-0 z-30 border-r border-b border-border bg-surface-raised px-3 py-2 text-left font-semibold">
+          <span class="sr-only">{{ t("implantacoes.linha") }}</span>
+        </th>
+        {%- for c in grid.columns %}
+        {#- A borda direita (data-redimensiona) muda a largura arrastando, como no Excel
+            (implantacao.js); o duplo clique volta a acompanhar o conteúdo. #}
+        <th scope="col" id="coluna-{{ c.id }}" data-coluna="{{ c.id }}"{% if c.width %} data-fixa style="width: {{ c.width }}px; min-width: {{ c.width }}px"{% endif %} class="sticky top-0 z-20 border-r border-b border-border bg-surface-raised px-3 py-2 text-center font-semibold whitespace-nowrap data-fixa:whitespace-normal data-fixa:wrap-anywhere">
+          {{- c.name -}}
+          <span data-redimensiona title="{{ t('implantacoes.arrasteLargura') }}" aria-hidden="true" class="absolute top-0 right-0 h-full w-1.5 cursor-col-resize touch-none hover:bg-primary/50"></span>
+        </th>
+        {%- endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {%- for r in grid.rows %}
+      <tr>
+        <th scope="row" id="linha-{{ r.id }}" title="{{ r.full_label }}" class="sticky left-0 z-10 border-r border-b border-border bg-surface px-3 py-1.5 text-left font-medium whitespace-nowrap">
+          {{- r.label }}{% if r.inactive %} <span class="text-sm font-normal text-muted">({{ t("comum.inativo") }})</span>{% endif -%}
+        </th>
+        {%- for c in grid.columns %}
+        {{ grid_cell(url, r.id, c, grid.cells.get((r.id, c.id)), grid.statuses) }}
+        {%- endfor %}
+      </tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+  {{ add_button(url, "linhas", t("implantacoes.adicionarLinhas")) }}
+  </div>
+  {{ add_button(url, "colunas", t("implantacoes.adicionarColuna")) }}
+  </div>
+</div>
+{%- else %}
+<div class="p-4 md:p-6">
+  <div class="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-lg border border-border bg-surface p-10 text-center shadow-md">
+    {{ icon("sheet", "size-8 text-muted") }}
+    <p class="font-medium">{{ t("implantacoes.gradeVazia") }}</p>
+    <p class="text-muted">{{ t("implantacoes.gradeVaziaDica") }}</p>
+    <div class="flex flex-wrap justify-center gap-2">
+      {%- if not grid.columns %}{{ panel_button(url, "colunas", "columns-3", t("implantacoes.adicionarColunas"), "primary") }}{% endif %}
+      {%- if not grid.rows %}{{ panel_button(url, "linhas", "rows-3", t("implantacoes.adicionarLinhas"), "primary") }}{% endif %}
+    </div>
+  </div>
+</div>
+{%- endif %}
+
+<div id="painel">
+  {%- if panel == "editar" %}
+  {% call center_panel(t("implantacoes.editarLista"), url, "max-w-md") %}
+  <form id="form-lista" method="post" action="{{ url }}" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    {{ field("nome", t("implantacoes.nome"), value=form.nome, required=True, maxlength="120", autofocus="") }}
+    {%- if manage %}
+    {{ select_field("grupo", t("implantacoes.deQuem"), owners, form.grupo) }}
+    {%- else %}
+    {#- Quem não pode mudar o dono só o vê; o valor atual vai escondido. #}
+    <input type="hidden" name="grupo" value="{{ form.grupo }}">
+    <div class="flex flex-col gap-1">
+      <span class="font-medium">{{ t("implantacoes.deQuem") }}</span>
+      <span>{{ team_name or t("implantacoes.pessoal") }}</span>
+      <p class="text-sm text-muted">{{ t("implantacoes.soQuemCriou") }}</p>
+    </div>
+    {%- endif %}
+  </form>
+  <div class="flex items-center justify-end gap-2 border-t border-border p-4">
+    {%- if manage %}
+    <details class="mr-auto">
+      <summary class="{{ button_class('ghost') }} cursor-pointer list-none text-danger [&::-webkit-details-marker]:hidden">{{ icon("trash", "size-4") }} {{ t("comum.remover") }}</summary>
+      <form method="post" action="{{ url }}/remover" class="mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="{{ button_class('danger', 'sm') }}">{{ t("implantacoes.confirmarRemocao") }}</button>
+      </form>
+    </details>
+    {%- endif %}
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" form="form-lista" class="{{ button_class() }}">{{ t("comum.salvar") }}</button>
+  </div>
+  {% endcall %}
+
+  {%- elif panel == "colunas" %}
+  {% call center_panel(t("implantacoes.colunas"), url, "max-w-xl") %}
+  <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    {%- if grid.columns %}
+    <ul class="divide-y divide-border rounded-md border border-border">
+      {%- for c in grid.columns %}
+      <li class="flex items-center gap-1 p-2">
+        <form method="post" action="{{ url }}/colunas/{{ c.id }}" class="flex min-w-0 flex-1 items-center gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="text" name="nome" value="{{ c.name }}" required maxlength="60" autocomplete="off" aria-label="{{ t('implantacoes.nomeDaColuna') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
+          {{ badge(t("implantacoes.tipos." ~ c.kind), "gray") }}
+          <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
+        </form>
+        {{ move_buttons(url ~ "/colunas/" ~ c.id ~ "/mover", loop.first, loop.last, "chevron-left", "chevron-right", t("implantacoes.paraEsquerda"), t("implantacoes.paraDireita")) }}
+        {{ remove_button(url ~ "/colunas/" ~ c.id ~ "/remover", t("implantacoes.removerColuna"), t("implantacoes.confirmarRemoverColuna", nome=c.name)) }}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+    <form method="post" action="{{ url }}/colunas" class="flex flex-col gap-3 rounded-md border border-border p-3">
+      <h3 class="font-medium">{{ t("implantacoes.novaColuna") }}</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ field("nome", t("implantacoes.nomeDaColuna"), required=True, maxlength="60", autocomplete="off", autofocus="", placeholder=t("implantacoes.nomeDaColunaExemplo")) }}
+      {{ select_field("tipo", t("implantacoes.tipo"), [("status", t("implantacoes.tipos.status")), ("text", t("implantacoes.tipos.text"))], "status") }}
+      <p class="-mt-2 text-sm text-muted">{{ t("implantacoes.tipoDica") }}</p>
+      <button type="submit" class="{{ button_class('primary', 'sm') }} self-start">{{ icon("plus", "size-4") }} {{ t("implantacoes.adicionarColuna") }}</button>
+    </form>
+  </div>
+  <div class="flex justify-end border-t border-border p-4">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
+  </div>
+  {% endcall %}
+
+  {%- elif panel == "status" %}
+  {% call center_panel(t("implantacoes.status"), url, "max-w-xl") %}
+  <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    <p class="text-sm text-muted">{{ t("implantacoes.statusDica") }}</p>
+    {%- if grid.statuses %}
+    <ul class="divide-y divide-border rounded-md border border-border">
+      {%- for s in grid.statuses %}
+      <li class="flex flex-col gap-1 p-2">
+        <div class="flex items-center gap-1">
+          <form id="status-{{ s.id }}" method="post" action="{{ url }}/status/{{ s.id }}" class="flex min-w-0 flex-1 items-center gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {{ badge(s.name, s.color) }}
+            <input type="text" name="nome" value="{{ s.name }}" required maxlength="40" autocomplete="off" aria-label="{{ t('implantacoes.nomeDoStatus') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
+            <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
+          </form>
+          {{ move_buttons(url ~ "/status/" ~ s.id ~ "/mover", loop.first, loop.last, "arrow-up", "arrow-down", t("implantacoes.paraCima"), t("implantacoes.paraBaixo")) }}
+          {{ remove_button(url ~ "/status/" ~ s.id ~ "/remover", t("implantacoes.removerStatus"), t("implantacoes.confirmarRemoverStatus", nome=s.name)) }}
+        </div>
+        {{ color_choice("status-" ~ s.id, s.color) }}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+    <form id="status-novo" method="post" action="{{ url }}/status" class="flex flex-col gap-3 rounded-md border border-border p-3">
+      <h3 class="font-medium">{{ t("implantacoes.novoStatus") }}</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {{ field("nome", t("implantacoes.nomeDoStatus"), required=True, maxlength="40", autocomplete="off", placeholder=t("implantacoes.nomeDoStatusExemplo")) }}
+      <fieldset class="flex flex-col gap-1">
+        <legend class="mb-1 font-medium">{{ t("implantacoes.cor") }}</legend>
+        {{ color_choice("status-novo", "gray") }}
+      </fieldset>
+      <button type="submit" class="{{ button_class('primary', 'sm') }} self-start">{{ icon("plus", "size-4") }} {{ t("implantacoes.adicionarStatus") }}</button>
+    </form>
+  </div>
+  <div class="flex justify-end border-t border-border p-4">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
+  </div>
+  {% endcall %}
+
+  {%- elif panel == "linhas" %}
+  {% call center_panel(t("implantacoes.linhas"), url, "max-w-xl") %}
+  <div class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    <form method="post" action="{{ url }}/linhas" data-linhas class="flex flex-col gap-3 rounded-md border border-border p-3">
+      <h3 class="font-medium">{{ t("implantacoes.adicionarLinhas") }}</h3>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <fieldset class="flex flex-col gap-2">
+        <legend class="mb-1 font-medium">{{ t("implantacoes.clientes") }}</legend>
+        {%- if clients %}
+        <label class="inline-flex cursor-pointer items-center gap-2 font-medium">
+          <input type="checkbox" data-marca-todos class="size-4 accent-(--tf-primary)">
+          {{ t("implantacoes.todosOsClientes") }}
+        </label>
+        <div class="grid max-h-60 grid-cols-2 gap-x-4 gap-y-1 overflow-y-auto rounded-md border border-border p-2">
+          {%- for id, name in clients %}
+          {{ checkbox("clientes", name, value=id) }}
+          {%- endfor %}
+        </div>
+        {%- else %}
+        <p class="text-sm text-muted">{{ t("implantacoes.semClientes") }}</p>
+        {%- endif %}
+      </fieldset>
+      <div class="flex flex-col gap-1">
+        <label for="campo-nomes" class="font-medium">{{ t("implantacoes.outrosNomes") }}</label>
+        <textarea id="campo-nomes" name="nomes" rows="3" aria-describedby="campo-nomes-dica" class="rounded-md border border-border-input bg-surface px-3 py-2 text-fg"></textarea>
+        <p id="campo-nomes-dica" class="text-sm text-muted">{{ t("implantacoes.outrosNomesDica") }}</p>
+      </div>
+      <button type="submit" class="{{ button_class('primary', 'sm') }} self-start">{{ icon("plus", "size-4") }} {{ t("implantacoes.adicionar") }}</button>
+    </form>
+    {%- if grid.rows %}
+    <ul class="divide-y divide-border rounded-md border border-border">
+      {%- for r in grid.rows %}
+      <li class="flex items-center gap-1 p-2">
+        {%- if r.is_client %}
+        <span class="min-w-0 flex-1 truncate px-1" title="{{ r.full_label }}">{{ r.label }}{% if r.inactive %} <span class="text-sm text-muted">({{ t("comum.inativo") }})</span>{% endif %}</span>
+        {{ badge(t("implantacoes.cliente"), "gray") }}
+        {%- else %}
+        <form method="post" action="{{ url }}/linhas/{{ r.id }}" class="flex min-w-0 flex-1 items-center gap-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="text" name="nome" value="{{ r.label }}" required maxlength="120" autocomplete="off" aria-label="{{ t('implantacoes.nomeDaLinha') }}" class="h-8 min-w-0 flex-1 rounded-md border border-border-input bg-surface px-3 text-fg">
+          <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.salvar") }}</button>
+        </form>
+        {%- endif %}
+        {{ remove_button(url ~ "/linhas/" ~ r.id ~ "/remover", t("implantacoes.removerLinha"), t("implantacoes.confirmarRemoverLinha", nome=r.label)) }}
+      </li>
+      {%- endfor %}
+    </ul>
+    {%- endif %}
+  </div>
+  <div class="flex justify-end border-t border-border p-4">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.fechar") }}</button>
+  </div>
+  {% endcall %}
+  {%- endif %}
+</div>
+{% endblock %}

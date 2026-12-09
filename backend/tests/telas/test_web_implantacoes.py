@@ -1,0 +1,422 @@
+"""Implantações (/implantacoes): quem vê, quem muda o dono e apaga, os status, as colunas, as
+linhas e as células da grade.
+
+Cenário (a fixture `cenario`): Ana e Bia (supervisora) no TI, Caio na Infra; a Ana já entrou. O
+"Cliente Padrão" é o cliente ativo do cenário.
+"""
+
+import re
+from typing import Any
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from chamados.modules.clients.models import Client
+from chamados.modules.implementations.models import (
+    ImplementationCell,
+    ImplementationColumn,
+    ImplementationList,
+    ImplementationRow,
+    ImplementationStatus,
+)
+from tests.conftest import criar_cliente, criar_usuario, entrar, outra_sessao, token_csrf
+
+
+def _criar(client: TestClient, nome: str = "Backup dos equipamentos", grupo: str = "") -> Any:
+    form = {"csrf_token": token_csrf(client), "nome": nome, "grupo": grupo}
+    return client.post("/implantacoes/nova", data=form, follow_redirects=False)
+
+
+def _url(client: TestClient, **dados: Any) -> str:
+    r = _criar(client, **dados)
+    assert r.status_code == 303, r.text
+    location: str = r.headers["location"]
+    # A lista nova abre na janela das colunas.
+    assert re.fullmatch(r"/implantacoes/[0-9a-f-]{36}\?colunas=1", location)
+    return location.split("?")[0]
+
+
+def _post(client: TestClient, caminho: str, **dados: Any) -> Any:
+    return client.post(
+        caminho, data={"csrf_token": token_csrf(client), **dados}, follow_redirects=False
+    )
+
+
+def _como(client: TestClient, email: str) -> TestClient:
+    outro = outra_sessao(client)
+    entrar(outro, email)
+    return outro
+
+
+def _coluna(client: TestClient, db: Session, url: str, nome: str, tipo: str = "status") -> int:
+    r = _post(client, f"{url}/colunas", nome=nome, tipo=tipo)
+    assert r.status_code == 303, r.text
+    assert r.headers["location"] == f"{url}?colunas=1"
+    found = db.scalar(
+        select(ImplementationColumn.id)
+        .where(ImplementationColumn.name == nome)
+        .order_by(ImplementationColumn.id.desc())
+    )
+    assert found
+    return found
+
+
+def _linha(client: TestClient, db: Session, url: str, nome: str) -> int:
+    r = _post(client, f"{url}/linhas", nomes=nome)
+    assert r.status_code == 303, r.text
+    found = db.scalar(
+        select(ImplementationRow.id)
+        .where(ImplementationRow.label == nome)
+        .order_by(ImplementationRow.id.desc())
+    )
+    assert found
+    return found
+
+
+def _status(db: Session, nome: str) -> int:
+    status = db.scalar(select(ImplementationStatus).where(ImplementationStatus.name == nome))
+    assert status
+    return status.id
+
+
+def test_sem_login_vai_para_o_login(client: TestClient, db: Session) -> None:
+    r = client.get("/implantacoes", follow_redirects=False)
+    assert r.headers["location"] == "/login?volta=%2Fimplantacoes"
+
+
+def test_no_menu(client: TestClient, cenario: dict[str, Any]) -> None:
+    assert '<a href="/implantacoes" ' in client.get("/chamados").text
+
+
+def test_lista_vazia_e_a_janela_de_nova(client: TestClient, cenario: dict[str, Any]) -> None:
+    assert "Nenhuma lista ainda" in client.get("/implantacoes").text
+    html = client.get("/implantacoes?nova=1").text
+    assert '<option value="" selected>Só eu</option>' in html
+    assert f'value="{cenario["ti"]}"' in html
+    assert cenario["infra"] not in html
+
+
+def test_nova_lista_vem_com_os_status_padrao(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    lista = db.scalar(select(ImplementationList))
+    assert lista and lista.team_id is None and lista.owner_id == lista.created_by
+    nomes = db.scalars(
+        select(ImplementationStatus.name).order_by(ImplementationStatus.position)
+    ).all()
+    assert nomes == ["Pendente", "Em andamento", "Parcial", "OK", "Não se aplica"]
+    html = client.get(url).text
+    assert "A lista ainda está vazia" in html
+    assert "Backup dos equipamentos" in client.get("/implantacoes").text
+
+
+def test_pessoal_so_o_dono_ve(client: TestClient, cenario: dict[str, Any]) -> None:
+    url = _url(client)
+    bia = _como(client, "bia@x.com")
+    assert "Backup dos equipamentos" not in bia.get("/implantacoes").text
+    assert bia.get(url).status_code == 404
+    assert _post(bia, f"{url}/colunas", nome="X", tipo="status").status_code == 404
+    r = _post(bia, f"{url}/celula", linha=1, coluna=1, valor="")
+    assert r.status_code == 404
+    assert r.text == "Lista não encontrada."
+
+
+def test_do_grupo_os_membros_veem_e_mexem(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client, grupo=cenario["ti"])
+    bia = _como(client, "bia@x.com")
+    assert "Backup dos equipamentos" in bia.get("/implantacoes").text
+    _coluna(bia, db, url, "Mikrotik")
+
+    caio = _como(client, "caio@x.com")
+    assert "Backup dos equipamentos" not in caio.get("/implantacoes").text
+    assert caio.get(url).status_code == 404
+
+
+def test_grupo_de_que_nao_e_membro_e_recusado(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    r = _criar(client, grupo=cenario["infra"])
+    assert r.status_code == 422
+    assert "Grupo inválido." in r.text
+    assert db.scalar(select(ImplementationList)) is None
+
+
+def test_nome_obrigatorio(client: TestClient, cenario: dict[str, Any]) -> None:
+    r = _criar(client, nome="  ")
+    assert r.status_code == 422
+    assert "Informe o nome da lista." in r.text
+
+
+def test_csrf(client: TestClient, cenario: dict[str, Any]) -> None:
+    r = client.post("/implantacoes/nova", data={"nome": "X"}, follow_redirects=False)
+    assert r.status_code == 403
+    url = _url(client)
+    r = client.post(f"{url}/celula", data={"linha": 1, "coluna": 1, "valor": ""})
+    assert r.status_code == 403
+    assert client.post(f"{url}/colunas", data={"nome": "X", "tipo": "text"}).status_code == 403
+
+
+def test_dono_muda_so_quem_criou_ou_o_supervisor(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client, grupo=cenario["ti"])
+    criar_usuario(db, "davi@x.com", nome="Davi", grupos={"TI": "member"})
+    davi = _como(client, "davi@x.com")
+    html = davi.get(f"{url}?editar=1").text
+    assert "Só quem criou a lista ou o supervisor do grupo muda de quem é." in html
+    assert "/remover" not in html
+    r = _post(davi, url, nome="Renomeada", grupo="")
+    assert r.status_code == 422
+    assert "muda o dono" in r.text
+    # Renomear, sem mudar o dono, pode.
+    assert _post(davi, url, nome="Pelo Davi", grupo=cenario["ti"]).status_code == 303
+    assert "Pelo Davi" in davi.get(url).text
+    _post(davi, f"{url}/remover")
+    db.expire_all()
+    assert db.scalar(select(ImplementationList)) is not None
+
+    bia = _como(client, "bia@x.com")
+    assert _post(bia, url, nome="Pelo Davi", grupo="").status_code == 303
+    # Agora é pessoal da Bia: a Ana, que criou, não vê mais.
+    assert client.get(url).status_code == 404
+
+
+def test_apagar(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
+    url = _url(client)
+    coluna = _coluna(client, db, url, "Mikrotik")
+    linha = _linha(client, db, url, "Servidor de arquivos")
+    _post(client, f"{url}/celula", linha=linha, coluna=coluna, valor=_status(db, "OK"))
+    r = _post(client, f"{url}/remover")
+    assert r.headers["location"] == "/implantacoes"
+    for model in (ImplementationList, ImplementationStatus, ImplementationRow):
+        assert db.scalar(select(model)) is None
+    assert db.scalar(select(ImplementationCell)) is None
+
+
+def test_celulas_de_status_e_de_texto(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    mikrotik = _coluna(client, db, url, "Mikrotik")
+    ip = _coluna(client, db, url, "Servidor BKP", "text")
+    linha = _linha(client, db, url, "Servidor de arquivos")
+    ok = _status(db, "OK")
+
+    r = _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor=ok)
+    assert r.status_code == 200
+    # A célula volta redesenhada, com a cor do status e quem mudou.
+    assert f'<option value="{ok}" selected class="bg-green-bg text-green-fg">OK</option>' in r.text
+    assert 'title="Alterado por Ana em ' in r.text
+    r = _post(client, f"{url}/celula", linha=linha, coluna=ip, valor="  172.16.10.14 ")
+    assert ">172.16.10.14</textarea>" in r.text
+
+    html = client.get(url).text
+    assert f'<option value="{ok}" selected' in html
+    assert ">172.16.10.14</textarea>" in html
+
+    # Vazio apaga a célula.
+    _post(client, f"{url}/celula", linha=linha, coluna=ip, valor=" ")
+    db.expire_all()
+    cells = db.scalars(select(ImplementationCell)).all()
+    assert [(c.column_id, c.status_id) for c in cells] == [(mikrotik, ok)]
+
+    # Texto longo demais e status que não existe são recusados, em texto.
+    r = _post(client, f"{url}/celula", linha=linha, coluna=ip, valor="x" * 201)
+    assert r.status_code == 422
+    assert r.text == "O texto da célula pode ter até 200 caracteres."
+    assert (
+        _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor="999999").status_code
+        == 404
+    )
+    assert (
+        _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor="ok").status_code == 404
+    )
+
+
+def test_celula_de_outra_lista(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
+    um = _url(client, nome="Um")
+    outra = _url(client, nome="Outra")
+    coluna = _coluna(client, db, um, "Zabbix")
+    linha = _linha(client, db, um, "Servidor")
+    outra_coluna = _coluna(client, db, outra, "Grafana")
+    outra_linha = _linha(client, db, outra, "Servidor")
+    assert _post(client, f"{outra}/celula", linha=linha, coluna=outra_coluna).status_code == 404
+    assert _post(client, f"{outra}/celula", linha=outra_linha, coluna=coluna).status_code == 404
+    # O status de uma lista não vale na outra.
+    status = db.scalar(
+        select(ImplementationStatus.id)
+        .join(ImplementationList)
+        .where(ImplementationList.name == "Um")
+    )
+    r = _post(client, f"{outra}/celula", linha=outra_linha, coluna=outra_coluna, valor=status)
+    assert r.status_code == 404
+
+
+def test_colunas(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
+    url = _url(client)
+    a = _coluna(client, db, url, "Mikrotik")
+    b = _coluna(client, db, url, "Huawei")
+    _linha(client, db, url, "Servidor")
+
+    def ordem() -> list[str]:
+        return re.findall(r'id="coluna-\d+"[^>]*>([^<]+)<', client.get(url).text)
+
+    assert ordem() == ["Mikrotik", "Huawei"]
+    assert _post(client, f"{url}/colunas/{b}/mover", passo=-1).status_code == 303
+    assert ordem() == ["Huawei", "Mikrotik"]
+    # Mover a primeira para trás não muda nada.
+    _post(client, f"{url}/colunas/{b}/mover", passo=-1)
+    assert ordem() == ["Huawei", "Mikrotik"]
+
+    _post(client, f"{url}/colunas/{a}", nome="  MikroTik ")
+    assert ordem() == ["Huawei", "MikroTik"]
+    r = _post(client, f"{url}/colunas/{a}", nome="")
+    assert r.status_code == 422 and "Informe o nome da coluna." in r.text
+    r = _post(client, f"{url}/colunas", nome="X", tipo="planilha")
+    assert r.status_code == 422 and "Tipo de coluna inválido." in r.text
+
+    _post(client, f"{url}/colunas/{a}/remover")
+    assert ordem() == ["Huawei"]
+    assert _post(client, f"{url}/colunas/{a}", nome="Y").status_code == 404
+
+
+def test_status_novo_editado_e_removido(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    coluna = _coluna(client, db, url, "Zabbix")
+    linha = _linha(client, db, url, "Servidor")
+    r = _post(client, f"{url}/status", nome="Aguardando o cliente", cor="violet")
+    assert r.headers["location"] == f"{url}?status=1"
+    novo = _status(db, "Aguardando o cliente")
+    html = client.get(url).text
+    assert f'<option value="{novo}" class="bg-violet-bg text-violet-fg">' in html
+
+    r = _post(client, f"{url}/status/{novo}", nome="Aguardando", cor="roxo")
+    assert r.status_code == 422 and "Cor inválida." in r.text
+    _post(client, f"{url}/status/{novo}", nome="Aguardando", cor="pink")
+    db.expire_all()
+    status = db.get(ImplementationStatus, novo)
+    assert status and (status.name, status.color) == ("Aguardando", "pink")
+
+    # O último sobe um lugar.
+    _post(client, f"{url}/status/{novo}/mover", passo=-1)
+    db.expire_all()
+    nomes = db.scalars(
+        select(ImplementationStatus.name).order_by(ImplementationStatus.position)
+    ).all()
+    assert nomes[-2:] == ["Aguardando", "Não se aplica"]
+
+    # Apagar o status esvazia as células com ele.
+    _post(client, f"{url}/celula", linha=linha, coluna=coluna, valor=novo)
+    _post(client, f"{url}/status/{novo}/remover")
+    db.expire_all()
+    assert db.get(ImplementationStatus, novo) is None
+    assert db.scalar(select(ImplementationCell)) is None
+
+
+def test_linhas_de_clientes_e_livres(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    _coluna(client, db, url, "Mikrotik")
+    criar_cliente(db, "Zeta Telecom", "11222333000181")
+    inativo = criar_cliente(db, "Inativo Ltda", "11444777000161", ativo=False)
+
+    html = client.get(f"{url}?linhas=1").text
+    assert "Cliente Padrão" in html and "Zeta Telecom" in html
+    assert "Inativo Ltda" not in html
+
+    r = _post(
+        client, f"{url}/linhas", clientes=[cenario["cliente"]], nomes="Servidor\n\n Servidor \nRack"
+    )
+    assert r.status_code == 303
+    html = client.get(url).text
+    # Em ordem alfabética, e o nome livre repetido entra uma vez só.
+    assert re.findall(r'id="linha-\d+"[^>]*>([^<]+)<', html) == [
+        "Cliente Padrão",
+        "Rack",
+        "Servidor",
+    ]
+    # O cliente já na lista some das opções e não entra de novo.
+    assert f'value="{cenario["cliente"]}"' not in client.get(f"{url}?linhas=1").text
+    _post(client, f"{url}/linhas", clientes=[cenario["cliente"]])
+    assert db.scalar(select(ImplementationRow.id).where(ImplementationRow.client_id.is_not(None)))
+    assert len(db.scalars(select(ImplementationRow)).all()) == 3
+
+    # O cliente inativo não entra; nem nada, sem cliente nem nome.
+    r = _post(client, f"{url}/linhas", clientes=[inativo])
+    assert r.status_code == 422 and "Cliente inválido." in r.text
+    r = _post(client, f"{url}/linhas", nomes="  ")
+    assert r.status_code == 422 and "Escolha um cliente ou escreva um nome." in r.text
+
+    # O nome livre muda; o do cliente vem do cadastro.
+    rack = db.scalar(select(ImplementationRow.id).where(ImplementationRow.label == "Rack"))
+    cliente = db.scalar(
+        select(ImplementationRow.id).where(ImplementationRow.client_id.is_not(None))
+    )
+    _post(client, f"{url}/linhas/{rack}", nome="Rack 2")
+    r = _post(client, f"{url}/linhas/{cliente}", nome="Outro nome")
+    assert r.status_code == 422 and "A linha de um cliente leva o nome do cadastro." in r.text
+
+    _post(client, f"{url}/linhas/{rack}/remover")
+    db.expire_all()
+    assert db.get(ImplementationRow, rack) is None
+    # O cliente que ficou inativo continua na lista, marcado.
+    db.execute(update(Client).values(is_active=False))
+    db.commit()
+    assert "Cliente Padrão <span" in client.get(url).text
+
+
+def test_papel_cliente_vai_para_o_painel(client: TestClient, db: Session) -> None:
+    criar_cliente(db, "Empresa", "33445566000186")
+    usuario = criar_usuario(db, "cli@x.com", "client", nome="Cli")
+    usuario.client_id = db.scalar(select(Client.id))
+    db.commit()
+    entrar(client, "cli@x.com")
+    assert client.get("/implantacoes", follow_redirects=False).headers["location"] == "/painel"
+
+
+def test_grade_com_os_botoes_de_mais(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    url = _url(client)
+    # Só com uma coluna a grade já aparece, com o + das linhas embaixo e o das colunas ao lado.
+    _coluna(client, db, url, "Mikrotik")
+    html = client.get(url).text
+    assert "A lista ainda está vazia" not in html
+    assert f'hx-get="{url}?linhas=1" hx-select="#painel"' in html
+    assert 'aria-label="Adicionar linhas"' in html
+    assert 'aria-label="Adicionar coluna"' in html
+
+
+def test_largura_da_coluna(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
+    url = _url(client)
+    coluna = _coluna(client, db, url, "Versão", "text")
+    linha = _linha(client, db, url, "Servidor")
+    caminho = f"{url}/colunas/{coluna}/largura"
+
+    assert _post(client, caminho, largura=150).status_code == 204
+    html = client.get(url).text
+    assert 'data-fixa style="width: 150px; min-width: 150px"' in html
+    # A célula da coluna com largura também leva o data-fixa (o texto quebra na largura).
+    r = _post(client, f"{url}/celula", linha=linha, coluna=coluna, valor="texto")
+    assert f'<td data-coluna="{coluna}" data-fixa ' in r.text
+
+    for invalida in (10, 5000, "x"):
+        r = _post(client, caminho, largura=invalida)
+        assert r.status_code == 422 and r.text == "Largura inválida."
+
+    # Vazio volta a acompanhar o conteúdo.
+    assert _post(client, caminho, largura="").status_code == 204
+    db.expire_all()
+    assert db.get(ImplementationColumn, coluna).width is None  # type: ignore[union-attr]
+
+    outra = _url(client, nome="Outra")
+    assert _post(client, f"{outra}/colunas/{coluna}/largura", largura=150).status_code == 404
+    bia = _como(client, "bia@x.com")
+    assert _post(bia, caminho, largura=150).status_code == 404

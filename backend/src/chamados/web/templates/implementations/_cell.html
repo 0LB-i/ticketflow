@@ -1,0 +1,3 @@
+{#- A célula que acabou de ser salva (POST /implantacoes/<id>/celula), no lugar da antiga. -#}
+{% from "implementations/_macros.html" import grid_cell with context %}
+{{ grid_cell(url, row_id, column, cell, statuses) }}

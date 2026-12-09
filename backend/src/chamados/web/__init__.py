@@ -13,6 +13,7 @@ from chamados.web import (
     client_panel,
     clients,
     company,
+    implementations,
     internal_chat,
     profile,
     projects,
@@ -60,6 +61,7 @@ router.include_router(ticket.router)
 router.include_router(board.router)
 router.include_router(agenda.router)
 router.include_router(projects.router)
+router.include_router(implementations.router)
 router.include_router(clients.router)
 router.include_router(admin.router)
 router.include_router(admin_tokens.router)

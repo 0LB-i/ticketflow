@@ -288,6 +288,33 @@ EN: dict[str, str] = {
     "Só dá para editar até 15 minutos depois do envio.": (
         "You can only edit up to 15 minutes after sending."
     ),
+    # Implantações
+    "Lista não encontrada.": "List not found.",
+    "Informe o nome da lista.": "Enter the list name.",
+    "O nome da lista pode ter até 120 caracteres.": "The list name can have up to 120 characters.",
+    "Só quem criou a lista ou o supervisor do grupo muda o dono.": (
+        "Only whoever created the list or the group supervisor can change the owner."
+    ),
+    "Só quem criou a lista ou o supervisor do grupo a apaga.": (
+        "Only whoever created the list or the group supervisor can delete it."
+    ),
+    "Linha não encontrada.": "Row not found.",
+    "Coluna não encontrada.": "Column not found.",
+    "O texto da célula pode ter até 200 caracteres.": "A cell can have up to 200 characters.",
+    "Informe o nome da coluna.": "Enter the column name.",
+    "O nome da coluna pode ter até 60 caracteres.": (
+        "The column name can have up to 60 characters."
+    ),
+    "Tipo de coluna inválido.": "Invalid column type.",
+    "Largura inválida.": "Invalid width.",
+    "O nome do status pode ter até 40 caracteres.": "The status name can have up to 40 characters.",
+    "Cliente inválido.": "Invalid client.",
+    "Informe o nome da linha.": "Enter the row name.",
+    "O nome da linha pode ter até 120 caracteres.": "The row name can have up to 120 characters.",
+    "Escolha um cliente ou escreva um nome.": "Choose a client or type a name.",
+    "A linha de um cliente leva o nome do cadastro.": (
+        "A client row takes its name from the client record."
+    ),
     # Mensagens rápidas
     "Mensagem rápida não encontrada.": "Quick reply not found.",
     "O atalho pode ter até 30 letras, números, - ou _ (sem espaços).": (

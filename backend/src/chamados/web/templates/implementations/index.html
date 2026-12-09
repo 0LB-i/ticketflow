@@ -1,0 +1,67 @@
+{#- Implantações: as listas que a pessoa vê (as dela e as dos grupos dela); nova numa janela no
+    meio da tela (web/implementations.py). -#}
+{% extends "app.html" %}
+{% from "_ui.html" import alert, button_class, center_panel, field, select_field with context %}
+{% from "_icons.html" import icon %}
+
+{% block title %}{{ t("implantacoes.titulo") }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex max-w-pagina flex-col gap-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-xl font-semibold">{{ t("implantacoes.titulo") }}</h1>
+    <a href="/implantacoes?nova=1" hx-get="/implantacoes?nova=1" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" class="{{ button_class('primary', 'sm') }}">{{ icon("plus", "size-4") }} {{ t("implantacoes.nova") }}</a>
+  </div>
+
+  {%- if lists %}
+  <ul class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4">
+    {%- for item in lists %}
+    <li>
+      <a href="/implantacoes/{{ item.list.public_id }}" class="flex h-full flex-col gap-2 rounded-lg border border-border bg-surface p-4 shadow-md transition-colors hover:border-primary hover:bg-surface-raised">
+        <span class="flex items-start gap-2">
+          {{ icon("sheet", "mt-0.5 size-5 shrink-0 text-primary") }}
+          <span class="min-w-0 flex-1 font-semibold break-words">{{ item.list.name }}</span>
+        </span>
+        <span class="flex items-center gap-1.5 text-sm text-muted">
+          {%- if item.team_name %}
+          {{ icon("users", "size-4 shrink-0") }} {{ item.team_name }}
+          {%- else %}
+          {{ icon("user", "size-4 shrink-0") }} {{ t("implantacoes.pessoal") }}
+          {%- endif %}
+        </span>
+        <span class="mt-auto flex items-center justify-between gap-2 text-sm text-muted">
+          <span>{{ t("implantacoes.tamanho", linhas=item.rows, colunas=item.columns) }}</span>
+          <span title="{{ datetime(item.list.updated_at) }}">{{ ago(item.list.updated_at) }}</span>
+        </span>
+      </a>
+    </li>
+    {%- endfor %}
+  </ul>
+  {%- else %}
+  <div class="flex flex-col items-center gap-2 rounded-lg border border-border bg-surface p-10 text-center shadow-md">
+    {{ icon("sheet", "size-8 text-muted") }}
+    <p class="font-medium">{{ t("implantacoes.nenhuma") }}</p>
+    <p class="max-w-md text-muted">{{ t("implantacoes.nenhumaDica") }}</p>
+  </div>
+  {%- endif %}
+</div>
+
+<div id="painel">
+  {%- if creating %}
+  {% call center_panel(t("implantacoes.nova"), "/implantacoes", "max-w-md") %}
+  <form id="form-lista" method="post" action="/implantacoes/nova" class="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {%- if error %}
+    {{ alert(error) }}
+    {%- endif %}
+    {{ field("nome", t("implantacoes.nome"), value=form.nome, required=True, maxlength="120", autofocus="", placeholder=t("implantacoes.nomeExemplo")) }}
+    {{ select_field("grupo", t("implantacoes.deQuem"), owners, form.grupo) }}
+  </form>
+  <div class="flex justify-end gap-2 border-t border-border p-4">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" form="form-lista" class="{{ button_class() }}">{{ t("implantacoes.criar") }}</button>
+  </div>
+  {% endcall %}
+  {%- endif %}
+</div>
+{% endblock %}

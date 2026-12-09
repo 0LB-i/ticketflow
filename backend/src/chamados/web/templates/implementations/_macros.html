@@ -1,0 +1,82 @@
+{#- Peças da grade das listas de implantação (web/implementations.py). -#}
+{% from "_icons.html" import icon %}
+{% from "_ui.html" import button_class %}
+
+{#- As cores dos status (implementation_statuses.color), as mesmas do badge(): o fundo da célula e
+    a bolinha de escolher. #}
+{%- set STATUS_COLORS = {"red": "bg-red-bg text-red-fg", "orange": "bg-orange-bg text-orange-fg", "amber": "bg-amber-bg text-amber-fg", "yellow": "bg-yellow-bg text-yellow-fg", "lime": "bg-lime-bg text-lime-fg", "green": "bg-green-bg text-green-fg", "teal": "bg-teal-bg text-teal-fg", "cyan": "bg-cyan-bg text-cyan-fg", "blue": "bg-blue-bg text-blue-fg", "indigo": "bg-indigo-bg text-indigo-fg", "violet": "bg-violet-bg text-violet-fg", "fuchsia": "bg-fuchsia-bg text-fuchsia-fg", "pink": "bg-pink-bg text-pink-fg", "gray": "bg-gray-bg text-gray-fg"} %}
+{%- set SWATCHES = {"red": "bg-red-fg", "orange": "bg-orange-fg", "amber": "bg-amber-fg", "yellow": "bg-yellow-fg", "lime": "bg-lime-fg", "green": "bg-green-fg", "teal": "bg-teal-fg", "cyan": "bg-cyan-fg", "blue": "bg-blue-fg", "indigo": "bg-indigo-fg", "violet": "bg-violet-fg", "fuchsia": "bg-fuchsia-fg", "pink": "bg-pink-fg", "gray": "bg-gray-fg"} %}
+
+{#- Uma célula da grade. A de status é uma lista de escolha com a cor do status; a de texto, um
+    campo. Os dois salvam ao mudar (HTMX) e voltam redesenhados; o csrf_token vem do hx-vals da
+    tabela. O nome da linha e o da coluna (aria-labelledby) dizem ao leitor de tela qual é a célula.
+    Quem mudou por último aparece ao parar o mouse. Na coluna com largura (a borda do cabeçalho
+    arrastada), a célula leva data-fixa: o conteúdo quebra na largura em vez de esticá-la. #}
+{% macro grid_cell(url, row_id, column, cell, statuses) -%}
+{%- set current = (statuses | selectattr("id", "equalto", cell.status_id) | first) if cell and cell.status_id else none %}
+<td data-coluna="{{ column.id }}"{% if column.width %} data-fixa{% endif %} class="h-9 border-r border-b border-border p-0"{% if cell %} title="{{ t('implantacoes.alteradoPor', nome=cell.updated_by, quando=datetime(cell.updated_at)) }}"{% endif %}>
+  {%- set attrs %}name="valor" aria-labelledby="linha-{{ row_id }} coluna-{{ column.id }}" hx-post="{{ url }}/celula" hx-vals='{"linha": {{ row_id }}, "coluna": {{ column.id }}}' hx-target="closest td" hx-swap="outerHTML"{% endset %}
+  {%- if column.kind == "status" %}
+  <select {{ attrs }} class="h-full min-h-9 w-full min-w-28 cursor-pointer in-data-fixa:min-w-0 appearance-none px-3 text-center font-medium outline-none hover:brightness-95 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus {{ STATUS_COLORS[current.color] if current else 'bg-surface text-muted hover:bg-surface-raised' }}">
+    <option value="" class="bg-surface text-muted">–</option>
+    {%- for s in statuses %}
+    <option value="{{ s.id }}"{% if current and s.id == current.id %} selected{% endif %} class="{{ STATUS_COLORS[s.color] }}">{{ s.name }}</option>
+    {%- endfor %}
+  </select>
+  {%- else %}
+  {#- O texto cresce com o que se escreve: o <span data-medida> por trás repete o texto (o
+      implantacao.js o atualiza) e dá a largura da célula, até max-w-80, e a altura, quebrando as
+      linhas. A caixa ocupa o mesmo lugar, por cima. #}
+  <div class="grid h-full max-w-80 min-w-32 in-data-fixa:max-w-none in-data-fixa:min-w-0">
+    <span data-medida aria-hidden="true" class="invisible col-start-1 row-start-1 px-3 py-1.5 text-center break-words whitespace-pre-wrap in-data-fixa:wrap-anywhere">{{ cell.value if cell else '' }} </span>
+    <textarea {{ attrs }} rows="1" maxlength="200" autocomplete="off" data-celula-texto class="col-start-1 row-start-1 min-h-0 resize-none overflow-hidden bg-transparent px-3 py-1.5 text-center break-words text-fg in-data-fixa:wrap-anywhere outline-none hover:bg-surface-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">{{ cell.value if cell else '' }}</textarea>
+  </div>
+  {%- endif %}
+</td>
+{%- endmacro %}
+
+{#- Os botões de mudar de lugar (← → nas colunas, ↑ ↓ nos status). #}
+{% macro move_buttons(action, first, last, before_icon, after_icon, before_label, after_label) -%}
+{%- for step, glyph, label, disabled in ((-1, before_icon, before_label, first), (1, after_icon, after_label, last)) %}
+<form method="post" action="{{ action }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="passo" value="{{ step }}">
+  <button type="submit"{% if disabled %} disabled{% endif %} class="{{ button_class('ghost', 'sm') }} px-2" title="{{ label }}" aria-label="{{ label }}">{{ icon(glyph, "size-4") }}</button>
+</form>
+{%- endfor %}
+{%- endmacro %}
+
+{#- Remover pede a confirmação num segundo clique, como no editar do projeto. #}
+{% macro remove_button(action, label, confirm) -%}
+<details class="relative">
+  <summary class="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-danger hover:bg-surface-raised [&::-webkit-details-marker]:hidden" title="{{ label }}" aria-label="{{ label }}">{{ icon("trash", "size-4") }}</summary>
+  <form method="post" action="{{ action }}" class="absolute right-0 z-10 mt-1 flex w-64 flex-col gap-2 rounded-md border border-border bg-surface p-3 shadow-lg">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p class="text-sm">{{ confirm }}</p>
+    <button type="submit" class="{{ button_class('danger', 'sm') }}">{{ t("comum.remover") }}</button>
+  </form>
+</details>
+{%- endmacro %}
+
+{#- O + ao lado da grade: abre a janela das colunas ou a das linhas. #}
+{% macro add_button(url, name, label) -%}
+<a href="{{ url }}?{{ name }}=1" hx-get="{{ url }}?{{ name }}=1" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" title="{{ label }}" aria-label="{{ label }}" class="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed border-border-input text-muted transition-colors hover:border-primary hover:bg-surface-raised hover:text-primary">{{ icon("plus", "size-4") }}</a>
+{%- endmacro %}
+
+{#- Os botões da barra da grade que abrem as janelas (editar, colunas, status e linhas). #}
+{% macro panel_button(url, name, glyph, label, variant="secondary") -%}
+<a href="{{ url }}?{{ name }}=1" hx-get="{{ url }}?{{ name }}=1" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" class="{{ button_class(variant, 'sm') }}">{{ icon(glyph, "size-4") }} {{ label }}</a>
+{%- endmacro %}
+
+{#- A escolha da cor do status: as bolinhas do badge(); `form` liga o rádio ao formulário dele. #}
+{% macro color_choice(form_id, selected) -%}
+<span class="flex flex-wrap items-center gap-0.5">
+  {%- for key, swatch in SWATCHES.items() %}
+  <label class="inline-flex cursor-pointer rounded-full p-1 hover:bg-surface-raised" title="{{ t('whatsapp.etiquetas.cores.' ~ key) }}">
+    <input type="radio" name="cor" value="{{ key }}" form="{{ form_id }}" required{% if selected == key %} checked{% endif %} class="peer sr-only">
+    <span class="size-5 rounded-full {{ swatch }} ring-offset-2 ring-offset-surface peer-checked:ring-2 peer-checked:ring-fg peer-focus-visible:outline-2 peer-focus-visible:outline-focus"></span>
+    <span class="sr-only">{{ t("whatsapp.etiquetas.cores." ~ key) }}</span>
+  </label>
+  {%- endfor %}
+</span>
+{%- endmacro %}
