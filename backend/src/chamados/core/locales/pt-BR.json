@@ -1741,6 +1741,7 @@
   "ferramentas": {
     "titulo": "Ferramentas",
     "filtrar": "Buscar ferramenta",
+    "implantacoesPalavras": "planilha lista veeam zabbix grafana backup",
     "grupos": {
       "rede": "Diagnóstico de rede",
       "ip": "Endereçamento IP",

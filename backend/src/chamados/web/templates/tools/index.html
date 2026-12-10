@@ -23,6 +23,10 @@
         {%- for item in items %}
         <a href="/ferramentas?f={{ item }}" data-ferramenta data-palavras="{{ t('ferramentas.' ~ item ~ '.palavras') }}" data-pre-carrega{% if item == tool %} aria-current="page"{% endif %} class="rounded-md px-2 py-1.5 {{ 'bg-primary-subtle font-medium text-primary' if item == tool else 'text-fg hover:bg-surface-raised' }}">{{ t("ferramentas." ~ item ~ ".nome") }}</a>
         {%- endfor %}
+        {%- if group == "atendimento" %}
+        {#- Por enquanto as implantações ficam aqui, fora do menu lateral, enquanto mudam. #}
+        <a href="/implantacoes" data-ferramenta data-palavras="{{ t('ferramentas.implantacoesPalavras') }}" data-pre-carrega class="rounded-md px-2 py-1.5 text-fg hover:bg-surface-raised">{{ t("menu.implantacoes") }}</a>
+        {%- endif %}
       </div>
       {%- endfor %}
       <p data-sem-ferramentas hidden class="px-2 py-1 text-muted">{{ t("ferramentas.nenhumaFerramenta") }}</p>

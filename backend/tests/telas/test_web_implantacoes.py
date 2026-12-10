@@ -85,8 +85,12 @@ def test_sem_login_vai_para_o_login(client: TestClient, db: Session) -> None:
     assert r.headers["location"] == "/login?volta=%2Fimplantacoes"
 
 
-def test_no_menu(client: TestClient, cenario: dict[str, Any]) -> None:
-    assert '<a href="/implantacoes" ' in client.get("/chamados").text
+def test_nas_ferramentas(client: TestClient, cenario: dict[str, Any]) -> None:
+    # Por enquanto, fora do menu lateral: um item das Ferramentas, que fica marcado no menu.
+    assert '<a href="/implantacoes" ' not in client.get("/chamados").text
+    assert '<a href="/implantacoes" data-ferramenta' in client.get("/ferramentas").text
+    html = client.get("/implantacoes").text
+    assert 'data-pre-carrega aria-current="page" title="Ferramentas"' in html
 
 
 def test_lista_vazia_e_a_janela_de_nova(client: TestClient, cenario: dict[str, Any]) -> None:

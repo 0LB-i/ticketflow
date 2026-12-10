@@ -119,7 +119,6 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     ("/chamados", "menu.chamados", "ticket", None),
     ("/quadro", "menu.quadro", "square-kanban", None),
     ("/agenda", "menu.agenda", "calendar", None),
-    ("/implantacoes", "menu.implantacoes", "sheet", None),
     ("/whatsapp", "menu.whatsapp", "message-circle", None),
     ("/relatorios", "menu.relatorios", "chart-column", None),
     ("/ferramentas", "menu.ferramentas", "wrench", None),
@@ -143,7 +142,8 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     <p class="px-3 pb-1 text-xs font-semibold text-muted uppercase recolhido:sr-only">{{ t(title) }}</p>
     {%- endif %}
     {%- for to, label, name, _ in visible.items %}
-    {%- set active = path == to or path.startswith(to ~ "/") or (label == "menu.integracoes" and integrations.active) %}
+    {#- As implantações ficam por enquanto dentro das Ferramentas (tools/index.html), enquanto mudam. #}
+    {%- set active = path == to or path.startswith(to ~ "/") or (label == "menu.integracoes" and integrations.active) or (to == "/ferramentas" and (path == "/implantacoes" or path.startswith("/implantacoes/"))) %}
     {#- A agenda e a auditoria não são pré-carregadas: abri-las apaga o aviso. Recolhido, o nome
         vira dica (title) e os avisos (agenda, WhatsApp e auditoria) vão para o canto do ícone. #}
     <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">

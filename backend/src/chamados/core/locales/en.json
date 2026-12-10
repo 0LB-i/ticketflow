@@ -1741,6 +1741,7 @@
   "ferramentas": {
     "titulo": "Tools",
     "filtrar": "Search tools",
+    "implantacoesPalavras": "spreadsheet list veeam zabbix grafana backup",
     "grupos": {
       "rede": "Network diagnostics",
       "ip": "IP addressing",
