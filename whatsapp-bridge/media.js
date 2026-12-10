@@ -41,9 +41,11 @@ export function avatarPath(channel, jid) {
   return path.join('avatars', channel, `${String(jid).replace(/[^A-Za-z0-9]/g, '_')}.jpg`);
 }
 
-// O conteúdo do sendMessage da Baileys para cada tipo. O GIF e o SVG vão como documento (o
-// WhatsApp não mostra GIF como foto), o áudio não leva legenda e a voz (gravada na tela, ou uma
-// recebida e encaminhada) vai como mensagem de voz, a do microfone no WhatsApp.
+// O conteúdo do sendMessage da Baileys para cada tipo. O GIF do WhatsApp (o MP4 da biblioteca do
+// número, ou um recebido e encaminhado) vai como vídeo que toca em loop (`gifPlayback`); o arquivo
+// .gif e o SVG vão como documento (o WhatsApp não mostra GIF como foto), o áudio não leva legenda e
+// a voz (gravada na tela, ou uma recebida e encaminhada) vai como mensagem de voz, a do microfone
+// no WhatsApp.
 export function mediaContent({ file, kind, mime, fileName, caption }) {
   const media = { url: file };
   const text = caption || undefined;
@@ -51,6 +53,7 @@ export function mediaContent({ file, kind, mime, fileName, caption }) {
     return { image: media, mimetype: mime, caption: text };
   }
   if (kind === 'video') return { video: media, mimetype: mime, caption: text };
+  if (kind === 'gif') return { video: media, mimetype: mime, gifPlayback: true, caption: text };
   if (kind === 'audio') return { audio: media, mimetype: mime };
   if (kind === 'voice') return { audio: media, mimetype: mime, ptt: true };
   return { document: media, mimetype: mime || 'application/octet-stream', fileName, caption: text };

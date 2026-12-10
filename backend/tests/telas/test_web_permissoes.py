@@ -31,10 +31,10 @@ from chamados.web import audit as web_audit
 from chamados.web import board as web_board
 from chamados.web import client_panel as web_client_panel
 from chamados.web import clients as web_clients
+from chamados.web import connections as web_connections
 from chamados.web import implementations as web_implementations
 from chamados.web import internal_chat as web_internal_chat
 from chamados.web import profile as web_profile
-from chamados.web import projects as web_projects
 from chamados.web import quick_replies as web_quick_replies
 from chamados.web import reports as web_reports
 from chamados.web import reports_all_clients as web_reports_all_clients
@@ -61,8 +61,8 @@ WEB: tuple[ModuleType, ...] = (
 )
 WEB += (web_tickets, web_admin_tokens, web_board, web_client_panel, web_agenda, web_profile)
 WEB += (admin_whatsapp, web_whatsapp, web_whatsapp_panel, web_whatsapp_tags, web_internal_chat)
-WEB += (web_quick_replies, web_tools, web_audit, web_projects)
-WEB += (web_implementations,)
+WEB += (web_quick_replies, web_tools, web_audit)
+WEB += (web_implementations, web_connections)
 
 # Cada área da administração e o que as telas dela exigem.
 AREAS = {
@@ -70,6 +70,7 @@ AREAS = {
     "/admin/usuarios/grupos": {P.ADMIN_USERS, P.ADMIN_ORGANIZATION},
     "/admin/usuarios": {P.ADMIN_USERS},
     "/admin/tokens": {P.ADMIN_USERS},
+    "/admin/conexoes": {P.ADMIN_USERS},
     "/admin/whatsapp": {P.ADMIN_ORGANIZATION},
     "/admin/configuracoes": {P.ADMIN_SETTINGS},
     "/admin/empresa": {P.ADMIN_SETTINGS},

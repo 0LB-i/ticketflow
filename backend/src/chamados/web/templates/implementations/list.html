@@ -23,6 +23,12 @@
   <h1 class="min-w-0 truncate text-lg font-semibold">{{ lst.name }}</h1>
   {{ badge(team_name if team_name else t("implantacoes.pessoal"), "blue" if team_name else "gray") }}
   <div class="ml-auto flex flex-wrap items-center gap-1">
+    {#- O tamanho da grade, como o zoom do Excel (implantacao.js): o número volta a 100%. #}
+    <div role="group" aria-label="{{ t('implantacoes.tamanho') }}" class="mr-2 flex items-center">
+      <button type="button" data-zoom-passo="-1" aria-label="{{ t('implantacoes.diminuir') }}" title="{{ t('implantacoes.diminuir') }}" class="{{ button_class('ghost', 'sm') }}">{{ icon("zoom-out", "size-4") }}</button>
+      <button type="button" data-zoom-passo="0" title="{{ t('implantacoes.tamanhoNormal') }}" class="{{ button_class('ghost', 'sm') }} w-14 tabular-nums">100%</button>
+      <button type="button" data-zoom-passo="1" aria-label="{{ t('implantacoes.aumentar') }}" title="{{ t('implantacoes.aumentar') }}" class="{{ button_class('ghost', 'sm') }}">{{ icon("zoom-in", "size-4") }}</button>
+    </div>
     {{ panel_button(url, "linhas", "rows-3", t("implantacoes.linhas")) }}
     {{ panel_button(url, "colunas", "columns-3", t("implantacoes.colunas")) }}
     {{ panel_button(url, "status", "tag", t("implantacoes.status")) }}
@@ -36,10 +42,11 @@
 <div id="grade" class="flex min-h-0 flex-1 flex-col">
 {%- if grid.columns or grid.rows %}
 <div data-rolagem class="min-h-0 flex-1 overflow-auto p-4">
-  {#- O + à direita do cabeçalho abre a janela das colunas; o + embaixo, a das linhas. #}
+  {#- O + à direita do cabeçalho abre a janela das colunas; o + embaixo, a das linhas. A tabela
+      segue o tamanho escolhido (--zoom-grade, implantacao.js), que fica quando a grade troca. #}
   <div class="flex w-max items-start gap-2">
   <div class="flex flex-col items-start gap-2">
-  <table data-grade data-url="{{ url }}" data-erro="{{ t('implantacoes.erroSalvar') }}" hx-vals='{{ {"csrf_token": csrf_token} | tojson }}' class="border-separate border-spacing-0 rounded-md border-t border-l border-border bg-surface text-xs shadow-md">
+  <table data-grade data-url="{{ url }}" data-erro="{{ t('implantacoes.erroSalvar') }}" hx-vals='{{ {"csrf_token": csrf_token} | tojson }}' class="[zoom:var(--zoom-grade,1)] border-separate border-spacing-0 rounded-md border-t border-l border-border bg-surface text-xs shadow-md">
     <thead>
       <tr>
         <th scope="col" class="sticky top-0 left-0 z-30 border-r border-b border-border bg-surface-raised px-2 py-1.5 text-left font-semibold">

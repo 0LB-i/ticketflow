@@ -44,6 +44,12 @@ test('o conteúdo de envio de cada tipo', () => {
   });
   assert.ok(mediaContent({ ...base, kind: 'image', mime: 'image/gif' }).document);
   assert.ok(mediaContent({ ...base, kind: 'video', mime: 'video/mp4' }).video);
+  assert.deepEqual(mediaContent({ ...base, kind: 'gif', mime: 'video/mp4' }), {
+    video: { url: '/m/a' },
+    mimetype: 'video/mp4',
+    gifPlayback: true,
+    caption: '*Ana:*',
+  });
   assert.deepEqual(mediaContent({ ...base, kind: 'audio', mime: 'audio/mpeg' }), {
     audio: { url: '/m/a' },
     mimetype: 'audio/mpeg',

@@ -23,6 +23,10 @@
 //   muda a largura na hora e, ao soltar, a grava (/colunas/<id>/largura); o duplo clique na borda
 //   volta a coluna a acompanhar o conteúdo. A coluna com largura leva data-fixa no cabeçalho e nas
 //   células: o texto quebra na largura em vez de esticar a célula.
+// - Tamanho da grade, como o zoom do Excel: o − e o + da barra (data-zoom-passo) diminuem e
+//   aumentam a tabela, de 50% a 200%, e o número volta a 100%. Vai na variável --zoom-grade da
+//   página (a grade troca inteira pelo HTMX e continua do mesmo tamanho) e fica guardado neste
+//   navegador, para todas as listas.
 function avisarErroDaCelula(e) {
   const grade = e.detail.elt.closest?.('[data-grade]')
   if (!grade) return
@@ -68,6 +72,37 @@ document.addEventListener('keydown', (e) => {
   e.target.blur()
 })
 
+const ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200]
+const CHAVE_ZOOM = 'tf-implantacao-zoom'
+let zoom = 100
+try {
+  zoom = Number(localStorage.getItem(CHAVE_ZOOM)) || 100
+} catch {}
+if (!ZOOMS.includes(zoom)) zoom = 100
+
+function aplicarZoom() {
+  document.documentElement.style.setProperty('--zoom-grade', String(zoom / 100))
+  for (const botao of document.querySelectorAll('[data-zoom-passo]')) {
+    const passo = Number(botao.dataset.zoomPasso)
+    if (passo === 0) botao.textContent = `${zoom}%`
+    else botao.disabled = zoom === ZOOMS[passo < 0 ? 0 : ZOOMS.length - 1]
+  }
+}
+aplicarZoom()
+
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-zoom-passo]')
+  if (!botao) return
+  const passo = Number(botao.dataset.zoomPasso)
+  const i = ZOOMS.indexOf(zoom) + passo
+  zoom = passo === 0 ? 100 : ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i))]
+  try {
+    if (zoom === 100) localStorage.removeItem(CHAVE_ZOOM)
+    else localStorage.setItem(CHAVE_ZOOM, String(zoom))
+  } catch {}
+  aplicarZoom()
+})
+
 const LARGURA_MIN = 48
 const LARGURA_MAX = 800
 
@@ -100,11 +135,12 @@ document.addEventListener('pointerdown', (e) => {
   e.preventDefault()
   const th = alca.closest('th')
   const inicio = e.clientX
-  const larguraInicial = th.getBoundingClientRect().width
+  const escala = zoom / 100 // a tela mostra a coluna com o zoom; a largura gravada é a sem ele
+  const larguraInicial = th.getBoundingClientRect().width / escala
   let largura = null // só grava se a borda se mexeu (um clique solto não muda nada)
   alca.setPointerCapture(e.pointerId)
   const mover = (ev) => {
-    const nova = larguraInicial + ev.clientX - inicio
+    const nova = larguraInicial + (ev.clientX - inicio) / escala
     largura = Math.round(Math.min(LARGURA_MAX, Math.max(LARGURA_MIN, nova)))
     fixarColuna(th, largura)
   }

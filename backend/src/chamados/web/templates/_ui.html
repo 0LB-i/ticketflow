@@ -103,12 +103,22 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     Cliente só tem o painel da empresa. `alerts`: os avisos da agenda e do WhatsApp (só no menu fixo, não na gaveta). -#}
 {% macro side_nav(alerts=False) -%}
 {%- set path = page.request.url.path -%}
+{#- Integrações (admin/integracoes.html): um item só para os tokens, os números do WhatsApp e o
+    assistente do chat interno, cada um com a permissão dele. Abre no primeiro que a pessoa pode
+    ver, aparece se ela pode ver algum e fica marcado em todos. #}
+{%- set INTEGRATIONS = [
+  ("/admin/tokens", "admin.users"),
+  ("/admin/whatsapp", "admin.organization"),
+  ("/admin/conexoes", "admin.users"),
+] -%}
+{%- set integrations = namespace(url=None, active=False) -%}
+{%- for to, permission in INTEGRATIONS if page.can(permission) %}{% if not integrations.url %}{% set integrations.url = to %}{% endif %}{% endfor -%}
+{%- for to, _ in INTEGRATIONS if path == to or path.startswith(to ~ "/") %}{% set integrations.active = True %}{% endfor -%}
 {%- set sections = [(None, [("/painel", "menu.painel", "chart-column", None)])] if page.is_client else [
   (None, [
     ("/chamados", "menu.chamados", "ticket", None),
     ("/quadro", "menu.quadro", "square-kanban", None),
     ("/agenda", "menu.agenda", "calendar", None),
-    ("/projetos", "menu.projetos", "workflow", None),
     ("/implantacoes", "menu.implantacoes", "sheet", None),
     ("/whatsapp", "menu.whatsapp", "message-circle", None),
     ("/relatorios", "menu.relatorios", "chart-column", None),
@@ -117,8 +127,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
   ("menu.administracao", [
     ("/admin/clientes", "menu.clientes", "contact", "client.view"),
     ("/admin/usuarios", "menu.usuarios", "user-round-cog", "admin.users"),
-    ("/admin/tokens", "menu.tokens", "key-round", "admin.users"),
-    ("/admin/whatsapp", "menu.whatsappNumeros", "smartphone", "admin.organization"),
+  ] + ([(integrations.url, "menu.integracoes", "link", None)] if integrations.url else []) + [
     ("/admin/empresa", "menu.empresa", "building-2", "admin.settings"),
     ("/admin/configuracoes", "menu.configuracoes", "settings", "admin.settings"),
     ("/admin/auditoria", "menu.auditoria", "shield-check", "audit.view"),
@@ -134,7 +143,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     <p class="px-3 pb-1 text-xs font-semibold text-muted uppercase recolhido:sr-only">{{ t(title) }}</p>
     {%- endif %}
     {%- for to, label, name, _ in visible.items %}
-    {%- set active = path == to or path.startswith(to ~ "/") %}
+    {%- set active = path == to or path.startswith(to ~ "/") or (label == "menu.integracoes" and integrations.active) %}
     {#- A agenda e a auditoria não são pré-carregadas: abri-las apaga o aviso. Recolhido, o nome
         vira dica (title) e os avisos (agenda, WhatsApp e auditoria) vão para o canto do ícone. #}
     <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">

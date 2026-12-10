@@ -51,7 +51,7 @@
 <span data-alca-ordem title="{{ t('implantacoes.arrasteOrdem') }}" aria-hidden="true" class="inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-muted hover:bg-surface-raised hover:text-fg active:cursor-grabbing">{{ icon("grip-vertical", "size-4") }}</span>
 {%- endmacro %}
 
-{#- Remover pede a confirmação num segundo clique, como no editar do projeto. #}
+{#- Remover pede a confirmação num segundo clique. #}
 {% macro remove_button(action, label, confirm) -%}
 <details class="relative">
   <summary class="inline-flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-danger hover:bg-surface-raised [&::-webkit-details-marker]:hidden" title="{{ label }}" aria-label="{{ label }}">{{ icon("trash", "size-4") }}</summary>

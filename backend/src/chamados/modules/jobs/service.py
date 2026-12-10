@@ -34,9 +34,20 @@ def publish(db: AsyncSession, event_type: str, **payload: Any) -> None:
     db.add(OutboxEvent(event_type=event_type, payload=payload))
 
 
-def enqueue(db: AsyncSession, task: str, *, group_key: str | None = None, **args: Any) -> None:
-    """`group_key`: as tarefas do mesmo grupo rodam uma por vez, na ordem em que entraram."""
-    db.add(Job(task=task, args=args, group_key=group_key))
+def enqueue(
+    db: AsyncSession,
+    task: str,
+    *,
+    group_key: str | None = None,
+    max_attempts: int | None = None,
+    **args: Any,
+) -> None:
+    """`group_key`: as tarefas do mesmo grupo rodam uma por vez, na ordem em que entraram.
+    `max_attempts`: menos tentativas que as 5 de sempre (ex.: quem espera a resposta no chat)."""
+    job = Job(task=task, args=args, group_key=group_key)
+    if max_attempts is not None:
+        job.max_attempts = max_attempts
+    db.add(job)
 
 
 def enqueue_at(

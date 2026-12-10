@@ -11,8 +11,12 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
+from chamados.modules.connections.models import AgentConnection
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
+from chamados.modules.internal_chat.service import AGENT_ATTEMPTS, AGENT_TASK
+from chamados.modules.jobs.models import Job
+from chamados.modules.organization.models import Role
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppUnread
 from tests.conftest import consultas, criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
@@ -629,3 +633,33 @@ def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(client: TestClient, db:
 
     assert "cauda-direita" in classes(um) and "cauda" not in classes(dois)
     assert "cauda-esquerda" in classes(tres) and "mt-1.5" in classes(tres)
+
+
+def test_mensagem_para_o_assistente_vai_para_a_fila(client: TestClient, db: Session) -> None:
+    """Para a integração com o assistente ligado (Conexões externas), a mensagem vira a tarefa
+    que pede a resposta (tests/worker/test_assistente.py); para as outras pessoas, não."""
+    ana, bia, _caio = _pessoas(db)
+    papel = db.scalar(select(Role).where(Role.code == "agent"))
+    hermes = User(full_name="Hermes", display_name="Hermes", role=papel, is_integration=True)
+    db.add(hermes)
+    db.flush()
+    conexao = AgentConnection(
+        name="Hermes", url="http://hermes.teste", key="k", user_id=hermes.id, is_active=False
+    )
+    db.add(conexao)
+    db.commit()
+    entrar(client, "ana@x.com")
+
+    _enviar(client, hermes, "Oi, Hermes")  # o assistente ainda desligado
+    _enviar(client, bia, "Oi, Bia")
+    assert db.scalars(select(Job)).all() == []
+
+    conexao.is_active = True
+    db.commit()
+    assert _enviar(client, hermes, "Quantos chamados abertos?").status_code == 200
+    [job] = db.scalars(select(Job)).all()
+    pergunta = _mensagens(db)[-1]
+    assert job.task == AGENT_TASK and job.args == {"message_ids": [pergunta.id]}
+    assert job.max_attempts == AGENT_ATTEMPTS
+    assert job.group_key == f"internal_chat.agent:{pergunta.chat_id}"
+    assert pergunta.author_id == ana.id

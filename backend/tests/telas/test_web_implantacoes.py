@@ -235,6 +235,10 @@ def test_celulas_de_status_e_de_texto(
     assert (
         _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor="ok").status_code == 404
     )
+    # "²" passa no isdigit(), mas não é um id; nem o que não cabe no bigint.
+    for invalido in ("²", "9" * 30):
+        r = _post(client, f"{url}/celula", linha=linha, coluna=mikrotik, valor=invalido)
+        assert r.status_code == 404
 
 
 def test_celula_de_outra_lista(client: TestClient, cenario: dict[str, Any], db: Session) -> None:
@@ -385,6 +389,9 @@ def test_linhas_de_clientes_e_livres(
         select(ImplementationRow.id).where(ImplementationRow.client_id.is_not(None))
     )
     _post(client, f"{url}/linhas/{rack}", nome="Rack 2")
+    # O nome de outra linha livre não vale (a importação juntaria as duas).
+    r = _post(client, f"{url}/linhas/{rack}", nome="Servidor")
+    assert r.status_code == 422 and "Já há uma linha com esse nome." in r.text
     r = _post(client, f"{url}/linhas/{cliente}", nome="Outro nome")
     assert r.status_code == 422 and "A linha de um cliente leva o nome do cadastro." in r.text
 
@@ -432,7 +439,7 @@ def test_largura_da_coluna(client: TestClient, cenario: dict[str, Any], db: Sess
     r = _post(client, f"{url}/celula", linha=linha, coluna=coluna, valor="texto")
     assert f'<td data-coluna="{coluna}" data-fixa ' in r.text
 
-    for invalida in (10, 5000, "x"):
+    for invalida in (10, 5000, "x", "²"):
         r = _post(client, caminho, largura=invalida)
         assert r.status_code == 422 and r.text == "Largura inválida."
 
@@ -577,6 +584,11 @@ def test_importar_status_novo_e_erros(
     r = client.post(f"{url}/importar/confirmar", data=base | {"linha_1": "x"})
     assert r.status_code == 422 and "Cliente inválido." in r.text
 
+    # A prévia acima do limite da confirmação (1 MB) tem a mensagem dela, não a dos 256 KB.
+    r = client.post(f"{url}/importar/confirmar", data=base | {"csv": "x" * (1100 * 1024)})
+    assert r.status_code == 422
+    assert "A prévia veio grande demais. Envie a planilha de novo." in r.text
+
     # O 7 vira status novo, cinza, no fim.
     assert (
         client.post(f"{url}/importar/confirmar", data=base, follow_redirects=False).status_code
@@ -600,6 +612,31 @@ def test_importar_arquivo_invalido(client: TestClient, cenario: dict[str, Any]) 
     assert 'value="Situação"' in r.text and "Nome livre: João" in r.text
     r = client.post(f"{url}/importar", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 422 and "Escolha o arquivo da planilha." in r.text
+
+
+def test_importar_planilha_do_excel_perto_do_limite(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    """A planilha do Excel (Windows-1252) que passa no limite de 256 KB também passa na
+    confirmação, regravada em UTF-8 (o "€" vira 3 bytes: o CSV da prévia passa de 256 KB)."""
+    url = _url(client)
+    linhas = "".join(f"Linha {i};{'€' * 190}\r\n" for i in range(1000))
+    arquivo = f"Cliente;Obs\r\n{linhas}".encode("cp1252")
+    assert len(arquivo) < 256 * 1024
+    csv_text = _campo_csv(_enviar(client, url, arquivo).text)
+    assert len(csv_text.encode()) > 256 * 1024
+    form = {
+        "csrf_token": token_csrf(client),
+        "csv": csv_text,
+        "coluna_1_incluir": "1",
+        "coluna_1_nome": "Obs",
+        "coluna_1_tipo": "text",
+        # Como o navegador: a escolha de cada linha (mais de 1000 campos ao todo).
+        **{f"linha_{i}": "livre" for i in range(1, 1001)},
+    }
+    r = client.post(f"{url}/importar/confirmar", data=form, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert len(db.scalars(select(ImplementationRow)).all()) == 1000
 
 
 def test_pelo_titulo_volta_a_grade(

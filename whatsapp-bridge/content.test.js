@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { proto } from '@whiskeysockets/baileys';
 
-import { addInvite, authorJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
+import { addInvite, authorJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, reactContent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -86,11 +86,10 @@ test('mídia: o tipo e a legenda', () => {
   assert.equal(doc.text, 'segue');
 });
 
-test('ignora status, canais, avisos do protocolo e reações', () => {
+test('ignora status, canais e avisos do protocolo', () => {
   assert.equal(messageEvent('c1', { key: key({ remoteJid: 'status@broadcast' }), message: { conversation: 'x' } }), null);
   assert.equal(messageEvent('c1', { key: key({ remoteJid: '1@newsletter' }), message: { conversation: 'x' } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: { protocolMessage: {} } }), null);
-  assert.equal(messageEvent('c1', { key: key(), message: { reactionMessage: { text: '👍' } } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: { pollUpdateMessage: { vote: {} } } }), null);
   assert.equal(messageEvent('c1', { key: key(), message: null }), null);
 });
@@ -306,6 +305,37 @@ test('quem escreveu: o participante no grupo, o contato na individual, nós na n
   assert.deepEqual(authorJids({ remoteJid: '5511999990000:3@s.whatsapp.net', remoteJidAlt: '1823@lid' }), ['5511999990000@s.whatsapp.net', '1823@lid']);
   assert.deepEqual(authorJids({ remoteJid: '1203@g.us', participant: '1823@lid', participantAlt: '5511888880000@s.whatsapp.net' }), ['1823@lid', '5511888880000@s.whatsapp.net']);
   assert.deepEqual(authorJids({ remoteJid: '1203@g.us', fromMe: true }, ['5511777770000@s.whatsapp.net']), ['5511777770000@s.whatsapp.net']);
+});
+
+test('reação: o emoji de quem reagiu, com o id da mensagem (vazio: tirou a reação)', () => {
+  const grupo = messageEvent('c1', {
+    key: key({ remoteJid: '1203@g.us', participant: '5511888880000@s.whatsapp.net', id: 'R1' }),
+    message: { reactionMessage: { key: { remoteJid: '1203@g.us', id: 'M1', fromMe: true }, text: '👍' } },
+  });
+  assert.deepEqual(grupo, {
+    type: 'reaction',
+    channel: 'c1',
+    id: 'M1',
+    jid: '1203@g.us',
+    from_me: false,
+    sender: '5511888880000@s.whatsapp.net',
+    emoji: '👍',
+  });
+  const tirou = messageEvent('c1', { key: key({ fromMe: true }), message: { reactionMessage: { key: { id: 'M1' }, text: '' } } });
+  assert.equal(tirou.emoji, '');
+  assert.equal(tirou.from_me, true);
+  assert.equal(tirou.sender, null);
+  // Sem a mensagem de destino, nada.
+  assert.equal(messageEvent('c1', { key: key(), message: { reactionMessage: { text: '👍' } } }), null);
+});
+
+test('reagir: a chave da mensagem (no grupo, de quem a escreveu) e o emoji', () => {
+  assert.deepEqual(reactContent('1203@g.us', { id: 'M1', from_me: false, participant: '5511888880000@s.whatsapp.net' }, '❤️'), {
+    react: { text: '❤️', key: { remoteJid: '1203@g.us', id: 'M1', fromMe: false, participant: '5511888880000@s.whatsapp.net' } },
+  });
+  assert.deepEqual(reactContent('5511999990000@s.whatsapp.net', { id: 'M2', from_me: true }, ''), {
+    react: { text: '', key: { remoteJid: '5511999990000@s.whatsapp.net', id: 'M2', fromMe: true, participant: undefined } },
+  });
 });
 
 test('apagada ou editada: o aviso leva quem o mandou (no grupo, o participante; o nosso, from_me)', () => {

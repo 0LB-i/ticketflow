@@ -236,7 +236,7 @@ def test_emails_no_idioma_da_pessoa(client: TestClient, db: Session, mailer: Fak
 
 SRC = Path(__file__).parents[2] / "src" / "chamados"
 # Mensagens montadas fora da chamada (constantes e variáveis), conferidas abaixo.
-NAO_LITERAIS = {"INVALID", "FORBIDDEN", "INVALID_LOGO", "problem", "message"}
+NAO_LITERAIS = {"INVALID", "FORBIDDEN", "INVALID_LOGO", "problem", "message", "empty", "too_long"}
 # Erro interno de configuração: não chega a quem usa o sistema.
 SEM_TRADUCAO = {"Status padrão do tipo {kind} não configurado."}
 
@@ -269,11 +269,11 @@ def _mensagens() -> set[str]:
     for arvore in arvores.values():
         constantes = _constantes_do_modulo(arvore)
         # As importadas de outro módulo do projeto (from chamados.… import CHANNEL_NOT_FOUND).
-        for no in arvore.body:
-            if isinstance(no, ast.ImportFrom) and no.module in por_modulo:
-                for nome in no.names:
-                    if nome.name in por_modulo[no.module]:
-                        constantes[nome.asname or nome.name] = por_modulo[no.module][nome.name]
+        for linha in arvore.body:
+            if isinstance(linha, ast.ImportFrom) and linha.module in por_modulo:
+                for nome in linha.names:
+                    if nome.name in por_modulo[linha.module]:
+                        constantes[nome.asname or nome.name] = por_modulo[linha.module][nome.name]
         # Mensagens num dicionário do módulo (ex.: INACTIVE em tickets/service.py).
         dicionarios = {
             alvo.id: [str(v.value) for v in no.value.values if isinstance(v, ast.Constant)]
@@ -285,6 +285,15 @@ def _mensagens() -> set[str]:
         for no in ast.walk(arvore):
             if isinstance(no, ast.Call) and getattr(no.func, "id", None) == "required_text":
                 achadas.add(ast.literal_eval(no.args[1]))
+            # O _text() das implantações: as mensagens do vazio e do longo demais (`empty` e
+            # `too_long`, em NAO_LITERAIS).
+            if (
+                isinstance(no, ast.Call)
+                and getattr(no.func, "id", None) == "_text"
+                and len(no.args) == 4
+                and all(isinstance(getattr(a, "value", None), str) for a in no.args[2:])
+            ):
+                achadas.update(a.value for a in no.args[2:])  # type: ignore[attr-defined]
             if not (isinstance(no, ast.Call) and getattr(no.func, "id", None) == "HTTPException"):
                 continue
             if len(no.args) < 2:

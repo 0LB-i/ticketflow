@@ -859,9 +859,66 @@ function montarMenu (menu) {
     apagar.action = d.msgApagar
     apagar.setAttribute('hx-post', d.msgApagar)
   }
+  const reagir = item('reagir', d.msgReagir)
+  if (reagir) {
+    reagir.action = d.msgReagir
+    reagir.setAttribute('hx-post', d.msgReagir)
+    reagir.querySelectorAll('[data-reacao]').forEach((botao) => {
+      botao.setAttribute('aria-pressed', String(botao.dataset.reacao === d.msgReacao))
+    })
+  }
+  const salvarGif = item('salvar-gif', d.msgSalvarGif)
+  if (salvarGif) {
+    salvarGif.action = d.msgSalvarGif
+    salvarGif.setAttribute('hx-post', d.msgSalvarGif)
+  }
   menu.append(conteudo)
   if (apagar) htmx.process(apagar)
+  if (reagir) htmx.process(reagir)
+  if (salvarGif) htmx.process(salvarGif)
 }
+
+// Salvar o GIF na biblioteca do número: o aviso "GIF salvo" (ou o erro, que vem no texto).
+document.addEventListener('htmx:afterRequest', (e) => {
+  const form = e.detail.elt
+  if (!form?.matches?.('form[data-item="salvar-gif"]')) return
+  aviso(e.detail.successful ? form.dataset.salvo : e.detail.xhr.responseText, 3000)
+})
+
+// Os GIFs da biblioteca do número: a lista vem do servidor cada vez que o painel abre (aparece o
+// salvo há pouco). Clicar num envia pelo #form-gif, respondendo se houver resposta; o painel fecha.
+document.addEventListener('click', (e) => {
+  const painel = e.target.closest?.('summary')?.parentElement
+  if (painel?.matches('details[data-gifs]') && !painel.open) htmx.trigger(painel.querySelector('[data-gifs-lista]'), 'abrir')
+  const gif = e.target.closest?.('[data-gif]')
+  const form = document.getElementById('form-gif')
+  if (!gif || !form) return
+  form.elements.gif.value = gif.dataset.gif
+  form.elements.responde.value = document.querySelector('[data-responde]')?.value || ''
+  gif.closest('details').open = false
+  limparResposta()
+  form.requestSubmit()
+})
+
+// Reagir: o emoji escolhido no menu da mensagem (um dos rápidos ou, pelo +, qualquer um) vai no
+// campo `emoji` e o formulário envia; o menu fecha. O mesmo emoji de novo tira a reação.
+document.addEventListener('click', (e) => {
+  const reagir = e.target.closest?.('form[data-item="reagir"]')
+  if (!reagir) return
+  const mais = e.target.closest('[data-reagir-mais]')
+  if (mais) {
+    const lista = reagir.querySelector('[data-emojis-reacao]')
+    if (!lista.childElementCount) lista.append(document.getElementById('emojis').content.cloneNode(true))
+    lista.hidden = !lista.hidden
+    mais.setAttribute('aria-expanded', String(!lista.hidden))
+    return
+  }
+  const botao = e.target.closest('[data-reacao], [data-emoji]')
+  if (!botao) return
+  reagir.elements.emoji.value = botao.dataset.reacao || botao.dataset.emoji
+  reagir.closest('details').open = false
+  reagir.requestSubmit()
+})
 
 document.addEventListener('click', (e) => {
   const menu = e.target.closest?.('summary')?.parentElement
@@ -1600,7 +1657,7 @@ document.addEventListener('htmx:afterSwap', (e) => {
   const envio = e.detail.requestConfig?.elt?.id === 'envios'
   colocarEnviando(envio ? emEnvio : null)
   // Quem mandou a mensagem vai ao fim; quem lia mais acima continua onde estava.
-  const enviou = envio || ['escrever', 'form-localizacao', 'form-contato'].includes(e.detail.requestConfig?.elt?.id)
+  const enviou = envio || ['escrever', 'form-localizacao', 'form-contato', 'form-gif'].includes(e.detail.requestConfig?.elt?.id)
   // Quem estava no fim (as que faltavam ao abrir chegaram acima) continua no fim.
   const ancora = rolagem.ancora && document.getElementById(rolagem.ancora.id)
   if (enviou || rolagem.noFim) rolarAteOFim()

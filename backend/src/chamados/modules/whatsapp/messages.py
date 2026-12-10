@@ -1,13 +1,15 @@
-"""O envio de mensagens do chat do WhatsApp (texto, arquivos, áudio, localização, contato,
-encaminhar), apagar e editar para todos, os arquivos e as fotos das conversas e o reenvio pela
-fila de tarefas.
+"""O envio de mensagens do chat do WhatsApp (texto, arquivos, áudio, localização, contato, GIF,
+encaminhar), apagar e editar para todos, as reações, a biblioteca de GIFs do número, os arquivos e
+as fotos das conversas e o reenvio pela fila de tarefas.
 """
 
 import asyncio
+import hashlib
 import mimetypes
 import re
 import secrets
 import shutil
+import unicodedata
 import uuid
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
@@ -26,11 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from chamados.modules.identity.deps import Auth
+from chamados.modules.identity.models import User
 from chamados.modules.jobs import service as jobs
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError
 from chamados.modules.whatsapp.models import (
     WhatsAppChannel,
     WhatsAppChat,
+    WhatsAppGif,
     WhatsAppMessage,
 )
 from chamados.modules.whatsapp.service import (
@@ -60,6 +64,8 @@ NOT_SENT = "A mensagem ainda não foi enviada ao WhatsApp."
 TOO_OLD = "O WhatsApp só deixa apagar para todos até 2 dias depois do envio."
 NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
 EDIT_TOO_OLD = "O WhatsApp só deixa editar até 15 minutos depois do envio."
+INVALID_EMOJI = "Escolha um emoji para reagir."
+GIF_NOT_FOUND = "GIF não encontrado."
 VOICE_FAILED = "Não foi possível preparar o áudio gravado."
 
 # Abaixo disto de espaço livre, nenhum arquivo entra (o mesmo limite da ponte, media.js): disco
@@ -563,8 +569,13 @@ async def forward(
             wa_id=new_wa_id(),
             from_me=True,
             author_id=auth.user.id,
-            # Pelo tipo do arquivo: a figurinha vai como foto e a mensagem de voz, como áudio.
-            kind=kind_for(message.mime_type) if message.media_path else message.kind,
+            # Pelo tipo do arquivo: a figurinha vai como foto e a mensagem de voz, como áudio; o
+            # GIF continua GIF (o MP4 dele iria como vídeo).
+            kind=(
+                kind_for(message.mime_type)
+                if message.media_path and message.kind != "gif"
+                else message.kind
+            ),
             body=message.body,
             file_name=message.file_name,
             media_path=message.media_path,
@@ -614,6 +625,7 @@ def _erase(message: WhatsAppMessage) -> None:
     message.kind = "text"
     message.body = message.file_name = message.media_path = message.mime_type = None
     message.file_size = message.latitude = message.longitude = message.contact_phone = None
+    message.reactions = None
 
 
 async def delete_message(
@@ -686,6 +698,230 @@ async def edit_message(
     await bridge.edit(channel.public_id, chat.jid, message.wa_id, sent)
     message.body = text
     message.edited_at = datetime.now(UTC)
+    await db.commit()
+    return message
+
+
+# Reações ----------------------------------------------------------------------------------------
+
+# A reação do número (WhatsAppMessage.reactions): "me:<id>" de quem reagiu pelo TicketFlow, "me"
+# pelo celular. O número tem uma só, como no WhatsApp: a de outra pessoa da equipe a substitui.
+OWN = "me"
+
+
+def is_own(reactor: str) -> bool:
+    return reactor == OWN or reactor.startswith(OWN + ":")
+
+
+def own_reaction(message: WhatsAppMessage) -> str | None:
+    """O emoji com que o número reagiu à mensagem (para o menu marcar)."""
+    return next((e for r, e in (message.reactions or {}).items() if is_own(r)), None)
+
+
+async def reaction_authors(db: AsyncSession, messages: Sequence[WhatsAppMessage]) -> dict[int, str]:
+    """Os nomes de quem reagiu pelo TicketFlow (o "me:<id>") nas mensagens da tela."""
+    ids = {
+        int(r[len(OWN) + 1 :])
+        for m in messages
+        for r in m.reactions or {}
+        if r.startswith(OWN + ":") and r[len(OWN) + 1 :].isdigit()
+    }
+    if not ids:
+        return {}
+    rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
+    return {user_id: name for user_id, name in rows}
+
+
+def can_react(message: WhatsAppMessage) -> bool:
+    """A que já está no WhatsApp: não apagada e, a nossa, já enviada."""
+    return message.deleted_at is None and (not message.from_me or message.status in SENT)
+
+
+def set_reaction(message: WhatsAppMessage, reactor: str, emoji: str) -> None:
+    """Grava a reação de `reactor` (o emoji vazio a tira). A do número substitui a dele que
+    houver; a mesma de novo (a nossa, que volta pelo celular) fica com quem reagiu."""
+    if is_own(reactor) and emoji and emoji == own_reaction(message):
+        return
+    same = is_own if is_own(reactor) else reactor.__eq__
+    reactions = {r: e for r, e in (message.reactions or {}).items() if not same(r)}
+    if emoji:
+        reactions[reactor] = emoji
+    if reactions != (message.reactions or {}):
+        message.reactions = reactions or None
+        message.reacted_at = datetime.now(UTC)
+
+
+# As partes de um emoji além da base: o tom de pele (Sk), o FE0F e o 20E3 da tecla (Mn, Me) e o ZWJ
+# que junta 👨‍💻 (Cf).
+EMOJI_PARTS = {"Sk", "Mn", "Me", "Cf"}
+EMOJI_STYLE = "\ufe0f"  # o FE0F: mostrar como emoji o caractere de antes
+
+
+def _valid_emoji(emoji: str) -> bool:
+    """Um emoji (com os modificadores, como 👍🏽, 👨‍💻 e 🇧🇷), não um texto qualquer. A base é um
+    símbolo (So) ou vem com o FE0F, como ‼️, ℹ️ e o 1 da tecla 1️⃣ (o "1" sozinho não vale)."""
+    if not 0 < len(emoji) <= 16:
+        return False
+    bases = 0
+    for i, c in enumerate(emoji):
+        if unicodedata.category(c) in EMOJI_PARTS:
+            continue
+        if unicodedata.category(c) != "So" and emoji[i + 1 : i + 2] != EMOJI_STYLE:
+            return False
+        bases += 1
+    return bases > 0
+
+
+async def react_message(
+    db: AsyncSession, bridge: Bridge, auth: Auth, chat: WhatsAppChat, message_id: int, emoji: str
+) -> None:
+    """Reage à mensagem em nome do número (o cliente vê a reação do número); o mesmo emoji de novo
+    tira a reação."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id or message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    emoji = emoji.strip()
+    if not _valid_emoji(emoji):
+        raise HTTPException(422, INVALID_EMOJI)
+    if not can_react(message):
+        raise HTTPException(422, NOT_SENT)
+    if emoji == own_reaction(message):
+        emoji = ""
+    channel = await _channel_of(db, chat)
+    target = {
+        "id": message.wa_id,
+        "from_me": message.from_me,
+        "participant": message.sender_jid if chat.is_group and not message.from_me else None,
+    }
+    await bridge.react(channel.public_id, chat.jid, target, emoji, new_wa_id())
+    set_reaction(message, f"{OWN}:{auth.user.id}", emoji)
+    await db.commit()
+
+
+# GIFs: a biblioteca do número ---------------------------------------------------------------------
+
+GIF_MIME = "video/mp4"  # o WhatsApp manda o GIF como vídeo MP4 que toca em loop
+
+
+def can_save_gif(message: WhatsAppMessage) -> bool:
+    """O GIF com o arquivo baixado entra na biblioteca (o menu da mensagem)."""
+    return message.kind == "gif" and bool(message.media_path) and message.deleted_at is None
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+async def save_gif(
+    db: AsyncSession, media: Path, auth: Auth, chat: WhatsAppChat, message_id: int
+) -> WhatsAppGif:
+    """Salva o GIF da mensagem na biblioteca do número: uma cópia do arquivo, que fica mesmo se a
+    mensagem for apagada. O que já está lá só vai para o topo."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id or not can_save_gif(message):
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    source = media_file(media, message)
+    sha = await run_in_threadpool(_sha256, source)
+    now = datetime.now(UTC)
+    gif = await db.scalar(
+        select(WhatsAppGif).where(
+            WhatsAppGif.channel_id == chat.channel_id, WhatsAppGif.sha256 == sha
+        )
+    )
+    if gif is None:
+        if not disk_ok(media):
+            raise HTTPException(507, DISK_FULL)
+        channel = await _channel_of(db, chat)
+        relative = Path("gifs") / str(channel.public_id) / f"{sha}.mp4"
+        target = media / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        await run_in_threadpool(shutil.copyfile, source, target)
+        gif = WhatsAppGif(
+            channel_id=chat.channel_id,
+            sha256=sha,
+            media_path=str(relative),
+            file_size=target.stat().st_size,
+        )
+        db.add(gif)
+    gif.saved_by_id = auth.user.id
+    gif.saved_at = now
+    await db.commit()
+    return gif
+
+
+async def channel_gifs(db: AsyncSession, channel_id: int) -> Sequence[WhatsAppGif]:
+    """A biblioteca do número, os salvos por último primeiro."""
+    return (
+        await db.scalars(
+            select(WhatsAppGif)
+            .where(WhatsAppGif.channel_id == channel_id)
+            .order_by(WhatsAppGif.saved_at.desc(), WhatsAppGif.id.desc())
+        )
+    ).all()
+
+
+async def _gif(db: AsyncSession, chat: WhatsAppChat, gif_id: int) -> WhatsAppGif:
+    gif = await db.get(WhatsAppGif, gif_id)
+    if gif is None or gif.channel_id != chat.channel_id:
+        raise HTTPException(404, GIF_NOT_FOUND)
+    return gif
+
+
+async def gif_file(db: AsyncSession, media: Path, chat: WhatsAppChat, gif_id: int) -> Path:
+    """O arquivo de um GIF da biblioteca do número da conversa."""
+    return inside_media(media, (await _gif(db, chat, gif_id)).media_path)
+
+
+async def remove_gif(db: AsyncSession, media: Path, chat: WhatsAppChat, gif_id: int) -> None:
+    """Tira o GIF da biblioteca e apaga a cópia (as mensagens enviadas com ele têm a delas)."""
+    gif = await _gif(db, chat, gif_id)
+    path = gif.media_path
+    await db.delete(gif)
+    await db.commit()
+    (media / path).unlink(missing_ok=True)
+
+
+async def send_gif(
+    db: AsyncSession,
+    media: Path,
+    auth: Auth,
+    chat: WhatsAppChat,
+    gif_id: int,
+    reply_to: int | None = None,
+) -> WhatsAppMessage:
+    """Envia um GIF da biblioteca, como GIF (o vídeo que toca em loop), pela fila como os arquivos.
+    A mensagem leva uma cópia do arquivo: tirar o GIF da biblioteca não a deixa sem ele."""
+    source = await gif_file(db, media, chat, gif_id)
+    if not disk_ok(media):
+        raise HTTPException(507, DISK_FULL)
+    reply_wa_id = await _reply_to(db, chat, reply_to)
+    relative = Path("out") / str(chat.public_id) / f"{uuid.uuid4().hex}.mp4"
+    target = media / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    await run_in_threadpool(shutil.copyfile, source, target)
+    now = datetime.now(UTC)
+    message = WhatsAppMessage(
+        chat_id=chat.id,
+        wa_id=new_wa_id(),
+        from_me=True,
+        author_id=auth.user.id,
+        kind="gif",
+        reply_to_wa_id=reply_wa_id,
+        media_path=str(relative),
+        mime_type=GIF_MIME,
+        file_size=target.stat().st_size,
+        status="pending",
+        sent_at=now,
+    )
+    db.add(message)
+    chat.last_message_at = now
+    await _count_unread(db, chat, auth.user.id)
+    await db.flush()
+    _queue_send(db, message)
     await db.commit()
     return message
 

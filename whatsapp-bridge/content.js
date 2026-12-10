@@ -313,10 +313,9 @@ function describe(content) {
         ),
       };
     }
-    // Avisos internos do protocolo (chaves, reações, os votos das enquetes; o apagar e o editar
+    // Avisos internos do protocolo (chaves, os votos das enquetes; o apagar, o editar e as reações
     // saem antes).
     case 'protocolMessage':
-    case 'reactionMessage':
     case 'pollUpdateMessage':
     case 'senderKeyDistributionMessage':
     case 'messageContextInfo':
@@ -423,6 +422,13 @@ export function messageEvent(channel, msg, { history = false, openEdit = null } 
     const text = editedText(openEdit?.(msg, secret));
     return text ? { type: 'edit', channel, id, jid, from_me: fromMe, sender, text } : null;
   }
+  // A reação: o emoji de quem reagiu (vazio: tirou a reação), apontando a mensagem pelo id, na
+  // conversa do aviso (como o apagar). `from_me`: quem reagiu foi o número (pelo celular).
+  const reaction = content.reactionMessage;
+  if (reaction) {
+    const id = reaction.key?.id;
+    return id ? { type: 'reaction', channel, id, jid, from_me: fromMe, sender, emoji: reaction.text || '' } : null;
+  }
   const described = describe(content);
   if (!described) return null;
   const context = contextOf(content);
@@ -464,6 +470,13 @@ export function sendOptions(jid, { id, quoted } = {}) {
     };
   }
   return options;
+}
+
+// O conteúdo do sendMessage que reage à mensagem `target` (como o TicketFlow manda: { id,
+// from_me, participant }, este no grupo, de quem a escreveu); o emoji vazio tira a reação.
+export function reactContent(jid, target, emoji) {
+  const key = { remoteJid: jid, id: String(target.id), fromMe: Boolean(target.from_me), participant: target.participant || undefined };
+  return { react: { text: String(emoji || ''), key } };
 }
 
 // Encaminhada: o WhatsApp mostra "Encaminhada" em cima da mensagem.

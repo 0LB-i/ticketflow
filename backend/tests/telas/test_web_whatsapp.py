@@ -38,6 +38,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChannel,
     WhatsAppChannelManager,
     WhatsAppChat,
+    WhatsAppGif,
     WhatsAppMessage,
     WhatsAppPin,
     WhatsAppUnread,
@@ -68,6 +69,7 @@ class PonteFalsa(Bridge):
         self.outros: list[dict[str, Any]] = []  # localizações e contatos
         self.apagadas: list[tuple[str, str]] = []  # apagadas para todos (jid, id)
         self.editadas: list[tuple[str, str]] = []  # editadas (id, texto novo)
+        self.reacoes: list[tuple[str, dict[str, Any], str]] = []  # (jid, a mensagem, o emoji)
         self.midias: list[dict[str, Any]] = []
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
@@ -129,6 +131,12 @@ class PonteFalsa(Bridge):
     async def revoke(self, channel: uuid.UUID, jid: str, wa_id: str) -> None:
         self._confere()
         self.apagadas.append((jid, wa_id))
+
+    async def react(
+        self, channel: uuid.UUID, jid: str, target: dict[str, Any], emoji: str, wa_id: str
+    ) -> None:
+        self._confere()
+        self.reacoes.append((jid, target, emoji))
 
     async def send_media(self, channel: uuid.UUID, jid: str, **dados: Any) -> None:
         self._confere()
@@ -302,7 +310,7 @@ def test_admin_cadastra_o_numero_escolhe_os_responsaveis_e_conecta(
     suporte = str(grupo(db, "Suporte").public_id)
     entrar(client, "adm@x.com")
 
-    assert 'href="/admin/whatsapp"' in client.get("/chamados").text
+    assert 'href="/admin/whatsapp"' in client.get("/admin/tokens").text  # Integrações
     assert "Nenhum número cadastrado." in client.get("/admin/whatsapp").text
 
     r = client.post(
@@ -435,6 +443,7 @@ def test_excluir_o_numero_leva_as_conversas_os_arquivos_e_o_alcance_dos_tokens(
     media = media_dir(settings)
     pastas = [
         media / "in" / str(canal.public_id),
+        media / "gifs" / str(canal.public_id),
         media / "out" / str(grupo_wa.public_id),
         media / "out" / str(do_cliente.public_id),
     ]
@@ -2490,6 +2499,194 @@ def test_editar_so_o_proprio_texto_e_no_prazo(
     assert client.get(base, params={"versao": _versao(r.text)}).status_code == 204
     html = client.get(base).text
     assert "Oi, tudo bem?" in html and html.count(">Editada<") == 2
+
+
+def test_reacoes_ver_e_reagir_em_nome_do_numero(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """As reações que chegam aparecem no pé do balão (quem reagiu, ao passar o mouse); pelo menu, a
+    pessoa reage em nome do número, que tem uma reação só, como no WhatsApp."""
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    bia_id = criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"}).id
+    canal = _numero(db)
+    joao, rita = "5511888880000@s.whatsapp.net", "5511777770000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "J1", "Olá", jid=joao, sender=joao),
+        _msg(canal, "G1", "Bom dia", jid=GRUPO_WA, sender=rita, push_name="Rita", chat_name="ACME"),
+    )
+    chat = _conversa(db)
+    base = f"/whatsapp/conversa/{chat.public_id}"
+    m1 = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1"))
+    assert m1 is not None
+    reagir = f"{base}/mensagem/{m1.id}/reagir"
+    entrar(client, "ana@x.com")
+    html = client.get(base).text
+    assert f'data-msg-reagir="{reagir}"' in html and "data-msg-reacao=" not in html
+
+    def reacoes() -> dict[str, str] | None:
+        db.expire_all()
+        return db.scalar(select(WhatsAppMessage.reactions).where(WhatsAppMessage.id == m1.id))
+
+    # O cliente reage: a conversa aberta se atualiza e mostra a reação.
+    versao = _versao(html)
+    evento = {"type": "reaction", "channel": str(canal.public_id), "id": "M1", "from_me": False}
+    _chega(settings, {**evento, "jid": CLIENTE, "sender": CLIENTE, "emoji": "❤️"})
+    r = client.get(base, params={"versao": versao})
+    assert r.status_code == 200 and "Reações: Maria Cliente: ❤️" in r.text
+    # O João não reage, pela conversa dele, à mensagem da Maria.
+    _chega(settings, {**evento, "jid": joao, "sender": joao, "emoji": "😂"})
+    assert reacoes() == {CLIENTE: "❤️"}
+
+    # A Ana reage pelo número: vai à ponte com a chave da mensagem.
+    r = client.post(reagir, data={"csrf_token": token_csrf(client), "emoji": "👍"})
+    assert r.status_code == 200 and 'title="Você: 👍\nMaria Cliente: ❤️"' in r.text
+    assert ponte.reacoes == [(CLIENTE, {"id": "M1", "from_me": False, "participant": None}, "👍")]
+    assert reacoes() == {CLIENTE: "❤️", f"me:{ana.id}": "👍"}
+
+    # A Bia vê a da Ana (o menu marca o emoji); a dela substitui a do número.
+    bia = outra_sessao(client)
+    entrar(bia, "bia@x.com")
+    html = bia.get(base).text
+    assert "Ana: 👍" in html and 'data-msg-reacao="👍"' in html
+    r = bia.post(reagir, data={"csrf_token": token_csrf(bia), "emoji": "🙏"})
+    assert r.status_code == 200 and "Você: 🙏" in r.text and "Ana: 👍" not in r.text
+    assert reacoes() == {CLIENTE: "❤️", f"me:{bia_id}": "🙏"}
+    # O mesmo emoji de novo tira a reação.
+    bia.post(reagir, data={"csrf_token": token_csrf(bia), "emoji": "🙏"})
+    assert ponte.reacoes[-1][2] == ""
+    assert reacoes() == {CLIENTE: "❤️"}
+
+    # Pelo celular, o número reage; a reação que o cliente tira some.
+    _chega(settings, {**evento, "jid": CLIENTE, "from_me": True, "sender": None, "emoji": "😂"})
+    _chega(settings, {**evento, "jid": CLIENTE, "sender": CLIENTE, "emoji": ""})
+    assert reacoes() == {"me": "😂"}
+    assert "Pelo celular: 😂" in client.get(base).text
+
+    # No grupo, a chave leva quem escreveu, e a reação mostra o nome dele.
+    g1 = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "G1"))
+    assert g1 is not None
+    grupo_url = f"/whatsapp/conversa/{_conversa(db, GRUPO_WA).public_id}"
+    client.post(
+        f"{grupo_url}/mensagem/{g1.id}/reagir",
+        data={"csrf_token": token_csrf(client), "emoji": "👍"},
+    )
+    assert ponte.reacoes[-1] == (
+        GRUPO_WA,
+        {"id": "G1", "from_me": False, "participant": rita},
+        "👍",
+    )
+    _chega(settings, {**evento, "id": "G1", "jid": GRUPO_WA, "sender": rita, "emoji": "🎉"})
+    assert "Rita: 🎉" in client.get(grupo_url).text
+
+    # Texto não é reação; a mensagem apagada não tem reações.
+    r = client.post(reagir, data={"csrf_token": token_csrf(client), "emoji": "ok"})
+    assert r.status_code == 422 and "Escolha um emoji para reagir." in r.text
+    _chega(settings, {**evento, "type": "revoke", "jid": CLIENTE, "sender": CLIENTE})
+    assert reacoes() is None
+    r = client.post(reagir, data={"csrf_token": token_csrf(client), "emoji": "👍"})
+    assert r.status_code == 422 and len(ponte.reacoes) == 4
+
+
+def test_gifs_salvos_do_numero_salvar_enviar_e_tirar(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """O GIF que chega entra na biblioteca do número pelo menu da mensagem (uma cópia, uma vez só);
+    pelo painel, sai como GIF (respondendo), e tirar da biblioteca não leva o arquivo do enviado."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    joao = "5511888880000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "M1", "Oi"),
+        _msg(canal, "G1", None, kind="gif"),
+        _msg(canal, "J1", "Olá", jid=joao, sender=joao),
+    )
+    media = media_dir(settings)
+    (media / "in" / "c").mkdir(parents=True)
+    (media / "in" / "c" / "G1").write_bytes(b"mp4-do-gif")
+    _chega(
+        settings,
+        {
+            "type": "media",
+            "channel": str(canal.public_id),
+            "jid": CLIENTE,
+            "id": "G1",
+            "path": "in/c/G1",
+            "mime": "video/mp4",
+            "size": 10,
+        },
+    )
+    chat = _conversa(db)
+    base = f"/whatsapp/conversa/{chat.public_id}"
+    gif_msg = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "G1"))
+    texto = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1"))
+    assert gif_msg is not None and texto is not None
+    entrar(client, "ana@x.com")
+    html = client.get(base).text
+    salvar = f"{base}/mensagem/{gif_msg.id}/salvar-gif"
+    assert f'data-msg-salvar-gif="{salvar}"' in html
+    assert f'data-msg-salvar-gif="{base}/mensagem/{texto.id}/salvar-gif"' not in html
+    # O painel vem quando abre; vazio, diz como salvar.
+    assert f'hx-get="{base}/gifs"' in html and 'id="form-gif"' in html
+    assert "Nenhum GIF salvo ainda." in client.get(f"{base}/gifs").text
+
+    # Salvo duas vezes, entra uma vez só, com uma cópia do arquivo.
+    for _ in range(2):
+        assert client.post(salvar, data={"csrf_token": token_csrf(client)}).status_code == 204
+    db.expire_all()
+    gif = db.scalars(select(WhatsAppGif)).one()
+    copia = media / gif.media_path
+    assert gif.media_path.startswith(f"gifs/{canal.public_id}/")
+    assert copia.read_bytes() == b"mp4-do-gif"
+    painel = client.get(f"{base}/gifs").text
+    assert f'data-gif="{gif.id}"' in painel and f'src="{base}/gifs/{gif.id}"' in painel
+    arquivo = client.get(f"{base}/gifs/{gif.id}")
+    assert arquivo.content == b"mp4-do-gif" and arquivo.headers["content-type"] == "video/mp4"
+    # A mensagem de texto não é GIF.
+    r = client.post(
+        f"{base}/mensagem/{texto.id}/salvar-gif", data={"csrf_token": token_csrf(client)}
+    )
+    assert r.status_code == 404 and r.text == "Mensagem não encontrada."
+
+    # Enviar pelo painel: GIF (o MP4 que toca em loop), respondendo, pela fila.
+    r = client.post(
+        f"{base}/gif",
+        data={"csrf_token": token_csrf(client), "gif": str(gif.id), "responde": str(texto.id)},
+    )
+    assert r.status_code == 200
+    enviado = db.scalar(
+        select(WhatsAppMessage).where(WhatsAppMessage.from_me, WhatsAppMessage.kind == "gif")
+    )
+    assert enviado is not None and enviado.mime_type == "video/mp4"
+    assert enviado.reply_to_wa_id == "M1" and enviado.media_path
+    assert db.scalar(select(Job.args).where(Job.task == "whatsapp.send")) == {
+        "message_id": enviado.id
+    }
+    r = client.post(f"{base}/gif", data={"csrf_token": token_csrf(client), "gif": "999"})
+    assert r.status_code == 422 and "GIF não encontrado." in r.text
+
+    # Encaminhado, o GIF continua GIF.
+    destino = _conversa(db, joao)
+    client.post(
+        f"{base}/mensagem/{gif_msg.id}/encaminhar",
+        data={"csrf_token": token_csrf(client), "para": [str(destino.public_id)]},
+    )
+    assert (
+        db.scalar(
+            select(WhatsAppMessage.kind).where(
+                WhatsAppMessage.chat_id == destino.id, WhatsAppMessage.from_me
+            )
+        )
+        == "gif"
+    )
+
+    # Tirar da biblioteca apaga a cópia; o enviado tem a dele.
+    r = client.post(f"{base}/gifs/{gif.id}/remover", data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 200 and "Nenhum GIF salvo ainda." in r.text
+    assert not copia.exists() and (media / enviado.media_path).read_bytes() == b"mp4-do-gif"
+    assert client.get(f"{base}/gifs/{gif.id}").status_code == 404
 
 
 # Mensagens automáticas (a página do número, só o administrador) -------------------------------

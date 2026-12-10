@@ -13,7 +13,7 @@ ficam em `modules/whatsapp/` (service, messages e, nas telas ao lado, panel e ta
 import hashlib
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from urllib.parse import quote
@@ -91,6 +91,11 @@ class Bubble:
     # automática). As de outra pessoa do TicketFlow vão à esquerda, como num grupo, num tom mais
     # fraco do balão enviado (bg-balao-colega).
     mine: bool = True
+    # As reações, como no WhatsApp: os emojis (até 3, os mais usados primeiro), quantas são e, ao
+    # passar o mouse, quem reagiu com qual.
+    reactions: list[str] = field(default_factory=list)
+    reaction_count: int = 0
+    reaction_title: str = ""
 
 
 class Labels:
@@ -148,13 +153,49 @@ class _Sender:
         return self.jid.endswith("@lid") != other.jid.endswith("@lid")
 
 
+def _reactions(
+    page: LoggedPage,
+    chat: WhatsAppChat,
+    m: WhatsAppMessage,
+    senders: dict[str, str],
+    authors: dict[int, str],
+    bubble: Bubble,
+) -> None:
+    """As reações do balão. Quem reagiu: a pessoa da tela ("Você"), quem da equipe reagiu pelo
+    TicketFlow, o número pelo celular, o contato ou, no grupo, quem mandou (o nome que ele tem nas
+    mensagens da tela, ou o número)."""
+    own = whatsapp_messages.OWN + ":"
+
+    def name(reactor: str) -> str:
+        if reactor.startswith(own) and reactor[len(own) :].isdigit():
+            user_id = int(reactor[len(own) :])
+            if user_id == page.auth.actor.user_id:
+                return page.t("whatsapp.voce")
+            return authors.get(user_id) or page.t("whatsapp.peloCelular")
+        if whatsapp_messages.is_own(reactor):
+            return page.t("whatsapp.peloCelular")
+        if chat.is_group:
+            return senders.get(reactor) or contact_label(reactor)
+        return chat_label(chat)
+
+    reactions = m.reactions or {}
+    count: dict[str, int] = {}
+    for emoji in reactions.values():
+        count[emoji] = count.get(emoji, 0) + 1
+    bubble.reactions = sorted(count, key=lambda e: -count[e])[:3]
+    bubble.reaction_count = len(reactions)
+    bubble.reaction_title = "\n".join(f"{name(r)}: {e}" for r, e in reactions.items())
+
+
 def _bubbles(
     page: LoggedPage,
     chat: WhatsAppChat,
     messages: list[WhatsAppMessage],
     replies: dict[str, WhatsAppMessage],
+    authors: dict[int, str],
 ) -> list[Bubble]:
     labels = Labels(page)
+    senders = {m.sender_jid: m.sender_name for m in messages if m.sender_jid and m.sender_name}
     bubbles = []
     previous: date | None = None
     sender: _Sender | None = None
@@ -172,6 +213,8 @@ def _bubbles(
         if m.reply_to_wa_id and (r := replies.get(m.reply_to_wa_id)) is not None:
             bubble.reply = r
             bubble.reply_who = _who(page, chat, r) or chat_label(chat)
+        if m.reactions and not m.deleted_at:
+            _reactions(page, chat, m, senders, authors, bubble)
         bubbles.append(bubble)
         previous = local
     return bubbles
@@ -447,8 +490,9 @@ async def _conversation(
     carregou as anteriores (a tela mostra desde a mais antiga dela)."""
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     replies = await service.replied(db, chat, messages)
+    authors = await whatsapp_messages.reaction_authors(db, messages)
     return {
-        "bubbles": _bubbles(page, chat, messages, replies),
+        "bubbles": _bubbles(page, chat, messages, replies, authors),
         # Chegando ao topo, carrega as anteriores; depois, a tela pede desde a mais antiga dela.
         "older": not empty and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
@@ -460,6 +504,11 @@ async def _conversation(
         "can_delete": lambda m: whatsapp_messages.can_delete(m, page.auth.actor.user_id),
         # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
         "can_edit": lambda m: whatsapp_messages.can_edit(m, page.auth.actor.user_id),
+        # Reagir: a que já está no WhatsApp; o menu marca a reação do número.
+        "can_react": whatsapp_messages.can_react,
+        "own_reaction": whatsapp_messages.own_reaction,
+        # Salvar na biblioteca de GIFs do número: o GIF com o arquivo baixado.
+        "can_save_gif": whatsapp_messages.can_save_gif,
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
         "quick_replies": (
             await quick_replies.list_for(db, page.auth.actor.user_id) if outside else []
@@ -777,6 +826,126 @@ async def delete(
         error=error,
         status_code=422 if error else 200,
     )
+
+
+@router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/reagir")
+async def react(
+    chat_id: str,
+    message_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    emoji: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Reage à mensagem com o emoji, em nome do número (o mesmo de novo tira a reação); devolve a
+    conversa (ou o erro)."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    error = None
+    try:
+        await whatsapp_messages.react_message(db, bridge, page.auth, chat, message_id, emoji)
+    except (HTTPException, BridgeError) as exc:
+        error = _error(page, exc)
+    return await _render(
+        page,
+        db,
+        chat=chat,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        error=error,
+        status_code=422 if error else 200,
+    )
+
+
+# GIFs: a biblioteca do número ---------------------------------------------------------------------
+
+
+@router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/salvar-gif")
+async def save_gif(
+    chat_id: str, message_id: int, page: LoggedPageDep, db: DB, csrf_token: Field = ""
+) -> Response:
+    """Salva o GIF da mensagem na biblioteca do número (o menu da mensagem): 204, e a tela mostra
+    o aviso; no erro, o texto dele."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    media = media_dir(page.request.app.state.settings)
+    try:
+        await whatsapp_messages.save_gif(db, media, page.auth, chat, message_id)
+    except HTTPException as exc:
+        return Response(page.api_message(exc), status_code=exc.status_code)
+    return Response(status_code=204)
+
+
+async def _gif_list(page: LoggedPage, db: DB, chat: WhatsAppChat) -> HTMLResponse:
+    return page.render(
+        "whatsapp/_gifs.html",
+        chat=chat,
+        gifs=await whatsapp_messages.channel_gifs(db, chat.channel_id),
+    )
+
+
+@router.get(URL + "/conversa/{chat_id}/gifs")
+async def gif_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResponse:
+    """Os GIFs do painel, quando ele abre: não vêm com a conversa."""
+    return await _gif_list(page, db, await _chat(page, db, chat_id))
+
+
+@router.get(URL + "/conversa/{chat_id}/gifs/{gif_id}")
+async def gif_file(chat_id: str, gif_id: int, page: LoggedPageDep, db: DB) -> FileResponse:
+    """O arquivo de um GIF da biblioteca, com o acesso da conversa."""
+    chat = await _chat(page, db, chat_id)
+    media = media_dir(page.request.app.state.settings)
+    path = await whatsapp_messages.gif_file(db, media, chat, gif_id)
+    # A cópia de um GIF nunca muda (o nome é o hash do conteúdo).
+    headers = {"Cache-Control": "private, max-age=31536000, immutable"}
+    return FileResponse(path, media_type=whatsapp_messages.GIF_MIME, headers=headers)
+
+
+@router.post(URL + "/conversa/{chat_id}/gifs/{gif_id}/remover")
+async def remove_gif(
+    chat_id: str, gif_id: int, page: LoggedPageDep, db: DB, csrf_token: Field = ""
+) -> HTMLResponse:
+    """Tira o GIF da biblioteca do número; devolve a lista do painel."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    media = media_dir(page.request.app.state.settings)
+    await whatsapp_messages.remove_gif(db, media, chat, gif_id)
+    return await _gif_list(page, db, chat)
+
+
+@router.post(URL + "/conversa/{chat_id}/gif")
+async def send_gif(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    gif: Field = "",
+    responde: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Envia o GIF escolhido no painel (respondendo, com `responde`); devolve a conversa."""
+    media = media_dir(page.request.app.state.settings)
+    # Só 0-9 (o isdigit() aceita "²", que o int() recusa) e cabe no bigint.
+    reply_to = int(responde) if _is_id(responde) else None
+    return await _send_other(
+        page,
+        db,
+        chat_id,
+        csrf_token,
+        filtro,
+        ordem,
+        lambda chat: whatsapp_messages.send_gif(
+            db, media, page.auth, chat, int(gif) if _is_id(gif) else 0, reply_to
+        ),
+    )
+
+
+def _is_id(value: str) -> bool:
+    return value.isascii() and value.isdigit() and len(value) < 19
 
 
 @router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/encaminhar")

@@ -22,7 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from chamados.db.base import Base
@@ -292,12 +292,36 @@ class WhatsAppMessage(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Editada (a nossa, por quem mandou; a de fora, pelo cliente): o `body` é o texto novo.
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # As reações, como no WhatsApp: quem reagiu → o emoji, uma por pessoa (o jid do contato; o
+    # número, "me:<id>" de quem reagiu pelo TicketFlow ou "me" pelo celular); nula sem nenhuma.
+    # `reacted_at`: a última mudança (a conversa aberta se atualiza).
+    reactions: Mapped[dict[str, str] | None] = mapped_column(JSONB)
+    reacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     automatic: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))  # a resposta
     status: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     author: Mapped[User | None] = relationship(lazy="joined")
+
+
+class WhatsAppGif(Base):
+    """Um GIF da biblioteca do número, como os favoritos do celular: salvo de uma mensagem (o menu
+    da mensagem) e enviado pelo painel dos GIFs. O mesmo para todos que atendem o número. O arquivo
+    (o MP4 que o WhatsApp manda como GIF) é uma cópia, `gifs/<número>/<sha256>.mp4`: a mensagem
+    apagada não o leva. O mesmo GIF não entra duas vezes (`sha256`); salvo de novo, vai para o
+    topo (`saved_at`)."""
+
+    __tablename__ = "whatsapp_gifs"
+    __table_args__ = (UniqueConstraint("channel_id", "sha256"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    channel_id: Mapped[int] = mapped_column(ForeignKey("whatsapp_channels.id", ondelete="CASCADE"))
+    sha256: Mapped[str] = mapped_column(Text)
+    media_path: Mapped[str] = mapped_column(Text)
+    file_size: Mapped[int] = mapped_column(BigInteger)
+    saved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 BROADCAST_STATUSES = ("scheduled", "sent", "canceled")

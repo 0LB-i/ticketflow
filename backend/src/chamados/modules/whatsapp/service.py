@@ -595,8 +595,8 @@ async def older_start(
 
 def version(messages: Sequence[WhatsAppMessage]) -> str:
     """O que a conversa aberta mostra: muda com mensagem nova, com os ticks, com o arquivo que
-    terminou de baixar, com a apagada e com a editada. A atualização da conversa aberta só troca a
-    tela quando muda (current_version, a mesma conta no banco)."""
+    terminou de baixar, com a apagada, com a editada e com as reações. A atualização da conversa
+    aberta só troca a tela quando muda (current_version, a mesma conta no banco)."""
     last = messages[-1].id if messages else 0
     ticks = sum(RANK.get(m.status, 0) for m in messages if m.from_me)
     files = sum(1 for m in messages if m.media_path)
@@ -607,7 +607,11 @@ def version(messages: Sequence[WhatsAppMessage]) -> str:
         ((m.edited_at - EPOCH) // timedelta(microseconds=1) for m in messages if m.edited_at),
         default=0,
     )
-    return f"{last}-{ticks}-{files}-{deleted}-{edited}"
+    reacted = max(
+        ((m.reacted_at - EPOCH) // timedelta(microseconds=1) for m in messages if m.reacted_at),
+        default=0,
+    )
+    return f"{last}-{ticks}-{files}-{deleted}-{edited}-{reacted}"
 
 
 async def current_version(db: AsyncSession, chat: WhatsAppChat, since: int | None = None) -> str:
@@ -631,11 +635,12 @@ async def current_version(db: AsyncSession, chat: WhatsAppChat, since: int | Non
                 func.count(shown.c.media_path),
                 func.count(shown.c.deleted_at),
                 func.floor(func.extract("epoch", func.max(shown.c.edited_at)) * 1_000_000),
+                func.floor(func.extract("epoch", func.max(shown.c.reacted_at)) * 1_000_000),
             )
         )
     ).one()
-    last, ticks, files, deleted, edited = row
-    return f"{last or 0}-{int(ticks or 0)}-{files}-{deleted}-{int(edited or 0)}"
+    last, ticks, files, deleted, edited, reacted = row
+    return f"{last or 0}-{int(ticks or 0)}-{files}-{deleted}-{int(edited or 0)}-{int(reacted or 0)}"
 
 
 async def replied(

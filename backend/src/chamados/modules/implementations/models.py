@@ -47,7 +47,7 @@ KINDS = ("status", "text")
 
 class ImplementationList(Base):
     """Uma lista é de uma pessoa (`owner_id`: só ela vê) ou de um grupo (`team_id`: os membros
-    veem e mexem), nunca dos dois, como os projetos. `created_by` decide quem muda o dono e
+    veem e mexem), nunca dos dois. `created_by` decide quem muda o dono e
     apaga."""
 
     __tablename__ = "implementation_lists"

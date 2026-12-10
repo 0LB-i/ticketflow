@@ -23,6 +23,8 @@ from chamados.db.engine import create_engine
 from chamados.db.session import make_sessionmaker
 from chamados.modules.attachments.service import purge
 from chamados.modules.audit import service as audit
+from chamados.modules.internal_chat import agent
+from chamados.modules.internal_chat.service import AGENT_TASK
 from chamados.modules.jobs import service
 from chamados.modules.notifications import handlers
 from chamados.modules.notifications.tasks import send_email
@@ -137,6 +139,7 @@ async def _whatsapp_avatars(db: AsyncSession, settings: Settings, args: dict[str
 TASKS: dict[str, service.Task] = {
     "attachments.purge": _purge_attachments,
     "audit.purge": _purge_audit,
+    AGENT_TASK: agent.reply,
     "jobs.cleanup": service.cleanup,
     "notifications.send_email": send_email,
     "whatsapp.avatars": _whatsapp_avatars,
@@ -144,10 +147,13 @@ TASKS: dict[str, service.Task] = {
     "whatsapp.send": _send_whatsapp,
 }
 # O que fazer quando a tarefa falha de vez (a 5ª tentativa).
-GAVE_UP: dict[str, service.Task] = {"whatsapp.send": _whatsapp_send_failed}
-# Tarefas demoradas, em filas à parte: subir um vídeo grande ao WhatsApp leva até 30 min, e os
-# e-mails e as outras tarefas não esperam por ele.
-SLOW = frozenset({"whatsapp.send"})
+GAVE_UP: dict[str, service.Task] = {
+    AGENT_TASK: agent.gave_up,
+    "whatsapp.send": _whatsapp_send_failed,
+}
+# Tarefas demoradas, em filas à parte: subir um vídeo grande ao WhatsApp leva até 30 min, e o
+# assistente do chat interno pode pensar por minutos; os e-mails e as outras tarefas não esperam.
+SLOW = frozenset({AGENT_TASK, "whatsapp.send"})
 # Quantas rodam ao mesmo tempo: o vídeo de uma conversa não segura o áudio de outra. O worker só
 # espera a ponte (que sobe os arquivos ao mesmo tempo); as da mesma conversa vão uma por vez, na
 # ordem (o `group_key` do whatsapp.send).

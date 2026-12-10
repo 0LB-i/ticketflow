@@ -28,6 +28,7 @@ from sqlalchemy.orm.attributes import set_committed_value
 from chamados.modules.jobs import service as jobs
 from chamados.modules.system.work_hours import in_team_hours, load_calendar
 from chamados.modules.whatsapp.messages import (
+    OWN,
     Upload,
     _copy,
     _erase,
@@ -37,6 +38,7 @@ from chamados.modules.whatsapp.messages import (
     kind_for,
     new_wa_id,
     outgoing,
+    set_reaction,
     signed,
 )
 from chamados.modules.whatsapp.models import (
@@ -330,6 +332,26 @@ async def _ingest_edit(db: AsyncSession, channel: WhatsAppChannel, event: dict[s
         message.edited_at = datetime.now(UTC)
 
 
+async def _ingest_reaction(
+    db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]
+) -> None:
+    """A reação de alguém (o emoji vazio: tirou), a uma mensagem da conversa do aviso. A do número
+    pelo celular (`from_me`) substitui a que houver dele; a mandada daqui a ponte não repassa."""
+    message = await db.scalar(
+        select(WhatsAppMessage)
+        .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+        .where(
+            WhatsAppChat.channel_id == channel.id,
+            WhatsAppChat.jid == str(event.get("jid")),
+            WhatsAppMessage.wa_id == str(event.get("id")),
+        )
+    )
+    reactor = OWN if event.get("from_me") is True else event.get("sender")
+    if message is None or message.deleted_at is not None or not reactor:
+        return
+    set_reaction(message, str(reactor), str(event.get("emoji") or "")[:16])
+
+
 def _avatar_hash(media: Path, relative: str | None) -> str | None:
     """Do conteúdo da foto (a ponte a regrava no mesmo caminho); nulo sem ela."""
     try:
@@ -514,6 +536,8 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]], media: Path
             await _ingest_revoke(db, channel, event)
         elif kind == "edit" and event.get("id"):
             await _ingest_edit(db, channel, event)
+        elif kind == "reaction" and event.get("id"):
+            await _ingest_reaction(db, channel, event)
         elif kind == "connection" and event.get("state") in STATES:
             channel.state = event["state"]
             if channel.state == "connected":

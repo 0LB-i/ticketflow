@@ -5,6 +5,7 @@ from chamados.modules.attachments.models import Attachment
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.catalog.models import Category, ResolutionCode, TicketStatus
 from chamados.modules.clients.models import Client
+from chamados.modules.connections.models import AgentConnection
 from chamados.modules.identity.models import AuthToken, User, UserSession
 from chamados.modules.implementations.models import (
     ImplementationCell,
@@ -16,7 +17,6 @@ from chamados.modules.implementations.models import (
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.jobs.models import Job, OutboxEvent
 from chamados.modules.organization.models import Role, Team, TeamMember
-from chamados.modules.projects.models import Project, ProjectLink, ProjectStep
 from chamados.modules.quick_replies.models import QuickReply
 from chamados.modules.reports.models import ReportExport
 from chamados.modules.system.models import SystemSetting, WorkSchedule
@@ -32,10 +32,12 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChannel,
     WhatsAppChannelManager,
     WhatsAppChat,
+    WhatsAppGif,
     WhatsAppMessage,
 )
 
 __all__ = [
+    "AgentConnection",
     "Appointment",
     "AppointmentAttendee",
     "Attachment",
@@ -53,9 +55,6 @@ __all__ = [
     "InternalMessage",
     "Job",
     "OutboxEvent",
-    "Project",
-    "ProjectLink",
-    "ProjectStep",
     "QuickReply",
     "ReportExport",
     "ResolutionCode",
@@ -75,6 +74,7 @@ __all__ = [
     "WhatsAppChannel",
     "WhatsAppChannelManager",
     "WhatsAppChat",
+    "WhatsAppGif",
     "WhatsAppMessage",
     "WorkSchedule",
 ]

@@ -249,7 +249,7 @@ async def delete_channel(
     )
     await db.delete(channel)  # o banco apaga o resto em cascata
     await db.commit()
-    folders = [media / kind / str(channel.public_id) for kind in ("in", "avatars", "auto")]
+    folders = [media / kind / str(channel.public_id) for kind in ("in", "avatars", "auto", "gifs")]
     folders += [media / "out" / str(c) for c in chats]
     for folder in folders:
         await run_in_threadpool(shutil.rmtree, folder, ignore_errors=True)

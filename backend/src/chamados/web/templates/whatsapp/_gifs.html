@@ -1,0 +1,18 @@
+{#- Os GIFs da biblioteca do número (o painel do gif_picker(), whatsapp/_macros.html): clicar num
+    envia; o X, ao passar o mouse, tira da biblioteca e devolve a lista de novo. -#}
+{%- from "_icons.html" import icon %}
+{%- set base = "/whatsapp/conversa/" ~ chat.public_id ~ "/gifs/" %}
+{%- if gifs %}
+<ul class="grid grid-cols-2 gap-2" aria-label="{{ t('whatsapp.gifs.titulo') }}">
+  {%- for g in gifs %}
+  <li class="group relative">
+    <button type="button" data-gif="{{ g.id }}" class="block w-full cursor-pointer overflow-hidden rounded-md bg-surface-raised hover:ring-2 hover:ring-primary" title="{{ t('whatsapp.gifs.enviar') }}" aria-label="{{ t('whatsapp.gifs.enviar') }}">
+      <video src="{{ base ~ g.id }}" autoplay loop muted playsinline class="pointer-events-none aspect-video w-full object-cover"></video>
+    </button>
+    <button type="button" hx-post="{{ base ~ g.id }}/remover" hx-vals='{{ {"csrf_token": csrf_token} | tojson }}' hx-params="csrf_token" hx-target="closest [data-gifs-lista]" class="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-surface text-muted opacity-0 shadow group-hover:opacity-100 hover:text-danger focus-visible:opacity-100" title="{{ t('whatsapp.gifs.remover') }}" aria-label="{{ t('whatsapp.gifs.remover') }}">{{ icon("x", "size-4") }}</button>
+  </li>
+  {%- endfor %}
+</ul>
+{%- else %}
+<p class="p-3 text-sm text-muted">{{ t("whatsapp.gifs.vazio") }}</p>
+{%- endif %}

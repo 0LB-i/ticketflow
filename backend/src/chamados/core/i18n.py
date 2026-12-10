@@ -253,32 +253,9 @@ EN: dict[str, str] = {
     "O fim do compromisso precisa ser depois do início.": "The event must end after it starts.",
     "Só quem criou o compromisso pode alterá-lo.": "Only the creator can change this event.",
     "Só quem criou o compromisso pode removê-lo.": "Only the creator can delete this event.",
-    # Projetos
-    "Projeto não encontrado.": "Project not found.",
-    "Informe o nome do projeto.": "Enter the project name.",
-    "O nome do projeto pode ter até 120 caracteres.": (
-        "The project name can have up to 120 characters."
-    ),
+    # Implantações: o grupo dono e a cor do status
     "Grupo inválido.": "Invalid group.",
-    "Só quem criou o projeto ou o supervisor do grupo muda o dono.": (
-        "Only whoever created the project or the group supervisor can change the owner."
-    ),
-    "Só quem criou o projeto ou o supervisor do grupo o apaga.": (
-        "Only whoever created the project or the group supervisor can delete it."
-    ),
-    "Etapa não encontrada.": "Step not found.",
-    "Informe o título da etapa.": "Enter the step title.",
-    "O título da etapa pode ter até 200 caracteres.": (
-        "The step title can have up to 200 characters."
-    ),
-    "Posição inválida.": "Invalid position.",
-    "Forma inválida.": "Invalid shape.",
-    "Lado inválido.": "Invalid side.",
     "Cor inválida.": "Invalid color.",
-    "Uma etapa não se liga a ela mesma.": "A step cannot link to itself.",
-    "Essa ligação fecharia um ciclo entre as etapas.": (
-        "This link would close a loop between the steps."
-    ),
     # Chat interno
     "Pessoa não encontrada.": "Person not found.",
     "Mensagem não encontrada.": "Message not found.",
@@ -287,6 +264,26 @@ EN: dict[str, str] = {
     "Esta pessoa não tem telefone no cadastro.": "This person has no phone number on file.",
     "Só dá para editar até 15 minutos depois do envio.": (
         "You can only edit up to 15 minutes after sending."
+    ),
+    # Conexões externas: o assistente de IA no chat interno
+    "O assistente não respondeu: confira o endereço e se o servidor de API dele está ligado.": (
+        "The assistant did not answer: check the address and whether its API server is running."
+    ),
+    "O assistente recusou a chave.": "The assistant refused the key.",
+    "O assistente recusou o pedido.": "The assistant refused the request.",
+    "O assistente respondeu sem texto.": "The assistant answered without text.",
+    "Não consegui responder agora. Tente de novo daqui a pouco.": (
+        "I couldn't answer right now. Please try again in a moment."
+    ),
+    "Escreva o endereço do assistente, com http:// ou https://.": (
+        "Enter the assistant's address, with http:// or https://."
+    ),
+    "Escreva a chave do assistente.": "Enter the assistant's key.",
+    "Com o endereço novo, escreva a chave de novo.": "With the new address, enter the key again.",
+    "Conexão não encontrada.": "Connection not found.",
+    "Dê um nome à conexão.": "Give the connection a name.",
+    "Escolha a integração em nome de quem o assistente responde.": (
+        "Choose the integration the assistant answers as."
     ),
     # Implantações
     "Lista não encontrada.": "List not found.",
@@ -318,8 +315,12 @@ EN: dict[str, str] = {
     "A linha de um cliente leva o nome do cadastro.": (
         "A client row takes its name from the client record."
     ),
+    "Já há uma linha com esse nome.": "There is already a row with that name.",
     "Escolha o arquivo da planilha.": "Choose the spreadsheet file.",
     "A planilha pode ter até 256 KB.": "The spreadsheet can have up to 256 KB.",
+    "A prévia veio grande demais. Envie a planilha de novo.": (
+        "The preview is too large. Upload the spreadsheet again."
+    ),
     "Não foi possível ler a planilha. Envie um arquivo CSV.": (
         "The spreadsheet could not be read. Send a CSV file."
     ),
@@ -438,6 +439,8 @@ EN: dict[str, str] = {
     "O WhatsApp só deixa editar até 15 minutos depois do envio.": (
         "WhatsApp only allows editing up to 15 minutes after sending."
     ),
+    "Escolha um emoji para reagir.": "Choose an emoji to react.",
+    "GIF não encontrado.": "GIF not found.",
     "O WhatsApp só deixa apagar para todos até 2 dias depois do envio.": (
         "WhatsApp only allows deleting for everyone up to 2 days after sending."
     ),

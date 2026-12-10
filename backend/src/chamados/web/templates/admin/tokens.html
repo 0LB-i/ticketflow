@@ -1,15 +1,14 @@
 {#- Tokens de API (admin.users): cada token é uma integração, criada com o nome, o papel, os grupos,
     as permissões por área e o alcance no WhatsApp; a lista dos ativos, com Editar e Revogar
     (revogar desativa a integração). O valor do token novo aparece só nesta resposta. -#}
-{% extends "app.html" %}
+{% extends "admin/integracoes.html" %}
 {% from "_ui.html" import alert, badge, button_class, checkbox, field, select_field with context %}
 {% from "_icons.html" import icon %}
 {% from "admin/_token_permissoes.html" import permission_matrix, permission_summary, whatsapp_reach, whatsapp_summary with context %}
 
 {% block title %}{{ t("tokensAdmin.titulo") }}{% endblock %}
 
-{% block content %}
-<div class="mx-auto flex max-w-pagina flex-col gap-6">
+{% block integracao %}
   <h1 class="text-xl font-semibold">{{ t("tokensAdmin.titulo") }}</h1>
 
   {%- if created %}
@@ -111,5 +110,4 @@
     <pre class="overflow-x-auto rounded-md border border-border bg-surface-raised p-3 font-mono text-sm"><code>claude mcp add --transport http ticketflow {{ base_url }}/mcp --header "Authorization: Bearer tf_…"</code></pre>
     <p class="text-muted">{{ t("tokens.mcpOutros", url=base_url ~ "/mcp") }}</p>
   </section>
-</div>
 {% endblock %}

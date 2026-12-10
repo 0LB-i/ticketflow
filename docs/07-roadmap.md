@@ -170,6 +170,10 @@ O desenho de banco destes itens está em [`esboco-schema-futuro.sql`](esboco-sch
 - Respostas prontas (macros)
 - Importação de usuários por CSV
 
+**Retirado depois de construído (2026-12-10):**
+
+- Quadro de projetos (`/projetos`): planejar um trabalho grande em etapas ligadas por setas, com zonas e chamado na etapa. Ainda não fazia falta; o que foi feito e decidido está em [Quadro de projetos](20-quadro-de-projetos.md)
+
 **Outros:**
 
 - Chamados filhos / subtarefas (ex.: admissão de colaborador gera chamados para TI, RH e Facilities)

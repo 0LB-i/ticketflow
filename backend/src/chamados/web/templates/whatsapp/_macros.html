@@ -255,30 +255,54 @@
 {#- A seta do menu de uma mensagem (aparece ao passar o mouse). O menu não vem pronto: o
     whatsapp.js o copia do message_menu() no primeiro clique, com o que estes data-msg-* dizem
     (60 menus prontos na conversa deixavam a troca de conversa lenta). Sem `copiar`, `encaminhar`,
-    `baixar`, `editar` (o texto) ou `apagar` (o endereço), a opção não aparece. #}
-{% macro message_menu_button(id, nome, texto, copiar=None, encaminhar=None, baixar=None, editar=None, apagar=None) -%}
+    `baixar`, `editar` (o texto), `apagar` ou `reagir` (o endereço), a opção não aparece. `reacao`:
+    o emoji com que o número já reagiu (o menu o marca; escolhê-lo de novo tira a reação). #}
+{% macro message_menu_button(id, nome, texto, copiar=None, encaminhar=None, baixar=None, editar=None, apagar=None, reagir=None, reacao=None, salvar_gif=None) -%}
 <details data-menu data-msg="{{ id }}" data-msg-nome="{{ nome }}" data-msg-texto="{{ texto }}"
   {%- if copiar is not none %} data-msg-copiar="{{ copiar }}"{% endif %}
   {%- if encaminhar is not none %} data-msg-encaminhar="{{ encaminhar }}"{% endif %}
   {%- if baixar is not none %} data-msg-baixar="{{ baixar }}"{% endif %}
   {%- if editar is not none %} data-msg-editar="{{ editar }}"{% endif %}
-  {%- if apagar is not none %} data-msg-apagar="{{ apagar }}"{% endif %} class="group/menu absolute top-1 right-1 z-10">
+  {%- if apagar is not none %} data-msg-apagar="{{ apagar }}"{% endif %}
+  {%- if reagir is not none %} data-msg-reagir="{{ reagir }}"{% endif %}
+  {%- if reacao is not none %} data-msg-reacao="{{ reacao }}"{% endif %}
+  {%- if salvar_gif is not none %} data-msg-salvar-gif="{{ salvar_gif }}"{% endif %} class="group/menu absolute top-1 right-1 z-10">
   <summary class="inline-flex size-6 cursor-pointer list-none items-center justify-center rounded-md bg-inherit text-muted opacity-0 group-hover/msg:opacity-100 group-open/menu:opacity-100 hover:text-fg focus-visible:opacity-100 [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.opcoes') }}" aria-label="{{ t('whatsapp.opcoes') }}">
     {{- icon("chevron-down", "size-4") -}}
   </summary>
 </details>
 {%- endmacro %}
 
-{#- O menu das mensagens, um só na tela: editar (primeiro, quando há), responder, copiar o texto,
-    encaminhar, baixar o arquivo e apagar para todos. `campos`: os campos escondidos do Apagar, além do CSRF. #}
+{#- O menu das mensagens, um só na tela: reagir (os emojis rápidos e o + com todos, só no
+    WhatsApp), editar (quando há), responder, copiar o texto, encaminhar, baixar o arquivo, salvar
+    o GIF na biblioteca do número (só no WhatsApp) e apagar para todos. `campos`: os campos
+    escondidos do Reagir e do Apagar, além do CSRF. #}
 {% macro message_menu(campos, confirmar=None) -%}
 <template id="menu-mensagem">
   <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
+    <form method="post" data-item="reagir" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML" class="mb-1 border-b border-border pb-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {%- for nome, valor in campos.items() %}
+      <input type="hidden" name="{{ nome }}" value="{{ valor }}">
+      {%- endfor %}
+      <input type="hidden" name="emoji" value="">
+      <div role="group" aria-label="{{ t('whatsapp.reagir') }}" class="flex items-center gap-0.5">
+        {%- for e in "👍 ❤️ 😂 😮 😢 🙏".split() %}
+        <button type="button" role="menuitem" data-reacao="{{ e }}" class="inline-flex size-8 items-center justify-center rounded-full text-xl transition hover:scale-110 hover:bg-surface-raised aria-pressed:bg-primary-subtle">{{ e }}</button>
+        {%- endfor %}
+        <button type="button" data-reagir-mais aria-expanded="false" title="{{ t('whatsapp.maisEmojis') }}" aria-label="{{ t('whatsapp.maisEmojis') }}" class="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg">{{ icon("plus", "size-4") }}</button>
+      </div>
+      <div data-emojis-reacao hidden class="mt-1 max-h-64 w-72 overflow-y-auto"></div>
+    </form>
     <button type="button" role="menuitem" data-item="editar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
     <button type="button" role="menuitem" data-item="responder" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
     <button type="button" role="menuitem" data-item="copiar" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
     <button type="button" role="menuitem" data-item="encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
     <a download role="menuitem" data-item="baixar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("download", "size-4") }}{{ t("whatsapp.baixar") }}</a>
+    <form method="post" data-item="salvar-gif" hx-swap="none" data-salvo="{{ t('whatsapp.gifs.salvo') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("star", "size-4") }}{{ t("whatsapp.gifs.salvar") }}</button>
+    </form>
     <form method="post" data-item="apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML"{% if confirmar %} hx-confirm="{{ confirmar }}"{% endif %}>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {%- for nome, valor in campos.items() %}
@@ -354,6 +378,35 @@
   </summary>
   <div data-emojis class="absolute bottom-full left-0 z-20 mb-4 max-h-80 w-80 overflow-y-auto rounded-md border border-border bg-surface p-2 shadow-lg"></div>
 </details>
+{%- endmacro %}
+
+{#- Os GIFs da biblioteca do número, ao lado dos emojis (só no WhatsApp): a lista vem do servidor
+    cada vez que o painel abre (`carregar`, whatsapp/_gifs.html), para aparecer o salvo há pouco.
+    Clicar num GIF o envia pelo gif_form() e fecha o painel (static/js/whatsapp.js). O alvo, a
+    troca e o hx-select são os da lista (e do X de cada GIF): senão viriam do #escrever, em volta,
+    e a resposta trocaria o #mensagens. #}
+{% macro gif_picker(carregar) -%}
+<details data-menu data-gifs class="relative shrink-0">
+  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.gifs.abrir') }}" aria-label="{{ t('whatsapp.gifs.abrir') }}">
+    <span class="rounded border-2 border-current px-0.5 text-[0.625rem] leading-tight font-bold" aria-hidden="true">GIF</span>
+  </summary>
+  <div class="absolute bottom-full left-0 z-20 mb-4 w-96 rounded-md border border-border bg-surface p-2 shadow-lg">
+    <div data-gifs-lista hx-get="{{ carregar }}" hx-trigger="abrir" hx-target="this" hx-swap="innerHTML" hx-select="unset" class="max-h-96 overflow-y-auto">
+      <p class="p-3 text-sm text-muted">{{ t("whatsapp.gifs.carregando") }}</p>
+    </div>
+  </div>
+</details>
+{%- endmacro %}
+
+{#- O envio do GIF escolhido no gif_picker() (`gif`), com a resposta do campo de escrever. #}
+{% macro gif_form(action, filtro, ordem) -%}
+<form id="form-gif" method="post" action="{{ action }}" hx-post="{{ action }}" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="filtro" value="{{ filtro }}">
+  <input type="hidden" name="ordem" value="{{ ordem }}">
+  <input type="hidden" name="gif">
+  <input type="hidden" name="responde">
+</form>
 {%- endmacro %}
 
 {#- Os emojis do emoji_picker(), uma vez na tela (fora do que se troca a cada conversa): o

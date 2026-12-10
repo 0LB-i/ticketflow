@@ -131,6 +131,17 @@ class Bridge:
             "POST", f"/channels/{channel}/edit", json={"jid": jid, "id": wa_id, "text": text}
         )
 
+    async def react(
+        self, channel: uuid.UUID, jid: str, target: dict[str, Any], emoji: str, wa_id: str
+    ) -> None:
+        """Reage à mensagem `target` ({ id, from_me, participant }) com o emoji (vazio: tira a
+        reação). `wa_id`: o id da reação, que a ponte não devolve como mensagem nova."""
+        await self._request(
+            "POST",
+            f"/channels/{channel}/react",
+            json={"jid": jid, "target": target, "emoji": emoji, "id": wa_id},
+        )
+
     async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
         """Pede as fotos desses contatos e grupos: a ponte busca uma de cada vez e manda o evento
         `avatar` de cada uma."""

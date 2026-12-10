@@ -1,0 +1,23 @@
+{#- Um assistente de IA do chat interno (Conexões externas, admin.users): mudar, ligar e
+    desligar, testar a conexão e apagar. A chave guardada não aparece: em branco, continua. -#}
+{% extends "admin/integracoes.html" %}
+{% from "_ui.html" import alert, button_class with context %}
+{% from "_icons.html" import icon %}
+{% from "admin/_conexao.html" import agent_form with context %}
+
+{% block title %}{{ t("conexoes.editarTitulo", nome=conn.name) }}{% endblock %}
+
+{% block integracao %}
+  <h1 class="text-xl font-semibold">{{ t("conexoes.editarTitulo", nome=conn.name) }}</h1>
+
+  <section class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="assistente">
+    <h2 id="assistente" class="sr-only">{{ t("conexoes.editarTitulo", nome=conn.name) }}</h2>
+    {%- if message %}{{ alert(message[1], message[0]) }}{% endif %}
+    {{ agent_form("/admin/conexoes/" ~ conn.public_id, form, integration_options, conn) }}
+  </section>
+
+  <form method="post" action="/admin/conexoes/{{ conn.public_id }}/apagar">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" data-confirma="{{ t('conexoes.confirmarApagar', nome=conn.name) }}" class="{{ button_class('danger') }}">{{ icon("trash", "size-4") }} {{ t("conexoes.apagar") }}</button>
+  </form>
+{% endblock %}

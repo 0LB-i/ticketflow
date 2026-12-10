@@ -1,14 +1,14 @@
 """Regras das listas de implantação.
 
 - **Quem vê:** a lista pessoal, só o dono; a de um grupo, os membros do grupo. Os outros recebem
-  404, como se ela não existisse (as mesmas regras dos projetos).
+  404, como se ela não existisse.
 - **Quem mexe:** quem vê muda o nome, os status, as colunas, as linhas e as células.
 - **Quem muda de quem é e apaga:** quem criou, o dono da pessoal e o supervisor do grupo.
 - **Status:** cada lista tem os seus; a lista nova já vem com os padrão (`DEFAULT_STATUSES`).
   Apagar um status esvazia as células que o usavam.
 - **Linhas:** um cliente ativo do cadastro (uma vez só por lista) ou um nome livre.
 
-Não há API nem auditoria por enquanto, como nos projetos. Cada mudança atualiza o `updated_at`
+Não há API nem auditoria por enquanto, como na agenda. Cada mudança atualiza o `updated_at`
 da lista; a célula guarda quem a mudou por último e quando.
 """
 
@@ -388,7 +388,8 @@ async def set_cell(
     if column.kind == "status":
         status_id = None
         if value:
-            if not value.isdigit():
+            # Só 0-9 (o isdigit() aceita "²", que o int() recusa) e cabe no bigint.
+            if not (value.isascii() and value.isdigit() and len(value) < 19):
                 raise HTTPException(404, "Status não encontrado.")
             status_id = (await _status(db, lst, int(value))).id
         values = {"status_id": status_id, "value": None}
@@ -610,7 +611,18 @@ async def rename_row(db: AsyncSession, lst: ImplementationList, row_id: int, lab
     row = await _row(db, lst, row_id)
     if row.client_id is not None:
         raise HTTPException(422, "A linha de um cliente leva o nome do cadastro.")
-    row.label = row_label(label)
+    name = row_label(label)
+    # O mesmo nome livre uma vez só, como no add_rows.
+    taken = await db.scalar(
+        select(ImplementationRow.id).where(
+            ImplementationRow.list_id == lst.id,
+            ImplementationRow.label == name,
+            ImplementationRow.id != row.id,
+        )
+    )
+    if taken is not None:
+        raise HTTPException(422, "Já há uma linha com esse nome.")
+    row.label = name
     await touch(db, lst)
 
 

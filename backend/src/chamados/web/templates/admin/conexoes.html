@@ -1,0 +1,53 @@
+{#- O assistente no chat interno (Integrações → Conexões externas, admin.users): os assistentes
+    de IA que respondem no chat interno, a lista e o formulário de um novo. -#}
+{% extends "admin/integracoes.html" %}
+{% from "_ui.html" import alert, badge, button_class with context %}
+{% from "_icons.html" import icon %}
+{% from "admin/_conexao.html" import agent_form with context %}
+
+{% block title %}{{ t("integracoes.assistente") }}{% endblock %}
+
+{% block integracao %}
+  <h1 class="text-xl font-semibold">{{ t("integracoes.assistente") }}</h1>
+
+  <section class="flex flex-col gap-4" aria-labelledby="assistentes">
+    <h2 id="assistentes" class="font-semibold">{{ t("conexoes.lista") }}</h2>
+    <div class="relative overflow-x-auto rounded-lg border border-border bg-surface shadow-md">
+      <table class="w-full border-collapse text-left">
+        <caption class="sr-only">{{ t("conexoes.lista") }}</caption>
+        <thead class="bg-surface-raised text-muted">
+          <tr>
+            <th scope="col" class="px-3 py-2 font-medium">{{ t("conexoes.nome") }}</th>
+            <th scope="col" class="px-3 py-2 font-medium">{{ t("conexoes.respondeComo") }}</th>
+            <th scope="col" class="px-3 py-2 font-medium">{{ t("conexoes.endereco") }}</th>
+            <th scope="col" class="px-3 py-2 font-medium">{{ t("conexoes.situacao") }}</th>
+            <th scope="col" class="px-3 py-2"><span class="sr-only">{{ t("conexoes.editar") }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {%- for c in connections %}
+          <tr class="border-t border-border">
+            <td class="px-3 py-2 font-medium">{{ c.name }}</td>
+            <td class="px-3 py-2">{{ c.user.display_name }}</td>
+            <td class="px-3 py-2 font-mono text-sm">{{ c.url }}</td>
+            <td class="px-3 py-2">{{ badge(t("conexoes.ligada"), "green") if c.is_active and c.user.is_active else badge(t("conexoes.desligada")) }}</td>
+            <td class="px-3 py-2 text-right">
+              <a href="/admin/conexoes/{{ c.public_id }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('conexoes.editar') }} {{ c.name }}">{{ icon("pencil", "size-4") }} <span class="hidden sm:inline">{{ t("conexoes.editar") }}</span></a>
+            </td>
+          </tr>
+          {%- else %}
+          <tr>
+            <td colspan="5" class="px-3 py-6 text-center text-muted">{{ t("conexoes.nenhuma") }}</td>
+          </tr>
+          {%- endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="novo-assistente">
+    <h2 id="novo-assistente" class="font-semibold">{{ t("conexoes.nova") }}</h2>
+    {%- if message %}{{ alert(message[1], message[0]) }}{% endif %}
+    {{ agent_form("/admin/conexoes", form, integration_options) }}
+  </section>
+{% endblock %}

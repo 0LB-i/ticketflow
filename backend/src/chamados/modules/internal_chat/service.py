@@ -24,8 +24,10 @@ from starlette.concurrency import run_in_threadpool
 
 from chamados.core.permissions import CLIENT_ROLE, Actor
 from chamados.core.text import LIKE_ESCAPE, contains_pattern
+from chamados.modules.connections.service import agent_for
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
+from chamados.modules.jobs import service as jobs
 from chamados.modules.organization.models import Role
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.messages import Upload, _copy, disk_ok, kind_for
@@ -534,8 +536,35 @@ async def send(
         )
     db.add_all(messages)
     chat.last_message_at = now
+    await _ask_agent(db, me, other, chat, messages)
     await db.commit()
     return messages
+
+
+# A tarefa que leva a mensagem ao assistente de IA e grava a resposta (`internal_chat.agent`).
+AGENT_TASK = "internal_chat.agent_reply"
+# 30 s e 2 min depois (`jobs.retry_delay`): quem pergunta não fica esperando meia hora.
+AGENT_ATTEMPTS = 3
+
+
+async def _ask_agent(
+    db: AsyncSession, me: int, other: User, chat: InternalChat, messages: list[InternalMessage]
+) -> None:
+    """A mensagem para uma integração com o assistente ligado (tela Conexões externas) vira a
+    tarefa que pede a resposta, na mesma transação. Só a de uma pessoa: duas integrações não
+    ficam respondendo uma à outra."""
+    if not other.is_integration or await agent_for(db, other.id) is None:
+        return
+    if await db.scalar(select(User.is_integration).where(User.id == me)):
+        return
+    await db.flush()
+    jobs.enqueue(
+        db,
+        AGENT_TASK,
+        group_key=f"internal_chat.agent:{chat.id}",
+        max_attempts=AGENT_ATTEMPTS,
+        message_ids=[m.id for m in messages],
+    )
 
 
 async def _send_one(db: AsyncSession, me: int, other: User, **fields: object) -> InternalMessage:

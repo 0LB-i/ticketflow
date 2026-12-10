@@ -13,6 +13,8 @@
 //                                `quoted`, ou marcado como encaminhado)
 //   POST /channels/:id/revoke    { jid, id } apaga para todos uma mensagem nossa
 //   POST /channels/:id/edit      { jid, id, text } edita o texto de uma mensagem nossa
+//   POST /channels/:id/react     { jid, target, emoji, id } reage à mensagem `target` ({ id,
+//                                from_me, participant }) com o emoji (vazio: tira a reação)
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/avatar-full { jid } baixa a foto do contato ou grupo em tamanho original
 //                                (a do evento `avatar` é a miniatura) e responde o caminho
@@ -56,7 +58,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { addInvite, authorJids, FORWARDED, isGroup, notMember, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, receiptOf, sendContent, sendOptions } from './content.js';
+import { addInvite, authorJids, FORWARDED, isGroup, notMember, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, reactContent, receiptOf, sendContent, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeDownloadLanes, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -73,7 +75,8 @@ mkdirSync(SESSIONS, { recursive: true, mode: 0o700 });
 mkdirSync(MEDIA, { recursive: true, mode: 0o750 });
 const queue = openQueue(path.join(DIR, 'queue.sqlite'));
 const channels = new Map(); // id → { sock, state, qr, phone, name, stopping, retries }
-// Ids das mídias enviadas daqui: o arquivo já está na pasta media, não precisa baixar de novo.
+// Ids das mídias e das reações enviadas daqui: o arquivo já está na pasta media, não precisa
+// baixar de novo; a reação o TicketFlow já gravou.
 const sentHere = new Set();
 
 function log(event, fields = {}) {
@@ -554,9 +557,10 @@ async function open(id) {
       if (!event) continue;
       const pair = await withPhones(sock, msg, event);
       if (pair) lids.push(pair);
-      // Apagada ou editada: só o aviso (a conversa e quem o mandou, pelo número, como a mensagem).
-      if (event.type === 'revoke' || event.type === 'edit') {
-        events.push(event);
+      // Apagada, editada ou a reação: só o aviso (a conversa e quem o mandou, pelo número, como a
+      // mensagem). A reação mandada daqui o TicketFlow já gravou, com quem reagiu.
+      if (event.type === 'revoke' || event.type === 'edit' || event.type === 'reaction') {
+        if (!(event.type === 'reaction' && sentHere.has(msg.key.id))) events.push(event);
         continue;
       }
       if (isGroup(event.jid)) event.chat_name = await groupName(channel, event.jid);
@@ -605,7 +609,7 @@ async function open(id) {
       if (!event) continue;
       await withPhones(sock, msg, event);
       events.push(event);
-      if (event.type === 'revoke' || event.type === 'edit') continue;
+      if (event.type === 'revoke' || event.type === 'edit' || event.type === 'reaction') continue;
       logUnsupported(id, msg, event);
       media.push([msg, event]);
     }
@@ -864,6 +868,18 @@ async function handle(req, res) {
       const { jid, id: messageId, text } = await readJson(req);
       if (!jid || !messageId || !text) return send(res, 400, { error: 'jid, id e text são obrigatórios' });
       await channel.sock.sendMessage(jid, { text, edit: ownKey(jid, messageId) });
+      return send(res, 200, { ok: true });
+    }
+    if (action === 'react') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const { jid, target, emoji, id: messageId } = await readJson(req);
+      if (!jid || !target?.id || typeof emoji !== 'string') return send(res, 400, { error: 'jid, target e emoji são obrigatórios' });
+      if (messageId) {
+        sentHere.add(messageId);
+        if (sentHere.size > 10_000) sentHere.delete(sentHere.values().next().value);
+      }
+      await channel.sock.sendMessage(jid, reactContent(jid, target, emoji), sendOptions(jid, { id: messageId }));
       return send(res, 200, { ok: true });
     }
     if (action === 'send') {

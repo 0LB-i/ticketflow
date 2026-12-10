@@ -1,14 +1,13 @@
 {#- Uma integração (token de API, admin.users): o papel, os grupos, as permissões (as áreas de
     administrador só com o papel Administrador, como na criação) e o alcance no WhatsApp; o valor
     continua o mesmo. -#}
-{% extends "app.html" %}
+{% extends "admin/integracoes.html" %}
 {% from "_ui.html" import alert, button_class, checkbox, select_field with context %}
 {% from "admin/_token_permissoes.html" import permission_matrix, whatsapp_reach with context %}
 
 {% block title %}{{ t("tokens.editarTitulo", nome=token.name) }}{% endblock %}
 
-{% block content %}
-<div class="mx-auto flex max-w-pagina flex-col gap-6">
+{% block integracao %}
   <h1 class="text-xl font-semibold">{{ t("tokens.editarTitulo", nome=token.name) }}</h1>
 
   <section class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="permissoes">
@@ -32,5 +31,4 @@
       </div>
     </form>
   </section>
-</div>
 {% endblock %}

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from chamados.config import Settings
@@ -441,7 +441,7 @@ def test_a_janela_mostra_a_etiqueta_que_sumiu_e_quem_deixou_de_ser_responsavel(
     assert r.status_code == 404 and 'id="etiquetas-conteudo"' in r.text
     assert "Etiqueta não encontrada" in r.text or "data-etiqueta-aviso" in r.text
     # Quem deixou de ser responsável: o aviso, no lugar do conteúdo.
-    db.execute(WhatsAppChannelManager.__table__.delete())
+    db.execute(delete(WhatsAppChannelManager))
     db.commit()
     r = client.post("/whatsapp/etiquetas", data={**dados, "nome": "X", "cor": "red"})
     assert r.status_code == 403 and 'id="etiquetas-conteudo"' in r.text

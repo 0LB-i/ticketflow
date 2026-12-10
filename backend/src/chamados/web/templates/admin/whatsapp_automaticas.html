@@ -4,7 +4,7 @@
     grupo e outro, e os envios já feitos ou agendados (web/admin_whatsapp.py). Ao lado de cada
     formulário, a prévia de como o cliente vê a mensagem no WhatsApp (static/js/automaticas.js):
     só mostra, nunca é enviada. -#}
-{% extends "app.html" %}
+{% extends "admin/integracoes.html" %}
 {% from "_ui.html" import alert, badge, button_class, checkbox with context %}
 {% from "_icons.html" import icon %}
 
@@ -36,8 +36,8 @@
 </div>
 {%- endmacro %}
 
-{% block content %}
-<div class="mx-auto flex max-w-5xl flex-col gap-6">
+{% block integracao %}
+<div class="flex max-w-5xl flex-col gap-6">
   <div class="flex flex-col gap-1">
     <a href="/admin/whatsapp/{{ channel.public_id }}" class="text-sm text-primary underline">{{ channel.name }}</a>
     <h1 class="text-xl font-semibold">{{ t("whatsappAdmin.automaticas.titulo") }}</h1>

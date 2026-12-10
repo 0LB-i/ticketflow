@@ -1,15 +1,15 @@
 {#- Um número do WhatsApp: a conexão (o QR code para ler no celular) e os dados: nome, grupo,
     responsáveis e a assinatura com o nome de quem respondeu; as conversas bloqueadas; e o link
     para as mensagens automáticas, numa tela só delas (web/admin_whatsapp.py). -#}
-{% extends "app.html" %}
+{% extends "admin/integracoes.html" %}
 {% from "_ui.html" import alert, badge, button_class, checkbox, field, select_field with context %}
 {% from "_fields.html" import dialog with context %}
 {% from "admin/_whatsapp.html" import state_badge with context %}
 
 {% block title %}{{ channel.name }}{% endblock %}
 
-{% block content %}
-<div class="mx-auto flex max-w-3xl flex-col gap-6">
+{% block integracao %}
+<div class="flex max-w-3xl flex-col gap-6">
   <div class="flex flex-col gap-1">
     <a href="/admin/whatsapp" class="text-sm text-primary underline">{{ t("whatsappAdmin.titulo") }}</a>
     <h1 class="text-xl font-semibold">{{ channel.name }}</h1>

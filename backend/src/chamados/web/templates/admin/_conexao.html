@@ -1,0 +1,32 @@
+{#- O formulário do assistente que responde no chat interno (Conexões externas): o nome, em nome de
+    qual integração ele responde, o endereço do servidor de API e a chave (nunca volta à tela).
+    Testar confere o que está escrito, sem guardar (`formnovalidate`: o nome pode faltar). -#}
+{% from "_ui.html" import alert, button_class, checkbox, field, select_field with context %}
+
+{% macro agent_form(action, form, integration_options, conn=None) -%}
+<form method="post" action="{{ action }}" class="flex flex-col gap-4">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div class="flex flex-wrap items-start gap-4">
+    <div class="w-full max-w-xs">{{ field("nome", t("conexoes.nome"), value=form.nome, required=True, maxlength=100, placeholder="Hermes") }}</div>
+    <div class="flex w-full max-w-xs flex-col gap-1">
+      {{ select_field("integracao", t("conexoes.respondeComo"), integration_options, form.integracao, placeholder="—", required=True) }}
+      <p class="text-muted">{{ t("conexoes.respondeComoDica") }}</p>
+    </div>
+  </div>
+  {%- if not integration_options %}
+  <p class="text-muted">{{ t("conexoes.semIntegracoes") }} <a href="/admin/tokens" class="font-medium text-primary underline">{{ t("menu.tokens") }}</a></p>
+  {%- endif %}
+  <div class="w-full max-w-xl">{{ field("endereco", t("conexoes.endereco"), value=form.endereco, required=True, hint=t("conexoes.enderecoDica"), placeholder="http://127.0.0.1:8642", maxlength=500) }}</div>
+  <div class="w-full max-w-xl">{{ field("chave", t("conexoes.chave"), type="password", required=not conn, hint=t("conexoes.chaveGuardada") if conn else t("conexoes.chaveDica"), autocomplete="new-password", maxlength=500) }}</div>
+  {%- if conn %}
+  <div>{{ checkbox("ligada", t("conexoes.ligada"), form.ligada) }}</div>
+  {%- endif %}
+  <div class="flex flex-wrap gap-2">
+    <button type="submit" name="acao" value="{{ 'salvar' if conn else 'criar' }}" class="{{ button_class() }}">{{ t("comum.salvar") if conn else t("conexoes.criar") }}</button>
+    <button type="submit" name="acao" value="testar" formnovalidate class="{{ button_class('secondary') }}">{{ t("conexoes.testar") }}</button>
+    {%- if conn %}
+    <a href="/admin/conexoes" class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</a>
+    {%- endif %}
+  </div>
+</form>
+{%- endmacro %}

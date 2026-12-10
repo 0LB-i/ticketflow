@@ -38,8 +38,16 @@ from chamados.modules.implementations.models import (
 )
 
 MAX_BYTES = 256 * 1024
+# A confirmação relê o CSV da prévia, regravado em UTF-8 e com as linhas completadas até o tamanho
+# do cabeçalho: uma planilha do Excel (Windows-1252) que passou no limite pode ficar até 3 vezes
+# maior (o "€" vira 3 bytes), mais as vírgulas: 4 vezes, com folga.
+CONFIRM_BYTES = 4 * MAX_BYTES
 MAX_ROWS = 1000
 MAX_COLUMNS = 100
+# O formulário da prévia: um campo por linha, três por coluna, o CSV e o CSRF (mais que os 1000 do
+# Starlette); o CSV vai codificado (%XX), até 3 vezes os bytes dele.
+CONFIRM_FIELDS = MAX_ROWS + 3 * MAX_COLUMNS + 10
+CONFIRM_FIELD_BYTES = 3 * CONFIRM_BYTES
 # O que vale como "Não se aplica" na planilha, e os nomes que esse status pode ter na lista.
 NOT_APPLICABLE = {"-", "–", "—", "n/a", "na"}
 NOT_APPLICABLE_NAMES = {"nao se aplica", "not applicable", "n/a"}
@@ -69,8 +77,8 @@ def _letter(index: int) -> str:
 
 
 def read_csv(raw: bytes) -> list[list[str]]:
-    """As linhas do CSV, todas com o tamanho do cabeçalho e sem as vazias do fim. Aceita UTF-8 (o
-    do Google Planilhas) e o Windows-1252 (o do Excel), separado por vírgula, ponto e vírgula ou
+    """As linhas do arquivo enviado (até `MAX_BYTES`), como `_table`. Aceita UTF-8 (o do Google
+    Planilhas) e o Windows-1252 (o do Excel), separado por vírgula, ponto e vírgula ou
     tabulação."""
     if len(raw) > MAX_BYTES:
         raise HTTPException(422, "A planilha pode ter até 256 KB.")
@@ -84,6 +92,19 @@ def read_csv(raw: bytes) -> list[list[str]]:
         )
     except csv.Error:
         dialect = csv.excel
+    return _table(text, dialect)
+
+
+def read_preview(text: str) -> list[list[str]]:
+    """As linhas do CSV da prévia, que a confirmação manda de volta (até `CONFIRM_BYTES`): o
+    `csv.writer` o gravou, sempre com vírgula."""
+    if len(text.encode()) > CONFIRM_BYTES:
+        raise HTTPException(422, "A prévia veio grande demais. Envie a planilha de novo.")
+    return _table(text, csv.excel)
+
+
+def _table(text: str, dialect: type[csv.Dialect] | csv.Dialect) -> list[list[str]]:
+    """As linhas do CSV, todas com o tamanho do cabeçalho e sem as vazias do fim."""
     try:
         rows = [[cell.strip() for cell in row] for row in csv.reader(io.StringIO(text), dialect)]
     except csv.Error:

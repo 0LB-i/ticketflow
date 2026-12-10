@@ -321,9 +321,12 @@ async def resize_column(
     try:
         check_csrf(page, csrf_token)
         lst = await service.get(db, page.auth, list_id)
-        width = int(largura) if largura.strip().isdigit() else None
-        if largura.strip() and width is None:
-            raise HTTPException(422, "Largura inválida.")
+        width = None
+        if largura.strip():
+            try:
+                width = int(largura)
+            except ValueError:
+                raise HTTPException(422, "Largura inválida.") from None
         await service.resize_column(db, lst, column_id, width)
     except HTTPException as exc:
         return PlainTextResponse(page.api_message(exc), status_code=exc.status_code)
@@ -539,13 +542,16 @@ def _to_csv(table: list[list[str]]) -> str:
 
 @router.post(URL + "/{list_id}/importar/confirmar")
 async def import_confirm(list_id: str, page: LoggedPageDep, db: DB) -> Response:
-    form = {k: v for k, v in (await page.request.form()).items() if isinstance(v, str)}
+    sent = await page.request.form(
+        max_fields=importing.CONFIRM_FIELDS, max_part_size=importing.CONFIRM_FIELD_BYTES
+    )
+    form = {k: v for k, v in sent.items() if isinstance(v, str)}
     check_csrf(page, form.get("csrf_token", ""))
     lst = await service.get(db, page.auth, list_id)
     csv_text = form.get("csv", "")
     plan = None
     try:
-        table = importing.read_csv(csv_text.encode())
+        table = importing.read_preview(csv_text)
         plan = await importing.plan(db, lst, table)
         importing.choose(plan, form)
         result = await importing.run(db, page.auth, lst, table, plan)
