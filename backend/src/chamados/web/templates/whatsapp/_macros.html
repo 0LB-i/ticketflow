@@ -102,8 +102,8 @@
 {%- endif %}
 {%- endmacro %}
 
-{#- O arquivo de uma mensagem (`url`, o endereço dele): foto, vídeo e áudio na própria tela; o resto,
-    para baixar. Foto e vídeo têm também o botão de baixar (ao passar o mouse). Vale para o WhatsApp
+{#- O arquivo de uma mensagem (`url`, o endereço dele): foto, vídeo e áudio na própria tela; o PDF,
+    numa aba nova; o resto, para baixar. Foto e vídeo têm também o botão de baixar (ao passar o mouse). Vale para o WhatsApp
     e para o chat interno. #}
 {% macro attachment(m, url) -%}
 {%- set show = inline(m.mime_type) -%}
@@ -156,13 +156,14 @@
   <button type="button" data-velocidade title="{{ t('whatsapp.audio.velocidade') }}" aria-label="{{ t('whatsapp.audio.velocidade') }}" class="h-7 min-w-11 shrink-0 rounded-full bg-surface-raised px-2 text-xs font-semibold text-muted tabular-nums hover:bg-border hover:text-fg">1×</button>
 </div>
 {%- else %}
-<a href="{{ url }}" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 hover:bg-border" download>
+{#- O que o navegador abre (o PDF) vai para uma aba nova, para ler; baixar fica no menu da mensagem. #}
+<a href="{{ url }}" class="flex items-center gap-3 rounded-md bg-surface-raised px-3 py-2 hover:bg-border" {% if show %}target="_blank" rel="noopener"{% else %}download{% endif %}>
   {{ file_icon(m.file_name, m.mime_type) }}
   <span class="flex min-w-0 flex-col">
     <span class="truncate font-medium">{{ m.file_name or t("whatsapp.tipos." ~ m.kind) }}</span>
     {%- if m.file_size %}<span class="text-xs text-muted">{{ size(m.file_size) }}</span>{% endif %}
   </span>
-  {{ icon("download", "size-4 shrink-0 text-muted") }}
+  {{ icon("external-link" if show else "download", "size-4 shrink-0 text-muted") }}
 </a>
 {%- endif %}
 {%- endmacro %}

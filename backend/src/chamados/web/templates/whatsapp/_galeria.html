@@ -46,13 +46,14 @@
     <ul class="flex flex-col">
       {%- for m in messages %}
       <li class="border-b border-border">
-        <a href="{{ base }}/arquivo/{{ m.id }}" download class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised">
+        {%- set show = inline(m.mime_type) %}
+        <a href="{{ base }}/arquivo/{{ m.id }}" {% if show %}target="_blank" rel="noopener"{% else %}download{% endif %} class="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised">
           {{ file_icon(m.file_name, m.mime_type) }}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate font-medium">{{ m.file_name or t("whatsapp.tipos.document") }}</span>
             <span class="text-sm text-muted">{% if m.file_size %}{{ size(m.file_size) }} · {% endif %}{{ day(m.sent_at) }}</span>
           </span>
-          {{ icon("download", "size-4 shrink-0 text-muted") }}
+          {{ icon("external-link" if show else "download", "size-4 shrink-0 text-muted") }}
         </a>
       </li>
       {%- endfor %}

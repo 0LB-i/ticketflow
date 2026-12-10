@@ -1886,6 +1886,14 @@ def test_envio_de_arquivos_vai_pela_fila_com_a_legenda_assinada(
     assert html.headers["content-type"] == "application/octet-stream"
     assert html.headers["content-disposition"].startswith("attachment")
     assert html.headers["cache-control"] == "private, max-age=31536000, immutable"
+    # O PDF abre no leitor do navegador, numa aba nova; o Baixar da mensagem continua baixando.
+    endereco = f"/whatsapp/conversa/{chat.public_id}/arquivo/{pdf.id}"
+    assert re.search(rf'<a href="{endereco}" [^>]*target="_blank"', r.text)
+    aberto = client.get(endereco)
+    assert aberto.headers["content-type"] == "application/pdf"
+    assert aberto.headers["content-disposition"].startswith("inline")
+    baixado = client.get(endereco, params={"baixar": 1})
+    assert baixado.headers["content-disposition"].startswith("attachment")
 
     async def enviar(sm: async_sessionmaker[AsyncSession]) -> None:
         async with sm() as s:

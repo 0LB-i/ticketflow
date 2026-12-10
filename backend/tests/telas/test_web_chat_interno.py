@@ -262,7 +262,9 @@ def test_arquivos_so_para_as_duas_pessoas(
     assert f'data-msg-baixar="{URL}/mensagem/{foto.id}/arquivo?baixar=1"' in tela.text
     r = _navegador(client, "bia@x.com").get(f"{URL}/mensagem/{pdf.id}/arquivo")
     assert r.content == b"%PDF-1.7"
-    assert r.headers["content-type"] == "application/octet-stream"  # PDF só baixa
+    # O PDF abre no leitor do navegador (numa aba nova, pelo link da mensagem).
+    assert r.headers["content-type"] == "application/pdf"
+    assert r.headers["content-disposition"].startswith("inline")
     # Quem não está na conversa: como se não existisse.
     assert (
         _navegador(client, "caio@x.com").get(f"{URL}/mensagem/{foto.id}/arquivo").status_code == 404

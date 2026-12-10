@@ -675,9 +675,10 @@ async def edit_message(
     return message
 
 
-# Os tipos que o navegador mostra na própria tela; o resto só baixa (um HTML ou SVG mandado pelo
-# cliente nunca abre dentro do TicketFlow).
+# Os tipos que o navegador mostra na própria tela (o PDF, no leitor dele, numa aba nova); o resto
+# só baixa (um HTML ou SVG mandado pelo cliente nunca abre dentro do TicketFlow).
 INLINE = {
+    "application/pdf",
     "image/jpeg",
     "image/png",
     "image/webp",

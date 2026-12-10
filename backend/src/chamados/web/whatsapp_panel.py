@@ -188,6 +188,7 @@ async def gallery(chat_id: str, page: LoggedPageDep, db: DB, aba: str = "") -> H
         tab=tab,
         messages=messages,
         links=found[: whatsapp_messages.GALLERY],
+        inline=whatsapp_messages.inline_mime,
         day=lambda value: labels.day(value.astimezone(LOCAL_TZ).date()),
     )
 

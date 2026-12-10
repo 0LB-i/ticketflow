@@ -298,9 +298,9 @@ async def avatar(person_id: str, page: LoggedPageDep, db: DB) -> Response:
 async def media(
     message_id: int, request: Request, page: LoggedPageDep, db: DB, baixar: bool = False
 ) -> FileResponse:
-    """O arquivo de uma mensagem, só de uma conversa da pessoa. Foto, vídeo e áudio dos tipos que o
-    navegador mostra abrem na tela; o resto só baixa. Com `baixar` (o Baixar da mensagem), até a
-    foto baixa."""
+    """O arquivo de uma mensagem, só de uma conversa da pessoa. Foto, vídeo, áudio e PDF dos tipos
+    que o navegador mostra abrem na tela; o resto só baixa. Com `baixar` (o Baixar da mensagem),
+    até a foto baixa."""
     message, _ = await service.message_for(db, page.auth.actor.user_id, message_id)
     path = service.message_file(_files(request), message)
     show = whatsapp_messages.inline_mime(message.mime_type)

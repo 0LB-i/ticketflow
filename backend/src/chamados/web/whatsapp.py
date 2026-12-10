@@ -841,8 +841,8 @@ async def media(
     db: DB,
     baixar: bool = False,
 ) -> FileResponse:
-    """O arquivo de uma mensagem, com o acesso da conversa. Foto, vídeo e áudio dos tipos que o
-    navegador mostra abrem na tela; o resto (e todo o resto do cliente) só baixa. Com `baixar`
+    """O arquivo de uma mensagem, com o acesso da conversa. Foto, vídeo, áudio e PDF dos tipos
+    que o navegador mostra abrem na tela; o resto (e todo o resto do cliente) só baixa. Com `baixar`
     (o Baixar da mensagem), até a foto baixa."""
     chat = await _chat(page, db, chat_id)
     media = media_dir(request.app.state.settings)
