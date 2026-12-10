@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from chamados.core.permissions import effective_permissions
 from chamados.db.session import DB
 from chamados.modules.audit.service import client_ip, record
-from chamados.modules.identity import ratelimit
+from chamados.modules.identity import mfa, ratelimit
 from chamados.modules.identity.deps import CurrentAuth, SettingsDep, require_session
 from chamados.modules.identity.models import User
 from chamados.modules.identity.passwords import hash_password, password_problem, verify_password
@@ -16,9 +16,11 @@ from chamados.modules.identity.schemas import (
     ChangePasswordIn,
     ForgotIn,
     LoginIn,
+    LoginOut,
     Me,
     MeTeam,
     MeUpdate,
+    MfaIn,
     TokenInfo,
     TokenPasswordIn,
 )
@@ -43,10 +45,17 @@ router = APIRouter(tags=["autenticação"])
 INVALID = "E-mail ou senha inválidos."
 
 
-@router.post("/auth/login", status_code=204)
+@router.post(
+    "/auth/login",
+    status_code=204,
+    response_model=None,
+    responses={200: {"model": LoginOut, "description": "falta o código (`/auth/mfa/verify`)"}},
+)
 async def login(
     data: LoginIn, request: Request, response: Response, db: DB, settings: SettingsDep
-) -> None:
+) -> LoginOut | None:
+    """204 com a sessão; com a verificação em duas etapas ligada, 200 `{"mfa_required": true}`
+    e o cookie do passo do meio, e a sessão só sai em `/auth/mfa/verify` (docs/09 §9.3.1)."""
     ip = client_ip(request) or "desconhecido"
     wait, attempt = await ratelimit.ip_attempt(db, ip)
     if attempt is None:
@@ -116,14 +125,30 @@ async def login(
             await run_in_threadpool(send_locked_email, request.app.state.mailer, user, locale)
         raise exc
 
-    user.last_login_at = t
     if rehash:
         user.password_hash = await run_in_threadpool(hash_password, data.password)
+    if mfa.is_enabled(user):
+        # As falhas da conta ficam até o código: a senha certa não zera os códigos errados.
+        await mfa.start_login(db, user, response, settings)
+        await ratelimit.ip_succeeded(db, attempt)
+        await db.commit()
+        response.status_code = 200
+        return LoginOut(mfa_required=True)
+    user.last_login_at = t
     await create_session(db, user, request, response, settings)
     record(db, "auth.login", request=request, actor_user_id=user.id)
     await ratelimit.ip_succeeded(db, attempt)
     await ratelimit.forget_account(db, user.id, ip)
     await db.commit()
+    return None
+
+
+@router.post("/auth/mfa/verify", status_code=204)
+async def verify_mfa(
+    data: MfaIn, request: Request, response: Response, db: DB, settings: SettingsDep
+) -> None:
+    """O segundo passo do login: o código do aplicativo autenticador ou um de recuperação."""
+    await mfa.verify(data.code, request, response, db, settings)
 
 
 @router.post("/auth/logout", status_code=204)

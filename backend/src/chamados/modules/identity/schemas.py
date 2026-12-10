@@ -18,6 +18,16 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=1024)
 
 
+class LoginOut(BaseModel):
+    mfa_required: bool = Field(description="a senha conferiu; falta o código (/auth/mfa/verify)")
+
+
+class MfaIn(BaseModel):
+    code: str = Field(
+        min_length=1, max_length=32, description="do aplicativo (6 dígitos) ou de recuperação"
+    )
+
+
 class ForgotIn(BaseModel):
     email: EmailStr
 

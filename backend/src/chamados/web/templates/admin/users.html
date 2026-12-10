@@ -112,6 +112,10 @@
         {%- else %}
         <button type="submit" form="reativar" class="{{ button_class('secondary') }}">{{ t("comum.reativar") }}</button>
         {%- endif %}
+        {%- if edited.mfa %}
+        <p class="text-muted">{{ t("mfa.usuario") }}</p>
+        <button type="button" data-abre-dialogo="confirmar-mfa" class="{{ button_class('secondary') }}">{{ t("mfa.desligarDoUsuario") }}</button>
+        {%- endif %}
         {%- if edited.id | string != me %}
         <button type="button" data-abre-dialogo="confirmar-exclusao" class="{{ button_class('danger') }}">{{ t("usuarios.excluir") }}</button>
         {%- endif %}
@@ -132,6 +136,16 @@
   {{ form_tag("form-expediente", "/admin/usuarios/" ~ edited.id ~ "/expediente") }}
   {%- endif %}
   {% endcall %}
+
+  {%- if edited and edited.mfa %}
+  {% call dialog("confirmar-mfa", t("mfa.desligarTitulo", nome=edited.full_name), t("mfa.desligarAviso")) %}
+  <form method="post" action="/admin/usuarios/{{ edited.id }}/mfa/desligar" class="mt-6 flex justify-end gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="volta" value="{{ back }}">
+    <button type="button" data-fecha-dialogo class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+    <button type="submit" class="{{ button_class('danger') }}">{{ t("mfa.desligar") }}</button>
+  </form>
+  {% endcall %}
+  {%- endif %}
 
   {%- if edited and edited.id | string != me %}
   {% call dialog("confirmar-exclusao", t("usuarios.excluirTitulo", nome=edited.full_name), t("usuarios.excluirAviso")) %}

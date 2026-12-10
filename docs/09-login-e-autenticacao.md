@@ -6,7 +6,7 @@
 |-------|-----------|------|
 | **E-mail + senha** (login local) | Todos | 1 |
 | **SSO via OIDC** (Microsoft Entra ID, Google Workspace, Keycloak, Okta…) | Todos os usuários | Futuro |
-| **MFA por TOTP** (aplicativo autenticador) | Obrigatório para administradores no login local; opcional para os demais | 2 |
+| **MFA por TOTP** (aplicativo autenticador) | Opcional para todos, administradores ou não (decisão de 2026-12-10; [9.3.1](#931-verificação-em-duas-etapas)) | Feito (2026-12-10) |
 | **Token de API** | Integrações e agentes de IA (não é login de pessoa; ver [API](05-api.md#tokens-de-api)) | Feito (2026-10-23) |
 | LDAP / Active Directory direto | Só se a empresa não tiver OIDC | Futuro |
 | Passkeys (WebAuthn) | Alternativa a senha + TOTP | Futuro |
@@ -60,6 +60,17 @@ sequenceDiagram
 - **Força bruta:** limite por IP (20 tentativas em 15 min) e por conta vinda do mesmo IP. A partir de 5 falhas da conta por esse IP em 15 min, cada nova tentativa dele espera mais; com 10, a conta fica bloqueada para esse IP até as falhas completarem 15 min, e o dono recebe um e-mail. Dos outros endereços a conta continua funcionando: quem ataca não consegue tirar o dono da conta. O login certo zera as falhas daquele IP; a senha nova (redefinição ou convite), as de todos.
 - **Mensagens genéricas:** a tela nunca revela se o e-mail existe.
 - **Usuário desativado** não consegue entrar, e as sessões dele são encerradas na hora.
+
+### 9.3.1 Verificação em duas etapas
+
+Opcional para todos os papéis (administrador, colaborador, auditor e cliente; decisão de 2026-12-10): cada pessoa liga ou desliga a sua em **Meu perfil**. O código é de um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy…), pelo padrão TOTP (RFC 6238: 6 dígitos, a cada 30 s, HMAC-SHA1). Implementação em `identity/mfa.py`.
+
+- **Ligar:** "Ligar" grava o segredo e mostra o QR code (e a chave, para digitar sem a câmera); só liga depois de a pessoa digitar um código do aplicativo, o que confirma que ele foi configurado. Ao ligar, as outras sessões da pessoa são encerradas (valiam sem o segundo passo) e aparecem os **10 códigos de recuperação**, uma vez só; no banco fica só o SHA-256 de cada um.
+- **Login:** com a senha certa, em vez da sessão, a tela pede o código (`/login/codigo`). O passo do meio é um token de uso único (`auth_tokens`, `mfa`) num cookie próprio (`__Host-tf_mfa`, ou `tf_mfa` sem HTTPS), que vale **5 minutos**; depois, a senha de novo. Vale o código do intervalo atual e o de cada lado (o relógio do celular um pouco errado), e **o mesmo código não entra duas vezes**. Um código de recuperação vale no lugar do código do aplicativo, uma vez só.
+- **Força bruta:** cada código errado conta como falha do IP e da conta, com a mesma espera e o mesmo bloqueio da senha (9.3). Além disso, **10 códigos errados da conta em 15 minutos, de qualquer endereço,** encerram o passo do meio e o bloqueiam para todos os endereços até a janela passar, e o dono recebe o e-mail do bloqueio: quem chega a essa etapa já sabe a senha. A senha certa não zera os códigos errados.
+- **Desligar e gerar outros códigos de recuperação:** em Meu perfil, pedindo um código (do aplicativo ou de recuperação).
+- **Perdeu o celular e os códigos:** o administrador desliga a verificação da pessoa na tela de Usuários (com confirmação; auditoria `user.mfa_reset`), e ela entra só com a senha. Um token de API nunca desliga (a rota não aceita token, `token_access.ROUTES`). Se o único administrador perder os dois, `chamados admin create` cria outro (9.2).
+- **O segredo** fica no banco como foi gerado (o servidor precisa dele para conferir o código): quem tem acesso ao banco ou a um backup dele consegue gerar os códigos. Os códigos de recuperação, não: só o hash.
 
 ## 9.4 Convite, esqueci a senha e troca de senha
 
@@ -127,14 +138,14 @@ O administrador associa grupos do Entra ID / Google / Keycloak a elementos do si
 
 ## 9.8 Eventos de auditoria
 
-Ficam registrados em `audit_log`: login com sucesso, login com falha, bloqueio por tentativas, logout, encerramento de sessão, ativação e desativação de MFA, uso de código de recuperação, convite enviado, redefinição de senha, usuário criado via SSO, mudanças de configuração do SSO e a criação, a mudança das permissões e a revogação de tokens de API (`api_token.created`, `.updated`, `.revoked`).
+Ficam registrados em `audit_log`: login com sucesso (com a verificação em duas etapas, `after.mfa`: `totp` ou `recovery`), login com falha, código da verificação errado (`auth.mfa_failed`), bloqueio por tentativas, logout, encerramento de sessão, ativação e desativação de MFA (`auth.mfa_enabled`, `auth.mfa_disabled`, e `user.mfa_reset` pelo administrador), códigos de recuperação novos (`auth.mfa_recovery_codes_renewed`) e o uso de um (`auth.mfa_recovery_used`), convite enviado, redefinição de senha, usuário criado via SSO, mudanças de configuração do SSO e a criação, a mudança das permissões e a revogação de tokens de API (`api_token.created`, `.updated`, `.revoked`).
 
 ## 9.9 Endpoints
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| `POST` | `/auth/login` | Login local |
-| `POST` | `/auth/mfa/verify` | Segundo fator |
+| `POST` | `/auth/login` | Login local: 204 com a sessão; com a verificação em duas etapas, 200 `{"mfa_required": true}` e o cookie do passo do meio |
+| `POST` | `/auth/mfa/verify` | Segundo fator: `{"code": "..."}` (do aplicativo ou de recuperação); 204 com a sessão |
 | `POST` | `/auth/logout` | Encerra a sessão atual |
 | `POST` | `/auth/password/forgot` | Solicita redefinição |
 | `POST` | `/auth/password/reset` | Redefine com token |
@@ -145,4 +156,6 @@ Ficam registrados em `audit_log`: login com sucesso, login com falha, bloqueio p
 | `GET` | `/auth/tokens/{token}` | De quem é o link de convite ou redefinição, antes do formulário |
 | `POST` | `/me/password` | Troca de senha |
 | `GET` / `DELETE` | `/me/sessions[/{id}]` | Lista e encerra sessões |
-| `POST` / `DELETE` | `/me/mfa` | Ativa e desativa TOTP |
+| `DELETE` | `/users/{id}/mfa` | O administrador desliga a verificação em duas etapas de alguém (nenhum token) |
+
+Ligar, desligar e gerar outros códigos de recuperação ficam só na tela Meu perfil (o QR code e os códigos são para a pessoa, não para uma integração).

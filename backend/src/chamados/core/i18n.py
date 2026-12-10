@@ -56,6 +56,17 @@ EN: dict[str, str] = {
     ),
     "Marque ao menos uma permissão.": "Select at least one permission.",
     "Esta ação só pode ser feita pela interface.": "This action is only available in the app.",
+    # Verificação em duas etapas
+    "Código inválido.": "Invalid code.",
+    "O tempo para digitar o código acabou. Entre de novo.": (
+        "The time to enter the code is over. Sign in again."
+    ),
+    "A verificação em duas etapas já está ligada.": "Two-step verification is already on.",
+    "A verificação em duas etapas está desligada.": "Two-step verification is off.",
+    "Comece de novo: clique em Ligar.": "Start over: click Turn on.",
+    "Código inválido. Confira se o horário do celular está certo.": (
+        "Invalid code. Check that your phone's clock is right."
+    ),
     "Dê um nome ao token.": "Give the token a name.",
     "Escolha ao menos um grupo ativo para a integração.": (
         "Choose at least one active group for the integration."

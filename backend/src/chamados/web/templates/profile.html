@@ -3,7 +3,7 @@
     a troca da senha. A máscara do telefone é a do static/js/clientes.js; as combinações e o
     seletor das cores, a do static/js/configuracoes.js (o mesmo bloco das Configurações). -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, avatar, button_class, field with context %}
+{% from "_ui.html" import alert, avatar, badge, button_class, field with context %}
 {% from "_cores.html" import color_fields with context %}
 {% from "_icons.html" import icon %}
 
@@ -230,6 +230,73 @@
           <button type="submit" class="{{ button_class() }}">{{ t("perfil.trocarSenha") }}</button>
         </div>
       </form>
+
+      {#- Verificação em duas etapas (identity/mfa.py, docs/09 §9.3.1), opcional para todos:
+          desligada (Ligar), sendo ligada (o QR code, a chave e o código que confirma) ou ligada
+          (gerar outros códigos de recuperação e desligar, os dois pedindo um código). Os códigos
+          de recuperação aparecem uma vez só, na resposta de ligar ou de gerar outros. #}
+      <section id="mfa" class="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 shadow-md md:p-6" aria-labelledby="mfa-titulo">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 id="mfa-titulo" class="font-semibold">{{ t("mfa.titulo") }}</h2>
+          {{ badge(t("mfa.ligada"), "green") if mfa.on else badge(t("mfa.desligadaSelo"), "gray") }}
+        </div>
+        {%- if mfa_error %}
+        {{ alert(mfa_error) }}
+        {%- endif %}
+
+        {%- if mfa_codes %}
+        <div class="flex flex-col gap-3 rounded-md border border-border bg-surface-raised p-4" role="status">
+          <p class="font-medium">{{ t("mfa.codigosTitulo") }}</p>
+          <p class="text-muted">{{ t("mfa.codigosTexto") }}</p>
+          <ul class="grid grid-cols-2 gap-x-6 gap-y-1 font-mono tabular-nums">
+            {%- for code in mfa_codes %}
+            <li>{{ code }}</li>
+            {%- endfor %}
+          </ul>
+          <input id="mfa-codigos" type="hidden" value="{{ mfa_codes | join('\n') }}">
+          <div>
+            <button type="button" data-copia="mfa-codigos" data-copiado="{{ t('comum.copiado') }}" class="{{ button_class('secondary', 'sm') }}">{{ t("comum.copiar") }}</button>
+          </div>
+        </div>
+        {%- endif %}
+
+        {%- if mfa.on %}
+        <p class="text-muted">{{ t("mfa.ligadaDesde", data=mfa.since) }} {{ t("mfa.codigosRestantes", n=mfa.codes_left) }}</p>
+        <form method="post" action="/perfil/mfa/desligar" class="flex flex-col gap-4">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {{ field("codigo", t("mfa.codigo"), required=True, autocomplete="one-time-code", maxlength="32", spellcheck="false", autocapitalize="off", hint=t("mfa.codigoParaMudar")) }}
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" formaction="/perfil/mfa/codigos" class="{{ button_class('secondary') }}">{{ t("mfa.gerarCodigos") }}</button>
+            <button type="submit" class="{{ button_class('danger') }}">{{ t("mfa.desligar") }}</button>
+          </div>
+        </form>
+        {%- elif mfa.qr %}
+        <ol class="flex list-decimal flex-col gap-3 pl-5">
+          <li>{{ t("mfa.passoApp") }}</li>
+          <li class="flex flex-col gap-3">
+            {{ t("mfa.passoQr") }}
+            <div class="size-48 shrink-0 rounded-md border border-border bg-white p-1">{{ mfa.qr | safe }}</div>
+            <p class="text-muted">{{ t("mfa.chave") }} <code class="font-mono break-all text-fg select-all">{{ mfa.key }}</code></p>
+          </li>
+          <li>{{ t("mfa.passoCodigo") }}</li>
+        </ol>
+        <form method="post" action="/perfil/mfa/ligar" class="flex flex-col gap-4">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          {{ field("codigo", t("mfa.codigo"), required=True, autocomplete="one-time-code", inputmode="numeric", maxlength="6", pattern="[0-9 ]*", spellcheck="false") }}
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="{{ button_class() }}">{{ t("mfa.confirmarLigar") }}</button>
+            <button type="submit" form="mfa-cancelar" class="{{ button_class('secondary') }}">{{ t("comum.cancelar") }}</button>
+          </div>
+        </form>
+        <form id="mfa-cancelar" method="post" action="/perfil/mfa/cancelar"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form>
+        {%- else %}
+        <p class="text-muted">{{ t("mfa.explicacao") }}</p>
+        <form method="post" action="/perfil/mfa/iniciar">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="{{ button_class() }}">{{ t("mfa.ligar") }}</button>
+        </form>
+        {%- endif %}
+      </section>
     </div>
   </div>
 </div>

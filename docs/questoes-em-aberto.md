@@ -58,3 +58,4 @@ Os itens 5 a 8, 11 e 12 já têm padrão, então **não bloqueiam** o desenvolvi
 | 2026-10-09 | **Sem etapa de fornecedor/terceiro**: o atendimento é todo interno (equipes da empresa) | [01](01-visao-geral.md#público) |
 | 2026-10-23 | **Sem setores atendidos**: saem o cadastro, a tela e o campo do chamado (migração `0034`); para quem é o trabalho fica no cliente e no contato | [08](08-organizacao-e-permissoes.md), [10](10-chamados.md) |
 | 2026-10-30 | **Licença MIT** (era a questão 10, licença e distribuição) | [`LICENSE`](../LICENSE) |
+| 2026-12-10 | **Verificação em duas etapas (TOTP) opcional para todos**, administradores ou não (era obrigatória para administradores) | [9.3.1](09-login-e-autenticacao.md#931-verificação-em-duas-etapas) |

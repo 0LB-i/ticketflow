@@ -1,7 +1,7 @@
 """Meu perfil (menu do usuário, no canto de cima): nome de exibição, telefone, cargo, a foto, as
-cores das telas, a aparência do chat e a troca da senha. Os dados e a senha passam pelas rotas da
-API (`PATCH /me`, `POST /me/password`); a foto, as cores e a aparência do chat, por
-`identity/profile.py`.
+cores das telas, a aparência do chat, a troca da senha e a verificação em duas etapas. Os dados e
+a senha passam pelas rotas da API (`PATCH /me`, `POST /me/password`); a foto, as cores e a
+aparência do chat, por `identity/profile.py`; a verificação em duas etapas, por `identity/mfa.py`.
 """
 
 from dataclasses import dataclass
@@ -13,10 +13,12 @@ from pydantic import ValidationError
 
 from chamados.db.session import DB
 from chamados.modules.clients import documents as doc
-from chamados.modules.identity import profile
+from chamados.modules.identity import mfa, profile
 from chamados.modules.identity import router as api
+from chamados.modules.identity.deps import require_session
 from chamados.modules.identity.models import User
 from chamados.modules.identity.schemas import ChangePasswordIn, MeUpdate
+from chamados.web.formatting import format_date
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.palette import (
     DEFAULT_COLORS,
@@ -88,12 +90,16 @@ async def _render(
     password_error: str | None = None,
     status_code: int = 200,
     typed: Colors | None = None,
+    mfa_error: str | None = None,
+    mfa_codes: list[str] | None = None,
 ) -> HTMLResponse:
-    """`typed`: as cores digitadas, só para a prévia (o HTMX troca só o #previa)."""
-    bubble = page.auth.user.chat_bubble or ""
+    """`typed`: as cores digitadas, só para a prévia (o HTMX troca só o #previa). `mfa_codes`:
+    os códigos de recuperação recém-gerados, mostrados uma vez só."""
+    user = page.auth.user
+    bubble = user.chat_bubble or ""
     custom = bubble if bubble.startswith("#") else profile.CUSTOM_DEFAULT
     installation = _installation_colors(page)
-    colors = typed or page.auth.user.colors or installation
+    colors = typed or user.colors or installation
     return page.render(
         "profile.html",
         status_code=status_code,
@@ -109,7 +115,29 @@ async def _render(
         preview=preview_styles(colors),
         # A folha da cor do seletor, mesmo sem ela escolhida: marcar Personalizada já a mostra.
         bubble_css=bubble_stylesheet(custom),
+        mfa=_mfa_state(page, user),
+        mfa_error=mfa_error,
+        mfa_codes=mfa_codes,
     )
+
+
+def _mfa_state(page: LoggedPage, user: User) -> dict[str, object]:
+    """Ligada (desde quando, quantos códigos de recuperação restam), sendo ligada (o QR code e a
+    chave para digitar) ou desligada."""
+    if user.totp_enabled_at is not None:
+        return {
+            "on": True,
+            "since": format_date(page.locale, user.totp_enabled_at),
+            "codes_left": len(user.recovery_codes),
+        }
+    if user.totp_secret is None:
+        return {"on": False}
+    secret = user.totp_secret
+    return {
+        "on": False,
+        "qr": mfa.qr_svg(mfa.otpauth_uri(user, secret)),
+        "key": " ".join(secret[i : i + 4] for i in range(0, len(secret), 4)),
+    }
 
 
 @router.get("/perfil")
@@ -265,3 +293,76 @@ async def change_password(
         page.flash(response, ("success", page.t("trocarSenha.pronto")))
         return response
     return await _render(page, db, form, password_error=error, status_code=status)
+
+
+def _mfa_back(page: LoggedPage, message: str | None = None) -> RedirectResponse:
+    response = RedirectResponse(HOME + "#mfa", status_code=303)
+    if message:
+        page.flash(response, ("success", message))
+    return response
+
+
+async def _mfa_error(page: LoggedPage, db: DB, exc: HTTPException) -> HTMLResponse:
+    form = ProfileForm.of(page.auth.user)
+    return await _render(
+        page, db, form, mfa_error=page.api_message(exc), status_code=exc.status_code
+    )
+
+
+@router.post("/perfil/mfa/iniciar")
+async def begin_mfa(page: LoggedPageDep, db: DB, csrf_token: Field = "") -> Response:
+    """Ligar: mostra o QR code; só liga depois do código do aplicativo (`/perfil/mfa/ligar`)."""
+    check_csrf(page, csrf_token)
+    try:
+        await mfa.begin(db, page.auth.user)
+    except HTTPException as exc:
+        return await _mfa_error(page, db, exc)
+    return _mfa_back(page)
+
+
+@router.post("/perfil/mfa/cancelar")
+async def cancel_mfa(page: LoggedPageDep, db: DB, csrf_token: Field = "") -> Response:
+    check_csrf(page, csrf_token)
+    await mfa.cancel(db, page.auth.user)
+    return _mfa_back(page)
+
+
+@router.post("/perfil/mfa/ligar")
+async def enable_mfa(
+    page: LoggedPageDep, request: Request, db: DB, csrf_token: Field = "", codigo: Field = ""
+) -> Response:
+    """Confere o código e liga; a resposta mostra os códigos de recuperação (uma vez só)."""
+    check_csrf(page, csrf_token)
+    session = require_session(page.auth)
+    try:
+        codes = await mfa.enable(db, page.auth.user, codigo, request, session.id)
+    except HTTPException as exc:
+        return await _mfa_error(page, db, exc)
+    form = ProfileForm.of(page.auth.user)
+    return await _render(page, db, form, mfa_codes=codes)
+
+
+@router.post("/perfil/mfa/codigos")
+async def renew_codes(
+    page: LoggedPageDep, request: Request, db: DB, csrf_token: Field = "", codigo: Field = ""
+) -> Response:
+    """Outros códigos de recuperação; os antigos deixam de valer."""
+    check_csrf(page, csrf_token)
+    try:
+        codes = await mfa.renew_recovery_codes(db, page.auth.user, codigo, request)
+    except HTTPException as exc:
+        return await _mfa_error(page, db, exc)
+    form = ProfileForm.of(page.auth.user)
+    return await _render(page, db, form, mfa_codes=codes)
+
+
+@router.post("/perfil/mfa/desligar")
+async def disable_mfa(
+    page: LoggedPageDep, request: Request, db: DB, csrf_token: Field = "", codigo: Field = ""
+) -> Response:
+    check_csrf(page, csrf_token)
+    try:
+        await mfa.disable(db, page.auth.user, codigo, request)
+    except HTTPException as exc:
+        return await _mfa_error(page, db, exc)
+    return _mfa_back(page, page.t("mfa.desligada"))

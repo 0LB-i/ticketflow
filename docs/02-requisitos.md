@@ -58,7 +58,7 @@ Removido: não haverá SLA (metas de prazo, calendário de expediente, alertas).
 | RF-04.4 | Papéis: agente, admin, auditor (RBAC) + supervisor por grupo | M |
 | RF-04.5 | Regras de visibilidade conforme [8.4](08-organizacao-e-permissoes.md#84-regras-de-visibilidade-de-chamados) | M |
 | RF-04.6 | Grupos com membros e supervisores (os setores atendidos saíram em 2026-10-23) | M |
-| RF-04.7 | MFA (TOTP), obrigatório para administradores no login local | S |
+| RF-04.7 | MFA (TOTP), opcional para todos no login local (decisão de 2026-12-10; era obrigatório para administradores) | S |
 | RF-04.8 | Mapeamento de grupos do provedor de identidade para papel e grupos | W (depende de SSO) |
 | RF-04.9 | Papéis personalizados | W (futuro) |
 

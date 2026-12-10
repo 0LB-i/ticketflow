@@ -68,6 +68,8 @@ ROUTES: dict[tuple[str, str], str | tuple[str, ...] | None] = {
     ("PATCH", "/users/{user_id}"): "users.edit",
     ("DELETE", "/users/{user_id}"): "users.delete",
     ("POST", "/users/{user_id}/link"): "users.edit",
+    # Desligar a verificação em duas etapas de alguém: só pela tela, nunca por um token.
+    ("DELETE", "/users/{user_id}/mfa"): None,
     ("GET", "/admin/api-tokens"): None,
     ("GET", "/admin/api-tokens/{token_id}"): None,
     ("POST", "/admin/api-tokens"): None,

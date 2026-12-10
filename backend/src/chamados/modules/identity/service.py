@@ -12,7 +12,8 @@ from chamados.modules.identity.sessions import now
 from chamados.modules.identity.tokens import new_secret, sha256
 from chamados.modules.notifications.email import Mailer
 
-Purpose = Literal["invite", "password_reset"]
+# `mfa`: o passo do meio do login com a verificação em duas etapas (identity/mfa.py), sem link.
+Purpose = Literal["invite", "password_reset", "mfa"]
 
 VALIDITY = {"invite": timedelta(hours=72), "password_reset": timedelta(minutes=30)}
 PATHS = {"invite": "convite", "password_reset": "redefinir-senha"}

@@ -419,6 +419,25 @@ async def delete_user(
     )
 
 
+@router.post("/admin/usuarios/{user_id}/mfa/desligar")
+async def reset_mfa(
+    user_id: uuid.UUID,
+    page: UsersAdmin,
+    request: Request,
+    db: DB,
+    csrf_token: Field = "",
+    volta: Field = "",
+) -> Response:
+    """Desliga a verificação em duas etapas de quem perdeu o celular e os códigos."""
+    check_csrf(page, csrf_token)
+    return await _run(
+        page,
+        _with(_back(volta, "/admin/usuarios"), editar=user_id),
+        lambda: users_api.reset_mfa(user_id, page.auth, request, db),
+        page.t("mfa.desligadaDoUsuario"),
+    )
+
+
 @router.post("/admin/usuarios/{user_id}/link")
 async def send_link(
     user_id: uuid.UUID,

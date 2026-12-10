@@ -122,7 +122,7 @@ Com a mudança de modelo (2026-10-10), a Fase 1 perdeu o portal do solicitante, 
 | Código | Entrega |
 |--------|---------|
 | F2-S6-01 | Notificações no sistema (sino) + preferências de notificação |
-| F2-S6-02 | MFA por TOTP + códigos de recuperação; obrigatório para administradores |
+| F2-S6-02 | MFA por TOTP + códigos de recuperação; opcional para todos (feito em 2026-12-10; antes, obrigatório para administradores) |
 | F2-S6-03 | Gerenciamento de sessões pelo usuário e pelo admin |
 | F2-S6-04 | **Aprovações** pelo supervisor do grupo, lembretes |
 

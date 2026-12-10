@@ -59,6 +59,14 @@ class User(Base):
     password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Senha provisória (admin/admin na instalação): a API só libera o uso depois da troca.
     must_change_password: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Verificação em duas etapas (identity/mfa.py), opcional: o segredo do aplicativo autenticador
+    # (gravado ao começar a ligar; só vale depois de confirmado, `totp_enabled_at`), o último
+    # intervalo de 30 s aceito (o mesmo código não entra duas vezes) e o SHA-256 dos códigos de
+    # recuperação ainda não usados.
+    totp_secret: Mapped[str | None] = mapped_column(Text)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    recovery_codes: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     # Conta de integração (um token de API, ex.: um assistente de IA): criada e cuidada na tela
     # Tokens de API, sem e-mail, nome de usuário nem senha; fora da tela Usuários. Só o token de
@@ -106,10 +114,13 @@ class UserSession(Base):
 
 
 class AuthToken(Base):
-    """Convite e redefinição de senha, de uso único (docs/09 §9.4)."""
+    """Convite e redefinição de senha, de uso único (docs/09 §9.4), e o passo do meio do login com
+    a verificação em duas etapas (`mfa`, identity/mfa.py)."""
 
     __tablename__ = "auth_tokens"
-    __table_args__ = (CheckConstraint("purpose IN ('invite', 'password_reset')", name="purpose"),)
+    __table_args__ = (
+        CheckConstraint("purpose IN ('invite', 'password_reset', 'mfa')", name="purpose"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)

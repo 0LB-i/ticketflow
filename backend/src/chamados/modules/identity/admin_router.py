@@ -16,6 +16,7 @@ from chamados.core.permissions import CLIENT_ROLE, P
 from chamados.db.session import DB
 from chamados.modules.audit.service import record
 from chamados.modules.clients.models import Client
+from chamados.modules.identity import mfa
 from chamados.modules.identity.deps import Auth, SettingsDep, require
 from chamados.modules.identity.models import User
 from chamados.modules.identity.passwords import MAX_LENGTH, hash_password, password_problem
@@ -56,6 +57,7 @@ class UserOut(BaseModel):
     client: UserClient | None = Field(default=None, description="a empresa do papel Cliente")
     last_login_at: datetime | None
     created_at: datetime
+    mfa: bool = Field(description="a verificação em duas etapas está ligada")
 
 
 class UserList(BaseModel):
@@ -120,6 +122,7 @@ def _out(user: User) -> UserOut:
         ),
         last_login_at=user.last_login_at,
         created_at=user.created_at,
+        mfa=mfa.is_enabled(user),
     )
 
 
@@ -395,3 +398,20 @@ async def send_access_link(
     )
     await db.commit()
     return sent
+
+
+@router.delete("/{user_id}/mfa", status_code=204)
+async def reset_mfa(user_id: uuid.UUID, auth: Admin, request: Request, db: DB) -> None:
+    """Desliga a verificação em duas etapas de quem perdeu o celular e os códigos de
+    recuperação; a pessoa entra só com a senha e pode ligá-la de novo (docs/09 §9.3.1)."""
+    user = await _get(db, user_id)
+    await mfa.reset(db, user)
+    record(
+        db,
+        "user.mfa_reset",
+        request=request,
+        actor_user_id=auth.user.id,
+        target_type="user",
+        target_id=user.public_id,
+    )
+    await db.commit()

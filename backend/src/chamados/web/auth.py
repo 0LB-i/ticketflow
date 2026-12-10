@@ -5,12 +5,14 @@ mesmas funções.
 """
 
 from typing import Annotated, Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 
 from chamados.db.session import DB
+from chamados.modules.identity import mfa
 from chamados.modules.identity import router as api
 from chamados.modules.identity.deps import SettingsDep
 from chamados.modules.identity.schemas import (
@@ -18,6 +20,7 @@ from chamados.modules.identity.schemas import (
     ForgotIn,
     LoginIn,
     MeUpdate,
+    MfaIn,
     TokenInfo,
     TokenPasswordIn,
 )
@@ -62,16 +65,65 @@ async def login(
     reject_cross_site(request)
     response = RedirectResponse(safe_next(volta), status_code=303)
     try:
-        await api.login(LoginIn(login=login, password=senha), request, response, db, settings)
+        pending = await api.login(
+            LoginIn(login=login, password=senha), request, response, db, settings
+        )
     except ValidationError:
         error, status = page.t("login.falhou"), 422
     except HTTPException as exc:
         error, status = page.api_message(exc), exc.status_code
     else:
+        if pending:
+            # A verificação em duas etapas: o cookie do passo do meio já está na resposta.
+            response.status_code = 303
+            response.headers["location"] = "/login/codigo?" + urlencode({"volta": safe_next(volta)})
         return response
     return page.render(
         "auth/login.html", status_code=status, volta=safe_next(volta), login=login, error=error
     )
+
+
+def _back_to_login(volta: str | None) -> RedirectResponse:
+    """O passo do meio acabou (5 minutos): a senha de novo, com o aviso de que expirou."""
+    query = urlencode({"volta": safe_next(volta), "expirou": 1})
+    return RedirectResponse(f"/login?{query}", status_code=303)
+
+
+@router.get("/login/codigo")
+async def mfa_page(
+    page: PageDep, request: Request, db: DB, settings: SettingsDep, volta: str | None = None
+) -> Response:
+    """O segundo passo do login (docs/09 §9.3.1). Sem o passo do meio (o prazo acabou, ou
+    entraram direto aqui), volta ao login."""
+    if page.auth:
+        raise Redirect(safe_next(volta))
+    if await mfa.pending(db, request, settings) is None:
+        return _back_to_login(volta)
+    return page.render("auth/mfa.html", volta=safe_next(volta))
+
+
+@router.post("/login/codigo")
+async def verify_mfa(
+    page: PageDep,
+    request: Request,
+    db: DB,
+    settings: SettingsDep,
+    codigo: Field = "",
+    volta: Field = HOME,
+) -> Response:
+    reject_cross_site(request)
+    response = RedirectResponse(safe_next(volta), status_code=303)
+    try:
+        await api.verify_mfa(MfaIn(code=codigo), request, response, db, settings)
+    except ValidationError:
+        error, status = page.t("mfa.codigoInvalido"), 422
+    except HTTPException as exc:
+        if exc.detail == mfa.EXPIRED:
+            return _back_to_login(volta)
+        error, status = page.api_message(exc), exc.status_code
+    else:
+        return response
+    return page.render("auth/mfa.html", status_code=status, volta=safe_next(volta), error=error)
 
 
 @router.post("/sair")
