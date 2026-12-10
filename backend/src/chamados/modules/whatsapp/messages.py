@@ -81,6 +81,19 @@ def signed(text: str, name: str) -> str:
     return f"*{name}:*\n{text}"
 
 
+# Começada com "\", vai sem a assinatura e sem a "\" (o `body` guarda como foi escrita): o robô de
+# atendimento de outra empresa espera só o CPF, o e-mail ou o número da opção.
+UNSIGNED = "\\"
+
+
+def outgoing(text: str, name: str | None) -> str:
+    """O texto como vai ao WhatsApp: com o nome de quem mandou em cima (`name`; sem ele, sem a
+    assinatura) ou, começado com a barra invertida, só o que vem depois."""
+    if text.startswith(UNSIGNED):
+        return text.lstrip(UNSIGNED).strip()
+    return signed(text, name).rstrip() if name else text
+
+
 # A prévia da mensagem respondida, para o cliente: o texto ou, sem ele, o tipo.
 PREVIEW = {
     "image": "📷 Foto",
@@ -136,8 +149,9 @@ async def _deliver(
         return
     text = message.body or ""
     # A encaminhada vai como estava, sem a assinatura.
-    if channel.sign_messages and message.author is not None and not message.forwarded:
-        text = signed(text, message.author.display_name).rstrip()
+    if not message.forwarded:
+        author = message.author if channel.sign_messages else None
+        text = outgoing(text, author.display_name if author is not None else None)
     quoted = await _quoted(db, chat, message.reply_to_wa_id)
     # Sem transação aberta durante o envio: subir um arquivo grande leva mais que os 5 min de
     # transação parada que o PostgreSQL aceita, e a sessão cairia no meio.
@@ -224,7 +238,7 @@ async def send_text(
     de novo ao cliente (a que ficou `pending`, porque o processo caiu antes da ponte, vai para a
     fila; a tarefa não faz nada com a que já saiu)."""
     text = text.strip()
-    if not text:
+    if not outgoing(text, None):
         raise HTTPException(422, EMPTY)
     if len(text) > MAX_TEXT:
         raise HTTPException(422, TOO_LONG)
@@ -656,7 +670,7 @@ async def edit_message(
     if not message.from_me or message.author_id != auth.user.id or message.kind != "text":
         raise HTTPException(403, NOT_EDITABLE)
     text = text.strip()
-    if not text:
+    if not outgoing(text, None):
         raise HTTPException(422, EMPTY)
     if len(text) > MAX_TEXT:
         raise HTTPException(422, TOO_LONG)
@@ -667,7 +681,7 @@ async def edit_message(
     if text == message.body:
         return message
     channel = await _channel_of(db, chat)
-    sent = signed(text, auth.user.display_name).rstrip() if channel.sign_messages else text
+    sent = outgoing(text, auth.user.display_name if channel.sign_messages else None)
     await bridge.edit(channel.public_id, chat.jid, message.wa_id, sent)
     message.body = text
     message.edited_at = datetime.now(UTC)

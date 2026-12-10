@@ -1838,6 +1838,21 @@ def test_envio_vai_com_o_nome_em_negrito_e_aparece_em_cima_da_mensagem(
     html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
     assert "Pelo celular" in html and "*Ana Souza:*" not in html
 
+    # Começada com "\", vai sem a assinatura e sem a "\" (o robô de outra empresa espera só a
+    # opção); aqui fica como foi escrita. A cópia da edição que o WhatsApp devolve não muda nada.
+    r = client.post(url, data={"csrf_token": token_csrf(client), "texto": "\\ 2"})
+    assert r.status_code == 200 and ponte.enviadas[-1][2] == "2"
+    sem_nome = db.scalar(
+        select(WhatsAppMessage).where(WhatsAppMessage.wa_id == ponte.enviadas[-1][3])
+    )
+    assert sem_nome is not None and sem_nome.body == "\\ 2"
+    evento = {"type": "edit", "channel": str(canal.public_id), "id": sem_nome.wa_id}
+    _chega(settings, {**evento, "jid": CLIENTE, "from_me": True, "text": "2"})
+    db.expire_all()
+    assert sem_nome.body == "\\ 2" and sem_nome.edited_at is None
+    r = client.post(url, data={"csrf_token": token_csrf(client), "texto": " \\ "})
+    assert r.status_code == 422 and "Escreva a mensagem." in r.text
+
     # Sem a assinatura, vai só o texto.
     canal.sign_messages = False
     db.commit()

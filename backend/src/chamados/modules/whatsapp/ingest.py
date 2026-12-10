@@ -36,6 +36,7 @@ from chamados.modules.whatsapp.messages import (
     inside_media,
     kind_for,
     new_wa_id,
+    outgoing,
     signed,
 )
 from chamados.modules.whatsapp.models import (
@@ -321,6 +322,9 @@ async def _ingest_edit(db: AsyncSession, channel: WhatsAppChannel, event: dict[s
         return
     if message.author is not None:
         text = text.removeprefix(signed("", message.author.display_name))
+        # A mandada sem a assinatura volta também sem a "\" do começo.
+        if text == outgoing(message.body or "", None):
+            return
     if text != message.body:
         message.body = text
         message.edited_at = datetime.now(UTC)
