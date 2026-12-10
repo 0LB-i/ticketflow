@@ -81,16 +81,17 @@ def signed(text: str, name: str) -> str:
     return f"*{name}:*\n{text}"
 
 
-# Começada com "\", vai sem a assinatura e sem a "\" (o `body` guarda como foi escrita): o robô de
-# atendimento de outra empresa espera só o CPF, o e-mail ou o número da opção.
-UNSIGNED = "\\"
+# Começada com "\\", vai sem a assinatura e sem o "\\" (o `body` guarda como foi escrita): o robô
+# de atendimento de outra empresa espera só o CPF, o e-mail ou o número da opção. Duas barras: com
+# uma só começam comandos que vão como estão.
+UNSIGNED = "\\\\"
 
 
 def outgoing(text: str, name: str | None) -> str:
     """O texto como vai ao WhatsApp: com o nome de quem mandou em cima (`name`; sem ele, sem a
-    assinatura) ou, começado com a barra invertida, só o que vem depois."""
+    assinatura) ou, começado com duas barras invertidas, só o que vem depois."""
     if text.startswith(UNSIGNED):
-        return text.lstrip(UNSIGNED).strip()
+        return text.removeprefix(UNSIGNED).strip()
     return signed(text, name).rstrip() if name else text
 
 
