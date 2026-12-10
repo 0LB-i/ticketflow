@@ -94,6 +94,7 @@ O administrador pode enviar o logotipo da empresa em **Configurações** (PNG, J
 
 - **Até existir um logotipo próprio**, o TicketFlow usa um logotipo de texto: um quadrado arredondado em `brand-500` com um "T" branco em negrito, seguido de "TicketFlow" em Inter peso 700. O quadrado sozinho serve de ícone da aba (favicon) e de ícone do aplicativo no celular.
 - O **logotipo da empresa** entra pelas Configurações e aparece na tela de login, abaixo do nome TicketFlow, e no rodapé dos e-mails.
+- Nas telas de entrada (login, senha esquecida, convite, redefinição e troca obrigatória), o logotipo fica no **painel da marca** (`logo(on_brand=True)`): o provisório em branco com o "T" na cor da marca; o da empresa sobre um fundo da superfície, para qualquer imagem continuar legível. O painel tem um quadro de chamados **de enfeite** (textos fixos, nunca dados reais: a tela é pública).
 - Um logotipo próprio do TicketFlow pode ser encomendado depois sem mudar nada no código: ele fica num único macro (`logo()` em `web/templates/_ui.html`) e nos arquivos de ícone.
 
 ## 17.7 E-mails

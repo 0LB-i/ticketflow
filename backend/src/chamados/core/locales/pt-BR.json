@@ -125,7 +125,27 @@
     "esqueci": "Esqueci minha senha",
     "expirou": "Sua sessão expirou. Entre novamente.",
     "usuario": "E-mail ou usuário",
-    "falhou": "Não foi possível entrar."
+    "falhou": "Não foi possível entrar.",
+    "boasVindas": "Bem-vindo de volta",
+    "subtitulo": "Entre para ver seus chamados."
+  },
+  "entrada": {
+    "frase": "Cada chamado no seu lugar, do pedido à solução.",
+    "resumo": "Atendimento, WhatsApp e relatórios num só fluxo.",
+    "novo": "Novo",
+    "andamento": "Em andamento",
+    "aguardando": "Aguardando",
+    "resolvido": "Resolvido",
+    "impressora": "Impressora do 3º andar",
+    "impressoraInfo": "Financeiro · há 4 min",
+    "vpn": "VPN não conecta",
+    "vpnInfo": "Comercial · agora",
+    "notebook": "Troca de notebook",
+    "notebookInfo": "RH · Ana",
+    "licenca": "Licença do Office",
+    "licencaInfo": "Jurídico · Bruno",
+    "email": "Senha do e-mail",
+    "emailInfo": "Diretoria · Carla"
   },
   "esqueci": {
     "titulo": "Esqueci minha senha",

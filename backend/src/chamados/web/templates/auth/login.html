@@ -1,11 +1,14 @@
-{% extends "card.html" %}
+{% extends "auth/_layout.html" %}
 {% from "_ui.html" import alert, button_class, field with context %}
 
 {% block title %}{{ t("login.titulo") }}{% endblock %}
 
 {% block card %}
 <form method="post" action="/login" class="flex flex-col gap-4">
-  <h1 class="text-lg font-semibold">{{ t("login.titulo") }}</h1>
+  <div>
+    <h1 class="text-2xl font-bold tracking-tight">{{ t("login.boasVindas") }}</h1>
+    <p class="mt-1 text-muted">{{ t("login.subtitulo") }}</p>
+  </div>
   {%- if error %}
   {{ alert(error) }}
   {%- elif password_created %}

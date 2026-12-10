@@ -45,11 +45,14 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- endmacro %}
 
 {#- Logotipo: a imagem das configurações ou o provisório (docs/17 §17.6), um quadrado na cor
-    da marca com "T", seguido do nome do sistema. -#}
-{% macro logo() -%}
-<span class="inline-flex items-center gap-2 text-base font-bold text-fg">
+    da marca com "T", seguido do nome do sistema. on_brand: sobre o painel da marca das telas de
+    entrada (o quadrado na cor do texto e o T na da marca; a imagem num fundo da superfície). -#}
+{% macro logo(on_brand=False) -%}
+<span class="inline-flex items-center gap-2 text-base font-bold {{ '' if on_brand else 'text-fg' }}">
   {%- if branding.logo_url %}
-  <img src="{{ branding.logo_url }}" alt="" class="h-7 max-w-24 shrink-0 object-contain recolhido:max-w-10">
+  <img src="{{ branding.logo_url }}" alt="" class="h-7 max-w-24 shrink-0 object-contain recolhido:max-w-10 {{ 'box-content rounded bg-surface p-1' if on_brand }}">
+  {%- elif on_brand %}
+  <svg viewBox="0 0 32 32" class="size-7 shrink-0" aria-hidden="true"><rect width="32" height="32" rx="7" fill="currentColor"/><path d="M9 9h14v4h-5v12h-4V13H9z" fill="var(--tf-brand)"/></svg>
   {%- else %}
   <svg viewBox="0 0 32 32" class="size-7 shrink-0" aria-hidden="true"><rect width="32" height="32" rx="7" fill="var(--tf-brand)"/><path d="M9 9h14v4h-5v12h-4V13H9z" fill="#fff"/></svg>
   {%- endif %}

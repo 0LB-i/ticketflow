@@ -1,11 +1,11 @@
-{% extends "card.html" %}
+{% extends "auth/_layout.html" %}
 {% from "_ui.html" import alert, button_class, field with context %}
 
 {% block title %}{{ t("esqueci.titulo") }}{% endblock %}
 
 {% block card %}
 <div class="flex flex-col gap-4">
-  <h1 class="text-lg font-semibold">{{ t("esqueci.titulo") }}</h1>
+  <h1 class="text-2xl font-bold tracking-tight">{{ t("esqueci.titulo") }}</h1>
   {%- if sent %}
   {{ alert(t("esqueci.enviado"), "success") }}
   {%- else %}

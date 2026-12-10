@@ -609,3 +609,24 @@
   background-image: var(--tf-desenho);
   background-size: var(--tf-desenho-tamanho, auto);
 }
+
+/* O painel da marca das telas de entrada (auth/_layout.html). No claro, o fundo é o primary com o
+   texto on-primary (o contraste que o palette.py garante para o botão principal); no escuro, a marca
+   misturada ao fundo, com o texto do tema (mais de 7:1 com as combinações prontas). Os dois
+   brilhos são enfeite: o texto fica fora deles. */
+.painel-entrada {
+  background-color: var(--tf-primary);
+  background-image:
+    radial-gradient(60% 50% at 85% 10%, color-mix(in oklch, var(--tf-brand) 70%, var(--tf-surface)), transparent 70%),
+    radial-gradient(50% 60% at 0% 100%, color-mix(in oklch, var(--tf-primary) 70%, var(--tf-fg)), transparent 70%);
+  color: var(--tf-on-primary);
+}
+@media screen {
+  .dark .painel-entrada {
+    background-color: color-mix(in oklch, var(--tf-brand) 45%, var(--tf-bg));
+    background-image:
+      radial-gradient(60% 50% at 85% 10%, color-mix(in oklch, var(--tf-brand) 65%, var(--tf-bg)), transparent 70%),
+      radial-gradient(50% 60% at 0% 100%, var(--tf-bg), transparent 70%);
+    color: var(--tf-fg);
+  }
+}

@@ -125,7 +125,27 @@
     "esqueci": "Forgot my password",
     "expirou": "Your session has expired. Please sign in again.",
     "usuario": "Email or username",
-    "falhou": "Could not sign in."
+    "falhou": "Could not sign in.",
+    "boasVindas": "Welcome back",
+    "subtitulo": "Sign in to see your tickets."
+  },
+  "entrada": {
+    "frase": "Every ticket in its place, from request to resolution.",
+    "resumo": "Support, WhatsApp and reports in a single flow.",
+    "novo": "New",
+    "andamento": "In progress",
+    "aguardando": "Waiting",
+    "resolvido": "Resolved",
+    "impressora": "3rd floor printer",
+    "impressoraInfo": "Finance · 4 min ago",
+    "vpn": "VPN won't connect",
+    "vpnInfo": "Sales · just now",
+    "notebook": "Laptop replacement",
+    "notebookInfo": "HR · Ana",
+    "licenca": "Office license",
+    "licencaInfo": "Legal · Bruno",
+    "email": "Email password",
+    "emailInfo": "Management · Carla"
   },
   "esqueci": {
     "titulo": "Forgot my password",

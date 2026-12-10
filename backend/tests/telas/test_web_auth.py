@@ -25,6 +25,10 @@ def test_tela_de_login(client: TestClient) -> None:
     assert "<title>Entrar · TicketFlow</title>" in r.text
     assert 'name="senha"' in r.text
     assert "tf-cores" not in r.text  # cores padrão: só os tokens do CSS
+    # O painel da marca (auth/_layout.html), com o quadro de enfeite fora do leitor de tela.
+    assert 'class="painel-entrada' in r.text
+    assert '<div class="my-6 grid grid-cols-3 gap-3.5" aria-hidden="true">' in r.text
+    assert "Bem-vindo de volta" in r.text
 
 
 def test_login_abre_a_sessao_e_volta_para_a_pagina_pedida(client: TestClient, db: Session) -> None:
@@ -87,6 +91,7 @@ def test_sair_exige_o_token_csrf(client: TestClient, db: Session) -> None:
     # Uma página, não o JSON da API (ex.: o token de uma aba antiga).
     assert r.headers["content-type"].startswith("text/html")
     assert "<title>Acesso negado · TicketFlow</title>" in r.text
+    assert "painel-entrada" not in r.text  # a página de erro continua no cartão simples
     r = client.post("/sair", data={"csrf_token": token_csrf(client)}, follow_redirects=False)
     assert r.headers["location"] == "/login"
     assert client.get("/api/v1/me").status_code == 401

@@ -390,9 +390,9 @@ web/
 ├── palette.py           paleta derivada das 3 cores (4.2)
 ├── templating.py        ambiente Jinja2, static() (endereço com a data do arquivo) e CachedStaticFiles
 ├── locales/             pt-BR.json e en.json, com as mesmas chaves (4.3)
-├── templates/           base.html, card.html (cartão sem menu), app.html (menu e cabeçalho),
+├── templates/           base.html, card.html (cartão sem menu: a página de erro), app.html (menu e cabeçalho),
 │                        profile.html (Meu perfil), _ui.html (macros), _fields.html (campos das telas de chamado), _cores.html (as três cores com a prévia: Configurações e Meu perfil), error.html, clients/, admin/,
-│                        _icons.html, auth/, tickets/, board/, agenda/ (index.html, _alert.html: o aviso do menu, _ticket_options.html: as opções do campo de chamado), implementations/ (index.html: as listas, list.html: a grade e as janelas, _macros.html, _cell.html: a célula salva), client_panel/, tools/ (index.html e um _<ferramenta>.html para cada uma), tokens/, reports/ (index.html, history.html, tickets.html, all_clients.html: a aba Clientes geral, _tabs.html: a barra de abas com o Histórico, _blocks.html: os blocos da tela, _period.html: o campo de período, _client_options.html: as opções do filtro de cliente, e _charts.html: gráficos em SVG)
+│                        _icons.html, auth/ (_layout.html: o painel da marca e o formulário das telas de entrada), tickets/, board/, agenda/ (index.html, _alert.html: o aviso do menu, _ticket_options.html: as opções do campo de chamado), implementations/ (index.html: as listas, list.html: a grade e as janelas, _macros.html, _cell.html: a célula salva), client_panel/, tools/ (index.html e um _<ferramenta>.html para cada uma), tokens/, reports/ (index.html, history.html, tickets.html, all_clients.html: a aba Clientes geral, _tabs.html: a barra de abas com o Histórico, _blocks.html: os blocos da tela, _period.html: o campo de período, _client_options.html: as opções do filtro de cliente, e _charts.html: gráficos em SVG)
 └── static/              favicon.svg, img/whatsapp/ (fundos do chat), css/input.css (→ app.css gerado), js/ (tema.js, app.js, chamado.js, clientes.js,
                          configuracoes.js, quadro.js, agenda.js, implantacao.js, automaticas.js, ferramentas.js, vendor/htmx, vendor/tiptap), fonts/
 ```
@@ -566,8 +566,8 @@ A interface é toda renderizada pelo servidor (3.11, [ADR 0011](docs/adr/0011-in
 
 | Rota | Tela | Acesso |
 |------|------|--------|
-| `/login`, `/esqueci-senha`, `/convite/{token}`, `/redefinir-senha/{token}` | Entrar, senha esquecida, convite e redefinição (`card.html`) | Público |
-| `/trocar-senha` | Troca obrigatória da senha provisória | Logado |
+| `/login`, `/esqueci-senha`, `/convite/{token}`, `/redefinir-senha/{token}` | Entrar, senha esquecida, convite e redefinição (`auth/_layout.html`) | Público |
+| `/trocar-senha` | Troca obrigatória da senha provisória (`auth/_layout.html`) | Logado |
 | `/chamados` | Filas em abas com contadores (Meus, Aguardando, Todos), filtro de grupo (status e responsável na aba Todos), total de horas, a linha inteira abre o chamado (menos a caixa da seleção) e, para supervisor e admin, seleção de vários chamados com mudança de status (janela flutuante no pé da tela). Aba e filtros na URL (`?aba=todos&grupo=…&status=…&responsavel=…&q=…`); sem aba, abre em Meus (ou em Todos, para quem não tem grupo). É a tela inicial: `/` redireciona para cá | Logado |
 | `/chamados/novo` | Registro | `ticket.create` |
 | `/chamados/{número}` | Detalhe: linha do tempo, tarefas, ações da lateral | Quem vê o chamado (403/404 na própria tela) |
@@ -736,7 +736,7 @@ O Claude Code nunca reinicia os serviços ([CLAUDE.md](CLAUDE.md)); na produçã
 
 **Nova tela** (3.11)
 1. Rota em `web/<área>.py` com `PageDep` ou `LoggedPageDep`, chamando a função da API ou o service (nenhuma regra na tela); router incluído em `web/__init__.py`. Se chama rota de administração da API, `requires(P.X)`.
-2. Template em `web/templates/<área>/`, estendendo `app.html` (com menu) ou `card.html`; só os macros de `_ui.html` e tokens de cor. Campos de um modo que não está em uso vão num `<fieldset disabled>`.
+2. Template em `web/templates/<área>/`, estendendo `app.html` (com menu), `auth/_layout.html` (telas de entrada) ou `card.html`; só os macros de `_ui.html` e tokens de cor. Campos de um modo que não está em uso vão num `<fieldset disabled>`.
 3. Textos em `core/locales/pt-BR.json` **e** `en.json`.
 4. Classes novas do Tailwind: `scripts/css.sh` (ou o `ticketflow-css.service`) gera o `app.css` de novo.
 5. Teste em `tests/telas/test_web_<área>.py`, conferindo o HTML, os redirecionamentos e as permissões (inclusive quem tenta entrar sem a permissão).

@@ -1,0 +1,45 @@
+{#- Telas de entrada (entrar, esqueci a senha, convite e redefinição, troca obrigatória): o painel
+    da marca à esquerda, com um quadro de chamados de enfeite, e o formulário à direita. No
+    celular e no tablet, o painel vira uma faixa com o logotipo. -#}
+{% extends "base.html" %}
+{% from "_ui.html" import badge, logo, theme_menu with context %}
+
+{% macro ticket(numero, chave, status, cor, class="") -%}
+<div class="rounded-lg bg-surface px-3 py-2.5 text-fg shadow-lg {{ class }}">
+  {{ badge(t("entrada." ~ status), cor) }}
+  <p class="mt-1 mb-2 font-semibold">#{{ numero }} {{ t("entrada." ~ chave) }}</p>
+  <p class="text-xs text-muted">{{ t("entrada." ~ chave ~ "Info") }}</p>
+</div>
+{%- endmacro %}
+
+{% block body %}
+<div class="flex min-h-dvh flex-col lg:grid lg:grid-cols-[1.15fr_1fr]">
+  <aside class="painel-entrada flex flex-col px-6 py-5 lg:p-12">
+    {{ logo(on_brand=True) }}
+    <div class="hidden flex-1 flex-col justify-center lg:flex">
+      <div class="my-6 grid grid-cols-3 gap-3.5" aria-hidden="true">
+        {%- for status, cards in [
+          ("novo", [(1284, "impressora", "novo", "blue", ""), (1285, "vpn", "novo", "blue", "translate-x-3 -rotate-2 outline-2 outline-offset-4 outline-current/70 outline-dashed")]),
+          ("andamento", [(1279, "notebook", "andamento", "violet", ""), (1271, "licenca", "aguardando", "amber", "")]),
+          ("resolvido", [(1266, "email", "resolvido", "green", "")]),
+        ] %}
+        <div class="flex min-h-72 flex-col gap-2.5 rounded-xl border border-current/20 bg-current/10 p-3">
+          <p class="text-xs font-semibold tracking-wider uppercase opacity-85">{{ t("entrada." ~ status) }}</p>
+          {%- for numero, chave, card_status, cor, class in cards %}
+          {{ ticket(numero, chave, card_status, cor, class) }}
+          {%- endfor %}
+        </div>
+        {%- endfor %}
+      </div>
+      <p class="max-w-md text-3xl/tight font-bold tracking-tight">{{ t("entrada.frase") }}</p>
+      <p class="mt-2.5 max-w-md opacity-85">{{ t("entrada.resumo") }}</p>
+    </div>
+  </aside>
+  <main class="relative flex flex-1 justify-center bg-surface px-4 pt-14 pb-16 lg:items-center lg:p-8">
+    <div class="absolute top-2 right-2">{{ theme_menu() }}</div>
+    <div class="w-full max-w-sm">
+      {% block card %}{% endblock %}
+    </div>
+  </main>
+</div>
+{% endblock %}
