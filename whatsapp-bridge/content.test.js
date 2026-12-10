@@ -34,6 +34,7 @@ test('texto de uma conversa individual', () => {
     status: null,
     reply_to: null,
     forwarded: false,
+    mentions: null,
     kind: 'text',
     text: 'Bom dia',
   });
@@ -153,6 +154,16 @@ test('resposta e encaminhada: o id da respondida e a marca', () => {
   });
   assert.equal(foto.reply_to, 'M1');
   assert.equal(foto.forwarded, false);
+});
+
+test('menções: o que aparece depois do @ no texto → o jid', () => {
+  const event = messageEvent('c1', {
+    key: key({ remoteJid: '1203630@g.us', participant: '5511888880000@s.whatsapp.net' }),
+    message: { extendedTextMessage: { text: 'oi @123 e @5511777770000', contextInfo: { mentionedJid: ['123@lid', '5511777770000:2@s.whatsapp.net'] } } },
+  });
+  assert.deepEqual(event.mentions, { 123: '123@lid', 5511777770000: '5511777770000@s.whatsapp.net' });
+  const semMencao = messageEvent('c1', { key: key(), message: { extendedTextMessage: { text: 'x', contextInfo: { mentionedJid: [] } } } });
+  assert.equal(semMencao.mentions, null);
 });
 
 test('grupo: a chave do remetente que chega junto não esconde a mensagem', () => {

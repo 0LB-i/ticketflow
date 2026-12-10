@@ -1534,7 +1534,8 @@
       "digitar": "Or enter the name and phone number",
       "nome": "Name",
       "telefone": "Phone, with the country and area codes",
-      "enviar": "Send"
+      "enviar": "Send",
+      "conversar": "Message"
     },
     "localizacao": {
       "abrirMapa": "Open in map",

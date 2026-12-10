@@ -142,7 +142,8 @@ function knownLids(dir, sent) {
 
 // A mensagem que veio só com o LID (sem o número junto, como a enviada por outro aparelho do
 // número): o número que a Baileys já guardou na sessão. Sem isso, o mesmo contato abre duas
-// conversas. Devolve o par, para o TicketFlow juntar a conversa que já estava pelo LID.
+// conversas. Também os marcados com @ (`mentions`). Devolve o par, para o TicketFlow juntar a
+// conversa que já estava pelo LID.
 async function withPhones(sock, msg, event) {
   const phone = async (jid) => {
     if (!jid?.endsWith('@lid')) return jid;
@@ -151,6 +152,7 @@ async function withPhones(sock, msg, event) {
   };
   event.jid = await phone(event.jid);
   event.sender = await phone(event.sender);
+  for (const [text, jid] of Object.entries(event.mentions || {})) event.mentions[text] = await phone(jid);
   const lid = msg.key?.remoteJid ? jidNormalizedUser(msg.key.remoteJid) : null;
   return lid?.endsWith('@lid') && !event.jid.endsWith('@lid') ? { lid, pn: event.jid } : null;
 }

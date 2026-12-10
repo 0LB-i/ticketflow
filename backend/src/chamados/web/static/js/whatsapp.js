@@ -936,6 +936,14 @@ function carregarAoAbrir (janela) {
 document.addEventListener('click', (e) => {
   const abre = e.target.closest?.('[data-abre-dialogo]')
   if (abre) carregarAoAbrir(document.getElementById(abre.dataset.abreDialogo))
+  // O Conversar de um contato sem conversa: a janela de nova conversa vem com o telefone e o nome
+  // dele (e sem o erro de antes); pelo +, vazia.
+  const nova = abre?.dataset.abreDialogo === 'nova-conversa' && document.getElementById('nova-conversa')
+  if (nova) {
+    nova.querySelector('[name="telefone"]').value = abre.dataset.telefone || ''
+    nova.querySelector('[name="nome"]').value = abre.dataset.nome || ''
+    nova.querySelector('[data-erro]').replaceChildren()
+  }
 })
 
 // O grupo novo em que alguém não entrou: fechar a janela abre o grupo (o close não sobe).

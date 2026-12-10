@@ -339,6 +339,18 @@ function contextOf(content) {
   return inner && typeof inner === 'object' ? inner.contextInfo || null : null;
 }
 
+// Quem a mensagem marca (@): o que aparece no texto depois do @ (o número ou o LID) → o jid. A
+// ponte troca o LID pelo número quando a Baileys o sabe (withPhones); null sem nenhum.
+function mentionsOf(context) {
+  const mentions = {};
+  for (const jid of context?.mentionedJid || []) {
+    if (typeof jid !== 'string' || !jid.includes('@')) continue;
+    const normalized = jidNormalizedUser(jid);
+    mentions[normalized.split('@')[0]] = normalized;
+  }
+  return Object.keys(mentions).length ? mentions : null;
+}
+
 // O texto novo da mensagem editada; aceita também o aviso de edição inteiro (o protocolMessage).
 function editedText(message) {
   const content = normalizeMessageContent(message);
@@ -453,6 +465,7 @@ export function messageEvent(channel, msg, { history = false, openEdit = null } 
     status: fromMe ? statusName(msg.status) ?? receiptsStatus(msg.userReceipt) : null,
     reply_to: context?.stanzaId || null,
     forwarded: Boolean(context?.isForwarded),
+    mentions: mentionsOf(context),
     ...described,
   };
 }

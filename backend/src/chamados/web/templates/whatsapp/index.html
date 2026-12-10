@@ -86,7 +86,7 @@
               <span class="truncate font-medium">{{ chat_label(item) }}</span>
               <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
             </span>
-            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.from_me %}{{ m.author.display_name if m.author and m.author_id != page.auth.actor.user_id else t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True) }}</span>
+            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.from_me %}{{ m.author.display_name if m.author and m.author_id != page.auth.actor.user_id else t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True, mentions=m.mentions) }}</span>
           </span>
         </a>
       </li>

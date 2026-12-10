@@ -47,7 +47,7 @@
             {%- if row.last and row.last.deleted_at %}
             {{ t("interno.apagada") }}
             {%- elif row.last %}
-            {{ row.last.body | whatsapp(inline=True) if row.last.kind == "text" else t("whatsapp.tipos." ~ row.last.kind) }}
+            {{ row.last.body | whatsapp(inline=True, mentions=row.last.mentions) if row.last.kind == "text" else t("whatsapp.tipos." ~ row.last.kind) }}
             {%- endif -%}
           </span>
           {%- if row.unread %}

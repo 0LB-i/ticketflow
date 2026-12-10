@@ -96,8 +96,20 @@
         </a>
         {%- endif %}
         {%- if m.kind != "text" %}{{ attachment(m, "/whatsapp/conversa/" ~ chat.public_id ~ "/arquivo/" ~ m.id) }}{% endif %}
+        {%- if m.kind == "contact" and m.contact_phone %}
+        {#- Conversar com o contato: a conversa que já existe ou, sem ela, a janela de nova
+            conversa com o nome e o telefone (static/js/whatsapp.js, data-telefone). #}
+        {%- set com = contact_chats.get(m.contact_phone) %}
+        {%- set botao = "flex w-full items-center justify-center gap-2 border-t border-border pt-1.5 text-sm font-medium text-primary hover:text-primary-hover" %}
+        {%- if com %}
+        {%- set conversa = "/whatsapp/conversa/" ~ com.public_id %}
+        <a href="{{ conversa }}" hx-get="{{ conversa }}" hx-target="#conversa" hx-select="#conversa" hx-swap="outerHTML" hx-select-oob="#busca-whatsapp,#filtros-whatsapp,#painel" hx-push-url="true" class="{{ botao }}">{{ icon("message-circle", "size-4") }}{{ t("whatsapp.contato.conversar") }}</a>
+        {%- else %}
+        <button type="button" data-abre-dialogo="nova-conversa" data-telefone="+{{ m.contact_phone }}" data-nome="{{ m.body if m.body and m.body != '+' ~ m.contact_phone else '' }}" class="{{ botao }}">{{ icon("message-circle", "size-4") }}{{ t("whatsapp.contato.conversar") }}</button>
+        {%- endif %}
+        {%- endif %}
         {%- if m.body and m.kind not in ("location", "contact") %}
-        <p class="texto-whatsapp pr-6 break-words whitespace-pre-wrap">{{ m.body | whatsapp }}</p>
+        <p class="texto-whatsapp pr-6 break-words whitespace-pre-wrap">{{ m.body | whatsapp(mentions=m.mentions) }}</p>
         {%- endif %}
         {%- endif %}
         <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">

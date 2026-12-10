@@ -759,6 +759,31 @@ async def can_forward(db: AsyncSession, chat: WhatsAppChat) -> bool:
     return bool(await db.scalar(select(_forward_query(chat).exists())))
 
 
+async def contact_chats(
+    db: AsyncSession, chat: WhatsAppChat, messages: Sequence[WhatsAppMessage]
+) -> dict[str, WhatsAppChat]:
+    """As conversas do número com os contatos mandados nas mensagens da tela (o telefone do
+    contato, com e sem o nono dígito), pelo telefone; a bloqueada fica de fora. O botão
+    Conversar do contato abre a conversa, ou a janela de nova conversa, sem ela."""
+    jids: dict[str, str] = {}
+    for m in messages:
+        if m.kind == "contact" and m.contact_phone and not m.deleted_at:
+            digits = m.contact_phone
+            br = digits.startswith("55") and len(digits) in (12, 13)
+            for v in {"55" + v for v in doc.phone_variants(digits[2:])} if br else {digits}:
+                jids[f"{v}@s.whatsapp.net"] = m.contact_phone
+    if not jids:
+        return {}
+    rows = await db.scalars(
+        select(WhatsAppChat).where(
+            WhatsAppChat.channel_id == chat.channel_id,
+            WhatsAppChat.jid.in_(jids),
+            WhatsAppChat.blocked_at.is_(None),
+        )
+    )
+    return {jids[c.jid]: c for c in rows}
+
+
 # Cliente da conversa ---------------------------------------------------------------------------
 
 

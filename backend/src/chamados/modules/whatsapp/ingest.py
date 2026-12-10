@@ -21,7 +21,7 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -99,6 +99,44 @@ async def _chat(
     return chat
 
 
+async def _mentions(
+    db: AsyncSession, channel: WhatsAppChannel, mentions: Any
+) -> dict[str, dict[str, str | None]] | None:
+    """Quem a mensagem marca (o que aparece depois do @ → o jid) com o nome que o TicketFlow
+    conhece agora: o nosso número, o da conversa individual com a pessoa (o de exibição ou o do
+    WhatsApp) ou o último com que ela escreveu num grupo do número. Sem nome, a tela mostra o
+    número."""
+    if not isinstance(mentions, dict):
+        return None
+    jids = {str(k): str(v) for k, v in mentions.items() if isinstance(v, str) and "@" in v}
+    if not jids:
+        return None
+    names: dict[str, str] = {}
+    chats = await db.execute(
+        select(WhatsAppChat.jid, func.coalesce(WhatsAppChat.display_name, WhatsAppChat.name)).where(
+            WhatsAppChat.channel_id == channel.id, WhatsAppChat.jid.in_(jids.values())
+        )
+    )
+    names.update({jid: name for jid, name in chats if name})
+    missing = [jid for jid in jids.values() if jid not in names]
+    if missing:
+        senders = await db.execute(
+            select(WhatsAppMessage.sender_jid, WhatsAppMessage.sender_name)
+            .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
+            .where(
+                WhatsAppChat.channel_id == channel.id,
+                WhatsAppMessage.sender_jid.in_(missing),
+                WhatsAppMessage.sender_name.is_not(None),
+            )
+            .ext(distinct_on(WhatsAppMessage.sender_jid))
+            .order_by(WhatsAppMessage.sender_jid, WhatsAppMessage.sent_at.desc())
+        )
+        names.update({jid: name for jid, name in senders if jid and name})
+    if channel.phone:
+        names[f"{channel.phone}@s.whatsapp.net"] = channel.name
+    return {text: {"jid": jid, "name": names.get(jid)} for text, jid in jids.items()}
+
+
 async def _ingest_message(
     db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any], chats: Chats
 ) -> None:
@@ -129,6 +167,7 @@ async def _ingest_message(
             longitude=event.get("longitude"),
             contact_phone=event.get("phone"),
             forwarded=bool(event.get("forwarded")),
+            mentions=await _mentions(db, channel, event.get("mentions")),
             status=(event.get("status") or "sent") if event.get("from_me") else "received",
             sent_at=sent_at,
         )

@@ -1731,6 +1731,61 @@ def test_no_grupo_do_whatsapp_aparece_quem_mandou(
     assert "João ACME" in html and "+55 (11) 77777-0000" in html
 
 
+def test_no_grupo_quem_foi_marcado_aparece_pelo_nome(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db, phone="5511555550000")
+    joao = {"jid": GRUPO_WA, "sender": "5511888880000@s.whatsapp.net", "push_name": "João ACME"}
+    marcados = {
+        "5511888880000": "5511888880000@s.whatsapp.net",  # o nome com que escreveu no grupo
+        "5511555550000": "5511555550000@s.whatsapp.net",  # o nosso número
+        "999": "999@lid",  # sem o número: os dígitos
+    }
+    _chega(
+        settings,
+        _msg(canal, "M1", "oi", **joao),
+        _msg(canal, "M2", "@5511888880000 @5511555550000 @999", jid=GRUPO_WA, mentions=marcados),
+    )
+    m = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M2"))
+    assert m is not None and m.mentions is not None
+    assert m.mentions["5511888880000"] == {
+        "jid": "5511888880000@s.whatsapp.net",
+        "name": "João ACME",
+    }
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{_conversa(db, GRUPO_WA).public_id}").text
+    assert '<span class="mencao" title="+55 (11) 88888-0000">@João ACME</span>' in html
+    assert ">@Suporte</span>" in html and '<span class="mencao">@999</span>' in html
+    # Na lista, a prévia também.
+    assert html.count(">@João ACME</span>") == 2
+
+
+def test_contato_que_chega_tem_o_botao_conversar(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(
+        settings,
+        # O Abel já tem conversa, guardada sem o nono dígito (o celular antigo no WhatsApp).
+        _msg(canal, "A0", "oi", jid="555499092800@s.whatsapp.net", push_name="Abel"),
+        _msg(canal, "C1", "Abel Ediza", kind="contact", phone="5554999092800"),
+        _msg(canal, "C2", "Pedro", kind="contact", phone="5521966665555"),
+    )
+    abel = _conversa(db, "555499092800@s.whatsapp.net")
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{_conversa(db).public_id}").text
+    # Com conversa, o botão a abre; sem ela, a janela de nova conversa com o nome e o telefone.
+    assert re.search(rf'<a href="/whatsapp/conversa/{abel.public_id}"[^>]*>.*?Conversar</a>', html)
+    assert re.search(
+        r'<button type="button" data-abre-dialogo="nova-conversa" data-telefone="\+5521966665555"'
+        r' data-nome="Pedro"[^>]*>.*?Conversar</button>',
+        html,
+    )
+    assert 'id="nova-conversa"' in html
+
+
 def _baloes(html: str, db: Session, *wa_ids: str) -> dict[str, str]:
     """As classes do balão de cada mensagem (pelo id do WhatsApp)."""
     classes = {}

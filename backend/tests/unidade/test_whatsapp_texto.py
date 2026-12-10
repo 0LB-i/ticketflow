@@ -122,3 +122,20 @@ def test_mensagem_longa_cheia_de_marcadores_nao_trava(texto: str) -> None:
 
 def test_vazio() -> None:
     assert whatsapp_text(None) == "" and whatsapp_text("") == ""
+
+
+def test_mencao_aparece_pelo_nome() -> None:
+    marcados: dict[str, dict[str, str | None]] = {
+        "5511999990000": {"jid": "5511999990000@s.whatsapp.net", "name": "Maria <Ltda>"},
+        "5511888880000": {"jid": "5511888880000@s.whatsapp.net", "name": None},
+        "123": {"jid": "123@lid", "name": None},
+    }
+    html = whatsapp_text("oi @5511999990000, @5511888880000 e @123; @777 não", mentions=marcados)
+    assert html == (
+        'oi <span class="mencao" title="+55 (11) 99999-0000">@Maria &lt;Ltda&gt;</span>, '
+        '<span class="mencao">@+55 (11) 88888-0000</span> e <span class="mencao">@123</span>; '
+        "@777 não"
+    )
+    # Sem a lista (a mensagem de antes), o texto fica como veio; o e-mail não é menção.
+    assert whatsapp_text("oi @123") == "oi @123"
+    assert whatsapp_text("a@123", mentions=marcados) == "a@123"

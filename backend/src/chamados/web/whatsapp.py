@@ -493,6 +493,8 @@ async def _conversation(
     authors = await whatsapp_messages.reaction_authors(db, messages)
     return {
         "bubbles": _bubbles(page, chat, messages, replies, authors),
+        # O botão Conversar dos contatos: a conversa com ele, se já existe.
+        "contact_chats": {} if empty else await service.contact_chats(db, chat, messages),
         # Chegando ao topo, carrega as anteriores; depois, a tela pede desde a mais antiga dela.
         "older": not empty and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,

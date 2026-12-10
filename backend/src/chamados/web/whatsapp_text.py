@@ -1,7 +1,8 @@
 """O texto das mensagens do chat com a formatação do WhatsApp: *negrito*, _itálico_, ~riscado~,
 ```monoespaçado``` (pode ter várias linhas) e `código`, e os endereços (http://, https://, www.)
-viram links. O texto é escapado antes: nada do que a pessoa digita vira HTML. O visual fica em
-`.texto-whatsapp` (static/css/input.css)."""
+viram links; quem a mensagem marca (@ e o número ou o LID) aparece pelo nome. O texto é escapado
+antes: nada do que a pessoa digita vira HTML. O visual fica em `.texto-whatsapp`
+(static/css/input.css)."""
 
 import re
 from functools import partial
@@ -9,14 +10,18 @@ from html import escape
 
 from markupsafe import Markup
 
+from chamados.web.formatting import format_international_phone
+
 # Trechos que não recebem formatação: o bloco ``` (com a quebra de linha colada antes e depois,
 # que o bloco já separa), o `código` e os endereços (um _ ou * do endereço não pode virar itálico
 # ou negrito). O endereço começa fora de palavra (foo.www.bar.com e a@www.x.com não são links) e o
-# www. precisa de um domínio com ponto.
+# www. precisa de um domínio com ponto. A menção (@ e os dígitos) só muda se a mensagem marca alguém
+# com eles.
 _TOKENS = re.compile(
     r"(?P<pre>\n?)```(?P<block>.+?)```(?P<post>\n?)"
     r"|`(?P<code>[^`\n]+)`"
-    r"|(?<![\w.@/-])(?P<url>(?:https?://\w|www\.[\w-]+\.\w)[^\s<>\"']*)",
+    r"|(?<![\w.@/-])(?P<url>(?:https?://\w|www\.[\w-]+\.\w)[^\s<>\"']*)"
+    r"|(?<![\w@])@(?P<mention>\d+)(?!\w)",
     re.DOTALL | re.IGNORECASE,
 )
 # Pontuação no fim do endereço é da frase, não dele ("veja https://x.com.").
@@ -62,9 +67,22 @@ def _url(raw: str, before: str) -> tuple[str, str]:
     return url, raw[len(url) :]
 
 
-def whatsapp_text(text: str | None, inline: bool = False) -> Markup:
+def _mention(mention: dict[str, str | None]) -> tuple[str, str]:
+    """O nome de quem foi marcado (sem ele, o número; pelo LID, os dígitos) e o número, para o
+    título."""
+    user, _, server = str(mention.get("jid") or "").partition("@")
+    phone = ""
+    if server == "s.whatsapp.net" and user.isdigit():
+        phone = format_international_phone(user)
+    return mention.get("name") or phone or user, phone
+
+
+def whatsapp_text(
+    text: str | None, inline: bool = False, mentions: dict[str, dict[str, str | None]] | None = None
+) -> Markup:
     """O HTML do texto. `inline` (a prévia na lista de conversas, que já é um link): só o começo,
-    os endereços ficam como texto e o bloco ``` vira um trecho de código na linha."""
+    os endereços ficam como texto e o bloco ``` vira um trecho de código na linha. `mentions`: quem
+    a mensagem marca (`WhatsAppMessage.mentions`)."""
     if not text:
         return Markup("")
     pieces: list[str] = []
@@ -93,6 +111,14 @@ def whatsapp_text(text: str | None, inline: bool = False) -> Markup:
                 out.append(match["pre"] + keep(f"<code>{content}</code>") + match["post"])
         elif match["code"] is not None:
             out.append(keep(f"<code>{escape(match['code'])}</code>"))
+        elif match["mention"] is not None:
+            found = (mentions or {}).get(match["mention"])
+            if found is None:
+                out.append(escape(match[0]))
+            else:
+                name, phone = _mention(found)
+                title = f' title="{escape(phone)}"' if phone and phone != name else ""
+                out.append(keep(f'<span class="mencao"{title}>@{escape(name)}</span>'))
         elif inline:
             out.append(keep(escape(match["url"])))
         else:

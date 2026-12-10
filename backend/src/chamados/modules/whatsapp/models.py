@@ -297,6 +297,9 @@ class WhatsAppMessage(Base):
     # `reacted_at`: a última mudança (a conversa aberta se atualiza).
     reactions: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     reacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Quem a mensagem marca com @: o que aparece no texto depois do @ (o número ou o LID) → o jid
+    # e o nome que o TicketFlow conhecia ao gravá-la ({"jid", "name"}); nula sem menção.
+    mentions: Mapped[dict[str, dict[str, str | None]] | None] = mapped_column(JSONB)
     automatic: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))  # a resposta
     status: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

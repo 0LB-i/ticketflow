@@ -1534,7 +1534,8 @@
       "digitar": "Ou informe o nome e o telefone",
       "nome": "Nome",
       "telefone": "Telefone, com o código do país e o DDD",
-      "enviar": "Enviar"
+      "enviar": "Enviar",
+      "conversar": "Conversar"
     },
     "localizacao": {
       "abrirMapa": "Abrir no mapa",

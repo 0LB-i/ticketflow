@@ -529,6 +529,10 @@
   .texto-whatsapp a {
     @apply text-primary underline hover:text-primary-hover;
   }
+  /* Quem a mensagem marca com @: o nome, na cor dos links. */
+  .texto-whatsapp .mencao {
+    @apply font-medium text-primary;
+  }
   .texto-whatsapp code {
     @apply rounded bg-fg/10 px-1 font-mono text-[0.85em];
   }
