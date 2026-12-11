@@ -1,6 +1,7 @@
 {#- O Histórico de Relatórios (docs/14 §14.7): os PDFs da aba Clientes que a pessoa baixou com um
     cliente só, do mais recente para o mais antigo, com o link que gera o mesmo PDF de novo. -#}
 {% extends "app.html" %}
+{% from "_ui.html" import empty_state with context %}
 {% from "reports/_tabs.html" import tabs_nav with context %}
 {% from "_icons.html" import icon %}
 
@@ -41,7 +42,7 @@
   <p class="text-sm text-muted">{{ t("relatorios.historico.mostrando", n=listed) }}</p>
   {%- endif %}
   {%- else %}
-  <p class="rounded-lg border border-border bg-surface p-4 text-muted">{{ t("relatorios.historico.nenhum") }}</p>
+  <div class="rounded-lg border border-border bg-surface">{{ empty_state(t("relatorios.historico.nenhum"), "file-text") }}</div>
   {%- endif %}
 </div>
 {% endblock %}

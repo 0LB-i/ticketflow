@@ -1,7 +1,7 @@
 {#- O assistente no chat interno (Integrações → Conexões externas, admin.users): os assistentes
     de IA que respondem no chat interno, a lista e o formulário de um novo. -#}
 {% extends "admin/integracoes.html" %}
-{% from "_ui.html" import alert, badge, button_class with context %}
+{% from "_ui.html" import alert, badge, button_class, empty_state with context %}
 {% from "_icons.html" import icon %}
 {% from "admin/_conexao.html" import agent_form with context %}
 
@@ -37,7 +37,7 @@
           </tr>
           {%- else %}
           <tr>
-            <td colspan="5" class="px-3 py-6 text-center text-muted">{{ t("conexoes.nenhuma") }}</td>
+            <td colspan="5">{{ empty_state(t("conexoes.nenhuma"), "link") }}</td>
           </tr>
           {%- endfor %}
         </tbody>

@@ -16,6 +16,7 @@
     "agenda": "Agenda",
     "clientes": "Clientes",
     "relatorios": "Relatórios",
+    "minhasHoras": "Minhas horas",
     "implantacoes": "Implantações",
     "empresa": "Empresa",
     "configuracoes": "Configurações",
@@ -345,7 +346,15 @@
       "mine": "Nenhum chamado com você.",
       "waiting": "Nenhum chamado aguardando.",
       "all": "Nenhum chamado encontrado.",
-      "busca": "Nenhum chamado encontrado para essa busca."
+      "busca": "Nenhum chamado encontrado para essa busca.",
+      "dica": {
+        "mine": "Quando alguém atribuir um chamado a você, ou você assumir um, ele aparece aqui.",
+        "waiting": "Os chamados dos seus grupos que estão aguardando o cliente aparecem aqui.",
+        "all": "Os chamados que você pode ver aparecem aqui assim que forem registrados.",
+        "busca": "Confira o número ou tente outras palavras.",
+        "filtros": "Nenhum chamado com os filtros escolhidos."
+      },
+      "verTodos": "Ver a aba Todos ({n})"
     },
     "selecionar": "Selecionar o chamado #{numero}",
     "selecionarTodos": "Selecionar todos",
@@ -386,6 +395,26 @@
     "registrar": "Registrar",
     "registrado": "Chamado #{numero} registrado",
     "inicioNoFuturo": "O início não pode ficar no futuro."
+  },
+  "minhasHoras": {
+    "titulo": "Minhas horas",
+    "estaSemana": "Esta semana",
+    "anterior": "Semana anterior",
+    "proxima": "Próxima semana",
+    "lancadoNaSemana": "Lançado na semana",
+    "deExpediente": "de {horas} de expediente",
+    "faltandoNaSemana": "Faltando nos dias que já passaram",
+    "nada": "Nada",
+    "mesComFalta": "Dias com horas faltando em {mes}: {n}",
+    "mesCompleto": "Nenhum dia com horas faltando em {mes}.",
+    "dias": "Dias da semana",
+    "diasSemana": "seg|ter|qua|qui|sex|sáb|dom",
+    "faltam": "Faltam {horas}",
+    "hoje": "Hoje",
+    "folga": "Folga",
+    "completo": "Completo",
+    "semTarefas": "Nenhuma tarefa com tempo neste dia.",
+    "explicacao": "Contam as suas tarefas com tempo gasto, pelo dia em que foram feitas. A meta de cada dia é o seu expediente, sem o intervalo; folgas e feriados não têm meta. Hoje só conta como faltando a partir de amanhã."
   },
   "cronometro": {
     "titulo": "Cronômetro",

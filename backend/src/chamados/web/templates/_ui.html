@@ -124,6 +124,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     ("/agenda", "menu.agenda", "calendar", None),
     ("/whatsapp", "menu.whatsapp", "message-circle", None),
     ("/relatorios", "menu.relatorios", "chart-column", None),
+    ("/minhas-horas", "menu.minhasHoras", "clock", None),
     ("/ferramentas", "menu.ferramentas", "wrench", None),
   ]),
   ("menu.administracao", [
@@ -295,6 +296,22 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {#- Abre o painel de uma linha da lista: o HTMX troca só o #painel e põe o endereço na barra. -#}
 {% macro panel_link(url, text, class="font-medium text-primary underline") -%}
 <a href="{{ url }}" hx-get="{{ url }}" hx-select="#painel" hx-target="#painel" hx-swap="outerHTML" hx-push-url="true" class="{{ class }}">{{ text }}</a>
+{%- endmacro %}
+
+{#- Tela vazia (lista sem itens, primeiro uso): o ícone num círculo da cor da marca, o título, a
+    dica e as ações (o conteúdo do {% call %}, quando há). Os avisos de uma linha dentro de painéis
+    continuam como texto. -#}
+{% macro empty_state(title, name="inbox", text=None) -%}
+<div class="flex flex-col items-center gap-1.5 px-4 py-12 text-center">
+  <span class="mb-2 inline-flex size-16 items-center justify-center rounded-full bg-primary-subtle text-primary ring-8 ring-primary-subtle/50" aria-hidden="true">{{ icon(name, "size-7") }}</span>
+  <p class="text-base font-semibold text-fg">{{ title }}</p>
+  {%- if text %}
+  <p class="max-w-sm text-muted">{{ text }}</p>
+  {%- endif %}
+  {%- if caller is defined %}
+  <div class="mt-2 flex flex-wrap justify-center gap-2">{{ caller() }}</div>
+  {%- endif %}
+</div>
 {%- endmacro %}
 
 {% macro badge(text, color="gray") -%}

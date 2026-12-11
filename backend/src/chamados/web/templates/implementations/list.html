@@ -2,7 +2,7 @@
     célula salva na hora (implementations/_macros.html: grid_cell). Editar, colunas, status e
     linhas abrem numa janela no meio da tela (web/implementations.py). -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, field, select_field with context %}
+{% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, empty_state, field, select_field with context %}
 {% from "_icons.html" import icon %}
 {% from "implementations/_macros.html" import add_button, color_choice, drag_handle, grid_cell, panel_button, remove_button, status_chip with context %}
 
@@ -88,15 +88,12 @@
 </div>
 {%- else %}
 <div class="p-4 md:p-6">
-  <div class="mx-auto flex max-w-xl flex-col items-center gap-3 rounded-lg border border-border bg-surface p-10 text-center shadow-md">
-    {{ icon("sheet", "size-8 text-muted") }}
-    <p class="font-medium">{{ t("implantacoes.gradeVazia") }}</p>
-    <p class="text-muted">{{ t("implantacoes.gradeVaziaDica") }}</p>
-    <div class="flex flex-wrap justify-center gap-2">
+  <div class="mx-auto max-w-xl rounded-lg border border-border bg-surface shadow-md">
+    {% call empty_state(t("implantacoes.gradeVazia"), "sheet", t("implantacoes.gradeVaziaDica")) %}
       {%- if not grid.columns %}{{ panel_button(url, "colunas", "columns-3", t("implantacoes.adicionarColunas"), "primary") }}{% endif %}
       {%- if not grid.rows %}{{ panel_button(url, "linhas", "rows-3", t("implantacoes.adicionarLinhas"), "primary") }}{% endif %}
       {{ panel_button(url, "importar", "file-spreadsheet", t("implantacoes.importar.titulo")) }}
-    </div>
+    {% endcall %}
   </div>
 </div>
 {%- endif %}

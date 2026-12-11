@@ -1,6 +1,6 @@
 {#- Números do WhatsApp (Administração): a lista e o cadastro de um número novo (web/admin_whatsapp.py). -#}
 {% extends "admin/integracoes.html" %}
-{% from "_ui.html" import alert, badge, button_class, field, select_field with context %}
+{% from "_ui.html" import alert, badge, button_class, empty_state, field, select_field with context %}
 {% from "_fields.html" import dialog with context %}
 {% from "admin/_whatsapp.html" import state_badge with context %}
 
@@ -35,7 +35,7 @@
           </td>
         </tr>
         {%- else %}
-        <tr><td colspan="6" class="px-3 py-6 text-center text-muted">{{ t("whatsappAdmin.nenhum") }}</td></tr>
+        <tr><td colspan="6">{{ empty_state(t("whatsappAdmin.nenhum"), "smartphone") }}</td></tr>
         {%- endfor %}
       </tbody>
     </table>

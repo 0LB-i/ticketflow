@@ -3,7 +3,7 @@
     período, ao escolher a segunda data no calendário). Clicar num IP filtra por ele. A lista vai
     do mais novo para trás, 50 por vez. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import badge, button_class, checkbox, field, select_field with context %}
+{% from "_ui.html" import badge, button_class, checkbox, empty_state, field, select_field with context %}
 {% from "_icons.html" import icon %}
 
 {% block title %}{{ t("auditoria.titulo") }}{% endblock %}
@@ -89,7 +89,7 @@
           <td class="px-3 py-2">{{ badge(t("auditoria.sessoes.estados." ~ s.state), state_colors[s.state]) }}</td>
         </tr>
         {%- else %}
-        <tr><td colspan="7" class="px-3 py-6 text-center text-muted">{{ t("auditoria.nenhuma") }}</td></tr>
+        <tr><td colspan="7">{{ empty_state(t("auditoria.nenhuma"), "shield-check") }}</td></tr>
         {%- endfor %}
       </tbody>
     </table>
@@ -133,7 +133,7 @@
           {{ details_cell(lines) }}
         </tr>
         {%- else %}
-        <tr><td colspan="6" class="px-3 py-6 text-center text-muted">{{ t("auditoria.nenhum") }}</td></tr>
+        <tr><td colspan="6">{{ empty_state(t("auditoria.nenhum"), "shield-check") }}</td></tr>
         {%- endfor %}
       </tbody>
     </table>

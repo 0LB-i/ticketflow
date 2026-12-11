@@ -1,6 +1,6 @@
 {#- Filas (docs/10 §10.6, docs/13 §13.5): uma aba por fila, o mais novo primeiro. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import button_class, field, select_field, status_badge with context %}
+{% from "_ui.html" import button_class, empty_state, field, select_field, status_badge with context %}
 {% from "_fields.html" import client_chips with context %}
 {% from "_icons.html" import icon %}
 
@@ -157,7 +157,25 @@
         </tr>
         {%- else %}
         <tr>
-          <td colspan="{{ 9 if bulk else 8 }}" class="px-3 py-6 text-center text-muted">{{ t("chamados.vazio.busca") if filters.q else t("chamados.vazio." ~ view) }}</td>
+          {#- A tela vazia (empty_state): com busca ou filtro, o que desfaz; sem eles, registrar um
+              chamado e, fora de Todos, a aba Todos (com os em andamento que a pessoa vê). #}
+          <td colspan="{{ 9 if bulk else 8 }}">
+            {%- set dica = "busca" if filters.q else ("filtros" if filtered else view) %}
+            {% call empty_state(t("chamados.vazio.busca") if filters.q else t("chamados.vazio." ~ view), "search" if filters.q or filtered else "inbox", t("chamados.vazio.dica." ~ dica)) %}
+              {%- if filters.q %}
+              <a href="{{ url(q=None) }}" data-pre-carrega class="{{ button_class('secondary') }}">{{ t("chamados.limparBusca") }}</a>
+              {%- elif filtered %}
+              <a href="{{ url(grupo=None, status=None, responsavel=None, cliente=None, de=None, ate=None) }}" data-pre-carrega class="{{ button_class('secondary') }}">{{ icon("x", "size-4") }} {{ t("chamados.limparFiltros") }}</a>
+              {%- else %}
+              {%- if page.can("ticket.create") %}
+              <a href="/chamados/novo" class="{{ button_class() }}">{{ icon("plus", "size-4") }} {{ t("chamados.novo") }}</a>
+              {%- endif %}
+              {%- if view != "all" and counts["all"] %}
+              <a href="{{ tab_url('todos') }}" data-pre-carrega class="{{ button_class('secondary') }}">{{ t("chamados.vazio.verTodos", n=counts["all"]) }}</a>
+              {%- endif %}
+              {%- endif %}
+            {% endcall %}
+          </td>
         </tr>
         {%- endfor %}
       </tbody>

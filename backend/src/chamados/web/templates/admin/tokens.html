@@ -2,7 +2,7 @@
     as permissões por área e o alcance no WhatsApp; a lista dos ativos, com Editar e Revogar
     (revogar desativa a integração). O valor do token novo aparece só nesta resposta. -#}
 {% extends "admin/integracoes.html" %}
-{% from "_ui.html" import alert, badge, button_class, checkbox, field, select_field with context %}
+{% from "_ui.html" import alert, badge, button_class, checkbox, empty_state, field, select_field with context %}
 {% from "_icons.html" import icon %}
 {% from "admin/_token_permissoes.html" import permission_matrix, permission_summary, whatsapp_reach, whatsapp_summary with context %}
 
@@ -94,7 +94,7 @@
           </tr>
           {%- else %}
           <tr>
-            <td colspan="7" class="px-3 py-6 text-center text-muted">{{ t("tokensAdmin.nenhum") }}</td>
+            <td colspan="7">{{ empty_state(t("tokensAdmin.nenhum"), "key-round") }}</td>
           </tr>
           {%- endfor %}
         </tbody>

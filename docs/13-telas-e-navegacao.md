@@ -123,7 +123,7 @@ Todas seguem o mesmo padrão: lista com busca e filtro "ativos/inativos", botão
 | Ações destrutivas ou com motivo (cancelar, ocultar, transferir, reprovar) | Modal de confirmação com o campo de motivo |
 | Sucesso / erro | Aviso temporário (toast) no canto da tela; erros de formulário ao lado do campo |
 | Carregando | Esqueleto (*skeleton*) do conteúdo, nunca tela em branco |
-| Lista vazia | Mensagem explicando o que fazer (ex.: "Nenhum chamado aqui. Que tal pegar o próximo da fila?") |
+| Lista vazia | Mensagem explicando o que fazer (ex.: "Nenhum chamado aqui. Que tal pegar o próximo da fila?"). Nas telas grandes (a lista inteira vazia, o primeiro uso), o `empty_state()` do `_ui.html`: o ícone da área num círculo da cor da marca, o título, a dica e as ações (na lista de Chamados: registrar um chamado e a aba Todos; com busca ou filtro, desfazê-los). Os avisos de uma linha dentro de painéis continuam como texto |
 | Datas | Relativas na lista ("há 10 min"); absolutas no detalhe, no fuso da máquina (servidor) |
 | Botões de ação | Só aparecem se a ação estiver em `allowed_actions` |
 | Celular | Menu vira gaveta; no detalhe do chamado o painel lateral vai para baixo da linha do tempo |

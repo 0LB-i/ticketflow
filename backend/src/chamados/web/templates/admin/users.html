@@ -1,6 +1,6 @@
 {#- Usuários (Administração): lista com filtros e edição no painel lateral. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, badge, button_class, checkbox, field, panel_link, select_field, side_panel with context %}
+{% from "_ui.html" import alert, badge, button_class, checkbox, empty_state, field, panel_link, select_field, side_panel with context %}
 {% from "_fields.html" import client_picker, dialog with context %}
 {% from "admin/_expediente.html" import form_tag, panel_section with context %}
 
@@ -61,7 +61,7 @@
           <td class="px-3 py-2 tabular-nums">{{ last_login(u) }}</td>
         </tr>
         {%- else %}
-        <tr><td colspan="7" class="px-3 py-6 text-center text-muted">{{ t("comum.nenhumRegistro") }}</td></tr>
+        <tr><td colspan="7">{{ empty_state(t("comum.nenhumRegistro"), "user-round-cog") }}</td></tr>
         {%- endfor %}
       </tbody>
     </table>

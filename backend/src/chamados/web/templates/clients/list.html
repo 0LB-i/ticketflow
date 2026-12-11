@@ -1,7 +1,7 @@
 {#- Clientes atendidos, pessoa física e jurídica. A busca é aplicada enquanto se digita (HTMX
     troca só a lista e guarda os filtros na URL). -#}
 {% extends "app.html" %}
-{% from "_ui.html" import button_class, select_field with context %}
+{% from "_ui.html" import button_class, empty_state, select_field with context %}
 
 {% block title %}{{ t("clientes.titulo") }}{% endblock %}
 
@@ -65,7 +65,7 @@
           </tr>
           {%- else %}
           <tr>
-            <td colspan="6" class="px-3 py-6 text-center text-muted">{{ t("comum.nenhumRegistro") }}</td>
+            <td colspan="6">{{ empty_state(t("comum.nenhumRegistro"), "contact") }}</td>
           </tr>
           {%- endfor %}
         </tbody>

@@ -1,0 +1,102 @@
+{#- Minhas horas (web/my_hours.py, docs/14 §14.10): a semana dia a dia, com o tempo lançado nas
+    tarefas contra o expediente da pessoa, e os dias do mês com horas faltando. Cada dia abre a
+    lista das tarefas dele, com o link do chamado. -#}
+{% extends "app.html" %}
+{% from "_ui.html" import badge, button_class with context %}
+{% from "_icons.html" import icon %}
+
+{% block title %}{{ t("minhasHoras.titulo") }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex max-w-4xl flex-col gap-4">
+  <div class="flex flex-wrap items-center gap-2">
+    <h1 class="mr-2 text-xl font-semibold">{{ t("minhasHoras.titulo") }}</h1>
+    {%- if not current %}
+    <a href="/minhas-horas" class="{{ button_class('secondary', 'sm') }}">{{ t("minhasHoras.estaSemana") }}</a>
+    {%- endif %}
+    <a href="/minhas-horas?semana={{ previous }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('minhasHoras.anterior') }}">{{ icon("chevron-left", "size-4") }}</a>
+    <a href="/minhas-horas?semana={{ next }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('minhasHoras.proxima') }}">{{ icon("chevron-right", "size-4") }}</a>
+    <p class="text-muted tabular-nums">{{ range }}</p>
+  </div>
+
+  {#- O total da semana e quanto falta nos dias que já passaram. #}
+  <div class="grid gap-4 sm:grid-cols-2">
+    <section class="rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="total-titulo">
+      <h2 id="total-titulo" class="text-sm text-muted">{{ t("minhasHoras.lancadoNaSemana") }}</h2>
+      <p class="mt-1 text-2xl font-semibold tabular-nums">{{ duration(logged) }} <span class="text-base font-normal text-muted">{{ t("minhasHoras.deExpediente", horas=duration(expected)) }}</span></p>
+    </section>
+    <section class="rounded-lg border border-border bg-surface p-4 shadow-md" aria-labelledby="faltando-titulo">
+      <h2 id="faltando-titulo" class="text-sm text-muted">{{ t("minhasHoras.faltandoNaSemana") }}</h2>
+      {%- if missing %}
+      <p class="mt-1 text-2xl font-semibold text-amber-fg tabular-nums">{{ duration(missing) }}</p>
+      {%- else %}
+      <p class="mt-1 text-2xl font-semibold text-green-fg">{{ t("minhasHoras.nada") }}</p>
+      {%- endif %}
+    </section>
+  </div>
+
+  {#- Os dias do mês (o da semana) com horas faltando: cada um leva à semana dele. #}
+  {%- if gaps %}
+  <section class="flex flex-col gap-2 rounded-lg bg-amber-bg p-4 text-amber-fg" aria-labelledby="mes-titulo">
+    <h2 id="mes-titulo" class="font-semibold">{{ t("minhasHoras.mesComFalta", mes=month, n=gaps | length) }}</h2>
+    <ul class="flex flex-wrap gap-2">
+      {%- for d in gaps %}
+      <li><a href="/minhas-horas?semana={{ monday_of(d.day).isoformat() }}" class="inline-flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-sm text-fg tabular-nums shadow-sm hover:bg-surface-raised">{{ weekday(d.day) }} {{ short(d.day) }} <span class="text-amber-fg">−{{ duration(d.missing(today)) }}</span></a></li>
+      {%- endfor %}
+    </ul>
+  </section>
+  {%- elif monday <= today %}
+  <p class="text-muted">{{ t("minhasHoras.mesCompleto", mes=month) }}</p>
+  {%- endif %}
+
+  <ol class="flex flex-col gap-2" aria-label="{{ t('minhasHoras.dias') }}">
+    {%- for d in days %}
+    {%- set falta = d.missing(today) %}
+    {%- set future = d.day > today %}
+    <li>
+      <details id="dia-{{ d.day.isoformat() }}" class="group rounded-lg border border-border bg-surface shadow-md{% if future %} opacity-60{% endif %}"{% if d.day == today %} open{% endif %}>
+        <summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2 rounded-lg p-4 hover:bg-surface-raised group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+          <span class="w-24 shrink-0 font-semibold tabular-nums">{{ weekday(d.day) }} {{ short(d.day) }}</span>
+          {#- A barra: o lançado sobre o expediente (sem expediente, só o lançado). #}
+          <span class="relative h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
+            {%- if d.expected %}
+            <span class="absolute inset-y-0 left-0 rounded-full bg-primary" style="width: {{ [100, (d.logged * 100 / d.expected) | round | int] | min }}%"></span>
+            {%- elif d.logged %}
+            <span class="absolute inset-0 rounded-full bg-primary"></span>
+            {%- endif %}
+          </span>
+          <span class="w-36 shrink-0 text-right tabular-nums">
+            <span class="font-semibold">{{ duration(d.logged) if d.logged else "0h" }}</span>
+            {%- if d.expected %} <span class="text-muted">/ {{ duration(d.expected) }}</span>{% endif %}
+          </span>
+          <span class="w-28 shrink-0 text-right">
+            {%- if falta %}{{ badge(t("minhasHoras.faltam", horas=duration(falta)), "amber") }}
+            {%- elif d.day == today %}{{ badge(t("minhasHoras.hoje"), "blue") }}
+            {%- elif not d.expected %}{{ badge(t("minhasHoras.folga"), "gray") }}
+            {%- elif not future %}{{ badge(t("minhasHoras.completo"), "green") }}
+            {%- endif %}
+          </span>
+          {{ icon("chevron-down", "size-4 shrink-0 text-muted transition-transform group-open:rotate-180") }}
+        </summary>
+        <div class="border-t border-border p-4">
+          {%- if d.tasks %}
+          <ul class="flex flex-col gap-2">
+            {%- for task in d.tasks %}
+            <li class="flex items-baseline gap-3">
+              <span class="w-12 shrink-0 text-sm text-muted tabular-nums">{{ clock(task.done_at) }}</span>
+              <a href="/chamados/{{ task.ticket_number }}" class="min-w-0 flex-1 truncate hover:underline"><span class="text-muted">#{{ task.ticket_number }}</span> {{ task.ticket_title }}{% if task.client %} <span class="text-muted">· {{ task.client }}</span>{% endif %}</a>
+              <span class="shrink-0 font-semibold tabular-nums">{{ duration(task.minutes) }}</span>
+            </li>
+            {%- endfor %}
+          </ul>
+          {%- else %}
+          <p class="text-muted">{{ t("minhasHoras.semTarefas") }}</p>
+          {%- endif %}
+        </div>
+      </details>
+    </li>
+    {%- endfor %}
+  </ol>
+  <p class="text-sm text-muted">{{ t("minhasHoras.explicacao") }}</p>
+</div>
+{% endblock %}

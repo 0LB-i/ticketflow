@@ -16,6 +16,7 @@
     "agenda": "Calendar",
     "clientes": "Clients",
     "relatorios": "Reports",
+    "minhasHoras": "My hours",
     "implantacoes": "Rollouts",
     "empresa": "Company",
     "configuracoes": "Settings",
@@ -345,7 +346,15 @@
       "mine": "No tickets with you.",
       "waiting": "No tickets waiting.",
       "all": "No tickets found.",
-      "busca": "No tickets match this search."
+      "busca": "No tickets match this search.",
+      "dica": {
+        "mine": "When someone assigns you a ticket, or you take one, it shows up here.",
+        "waiting": "Tickets from your groups that are waiting on the client show up here.",
+        "all": "Tickets you can see show up here as soon as they are registered.",
+        "busca": "Check the number or try other words.",
+        "filtros": "No tickets match the chosen filters."
+      },
+      "verTodos": "Open the All tab ({n})"
     },
     "selecionar": "Select ticket #{numero}",
     "selecionarTodos": "Select all",
@@ -386,6 +395,26 @@
     "registrar": "Create",
     "registrado": "Ticket #{numero} created",
     "inicioNoFuturo": "The start cannot be in the future."
+  },
+  "minhasHoras": {
+    "titulo": "My hours",
+    "estaSemana": "This week",
+    "anterior": "Previous week",
+    "proxima": "Next week",
+    "lancadoNaSemana": "Logged this week",
+    "deExpediente": "of {horas} of working hours",
+    "faltandoNaSemana": "Missing on past days",
+    "nada": "Nothing",
+    "mesComFalta": "Days with missing hours in {mes}: {n}",
+    "mesCompleto": "No days with missing hours in {mes}.",
+    "dias": "Days of the week",
+    "diasSemana": "Mon|Tue|Wed|Thu|Fri|Sat|Sun",
+    "faltam": "{horas} missing",
+    "hoje": "Today",
+    "folga": "Day off",
+    "completo": "Complete",
+    "semTarefas": "No tasks with time on this day.",
+    "explicacao": "Your tasks with time spent count, by the day they were done. Each day's target is your working hours, without the break; days off and holidays have no target. Today only counts as missing from tomorrow on."
   },
   "cronometro": {
     "titulo": "Timer",

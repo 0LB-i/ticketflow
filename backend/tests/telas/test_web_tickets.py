@@ -124,6 +124,24 @@ def test_filas_contadores_e_filtros(client: TestClient, cenario: dict[str, Any])
     assert _numeros(client.get("/chamados?aba=todos&grupo=invalido").text) == [da_bia, parado, meu]
 
 
+def test_lista_vazia_diz_o_que_fazer(client: TestClient, cenario: dict[str, Any]) -> None:
+    registrar(client, cenario, title="Com a Bia", assignee=cenario["bia"])
+    # Meus sem chamados: a dica, registrar um (além do botão do cabeçalho) e a aba Todos.
+    r = client.get("/chamados")
+    assert "Nenhum chamado com você." in r.text
+    assert "Quando alguém atribuir um chamado a você" in r.text
+    assert r.text.count('href="/chamados/novo"') == 2
+    assert "Ver a aba Todos (1)" in r.text
+    # Com filtro, limpar os filtros (também na barra acima da lista); com busca, limpar a busca.
+    r = client.get(f"/chamados?aba=todos&grupo={cenario['infra']}")
+    assert "Nenhum chamado com os filtros escolhidos." in r.text
+    assert r.text.count("Limpar os filtros") == 2
+    assert "Ver a aba Todos" not in r.text
+    r = client.get("/chamados?aba=todos&q=inexistente")
+    assert "Confira o número ou tente outras palavras." in r.text
+    assert r.text.count("Limpar a busca") == 2
+
+
 def test_admin_filtra_concluidos_e_cancelados_em_todas_as_filas(
     client: TestClient, cenario: dict[str, Any], db: Session
 ) -> None:

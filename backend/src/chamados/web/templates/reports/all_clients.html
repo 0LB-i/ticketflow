@@ -2,7 +2,7 @@
     relatório detalhado de cada cliente com horas no período (reports_all_clients.py), cada um
     com o PDF detalhado dele, e o ZIP com o de todos. -#}
 {% extends "app.html" %}
-{% from "_ui.html" import alert, button_class with context %}
+{% from "_ui.html" import alert, button_class, empty_state with context %}
 {% from "_fields.html" import chips with context %}
 {% from "_icons.html" import icon %}
 {% from "reports/_blocks.html" import load_error, table with context %}
@@ -38,7 +38,7 @@
   {%- if error %}
   {{ alert(error) }}
   {%- elif clients is not none and not clients %}
-  <p class="rounded-lg border border-border bg-surface p-4 text-muted">{{ t("relatorios.clientesGeral.nenhum") }}</p>
+  <div class="rounded-lg border border-border bg-surface">{{ empty_state(t("relatorios.clientesGeral.nenhum"), "chart-column") }}</div>
   {%- endif %}
   {%- if clients %}
   {#- Os PDFs de todos, num ZIP (o mesmo de cada botão, com o nome do cliente no arquivo). #}

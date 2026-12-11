@@ -1,6 +1,6 @@
 {#- Grupos na tela de Usuários, numa janela no meio da tela: a lista dos grupos ou criar e editar
     um (com os membros e o expediente). `tp`: o que `_teams_panel` (web/admin.py) montou. -#}
-{% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, field, panel_link, select_field with context %}
+{% from "_ui.html" import alert, badge, button_class, center_panel, checkbox, empty_state, field, panel_link, select_field with context %}
 {% from "_icons.html" import icon %}
 {% from "admin/_expediente.html" import form_tag, panel_section with context %}
 {%- set tp = teams_panel %}
@@ -38,7 +38,7 @@
           <td class="px-3 py-2">{{ badge(t("comum.ativo"), "green") if g.is_active else badge(t("comum.inativo")) }}</td>
         </tr>
         {%- else %}
-        <tr><td colspan="4" class="px-3 py-6 text-center text-muted">{{ t("comum.nenhumRegistro") }}</td></tr>
+        <tr><td colspan="4">{{ empty_state(t("comum.nenhumRegistro"), "users-round") }}</td></tr>
         {%- endfor %}
       </tbody>
     </table>
