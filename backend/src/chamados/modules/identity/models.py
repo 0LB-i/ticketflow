@@ -113,6 +113,21 @@ class UserSession(Base):
     user: Mapped[User] = relationship(lazy="joined")
 
 
+class TrustedBrowser(Base):
+    """Navegador em que a pessoa marcou "não pedir o código por 30 dias" (identity/mfa.py): o
+    login nele pede só a senha. O cookie leva o segredo; aqui fica o hash."""
+
+    __tablename__ = "mfa_trusted_browsers"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    ip: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class AuthToken(Base):
     """Convite e redefinição de senha, de uso único (docs/09 §9.4), e o passo do meio do login com
     a verificação em duas etapas (`mfa`, identity/mfa.py)."""

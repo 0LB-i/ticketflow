@@ -99,7 +99,11 @@
     "desligarDoUsuario": "Desligar a verificação em duas etapas",
     "desligarTitulo": "Desligar a verificação em duas etapas de {nome}?",
     "desligarAviso": "Faça isso só se a pessoa perdeu o celular e os códigos de recuperação. Ela passa a entrar só com a senha e pode ligar de novo em Meu perfil.",
-    "desligadaDoUsuario": "Verificação em duas etapas desligada"
+    "desligadaDoUsuario": "Verificação em duas etapas desligada",
+    "lembrar": "Não pedir o código neste navegador por 30 dias",
+    "navegadoresLembrados": "Navegadores que não pedem o código (30 dias): {n}.",
+    "esquecerNavegadores": "Pedir o código de novo em todos",
+    "navegadoresEsquecidos": "Os navegadores voltam a pedir o código"
   },
   "perfil": {
     "titulo": "Meu perfil",

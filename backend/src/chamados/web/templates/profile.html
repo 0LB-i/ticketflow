@@ -262,6 +262,14 @@
 
         {%- if mfa.on %}
         <p class="text-muted">{{ t("mfa.ligadaDesde", data=mfa.since) }} {{ t("mfa.codigosRestantes", n=mfa.codes_left) }}</p>
+        {#- Os navegadores em que a pessoa marcou "não pedir o código por 30 dias". #}
+        {%- if mfa.browsers %}
+        <form method="post" action="/perfil/mfa/esquecer" class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <p class="text-muted">{{ t("mfa.navegadoresLembrados", n=mfa.browsers) }}</p>
+          <button type="submit" class="{{ button_class('secondary', 'sm') }}">{{ t("mfa.esquecerNavegadores") }}</button>
+        </form>
+        {%- endif %}
         <form method="post" action="/perfil/mfa/desligar" class="flex flex-col gap-4">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           {{ field("codigo", t("mfa.codigo"), required=True, autocomplete="one-time-code", maxlength="32", spellcheck="false", autocapitalize="off", hint=t("mfa.codigoParaMudar")) }}

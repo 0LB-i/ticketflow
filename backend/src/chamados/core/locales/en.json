@@ -99,7 +99,11 @@
     "desligarDoUsuario": "Turn off two-step verification",
     "desligarTitulo": "Turn off two-step verification for {nome}?",
     "desligarAviso": "Only do this if the person lost their phone and recovery codes. They'll sign in with just the password and can turn it on again in My profile.",
-    "desligadaDoUsuario": "Two-step verification turned off"
+    "desligadaDoUsuario": "Two-step verification turned off",
+    "lembrar": "Don't ask for the code on this browser for 30 days",
+    "navegadoresLembrados": "Browsers that don't ask for the code (30 days): {n}.",
+    "esquecerNavegadores": "Ask for the code again on all of them",
+    "navegadoresEsquecidos": "Browsers will ask for the code again"
   },
   "perfil": {
     "titulo": "My profile",

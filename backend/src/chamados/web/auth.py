@@ -99,7 +99,7 @@ async def mfa_page(
         raise Redirect(safe_next(volta))
     if await mfa.pending(db, request, settings) is None:
         return _back_to_login(volta)
-    return page.render("auth/mfa.html", volta=safe_next(volta))
+    return page.render("auth/mfa.html", volta=safe_next(volta), remember=False)
 
 
 @router.post("/login/codigo")
@@ -109,12 +109,14 @@ async def verify_mfa(
     db: DB,
     settings: SettingsDep,
     codigo: Field = "",
+    lembrar: Field = "",
     volta: Field = HOME,
 ) -> Response:
     reject_cross_site(request)
     response = RedirectResponse(safe_next(volta), status_code=303)
     try:
-        await api.verify_mfa(MfaIn(code=codigo), request, response, db, settings)
+        data = MfaIn(code=codigo, remember=lembrar == "1")
+        await api.verify_mfa(data, request, response, db, settings)
     except ValidationError:
         error, status = page.t("mfa.codigoInvalido"), 422
     except HTTPException as exc:
@@ -123,7 +125,13 @@ async def verify_mfa(
         error, status = page.api_message(exc), exc.status_code
     else:
         return response
-    return page.render("auth/mfa.html", status_code=status, volta=safe_next(volta), error=error)
+    return page.render(
+        "auth/mfa.html",
+        status_code=status,
+        volta=safe_next(volta),
+        error=error,
+        remember=lembrar == "1",
+    )
 
 
 @router.post("/sair")

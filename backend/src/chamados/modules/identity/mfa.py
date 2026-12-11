@@ -10,6 +10,9 @@
   5 minutos) num cookie próprio; a sessão só nasce com o código (`verify`). Cada código errado
   conta como falha do IP e da conta, como a senha (identity/ratelimit.py), e 10 erros da conta
   em 15 minutos, de qualquer endereço, encerram o passo: quem chega aqui já sabe a senha.
+- **Navegador lembrado:** marcado na tela do código, o navegador recebe um cookie de 30 dias
+  (`mfa_trusted_browsers`, só o hash), e o login nele pede só a senha. Trocar ou redefinir a
+  senha, desligar a verificação e o botão de Meu perfil esquecem todos os da pessoa.
 """
 
 import base64
@@ -24,16 +27,17 @@ from urllib.parse import quote, urlencode
 from fastapi import HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from reportlab.graphics.barcode import qrencoder
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from chamados.config import Settings
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.audit.service import client_ip, record
 from chamados.modules.identity import ratelimit
-from chamados.modules.identity.models import AuthToken, User
+from chamados.modules.identity.models import AuthToken, TrustedBrowser, User
 from chamados.modules.identity.service import find_token, issue_token, send_locked_email
 from chamados.modules.identity.sessions import create_session, now, revoke_sessions
+from chamados.modules.identity.tokens import new_secret as new_token
 from chamados.modules.identity.tokens import sha256
 from chamados.modules.system.service import user_locale
 
@@ -41,6 +45,7 @@ ISSUER = "TicketFlow"
 STEP_SECONDS = 30
 DIGITS = 6
 PENDING_VALIDITY = timedelta(minutes=5)
+TRUSTED_VALIDITY = timedelta(days=30)
 # Erros de código da conta, de qualquer endereço, na janela do ratelimit.
 MAX_FAILURES = 10
 RECOVERY_COUNT = 10
@@ -185,6 +190,73 @@ async def pending(db: AsyncSession, request: Request, settings: Settings) -> Aut
     return token
 
 
+def trusted_cookie_name(settings: Settings) -> str:
+    return f"{'__Host-' if settings.cookie_secure else ''}tf_navegador"
+
+
+async def trusted(db: AsyncSession, user: User, request: Request, settings: Settings) -> bool:
+    """Este navegador foi lembrado por esta pessoa, e ainda no prazo?"""
+    raw = request.cookies.get(trusted_cookie_name(settings))
+    if not raw:
+        return False
+    found = await db.scalar(
+        select(TrustedBrowser.id).where(
+            TrustedBrowser.token_hash == sha256(raw),
+            TrustedBrowser.user_id == user.id,
+            TrustedBrowser.expires_at > now(),
+        )
+    )
+    return found is not None
+
+
+async def _remember(
+    db: AsyncSession, user: User, request: Request, response: Response, settings: Settings
+) -> None:
+    """Lembra este navegador por 30 dias (no commit de quem chama). Os vencidos da pessoa saem
+    aqui: não há rotina para eles."""
+    await db.execute(
+        delete(TrustedBrowser).where(
+            TrustedBrowser.user_id == user.id, TrustedBrowser.expires_at <= now()
+        )
+    )
+    raw, token_hash = new_token()
+    db.add(
+        TrustedBrowser(
+            user_id=user.id,
+            token_hash=token_hash,
+            ip=client_ip(request),
+            user_agent=request.headers.get("user-agent"),
+            expires_at=now() + TRUSTED_VALIDITY,
+        )
+    )
+    response.set_cookie(
+        trusted_cookie_name(settings),
+        raw,
+        max_age=int(TRUSTED_VALIDITY.total_seconds()),
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+async def forget_browsers(db: AsyncSession, user_id: int) -> None:
+    """Todos os navegadores lembrados da pessoa voltam a pedir o código (no commit de quem
+    chama)."""
+    await db.execute(delete(TrustedBrowser).where(TrustedBrowser.user_id == user_id))
+
+
+async def trusted_count(db: AsyncSession, user: User) -> int:
+    return (
+        await db.scalar(
+            select(func.count()).where(
+                TrustedBrowser.user_id == user.id, TrustedBrowser.expires_at > now()
+            )
+        )
+        or 0
+    )
+
+
 async def _recent_failures(db: AsyncSession, user: User) -> int:
     window = timedelta(seconds=ratelimit.IP_WINDOW_SECONDS)
     return (
@@ -200,9 +272,15 @@ async def _recent_failures(db: AsyncSession, user: User) -> int:
 
 
 async def verify(
-    code: str, request: Request, response: Response, db: AsyncSession, settings: Settings
+    code: str,
+    request: Request,
+    response: Response,
+    db: AsyncSession,
+    settings: Settings,
+    remember: bool = False,
 ) -> None:
-    """O código do segundo passo: certo, cria a sessão; errado, conta a falha (401)."""
+    """O código do segundo passo: certo, cria a sessão (e, com `remember`, lembra o navegador
+    por 30 dias); errado, conta a falha (401)."""
     ip = client_ip(request) or "desconhecido"
     wait, attempt = await ratelimit.ip_attempt(db, ip)
     if attempt is None:
@@ -258,7 +336,15 @@ async def verify(
     token.used_at = t
     user.last_login_at = t
     await create_session(db, user, request, response, settings)
-    record(db, "auth.login", request=request, actor_user_id=user.id, after={"mfa": method})
+    if remember:
+        await _remember(db, user, request, response, settings)
+    record(
+        db,
+        "auth.login",
+        request=request,
+        actor_user_id=user.id,
+        after={"mfa": method, **({"lembrar": True} if remember else {})},
+    )
     if method == "recovery":
         record(
             db,
@@ -307,6 +393,7 @@ async def enable(
     user.totp_enabled_at = now()
     codes = new_recovery_codes(user)
     await revoke_sessions(db, user.id, keep_id=keep_session_id)
+    await forget_browsers(db, user.id)
     record(db, "auth.mfa_enabled", request=request, actor_user_id=user.id)
     await db.commit()
     return codes
@@ -330,6 +417,7 @@ async def disable(db: AsyncSession, user: User, code: str, request: Request) -> 
     """Desliga com um código (do aplicativo ou de recuperação)."""
     _require_code(user, code)
     _clear(user)
+    await forget_browsers(db, user.id)
     record(db, "auth.mfa_disabled", request=request, actor_user_id=user.id)
     await db.commit()
 
@@ -351,3 +439,11 @@ async def reset(db: AsyncSession, user: User) -> None:
     if not is_enabled(user):
         raise HTTPException(409, "A verificação em duas etapas está desligada.")
     _clear(user)
+    await forget_browsers(db, user.id)
+
+
+async def forget_my_browsers(db: AsyncSession, user: User, request: Request) -> None:
+    """Meu perfil: todos os navegadores lembrados voltam a pedir o código."""
+    await forget_browsers(db, user.id)
+    record(db, "auth.mfa_browsers_forgotten", request=request, actor_user_id=user.id)
+    await db.commit()

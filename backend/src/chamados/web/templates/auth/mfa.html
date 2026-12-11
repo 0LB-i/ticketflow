@@ -1,7 +1,7 @@
 {#- O segundo passo do login (docs/09 §9.3.1): o código do aplicativo autenticador ou um de
     recuperação. O passo do meio vale 5 minutos (identity/mfa.py). -#}
 {% extends "auth/_layout.html" %}
-{% from "_ui.html" import alert, button_class, field with context %}
+{% from "_ui.html" import alert, button_class, checkbox, field with context %}
 
 {% block title %}{{ t("mfa.titulo") }}{% endblock %}
 
@@ -16,6 +16,8 @@
   {%- endif %}
   <input type="hidden" name="volta" value="{{ volta }}">
   {{ field("codigo", t("mfa.codigo"), required=True, autocomplete="one-time-code", autofocus="", inputmode="text", maxlength="32", spellcheck="false", autocapitalize="off", hint=t("mfa.loginDica")) }}
+  {#- Lembrar: o login neste navegador pede só a senha por 30 dias. #}
+  {{ checkbox("lembrar", t("mfa.lembrar"), remember) }}
   <button type="submit" class="{{ button_class() }}">{{ t("mfa.confirmar") }}</button>
   <a href="/login?volta={{ volta | urlencode }}" class="text-center text-primary underline">{{ t("mfa.voltar") }}</a>
 </form>

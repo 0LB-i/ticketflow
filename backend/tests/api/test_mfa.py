@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from chamados.modules.audit.models import AuditLog
 from chamados.modules.identity import mfa
-from chamados.modules.identity.models import AuthToken, User
+from chamados.modules.identity.models import AuthToken, TrustedBrowser, User
 from chamados.modules.identity.sessions import now
 from chamados.modules.identity.tokens import sha256
 from tests.conftest import SENHA, FakeMailer, criar_usuario, entrar, outra_sessao, token_csrf
@@ -174,3 +174,91 @@ def test_so_admin_desliga_a_de_outra_pessoa(client: TestClient, db: Session) -> 
     assert client.post(VERIFY, json={"code": _codigo()}).status_code == 204
     client.headers["X-CSRF-Token"] = token_csrf(client)
     assert client.delete(f"/api/v1/users/{ana.public_id}/mfa").status_code == 403
+
+
+def _lembrado(client: TestClient) -> None:
+    """Senha e código com "lembrar", e sai (o navegador fica com o cookie de 30 dias)."""
+    _senha(client)
+    r = client.post(VERIFY, json={"code": _codigo(), "remember": True})
+    assert r.status_code == 204, r.text
+    client.headers["X-CSRF-Token"] = token_csrf(client)
+    assert client.post("/api/v1/auth/logout").status_code == 204
+    del client.headers["X-CSRF-Token"]
+
+
+def test_navegador_lembrado_pede_so_a_senha(client: TestClient, db: Session) -> None:
+    _ligar(db, criar_usuario(db))
+    _senha(client)
+    r = client.post(VERIFY, json={"code": _codigo(), "remember": True})
+    cookie = next(c for c in r.headers.get_list("set-cookie") if c.startswith("tf_navegador="))
+    assert "HttpOnly" in cookie and f"Max-Age={30 * 86400}" in cookie
+    lembrado = db.scalars(select(TrustedBrowser)).one()
+    assert lembrado.token_hash == sha256(client.cookies["tf_navegador"])
+    assert lembrado.expires_at - now() > timedelta(days=29)
+    client.headers["X-CSRF-Token"] = token_csrf(client)
+    client.post("/api/v1/auth/logout")
+
+    # Só a senha: a sessão já sai no login.
+    entrar(client)
+    assert client.get("/api/v1/me").status_code == 200
+    ultimo = db.scalars(
+        select(AuditLog).where(AuditLog.action == "auth.login").order_by(AuditLog.id.desc())
+    ).first()
+    assert ultimo is not None and ultimo.after == {"mfa": "navegador"}
+
+    # A senha continua: o cookie não entra sozinho.
+    outro = outra_sessao(client)
+    outro.cookies.set("tf_navegador", client.cookies["tf_navegador"])
+    r = outro.post(LOGIN, json={"login": "ana@exemplo.com", "password": "x" * 12})
+    assert r.status_code == 401
+
+
+def test_sem_lembrar_pede_o_codigo_de_novo(client: TestClient, db: Session) -> None:
+    _ligar(db, criar_usuario(db))
+    _senha(client)
+    r = client.post(VERIFY, json={"code": _codigo()})
+    assert not any(c.startswith("tf_navegador=") for c in r.headers.get_list("set-cookie"))
+    client.headers["X-CSRF-Token"] = token_csrf(client)
+    client.post("/api/v1/auth/logout")
+    _senha(client)
+
+
+def test_o_navegador_lembrado_e_de_uma_pessoa_so(client: TestClient, db: Session) -> None:
+    _ligar(db, criar_usuario(db))
+    _lembrado(client)
+    bruno = criar_usuario(db, "bruno@exemplo.com", nome="Bruno")
+    _ligar(db, bruno)
+    _senha(client, "bruno@exemplo.com")
+
+
+def test_lembrado_vencido_pede_o_codigo(client: TestClient, db: Session) -> None:
+    _ligar(db, criar_usuario(db))
+    _lembrado(client)
+    db.execute(update(TrustedBrowser).values(expires_at=now() - timedelta(seconds=1)))
+    db.commit()
+    _senha(client)
+
+
+def test_trocar_a_senha_esquece_os_navegadores(client: TestClient, db: Session) -> None:
+    _ligar(db, criar_usuario(db))
+    _lembrado(client)
+    entrar(client)
+    nova = "OutraSenha#2026"
+    r = client.post("/api/v1/me/password", json={"current_password": SENHA, "new_password": nova})
+    assert r.status_code == 204
+    assert db.scalar(select(func.count()).select_from(TrustedBrowser)) == 0
+    client.post("/api/v1/auth/logout")
+    del client.headers["X-CSRF-Token"]
+    r = client.post(LOGIN, json={"login": "ana@exemplo.com", "password": nova})
+    assert r.status_code == 200 and r.json() == {"mfa_required": True}
+
+
+def test_admin_desligar_esquece_os_navegadores(client: TestClient, db: Session) -> None:
+    ana = criar_usuario(db)
+    _ligar(db, ana)
+    _lembrado(client)
+    admin = outra_sessao(client)
+    criar_usuario(db, "admin@exemplo.com", "admin", nome="Admin")
+    entrar(admin, "admin@exemplo.com")
+    assert admin.delete(f"/api/v1/users/{ana.public_id}/mfa").status_code == 204
+    assert db.scalar(select(func.count()).select_from(TrustedBrowser)) == 0

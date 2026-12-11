@@ -127,7 +127,8 @@ async def login(
 
     if rehash:
         user.password_hash = await run_in_threadpool(hash_password, data.password)
-    if mfa.is_enabled(user):
+    remembered = mfa.is_enabled(user) and await mfa.trusted(db, user, request, settings)
+    if mfa.is_enabled(user) and not remembered:
         # As falhas da conta ficam até o código: a senha certa não zera os códigos errados.
         await mfa.start_login(db, user, response, settings)
         await ratelimit.ip_succeeded(db, attempt)
@@ -136,7 +137,14 @@ async def login(
         return LoginOut(mfa_required=True)
     user.last_login_at = t
     await create_session(db, user, request, response, settings)
-    record(db, "auth.login", request=request, actor_user_id=user.id)
+    # No navegador lembrado (30 dias), só a senha.
+    record(
+        db,
+        "auth.login",
+        request=request,
+        actor_user_id=user.id,
+        after={"mfa": "navegador"} if remembered else None,
+    )
     await ratelimit.ip_succeeded(db, attempt)
     await ratelimit.forget_account(db, user.id, ip)
     await db.commit()
@@ -147,8 +155,9 @@ async def login(
 async def verify_mfa(
     data: MfaIn, request: Request, response: Response, db: DB, settings: SettingsDep
 ) -> None:
-    """O segundo passo do login: o código do aplicativo autenticador ou um de recuperação."""
-    await mfa.verify(data.code, request, response, db, settings)
+    """O segundo passo do login: o código do aplicativo autenticador ou um de recuperação;
+    `remember` não pede mais o código neste navegador por 30 dias."""
+    await mfa.verify(data.code, request, response, db, settings, data.remember)
 
 
 @router.post("/auth/logout", status_code=204)
@@ -208,6 +217,7 @@ async def _set_password_with_token(
     await ratelimit.forget_account(db, user.id)
     token.used_at = now()
     await revoke_sessions(db, user.id)
+    await mfa.forget_browsers(db, user.id)
     action = "auth.invite_accepted" if purpose == "invite" else "auth.password_reset"
     record(db, action, request=request, actor_user_id=user.id)
     await db.commit()
@@ -278,5 +288,6 @@ async def change_password(
     user.password_changed_at = now()
     user.must_change_password = False
     await revoke_sessions(db, auth.user.id, keep_id=session.id)
+    await mfa.forget_browsers(db, auth.user.id)
     record(db, "auth.password_changed", request=request, actor_user_id=auth.user.id)
     await db.commit()

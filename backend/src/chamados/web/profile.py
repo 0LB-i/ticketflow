@@ -115,20 +115,21 @@ async def _render(
         preview=preview_styles(colors),
         # A folha da cor do seletor, mesmo sem ela escolhida: marcar Personalizada já a mostra.
         bubble_css=bubble_stylesheet(custom),
-        mfa=_mfa_state(page, user),
+        mfa=await _mfa_state(page, db, user),
         mfa_error=mfa_error,
         mfa_codes=mfa_codes,
     )
 
 
-def _mfa_state(page: LoggedPage, user: User) -> dict[str, object]:
-    """Ligada (desde quando, quantos códigos de recuperação restam), sendo ligada (o QR code e a
-    chave para digitar) ou desligada."""
+async def _mfa_state(page: LoggedPage, db: DB, user: User) -> dict[str, object]:
+    """Ligada (desde quando, quantos códigos de recuperação restam, quantos navegadores
+    lembrados), sendo ligada (o QR code e a chave para digitar) ou desligada."""
     if user.totp_enabled_at is not None:
         return {
             "on": True,
             "since": format_date(page.locale, user.totp_enabled_at),
             "codes_left": len(user.recovery_codes),
+            "browsers": await mfa.trusted_count(db, user),
         }
     if user.totp_secret is None:
         return {"on": False}
@@ -366,3 +367,13 @@ async def disable_mfa(
     except HTTPException as exc:
         return await _mfa_error(page, db, exc)
     return _mfa_back(page, page.t("mfa.desligada"))
+
+
+@router.post("/perfil/mfa/esquecer")
+async def forget_browsers(
+    page: LoggedPageDep, request: Request, db: DB, csrf_token: Field = ""
+) -> Response:
+    """Os navegadores lembrados (30 dias) voltam a pedir o código, também este."""
+    check_csrf(page, csrf_token)
+    await mfa.forget_my_browsers(db, page.auth.user, request)
+    return _mfa_back(page, page.t("mfa.navegadoresEsquecidos"))

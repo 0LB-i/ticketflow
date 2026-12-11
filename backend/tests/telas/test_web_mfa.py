@@ -195,3 +195,37 @@ def test_colaborador_nao_desliga_a_de_outra_pessoa(client: TestClient, db: Sessi
     assert r.status_code == 403
     db.refresh(ana)
     assert ana.totp_enabled_at is not None
+
+
+def test_lembrar_o_navegador_e_esquecer_em_meu_perfil(client: TestClient, db: Session) -> None:
+    _ligada(db, criar_usuario(db))
+    destino = _senha(client)
+    assert 'name="lembrar"' in client.get(destino).text
+    r = client.post(
+        "/login/codigo",
+        data={"codigo": _codigo(), "lembrar": "1", "volta": "/chamados"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and "tf_navegador" in client.cookies
+    html = client.get("/perfil").text
+    assert "Navegadores que não pedem o código (30 dias): 1." in html
+
+    # Neste navegador, o login vai direto (só a senha).
+    client.post("/sair", data=formulario(client))
+    assert _senha(client) == "/chamados"
+
+    r = client.post("/perfil/mfa/esquecer", data=formulario(client))
+    assert r.status_code == 200 and "Navegadores que não pedem" not in r.text
+    assert db.scalar(
+        select(AuditLog.action).where(AuditLog.action == "auth.mfa_browsers_forgotten")
+    )
+    client.post("/sair", data=formulario(client))
+    assert _senha(client).startswith("/login/codigo")
+
+
+def test_codigo_errado_mantem_o_lembrar_marcado(client: TestClient, db: Session) -> None:
+    _ligada(db, criar_usuario(db))
+    _senha(client)
+    r = client.post("/login/codigo", data={"codigo": "000000", "lembrar": "1"})
+    assert r.status_code == 401
+    assert re.search(r'name="lembrar" value="1" checked', r.text)

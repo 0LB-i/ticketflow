@@ -26,6 +26,9 @@ class MfaIn(BaseModel):
     code: str = Field(
         min_length=1, max_length=32, description="do aplicativo (6 dígitos) ou de recuperação"
     )
+    remember: bool = Field(
+        default=False, description="não pedir o código neste navegador (cookie) por 30 dias"
+    )
 
 
 class ForgotIn(BaseModel):
