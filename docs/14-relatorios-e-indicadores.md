@@ -170,3 +170,12 @@ A única tela de quem tem o papel Cliente ([docs/08 §8.2](08-organizacao-e-perm
 - **Chamados do mês:** os registrados no mês, os que tiveram tarefa no mês e os que ainda estão em aberto (Pendente, Aguardando, Entregue), mesmo que sejam de meses anteriores. O total e a quantidade em cada status, todos na ordem das Configurações.
 - **Tempo por chamado:** as barras com cada um desses chamados (número e título), o status e o **tempo total** trabalhado nele (de sempre, não só do mês), do mais trabalhado para o menos.
 - **Visibilidade:** todos os chamados da empresa, inclusive os de categoria confidencial (a regra 7 do docs/08 §8.4).
+
+## 14.10 Minhas horas (pedido do usuário, 2026-12-10)
+
+Para cada pessoa conferir o próprio tempo lançado antes do fechamento do mês, em `/minhas-horas` (item **Minhas horas** do menu, para todos menos o papel Cliente).
+
+- **A semana**, de segunda a domingo (as setas mudam de semana; "Esta semana" volta à de hoje). Cada dia mostra o tempo lançado, a **meta** (o expediente da pessoa naquele dia: o próprio, o do grupo ou o da instalação, sem o intervalo; zero na folga e no feriado), uma barra do lançado sobre a meta e o selo: **Faltam Xh** (dia de trabalho já passado com menos tempo que a meta), **Completo**, **Hoje** ou **Folga**. Abrir o dia lista as tarefas dele: a hora, o chamado (com o link), o cliente e o tempo. Em cima, o total lançado na semana contra o expediente e quanto falta nos dias que já passaram.
+- **O mês:** os dias do mês da semana mostrada (o da quinta-feira dela) com horas faltando, até ontem, cada um com quanto falta e o link para a semana dele.
+- **O que conta:** como nos relatórios: as tarefas da pessoa, não removidas, com tempo gasto, pelo dia em que foram feitas (`done_at`, no fuso da máquina), nos chamados que ela vê. **Hoje não conta como faltando** até o dia acabar. Hora a mais num dia não compensa a que falta em outro.
+

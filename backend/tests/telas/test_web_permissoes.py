@@ -34,6 +34,7 @@ from chamados.web import clients as web_clients
 from chamados.web import connections as web_connections
 from chamados.web import implementations as web_implementations
 from chamados.web import internal_chat as web_internal_chat
+from chamados.web import my_hours as web_my_hours
 from chamados.web import profile as web_profile
 from chamados.web import quick_replies as web_quick_replies
 from chamados.web import reports as web_reports
@@ -62,7 +63,7 @@ WEB: tuple[ModuleType, ...] = (
 WEB += (web_tickets, web_admin_tokens, web_board, web_client_panel, web_agenda, web_profile)
 WEB += (admin_whatsapp, web_whatsapp, web_whatsapp_panel, web_whatsapp_tags, web_internal_chat)
 WEB += (web_quick_replies, web_tools, web_audit)
-WEB += (web_implementations, web_connections)
+WEB += (web_implementations, web_connections, web_my_hours)
 
 # Cada área da administração e o que as telas dela exigem.
 AREAS = {
