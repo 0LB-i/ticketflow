@@ -140,16 +140,17 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
   {%- set visible = namespace(items=[]) %}
   {%- for item in items if not item[3] or page.can(item[3]) %}{% set visible.items = visible.items + [item] %}{% endfor %}
   {%- if visible.items %}
-  <div class="flex flex-col gap-1 {{ 'recolhido:border-t recolhido:border-border recolhido:pt-4' if title }}">
+  <div class="flex flex-col gap-1 {{ 'recolhido:border-t recolhido:border-current/25 recolhido:pt-4' if title }}">
     {%- if title %}
-    <p class="px-3 pb-1 text-xs font-semibold text-muted uppercase recolhido:sr-only">{{ t(title) }}</p>
+    <p class="px-3 pb-1 text-xs font-semibold tracking-wider uppercase dark:text-muted recolhido:sr-only">{{ t(title) }}</p>
     {%- endif %}
     {%- for to, label, name, _ in visible.items %}
     {#- As implantações ficam por enquanto dentro das Ferramentas (tools/index.html), enquanto mudam. #}
     {%- set active = path == to or path.startswith(to ~ "/") or (label == "menu.integracoes" and integrations.active) or (to == "/ferramentas" and (path == "/implantacoes" or path.startswith("/implantacoes/"))) %}
     {#- A agenda e a auditoria não são pré-carregadas: abri-las apaga o aviso. Recolhido, o nome
-        vira dica (title) e os avisos (agenda, WhatsApp e auditoria) vão para o canto do ícone. #}
-    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-primary-subtle text-primary' if active else 'text-fg hover:bg-surface-raised' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
+        vira dica (title) e os avisos (agenda, WhatsApp e auditoria) vão para o canto do ícone.
+        As cores são as do menu na cor da marca (.menu-marca, input.css). #}
+    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-surface text-primary shadow-sm dark:bg-primary dark:text-on-primary dark:shadow-none' if active else 'hover:bg-current/15 dark:[&>svg]:text-muted' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
       {{ icon(name, "size-5 shrink-0") }} <span class="truncate recolhido:sr-only">{{ t(label) }}</span>
       {%- if to == "/agenda" and alerts %}
       <span id="aviso-agenda" hx-get="/agenda/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
@@ -166,7 +167,8 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 </nav>
 {%- endmacro %}
 
-{#- Menu do usuário: nome, idioma e sair. -#}
+{#- Menu do usuário: nome, idioma e sair. in_menu: no pé do menu lateral (a partir de 768 px), com o
+    nome e o e-mail ao lado da foto e as opções abrindo para cima; recolhido, só a foto. -#}
 {#- Foto da pessoa (Meu perfil) ou, sem ela, a inicial do nome num círculo. Decorativa: o nome
     está sempre ao lado. -#}
 {% macro avatar(user, size="size-8") -%}
@@ -177,17 +179,29 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- endif -%}
 {%- endmacro %}
 
-{% macro user_menu() -%}
+{% macro user_menu(in_menu=False) -%}
 {%- set user = page.auth.user -%}
 {%- set here = page.request.url.path ~ ("?" ~ page.request.url.query if page.request.url.query else "") -%}
 {%- set current = user.locale or "padrao" -%}
-<details data-menu class="relative">
+<details data-menu class="relative {{ 'menu-pessoa' if in_menu }}">
+  {%- if in_menu %}
+  <summary class="flex cursor-pointer list-none items-center gap-2.5 rounded-lg bg-current/10 p-2 hover:bg-current/15 recolhido:justify-center recolhido:bg-transparent recolhido:p-1 [&::-webkit-details-marker]:hidden" aria-label="{{ t('usuario.menu') }}" title="{{ user.display_name }}">
+    <span class="rounded-full ring-2 ring-current dark:ring-primary">{{ avatar(user) }}</span>
+    <span class="min-w-0 flex-1 recolhido:sr-only">
+      <span class="block truncate font-semibold">{{ user.display_name }}</span>
+      <span class="block truncate text-xs dark:text-muted">{{ user.email or user.username }}</span>
+    </span>
+    {{ icon("chevron-up", "size-4 shrink-0 recolhido:hidden") }}
+  </summary>
+  <div role="menu" class="absolute bottom-full left-0 z-50 mb-2 w-56 rounded-md border border-border bg-surface p-1 text-fg shadow-lg">
+  {%- else %}
   <summary class="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-fg hover:bg-surface-raised [&::-webkit-details-marker]:hidden" aria-label="{{ t('usuario.menu') }}">
     {{ avatar(user) }}
     <span class="hidden max-w-40 truncate sm:inline xl:max-w-64">{{ user.display_name }}</span>
     {{ icon("chevron-down", "size-4 text-muted") }}
   </summary>
   <div role="menu" class="absolute right-0 z-50 mt-4 min-w-48 rounded-md border border-border bg-surface p-1 text-fg shadow-lg">
+  {%- endif %}
     <div class="px-2 py-1">
       <span class="block font-medium">{{ user.display_name }}</span>
       <span class="block text-xs text-muted">{{ user.email or user.username }}</span>

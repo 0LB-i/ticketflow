@@ -34,6 +34,8 @@ As cores da empresa são **laranja, cinza e branco**. A interface é majoritaria
 | `chart-1` | = `primary` | = `primary` | Série dos gráficos dos relatórios |
 | `chart-before` | `#D3785C` | `#BE7844` | Série do período anterior (comparar): a `primary` mais clara |
 
+O **menu lateral** (2026-12-10) é da cor da marca: no claro, fundo `primary` com o texto `on-primary` (5,2:1) e o item ativo numa pílula `surface` com o texto `primary`; no escuro, fundo `surface` com um brilho da marca no alto, os ícones em `text-muted` e o item ativo em `primary` cheio com `on-primary` (texto 16:1, item ativo 8,7:1). No claro, os avisos do menu (agenda, WhatsApp, auditoria) ficam brancos, com o número na cor do aviso, e o contorno de foco fica branco (`.menu-marca` no `input.css`).
+
 O **botão principal** é laranja escuro com texto branco; o **secundário** é branco com borda cinza; o **destrutivo** (cancelar chamado, reprovar) é vermelho (`#B91C1C` no claro, `#DC2626` no escuro); o **amarelo-ouro** (`gold`, hoje sem uso: era do "Marcar como entregue", removido em 2026-11-16) é `#FACC15` com texto `#171717` nos dois modos, `#EAB308` no hover.
 
 ### Cores de status

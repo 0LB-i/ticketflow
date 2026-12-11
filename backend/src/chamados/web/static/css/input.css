@@ -630,3 +630,51 @@
     color: var(--tf-fg);
   }
 }
+
+/* O menu lateral na cor da marca (app.html: o menu fixo e a gaveta do celular). No claro, o fundo é
+   o primary com o texto on-primary (5,2:1 com as cores padrão; o palette.py garante 4,5:1 com
+   outras) e o item marcado é uma pílula da superfície com o texto primary; o brilho do alto fica
+   atrás do logotipo. No escuro, o fundo da superfície com um brilho da marca no alto e o item
+   marcado em primary cheio (texto 16:1, marcado 8,7:1 e separado do fundo por 7,9:1). */
+.menu-marca {
+  --menu-fundo: var(--tf-primary);
+  background-color: var(--menu-fundo);
+  background-image:
+    radial-gradient(70% 10% at 100% 0%, color-mix(in oklch, var(--tf-brand) 70%, var(--tf-surface)), transparent 100%),
+    radial-gradient(90% 50% at 0% 100%, color-mix(in oklch, var(--tf-primary) 70%, var(--tf-fg)), transparent 70%);
+  border-color: transparent;
+  color: var(--tf-on-primary);
+}
+/* O contorno do foco (teclado) em branco sobre a cor da marca; o menu da pessoa que abre por cima
+   do menu continua com o de sempre. */
+.menu-marca nav,
+.menu-marca .menu-pessoa > summary,
+.menu-marca [data-fecha-dialogo] {
+  --tf-focus: var(--tf-on-primary);
+}
+/* Os avisos (agenda, WhatsApp e auditoria) seriam da cor do fundo: no claro, brancos com o número
+   na cor do aviso; no item marcado (a pílula branca), os de sempre. O anel os separa do ícone no
+   menu recolhido. */
+:root:not(.dark) .menu-marca a:not([aria-current]) [data-avisos] > span {
+  background-color: var(--tf-surface);
+  color: var(--tf-primary);
+}
+:root:not(.dark) .menu-marca a:not([aria-current]) :is(#aviso-agenda, #aviso-auditoria) > span {
+  color: var(--tf-danger);
+}
+.menu-marca [data-avisos] > span {
+  box-shadow: 0 0 0 2px var(--menu-fundo);
+}
+@media screen {
+  .dark .menu-marca {
+    --menu-fundo: var(--tf-surface);
+    background-image: radial-gradient(130% 22% at 0% 0%, color-mix(in oklch, var(--tf-brand) 30%, transparent), transparent 75%);
+    border-color: var(--tf-border);
+    color: var(--tf-fg);
+  }
+  .dark .menu-marca nav,
+  .dark .menu-marca .menu-pessoa > summary,
+  .dark .menu-marca [data-fecha-dialogo] {
+    --tf-focus: inherit;
+  }
+}

@@ -8,12 +8,13 @@ Todos os usuários são membros das equipes ([modelo](08-organizacao-e-permissoe
 
 ```
 ┌──────────────┬──────────────────────────────────────────────────────────────┐
-│ ▣ TicketFlow │ 🔍 Buscar chamado (número ou texto)     [+ Novo chamado] 🔔 👤 │
+│ ▣ TicketFlow │ 🔍 Buscar chamado (número ou texto)       [+ Novo chamado] 🔔 │
 ├──────────────┼──────────────────────────────────────────────────────────────┤
 │ Menu lateral │                                                              │
 │ (conforme o  │                     Área de conteúdo                         │
 │  perfil)     │                                                              │
 │              │                                                              │
+│ 👤 Pessoa    │                                                              │
 └──────────────┴──────────────────────────────────────────────────────────────┘
 ```
 
@@ -22,8 +23,8 @@ Todos os usuários são membros das equipes ([modelo](08-organizacao-e-permissoe
 | **Busca global** | Digitar `1234` ou `#1234` abre o chamado direto; texto busca nos chamados que o usuário pode ver |
 | **Novo chamado** | Sempre visível para agentes e admin |
 | **Sino** 🔔 | Notificações no sistema (Fase 2) |
-| **Menu do usuário** 👤 | Meu perfil, Idioma (padrão do sistema, português, inglês), Sair. O tema (claro, escuro, automático) fica no botão ao lado |
-| **Menu lateral** | Muda conforme o perfil (13.4). Em telas menores que 768 px vira uma gaveta aberta pelo ☰ |
+| **Menu do usuário** 👤 | Meu perfil, Idioma (padrão do sistema, português, inglês), Sair. Fica no pé do menu lateral (a foto, o nome e o e-mail; abre para cima) e, em telas menores que 768 px, no cabeçalho. O tema (claro, escuro, automático) fica no botão do cabeçalho |
+| **Menu lateral** | Muda conforme o perfil (13.4). Na cor da marca ([17.2](17-identidade-visual.md#172-cores)), parado ao rolar a página. O botão do cabeçalho o recolhe para só os ícones. Em telas menores que 768 px vira uma gaveta aberta pelo ☰ |
 
 ## 13.2 Mapa de telas
 

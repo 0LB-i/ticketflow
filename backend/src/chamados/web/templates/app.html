@@ -7,11 +7,13 @@
 <a href="#conteudo" class="sr-only z-50 rounded-md bg-surface px-4 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">{{ t("app.pularParaConteudo") }}</a>
 
 <div class="flex min-h-dvh">
-  {#- Menu lateral fixo a partir de 768 px #}
-  {#- Recolhido (botão do cabeçalho), mostra só os ícones (variante recolhido: no input.css). #}
-  <aside id="menu-lateral" class="hidden w-60 shrink-0 border-r border-border bg-surface md:block recolhido:w-16">
-    <div class="flex h-14 items-center border-b border-border px-4 recolhido:justify-center recolhido:px-0">{{ logo() }}</div>
-    {{ side_nav(alerts=True) }}
+  {#- Menu lateral fixo a partir de 768 px, na cor da marca (.menu-marca, input.css), com o menu da
+      pessoa no pé. Fica parado ao rolar a página: os itens rolam dentro dele.
+      Recolhido (botão do cabeçalho), mostra só os ícones (variante recolhido: no input.css). #}
+  <aside id="menu-lateral" class="menu-marca hidden w-60 shrink-0 flex-col border-r md:sticky md:top-0 md:flex md:h-dvh recolhido:w-16">
+    <div class="flex h-14 shrink-0 items-center px-4 recolhido:justify-center recolhido:px-0">{{ logo(on_brand=True) }}</div>
+    <div class="min-h-0 flex-1 overflow-y-auto">{{ side_nav(alerts=True) }}</div>
+    <div class="shrink-0 p-3 recolhido:px-2">{{ user_menu(in_menu=True) }}</div>
   </aside>
 
   <div class="flex min-w-0 flex-1 flex-col">
@@ -19,10 +21,10 @@
       <button type="button" data-abre-dialogo="gaveta" class="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-raised md:hidden" aria-label="{{ t('app.abrirMenu') }}">{{ icon("menu") }}</button>
       <button type="button" data-recolhe-menu aria-controls="menu-lateral" aria-expanded="true" title="{{ t('app.recolherMenu') }}" class="hidden size-10 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg md:inline-flex" aria-label="{{ t('app.recolherMenu') }}">{{ icon("panel-left") }}</button>
       {#- Gaveta com o menu no celular #}
-      <dialog id="gaveta" aria-label="{{ t('menu.titulo') }}" class="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-surface p-0 text-fg shadow-xl backdrop:bg-black/50 md:hidden">
-        <div class="flex h-14 items-center justify-between border-b border-border px-4">
-          {{ logo() }}
-          <button type="button" data-fecha-dialogo class="inline-flex size-10 items-center justify-center rounded-md hover:bg-surface-raised" aria-label="{{ t('app.fecharMenu') }}">{{ icon("x") }}</button>
+      <dialog id="gaveta" aria-label="{{ t('menu.titulo') }}" class="menu-marca m-0 h-dvh max-h-none w-72 max-w-[85vw] p-0 shadow-xl backdrop:bg-black/50 md:hidden">
+        <div class="flex h-14 items-center justify-between px-4">
+          {{ logo(on_brand=True) }}
+          <button type="button" data-fecha-dialogo class="inline-flex size-10 items-center justify-center rounded-md hover:bg-current/15" aria-label="{{ t('app.fecharMenu') }}">{{ icon("x") }}</button>
         </div>
         {{ side_nav() }}
       </dialog>
@@ -58,7 +60,8 @@
         <span id="cronometros" hx-get="/chamados/cronometros" hx-trigger="load" hx-swap="outerHTML"></span>
         {%- endif %}
         {{ theme_menu() }}
-        {{ user_menu() }}
+        {#- A partir de 768 px, o menu da pessoa fica no pé do menu lateral. #}
+        <div class="md:hidden">{{ user_menu() }}</div>
       </div>
     </header>
 
