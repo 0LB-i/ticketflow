@@ -8,9 +8,11 @@
 
 <div class="flex min-h-dvh">
   {#- Menu lateral fixo a partir de 768 px, na cor da marca (.menu-marca, input.css), com o menu da
-      pessoa no pé. Fica parado ao rolar a página: os itens rolam dentro dele.
+      pessoa no pé. Fica parado ao rolar a página: os itens rolam dentro dele. O sticky cria uma
+      camada própria: o z-40 deixa o menu da pessoa, que no recolhido passa da largura do menu,
+      por cima do conteúdo (que usa até o z-30).
       Recolhido (botão do cabeçalho), mostra só os ícones (variante recolhido: no input.css). #}
-  <aside id="menu-lateral" class="menu-marca hidden w-60 shrink-0 flex-col border-r md:sticky md:top-0 md:flex md:h-dvh recolhido:w-16">
+  <aside id="menu-lateral" class="menu-marca hidden w-60 shrink-0 flex-col border-r md:sticky md:top-0 md:z-40 md:flex md:h-dvh recolhido:w-16">
     <div class="flex h-14 shrink-0 items-center px-4 recolhido:justify-center recolhido:px-0">{{ logo(on_brand=True) }}</div>
     <div class="min-h-0 flex-1 overflow-y-auto">{{ side_nav(alerts=True) }}</div>
     <div class="shrink-0 p-3 recolhido:px-2">{{ user_menu(in_menu=True) }}</div>
