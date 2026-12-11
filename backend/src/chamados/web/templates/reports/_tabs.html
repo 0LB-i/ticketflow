@@ -1,7 +1,8 @@
 {#- As abas de Relatórios (`reports.tab_links`): as prontas e, logo depois da Clientes, a Clientes
-    geral e o Histórico (docs/14 §14.7), cada uma com o período e os filtros da tela.
+    geral e o Histórico (docs/14 §14.7), e por último Minhas horas (§14.10), cada uma com o período
+    e os filtros da tela.
     `boost`: na tela dos relatórios, as abas trocam só o #relatorio; no Histórico, que não carrega
-    o JavaScript dos filtros, a página toda. -#}
+    o JavaScript dos filtros (nem Minhas horas), a página toda. -#}
 {% macro tab_link(url, label, current, tip="") -%}
 <a href="{{ url }}"{% if tip %} title="{{ tip }}"{% endif %} class="-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 {{ 'border-primary font-medium text-fg' if current else 'border-transparent text-muted hover:text-fg' }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
 {%- endmacro %}

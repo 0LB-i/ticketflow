@@ -1,6 +1,6 @@
-"""Minhas horas (tela `/minhas-horas`): o tempo que a própria pessoa lançou nas tarefas, dia a dia
-numa semana, contra o expediente dela, para achar os dias com horas faltando antes do fechamento
-do mês (docs/14 §14.10).
+"""Minhas horas (a aba de Relatórios `/relatorios/minhas-horas`): o tempo que a própria pessoa
+lançou nas tarefas, dia a dia numa semana, contra o expediente dela, para achar os dias com horas
+faltando antes do fechamento do mês (docs/14 §14.10).
 
 As tarefas contam como nos relatórios: as da pessoa, não removidas, com tempo, pelo dia de
 `done_at` no fuso da máquina, nos chamados que ela vê (`ticket_visibility_filter`). A meta do dia

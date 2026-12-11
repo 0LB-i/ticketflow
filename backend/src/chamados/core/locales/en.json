@@ -16,7 +16,6 @@
     "agenda": "Calendar",
     "clientes": "Clients",
     "relatorios": "Reports",
-    "minhasHoras": "My hours",
     "implantacoes": "Rollouts",
     "empresa": "Company",
     "configuracoes": "Settings",
@@ -397,7 +396,6 @@
     "inicioNoFuturo": "The start cannot be in the future."
   },
   "minhasHoras": {
-    "titulo": "My hours",
     "estaSemana": "This week",
     "anterior": "Previous week",
     "proxima": "Next week",
@@ -582,7 +580,8 @@
       "horasExtras": "Overtime",
       "chamados": "Tickets",
       "clientesGeral": "All clients",
-      "historico": "History"
+      "historico": "History",
+      "minhasHoras": "My hours"
     },
     "colunas": {
       "pessoa": "Person",
@@ -756,7 +755,8 @@
       "clientes": "Hours and opened tickets.",
       "clientesGeral": "The detailed report of each client with hours in the period.",
       "horasExtras": "Task time outside working hours, by day and by person, and the tasks that had it.",
-      "chamados": "Opened, closed and open tickets, time to close, reopen rate and open tickets by age, status and team."
+      "chamados": "Opened, closed and open tickets, time to close, reopen rate and open tickets by age, status and team.",
+      "minhasHoras": "The time you logged on each day of the week against your working hours, and the days with missing hours."
     }
   },
   "expediente": {

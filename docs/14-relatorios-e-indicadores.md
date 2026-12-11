@@ -173,7 +173,7 @@ A única tela de quem tem o papel Cliente ([docs/08 §8.2](08-organizacao-e-perm
 
 ## 14.10 Minhas horas (pedido do usuário, 2026-12-10)
 
-Para cada pessoa conferir o próprio tempo lançado antes do fechamento do mês, em `/minhas-horas` (item **Minhas horas** do menu, para todos menos o papel Cliente).
+Para cada pessoa conferir o próprio tempo lançado antes do fechamento do mês: a última aba de **Relatórios**, **Minhas horas** (`/relatorios/minhas-horas`), para todos menos o papel Cliente. Como o Histórico, não usa o período nem os filtros da tela, mas as outras abas os levam de volta.
 
 - **A semana**, de segunda a domingo (as setas mudam de semana; "Esta semana" volta à de hoje). Cada dia mostra o tempo lançado, a **meta** (o expediente da pessoa naquele dia: o próprio, o do grupo ou o da instalação, sem o intervalo; zero na folga e no feriado), uma barra do lançado sobre a meta e o selo: **Faltam Xh** (dia de trabalho já passado com menos tempo que a meta), **Completo**, **Hoje** ou **Folga**. Abrir o dia lista as tarefas dele: a hora, o chamado (com o link), o cliente e o tempo. Em cima, o total lançado na semana contra o expediente e quanto falta nos dias que já passaram.
 - **O mês:** os dias do mês da semana mostrada (o da quinta-feira dela) com horas faltando, até ontem, cada um com quanto falta e o link para a semana dele.

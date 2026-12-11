@@ -1,5 +1,5 @@
-"""Minhas horas (`/minhas-horas`): o tempo lançado por dia na semana contra o expediente e os
-dias do mês com horas faltando (docs/14 §14.10)."""
+"""Minhas horas (a aba de Relatórios `/relatorios/minhas-horas`): o tempo lançado por dia na
+semana contra o expediente e os dias do mês com horas faltando (docs/14 §14.10)."""
 
 from datetime import date, timedelta
 from typing import Any
@@ -29,12 +29,12 @@ def test_semana_com_o_lancado_contra_o_expediente(
     tarefa(client, numero, 120, em(seg + timedelta(days=1), 10))
     tarefa(client, numero, 60, em(seg + timedelta(days=5), 9))  # sábado
 
-    r = client.get(f"/minhas-horas?semana={(seg + timedelta(days=2)).isoformat()}")
+    r = client.get(f"/relatorios/minhas-horas?semana={(seg + timedelta(days=2)).isoformat()}")
     assert r.status_code == 200
     html = r.text
-    assert "<title>Minhas horas · TicketFlow</title>" in html
-    assert 'href="/minhas-horas"' in html  # Esta semana (outra semana aberta)
-    assert f'href="/minhas-horas?semana={(seg - timedelta(days=7)).isoformat()}"' in html
+    assert "<title>Minhas horas · Relatórios · TicketFlow</title>" in html
+    assert 'href="/relatorios/minhas-horas"' in html  # Esta semana (outra semana aberta)
+    assert f'href="/relatorios/minhas-horas?semana={(seg - timedelta(days=7)).isoformat()}"' in html
 
     segunda = _dia(html, seg)
     assert "Completo" in segunda and "8h30" in segunda
@@ -58,7 +58,7 @@ def test_so_as_tarefas_da_propria_pessoa(
     bia = outra_sessao(client)
     entrar(bia, "bia@x.com")
     tarefa(bia, numero, 300, em(seg, 15))
-    html = client.get(f"/minhas-horas?semana={seg.isoformat()}").text
+    html = client.get(f"/relatorios/minhas-horas?semana={seg.isoformat()}").text
     assert "Faltam 8h30" in _dia(html, seg)
     assert "Nenhuma tarefa com tempo neste dia." in _dia(html, seg)
 
@@ -66,7 +66,7 @@ def test_so_as_tarefas_da_propria_pessoa(
 def test_hoje_e_o_futuro_ainda_nao_faltam(
     client: TestClient, db: Session, cenario: dict[str, Any]
 ) -> None:
-    html = client.get("/minhas-horas").text
+    html = client.get("/relatorios/minhas-horas").text
     hoje = date.today()
     assert "Esta semana" not in html  # já é a semana de hoje
     trecho = _dia(html, hoje)
@@ -81,19 +81,27 @@ def test_dias_do_mes_com_horas_faltando(
     # Novembro de 2026: 21 dias úteis (seg 2 a seg 30); a segunda, dia 2, completa.
     numero = registrar(client, cenario)["number"]
     tarefa(client, numero, EXPEDIENTE, em(date(2026, 11, 2), 17))
-    html = client.get("/minhas-horas?semana=2026-11-04").text
+    html = client.get("/relatorios/minhas-horas?semana=2026-11-04").text
     assert "Dias com horas faltando em novembro de 2026: 20" in html
-    assert 'href="/minhas-horas?semana=2026-11-02"' in html  # o dia 3, na semana do dia 2
+    assert (
+        'href="/relatorios/minhas-horas?semana=2026-11-02"' in html
+    )  # o dia 3, na semana do dia 2
     assert "ter 03/11" in html and "−8h30" in html
 
 
 def test_semana_invalida_vira_a_de_hoje(client: TestClient, cenario: dict[str, Any]) -> None:
-    r = client.get("/minhas-horas?semana=ontem")
+    r = client.get("/relatorios/minhas-horas?semana=ontem")
     assert r.status_code == 200 and "Esta semana" not in r.text
 
 
-def test_no_menu(client: TestClient, cenario: dict[str, Any]) -> None:
-    assert 'href="/minhas-horas"' in client.get("/chamados").text
+def test_aba_de_relatorios_e_fora_do_menu(client: TestClient, cenario: dict[str, Any]) -> None:
+    html = client.get("/relatorios").text
+    assert 'href="/relatorios/minhas-horas?' in html and "Minhas horas" in html
+    assert 'href="/minhas-horas"' not in client.get("/chamados").text
+    # Na própria aba, as abas de Relatórios em cima, com ela marcada.
+    aba = client.get("/relatorios/minhas-horas").text
+    assert 'aria-current="page">Minhas horas</a>' in aba
+    assert 'href="/relatorios/historico' in aba
 
 
 def test_mes_da_semana_e_o_da_quinta() -> None:

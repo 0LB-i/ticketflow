@@ -1,21 +1,24 @@
-{#- Minhas horas (web/my_hours.py, docs/14 §14.10): a semana dia a dia, com o tempo lançado nas
-    tarefas contra o expediente da pessoa, e os dias do mês com horas faltando. Cada dia abre a
-    lista das tarefas dele, com o link do chamado. -#}
+{#- Minhas horas, a aba de Relatórios (web/my_hours.py, docs/14 §14.10): a semana dia a dia, com o
+    tempo lançado nas tarefas contra o expediente da pessoa, e os dias do mês com horas faltando.
+    Cada dia abre a lista das tarefas dele, com o link do chamado. -#}
 {% extends "app.html" %}
 {% from "_ui.html" import badge, button_class with context %}
+{% from "reports/_tabs.html" import tabs_nav with context %}
 {% from "_icons.html" import icon %}
 
-{% block title %}{{ t("minhasHoras.titulo") }}{% endblock %}
+{% block title %}{{ t("relatorios.abas.minhasHoras") }} · {{ t("relatorios.titulo") }}{% endblock %}
 
 {% block content %}
-<div class="mx-auto flex max-w-4xl flex-col gap-4">
+{#- O mesmo #relatorio da tela dos relatórios: a aba Minhas horas de lá troca só ele. #}
+<div id="relatorio" class="mx-auto flex max-w-pagina flex-col gap-4">
+  <h1 class="text-xl font-semibold">{{ t("relatorios.titulo") }}</h1>
+  {{ tabs_nav(tabs, "minhas-horas", boost=False) }}
   <div class="flex flex-wrap items-center gap-2">
-    <h1 class="mr-2 text-xl font-semibold">{{ t("minhasHoras.titulo") }}</h1>
     {%- if not current %}
-    <a href="/minhas-horas" class="{{ button_class('secondary', 'sm') }}">{{ t("minhasHoras.estaSemana") }}</a>
+    <a href="{{ url }}" class="{{ button_class('secondary', 'sm') }}">{{ t("minhasHoras.estaSemana") }}</a>
     {%- endif %}
-    <a href="/minhas-horas?semana={{ previous }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('minhasHoras.anterior') }}">{{ icon("chevron-left", "size-4") }}</a>
-    <a href="/minhas-horas?semana={{ next }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('minhasHoras.proxima') }}">{{ icon("chevron-right", "size-4") }}</a>
+    <a href="{{ url }}?semana={{ previous }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('minhasHoras.anterior') }}">{{ icon("chevron-left", "size-4") }}</a>
+    <a href="{{ url }}?semana={{ next }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('minhasHoras.proxima') }}">{{ icon("chevron-right", "size-4") }}</a>
     <p class="text-muted tabular-nums">{{ range }}</p>
   </div>
 
@@ -41,7 +44,7 @@
     <h2 id="mes-titulo" class="font-semibold">{{ t("minhasHoras.mesComFalta", mes=month, n=gaps | length) }}</h2>
     <ul class="flex flex-wrap gap-2">
       {%- for d in gaps %}
-      <li><a href="/minhas-horas?semana={{ monday_of(d.day).isoformat() }}" class="inline-flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-sm text-fg tabular-nums shadow-sm hover:bg-surface-raised">{{ weekday(d.day) }} {{ short(d.day) }} <span class="text-amber-fg">−{{ duration(d.missing(today)) }}</span></a></li>
+      <li><a href="{{ url }}?semana={{ monday_of(d.day).isoformat() }}" class="inline-flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-sm text-fg tabular-nums shadow-sm hover:bg-surface-raised">{{ weekday(d.day) }} {{ short(d.day) }} <span class="text-amber-fg">−{{ duration(d.missing(today)) }}</span></a></li>
       {%- endfor %}
     </ul>
   </section>

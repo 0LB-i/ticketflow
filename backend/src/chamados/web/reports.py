@@ -91,8 +91,8 @@ PERIOD_KEYS = ("periodo", "de", "ate", "dias")
 def tab_links(page: LoggedPage, state: State) -> list[tuple[str, str, str, str]]:
     """As abas (reports/_tabs.html), na ordem, cada uma com o período e os filtros da tela: as
     prontas e, logo depois da Clientes, a Clientes geral (só o período e o status) e o Histórico
-    (que os guarda para a volta). A Clientes e a Clientes geral, sem um status na tela, abrem
-    com os concluídos (o filtro delas)."""
+    (que os guarda para a volta); por último, Minhas horas (que também os guarda). A Clientes e
+    a Clientes geral, sem um status na tela, abrem com os concluídos (o filtro delas)."""
     query = state.query
     status = query["status"] or [str(s) for s in closed_statuses(state.lookups)]
     links = []
@@ -119,6 +119,15 @@ def tab_links(page: LoggedPage, state: State) -> list[tuple[str, str, str, str]]
                     "",
                 )
             )
+    # Minhas horas (docs/14 §14.10): a semana da própria pessoa, por último.
+    links.append(
+        (
+            "minhas-horas",
+            page.t("relatorios.abas.minhasHoras"),
+            with_query("/relatorios/minhas-horas", query),
+            page.t("relatorios.descricoes.minhasHoras"),
+        )
+    )
     return links
 
 

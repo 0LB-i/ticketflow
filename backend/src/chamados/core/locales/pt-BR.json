@@ -16,7 +16,6 @@
     "agenda": "Agenda",
     "clientes": "Clientes",
     "relatorios": "Relatórios",
-    "minhasHoras": "Minhas horas",
     "implantacoes": "Implantações",
     "empresa": "Empresa",
     "configuracoes": "Configurações",
@@ -397,7 +396,6 @@
     "inicioNoFuturo": "O início não pode ficar no futuro."
   },
   "minhasHoras": {
-    "titulo": "Minhas horas",
     "estaSemana": "Esta semana",
     "anterior": "Semana anterior",
     "proxima": "Próxima semana",
@@ -582,7 +580,8 @@
       "horasExtras": "Horas extras",
       "chamados": "Chamados",
       "clientesGeral": "Clientes geral",
-      "historico": "Histórico"
+      "historico": "Histórico",
+      "minhasHoras": "Minhas horas"
     },
     "colunas": {
       "pessoa": "Pessoa",
@@ -756,7 +755,8 @@
       "clientes": "Horas e chamados registrados.",
       "clientesGeral": "O relatório detalhado de cada cliente com horas no período.",
       "horasExtras": "O tempo de tarefa fora do expediente, por dia e por pessoa, e as tarefas que o tiveram.",
-      "chamados": "Registrados, concluídos e em aberto, tempos até a conclusão, reabertura e o em aberto por idade, status e grupo."
+      "chamados": "Registrados, concluídos e em aberto, tempos até a conclusão, reabertura e o em aberto por idade, status e grupo.",
+      "minhasHoras": "O tempo que você lançou em cada dia da semana contra o seu expediente, e os dias com horas faltando."
     }
   },
   "expediente": {
