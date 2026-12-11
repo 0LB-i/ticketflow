@@ -53,6 +53,10 @@
           <span class="sr-only sm:hidden">{{ t("chamados.novo") }}</span>
         </a>
         {%- endif %}
+        {#- Os cronômetros ligados (tickets/_cronometros.html), carregados depois da página. #}
+        {%- if not page.is_client %}
+        <span id="cronometros" hx-get="/chamados/cronometros" hx-trigger="load" hx-swap="outerHTML"></span>
+        {%- endif %}
         {{ theme_menu() }}
         {{ user_menu() }}
       </div>

@@ -1,0 +1,29 @@
+{#- O aviso do topo (app.html): os cronômetros ligados da pessoa, em qualquer tela, para não
+    esquecer nenhum rodando. Perguntado a cada minuto e logo depois de iniciar, parar ou descartar
+    um (o evento `cronometro`, app.js). -#}
+{% from "_icons.html" import icon %}
+<div id="cronometros" hx-get="/chamados/cronometros" hx-trigger="every 60s, cronometro from:body" hx-swap="outerHTML">
+  {%- if running %}
+  <details data-menu class="relative">
+    <summary class="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 font-semibold text-primary tabular-nums hover:bg-surface-raised [&::-webkit-details-marker]:hidden" title="{{ t('cronometro.rodando', n=running | length) }}">
+      {{ icon("timer", "size-5") }}
+      {%- if running | length == 1 %}
+      {%- set s = running[0].seconds %}
+      <span data-cronometro="{{ s }}" class="hidden sm:inline">{{ "%d:%02d:%02d" % (s // 3600, s % 3600 // 60, s % 60) }}</span>
+      {%- else %}
+      <span>{{ running | length }}</span>
+      {%- endif %}
+      <span class="sr-only">{{ t("cronometro.rodando", n=running | length) }}</span>
+    </summary>
+    <div role="menu" class="absolute right-0 z-50 mt-4 w-72 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-surface p-1 text-fg shadow-lg">
+      <p class="px-2 py-1 text-xs text-muted">{{ t("cronometro.rodando", n=running | length) }}</p>
+      {%- for r in running %}
+      <a href="/chamados/{{ r.number }}#cronometro" role="menuitem" class="flex items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-raised">
+        <span class="min-w-0 flex-1 truncate"><span class="text-muted">#{{ r.number }}</span> {{ r.title }}</span>
+        <span data-cronometro="{{ r.seconds }}" class="shrink-0 font-semibold text-primary tabular-nums">{{ "%d:%02d:%02d" % (r.seconds // 3600, r.seconds % 3600 // 60, r.seconds % 60) }}</span>
+      </a>
+      {%- endfor %}
+    </div>
+  </details>
+  {%- endif %}
+</div>

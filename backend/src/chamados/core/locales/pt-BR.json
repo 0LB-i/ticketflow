@@ -387,6 +387,15 @@
     "registrado": "Chamado #{numero} registrado",
     "inicioNoFuturo": "O início não pode ficar no futuro."
   },
+  "cronometro": {
+    "titulo": "Cronômetro",
+    "iniciar": "Iniciar cronômetro",
+    "parar": "Parar",
+    "continuar": "Continuar",
+    "descartar": "Descartar",
+    "paradoDica": "O tempo vai na tarefa ao salvar.",
+    "rodando": "Cronômetros rodando: {n}"
+  },
   "chamado": {
     "titulo": "Chamado",
     "registradoPor": "Registrado em {quando} por {quem}",

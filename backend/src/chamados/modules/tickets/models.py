@@ -17,6 +17,7 @@ from sqlalchemy import (
     Sequence,
     SmallInteger,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -210,3 +211,23 @@ class TicketEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     actor: Mapped[User | None] = relationship(lazy="joined")
+
+
+class TicketTimer(Base):
+    """O cronômetro de uma pessoa num chamado (tickets/timers.py): conta no servidor, então
+    continua com a página fechada. Rodando, `running_since` é o início da volta atual; parado,
+    nulo, e `stopped_at` é quando parou. `seconds` soma as voltas anteriores (Iniciar depois de
+    Parar continua de onde parou). Sai quando a tarefa com o tempo dele é salva ou é descartado."""
+
+    __tablename__ = "ticket_timers"
+    __table_args__ = (UniqueConstraint("ticket_id", "user_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("tickets.id", ondelete="CASCADE"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    seconds: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    running_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    ticket: Mapped[Ticket] = relationship(lazy="joined")

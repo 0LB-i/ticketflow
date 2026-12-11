@@ -387,6 +387,15 @@
     "registrado": "Ticket #{numero} created",
     "inicioNoFuturo": "The start cannot be in the future."
   },
+  "cronometro": {
+    "titulo": "Timer",
+    "iniciar": "Start timer",
+    "parar": "Stop",
+    "continuar": "Resume",
+    "descartar": "Discard",
+    "paradoDica": "The time goes into the task when you save it.",
+    "rodando": "Running timers: {n}"
+  },
   "chamado": {
     "titulo": "Ticket",
     "registradoPor": "Created on {quando} by {quem}",

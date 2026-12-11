@@ -13,6 +13,36 @@
 
 {%- set base = "/chamados/" ~ ticket.number %}
 
+{#- O cronômetro da pessoa neste chamado (tickets/timers.py), dentro de um formulário (os botões
+    levam o csrf_token dele). Conta no servidor: a página mostra os segundos até ser montada, e o
+    app.js continua a contagem (data-cronometro). Os botões trocam só este trecho pelo HTMX, e
+    Parar também o tempo da tarefa nova; sem JavaScript, enviam o formulário para a rota dele. -#}
+{% macro timer_box() -%}
+{%- set url = "/chamados/" ~ ticket.number ~ "/cronometro/" %}
+{%- set swap = 'hx-target="#cronometro" hx-select="#cronometro" hx-swap="outerHTML"' %}
+<div id="cronometro" class="flex h-10 flex-wrap items-center gap-2">
+  {%- if timer %}
+  {%- set s = timer.seconds %}
+  <span class="inline-flex items-center gap-1.5 font-semibold tabular-nums {{ 'text-primary' if timer.running else 'text-muted' }}">
+    {{ icon("timer", "size-4") }}
+    <span class="sr-only">{{ t("cronometro.titulo") }}:</span>
+    <span {% if timer.running %}data-cronometro="{{ s }}"{% endif %}>{{ "%d:%02d:%02d" % (s // 3600, s % 3600 // 60, s % 60) }}</span>
+  </span>
+  {%- if timer.running %}
+  <button type="submit" formaction="{{ url }}parar" hx-post="{{ url }}parar" {{ swap | safe }} hx-select-oob="#tempo-nova-tarefa" class="{{ button_class('secondary', 'sm') }}">{{ icon("stop", "size-4") }}{{ t("cronometro.parar") }}</button>
+  {%- else %}
+  {%- if "comment" in actions %}
+  <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('ghost', 'sm') }}">{{ icon("play", "size-4") }}{{ t("cronometro.continuar") }}</button>
+  {%- endif %}
+  <button type="submit" formaction="{{ url }}descartar" hx-post="{{ url }}descartar" {{ swap | safe }} class="{{ button_class('ghost', 'sm') }}">{{ t("cronometro.descartar") }}</button>
+  <span class="text-xs text-muted">{{ t("cronometro.paradoDica") }}</span>
+  {%- endif %}
+  {%- elif "comment" in actions %}
+  <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('secondary', 'sm') }}">{{ icon("timer", "size-4") }}{{ t("cronometro.iniciar") }}</button>
+  {%- endif %}
+</div>
+{%- endmacro %}
+
 {#- Uma tarefa da linha do tempo. Editar e remover trocam só este trecho (HTMX sobre a página
     com ?editar= ou ?remover=). -#}
 {% macro comment_item(c) -%}
@@ -154,7 +184,11 @@
         {%- endif %}
         {{ editor("texto", "nova-tarefa-texto", t("chamado.novoComentario"), value=new_comment.body, placeholder=t("chamado.comentarioDica"), attach=True) }}
         <div class="flex items-start justify-between gap-3">
-          {{ duration_field("tempo", "nova-tarefa-tempo", t("chamado.tempoGasto"), new_comment.time) }}
+          <div class="flex flex-wrap items-end gap-2">
+            {#- O tempo é trocado junto com o cronômetro ao parar (hx-select-oob). #}
+            <div id="tempo-nova-tarefa">{{ duration_field("tempo", "nova-tarefa-tempo", t("chamado.tempoGasto"), new_comment.time) }}</div>
+            {{ timer_box() }}
+          </div>
           {#- mt-8: na altura do campo de tempo, abaixo do rótulo #}
           <div class="mt-8 min-w-0">{{ uploader(new_pending, simple=True) }}</div>
         </div>
@@ -165,6 +199,13 @@
           <button type="submit" name="acao" value="{{ action }}" class="{{ button_class('secondary') }}">{{ t("chamado.acoes." ~ action) }}</button>
           {%- endfor %}
         </div>
+      </form>
+      {%- elif timer %}
+      {#- Sem poder adicionar tarefa (ex.: concluído com o cronômetro ligado): ainda dá para parar
+          e descartar. #}
+      <form method="post" class="rounded-lg border border-border bg-surface p-4 shadow-md">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {{ timer_box() }}
       </form>
       {%- endif %}
     </div>

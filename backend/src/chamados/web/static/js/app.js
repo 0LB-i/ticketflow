@@ -741,3 +741,27 @@ function desenharFavicon () {
   favicon.type = 'image/png'
   favicon.href = tela.toDataURL('image/png')
 }
+
+// Cronômetros das tarefas (tickets/timers.py): o servidor manda os segundos contados até montar
+// a página (data-cronometro), e daqui em diante o navegador soma a diferença do relógio dele
+// (Date.now: continua certo depois de o computador dormir), sem perguntar de novo. Iniciar, parar ou descartar avisa o topo (evento
+// `cronometro`, tickets/_cronometros.html).
+function formatarCronometro(segundos) {
+  const h = Math.floor(segundos / 3600)
+  const m = String(Math.floor((segundos % 3600) / 60)).padStart(2, '0')
+  const s = String(segundos % 60).padStart(2, '0')
+  return `${h}:${m}:${s}`
+}
+setInterval(() => {
+  const agora = Date.now()
+  for (const el of document.querySelectorAll('[data-cronometro]')) {
+    el.cronometroDesde ??= agora
+    const segundos = Number(el.dataset.cronometro) + Math.floor((agora - el.cronometroDesde) / 1000)
+    el.textContent = formatarCronometro(segundos)
+  }
+}, 1000)
+document.addEventListener('htmx:afterRequest', (e) => {
+  if (e.detail.successful && /\/cronometro\/[a-z]+$/.test(e.detail.pathInfo.requestPath)) {
+    htmx.trigger(document.body, 'cronometro')
+  }
+})

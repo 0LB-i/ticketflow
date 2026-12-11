@@ -22,12 +22,14 @@ from chamados.modules.attachments.models import Attachment
 from chamados.modules.catalog import router as catalog_api
 from chamados.modules.clients import router as clients_api
 from chamados.modules.clients.models import Client
+from chamados.modules.identity.deps import Auth
 from chamados.modules.organization import router as organization_api
 from chamados.modules.organization.router import TeamOut
 from chamados.modules.tickets import presence as ticket_presence
-from chamados.modules.tickets import queries
+from chamados.modules.tickets import queries, timers
 from chamados.modules.tickets import router as tickets_api
 from chamados.modules.tickets import service as tickets_service
+from chamados.modules.tickets.models import Ticket
 from chamados.modules.tickets.schemas import (
     AssigneesIn,
     AssignIn,
@@ -414,11 +416,17 @@ async def _ticket_page(
                 done=DateTimeInput.at(found.done_at),
                 comment_id=str(found.id),
             )
+    fresh = comment is None
     comment = comment or CommentForm()
     if comment.comment_id is None:
         new_comment, edit_form = comment, None
     else:
         new_comment, edit_form = CommentForm(), comment
+    timer = await timers.get(db, loaded, auth)
+    timer_seconds = timers.elapsed(timer, timers.now()) if timer else 0
+    if timer and timer.running_since is None and fresh:
+        # Parado: o tempo já vai na tarefa nova (arredondado para cima).
+        new_comment.time = _hhmm(timers.minutes(timer_seconds))
     finished_at = {"closed": ticket.closed_at, "canceled": ticket.canceled_at}.get(
         ticket.status.kind
     )
@@ -459,6 +467,12 @@ async def _ticket_page(
         editing_description=editing_description and "edit" in actions,
         suggested_times=SUGGESTED_TIMES,
         visto_ate=seen_until,
+        timer=timer
+        and {
+            "running": timer.running_since is not None,
+            "seconds": timer_seconds,
+            "minutes": timers.minutes(timer_seconds),
+        },
         viewers=await ticket_presence.touch(db, ticket.id, page.auth.user.id),
         new_comments=0,
     )
@@ -790,10 +804,17 @@ async def add_comment(
 
     attachments = list(dict.fromkeys([*form.attachments, *await _uploads_in_text(page, db, texto)]))
     ref = str(number)
-    if since := _since(visto_ate):
+    try:
         ticket = await tickets_service.load(db, page.auth, ref)
-        if await tickets_service.comments_since(db, ticket, since, page.auth.user):
-            return await fail(page.t("chamado.tarefaNova"))
+    except HTTPException as exc:
+        return await fail(page.api_message(exc))
+    if (since := _since(visto_ate)) and await tickets_service.comments_since(
+        db, ticket, since, page.auth.user
+    ):
+        return await fail(page.t("chamado.tarefaNova"))
+    # O cronômetro parado vai com a tarefa que tem tempo: ela fica com a hora em que ele parou.
+    timer = await timers.get(db, ticket, page.auth)
+    stopped_at = timer.stopped_at if timer and timer.running_since is None and minutes else None
     try:
         if acao:
             transition = TransitionIn.model_validate(
@@ -810,6 +831,7 @@ async def add_comment(
                 {
                     "body": texto,
                     "time_spent_minutes": minutes,
+                    "done_at": stopped_at,
                     "attachment_ids": attachments,
                 }
             )
@@ -818,6 +840,8 @@ async def add_comment(
         return await fail(page.t("comum.erroInesperado"))
     except HTTPException as exc:
         return await fail(page.api_message(exc))
+    if stopped_at:
+        await timers.discard(db, page.auth, ticket)
     response = RedirectResponse(f"/chamados/{number}", status_code=303)
     page.flash(
         response, ("success", page.t(f"chamado.feito.{acao}" if acao else "chamado.comentado"))
@@ -899,3 +923,49 @@ async def remove_comment(
         ),
         None,
     )
+
+
+async def _timer_action(
+    number: int,
+    page: LoggedPage,
+    db: DB,
+    csrf_token: str,
+    action: Callable[[DB, Auth, Ticket], Awaitable[None]],
+) -> RedirectResponse:
+    """Iniciar, parar ou descartar o cronômetro: volta ao chamado. Pelo HTMX, a tela troca só o
+    cronômetro (e, ao parar, o tempo da tarefa nova), sem perder o texto que está sendo escrito;
+    o app.js avisa o topo (o evento `cronometro`)."""
+    check_csrf(page, csrf_token)
+    response = RedirectResponse(f"/chamados/{number}#cronometro", status_code=303)
+    try:
+        ticket = await tickets_service.load(db, page.auth, str(number))
+        await action(db, page.auth, ticket)
+    except HTTPException as exc:
+        page.flash(response, ("error", page.api_message(exc)))
+    return response
+
+
+@router.post("/chamados/{number:int}/cronometro/iniciar")
+async def start_timer(number: int, page: LoggedPageDep, db: DB, csrf_token: Field = "") -> Response:
+    return await _timer_action(number, page, db, csrf_token, timers.start)
+
+
+@router.post("/chamados/{number:int}/cronometro/parar")
+async def stop_timer(number: int, page: LoggedPageDep, db: DB, csrf_token: Field = "") -> Response:
+    return await _timer_action(number, page, db, csrf_token, timers.stop)
+
+
+@router.post("/chamados/{number:int}/cronometro/descartar")
+async def discard_timer(
+    number: int, page: LoggedPageDep, db: DB, csrf_token: Field = ""
+) -> Response:
+    return await _timer_action(number, page, db, csrf_token, timers.discard)
+
+
+@router.get("/chamados/cronometros")
+async def running_timers(page: PageDep, db: DB) -> Response:
+    """O aviso do topo, perguntado a cada minuto e a cada mudança: os cronômetros ligados. Sem
+    sessão, não leva ao login: o 286 faz o HTMX parar de perguntar (como o da agenda)."""
+    if page.auth is None or page.auth.user.must_change_password or page.is_client:
+        return Response(status_code=286, headers={"HX-Reswap": "none"})
+    return page.render("tickets/_cronometros.html", running=await timers.running(db, page.auth))
