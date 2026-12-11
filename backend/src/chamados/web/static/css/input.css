@@ -638,6 +638,10 @@
    marcado em primary cheio (texto 16:1, marcado 8,7:1 e separado do fundo por 7,9:1). */
 .menu-marca {
   --menu-fundo: var(--tf-primary);
+  /* O fundo do item sob o mouse e do cartão da pessoa: a cor da marca escurecida no claro, o
+     cinza dos menus suspensos no escuro. Sobe o contraste do texto em vez de baixá-lo, como um
+     branco translúcido faria (o e-mail do cartão caía a 4,2:1). */
+  --menu-destaque: color-mix(in oklch, var(--tf-primary) 78%, var(--tf-fg));
   background-color: var(--menu-fundo);
   background-image:
     radial-gradient(70% 10% at 100% 0%, color-mix(in oklch, var(--tf-brand) 70%, var(--tf-surface)), transparent 100%),
@@ -668,6 +672,7 @@
 @media screen {
   .dark .menu-marca {
     --menu-fundo: var(--tf-surface);
+    --menu-destaque: var(--tf-surface-raised);
     background-image: radial-gradient(130% 22% at 0% 0%, color-mix(in oklch, var(--tf-brand) 30%, transparent), transparent 75%);
     border-color: var(--tf-border);
     color: var(--tf-fg);

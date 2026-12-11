@@ -150,7 +150,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
     {#- A agenda e a auditoria não são pré-carregadas: abri-las apaga o aviso. Recolhido, o nome
         vira dica (title) e os avisos (agenda, WhatsApp e auditoria) vão para o canto do ícone.
         As cores são as do menu na cor da marca (.menu-marca, input.css). #}
-    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-surface text-primary shadow-sm dark:bg-primary dark:text-on-primary dark:shadow-none' if active else 'hover:bg-current/15 dark:[&>svg]:text-muted' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
+    <a href="{{ to }}" class="flex h-10 items-center gap-3 rounded-md px-3 font-medium relative recolhido:justify-center recolhido:px-0 recolhido:[&>#aviso-agenda]:absolute recolhido:[&>#aviso-agenda]:-top-1 recolhido:[&>#aviso-agenda]:-right-1 recolhido:[&>#aviso-chat]:absolute recolhido:[&>#aviso-chat]:-top-1 recolhido:[&>#aviso-chat]:-right-1 recolhido:[&>#aviso-auditoria]:absolute recolhido:[&>#aviso-auditoria]:-top-1 recolhido:[&>#aviso-auditoria]:-right-1 {{ 'bg-surface text-primary shadow-sm dark:bg-primary dark:text-on-primary dark:shadow-none' if active else 'hover:bg-(--menu-destaque) dark:[&>svg]:text-muted' }}"{% if to not in ("/agenda", "/admin/auditoria") %} data-pre-carrega{% endif %}{% if active %} aria-current="page"{% endif %} title="{{ t(label) }}">
       {{ icon(name, "size-5 shrink-0") }} <span class="truncate recolhido:sr-only">{{ t(label) }}</span>
       {%- if to == "/agenda" and alerts %}
       <span id="aviso-agenda" hx-get="/agenda/aviso" hx-trigger="load, every 60s" hx-swap="outerHTML" class="ml-auto"></span>
@@ -185,7 +185,7 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {%- set current = user.locale or "padrao" -%}
 <details data-menu class="relative {{ 'menu-pessoa' if in_menu }}">
   {%- if in_menu %}
-  <summary class="flex cursor-pointer list-none items-center gap-2.5 rounded-lg bg-current/10 p-2 hover:bg-current/15 recolhido:justify-center recolhido:bg-transparent recolhido:p-1 [&::-webkit-details-marker]:hidden" aria-label="{{ t('usuario.menu') }}" title="{{ user.display_name }}">
+  <summary class="flex cursor-pointer list-none items-center gap-2.5 rounded-lg bg-(--menu-destaque) p-2 hover:ring-1 hover:ring-current/50 recolhido:justify-center recolhido:bg-transparent recolhido:p-1 [&::-webkit-details-marker]:hidden" aria-label="{{ t('usuario.menu') }}" title="{{ user.display_name }}">
     <span class="rounded-full ring-2 ring-current dark:ring-primary">{{ avatar(user) }}</span>
     <span class="min-w-0 flex-1 recolhido:sr-only">
       <span class="block truncate font-semibold">{{ user.display_name }}</span>

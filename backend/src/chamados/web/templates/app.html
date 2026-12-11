@@ -24,7 +24,7 @@
       <dialog id="gaveta" aria-label="{{ t('menu.titulo') }}" class="menu-marca m-0 h-dvh max-h-none w-72 max-w-[85vw] p-0 shadow-xl backdrop:bg-black/50 md:hidden">
         <div class="flex h-14 items-center justify-between px-4">
           {{ logo(on_brand=True) }}
-          <button type="button" data-fecha-dialogo class="inline-flex size-10 items-center justify-center rounded-md hover:bg-current/15" aria-label="{{ t('app.fecharMenu') }}">{{ icon("x") }}</button>
+          <button type="button" data-fecha-dialogo class="inline-flex size-10 items-center justify-center rounded-md hover:bg-(--menu-destaque)" aria-label="{{ t('app.fecharMenu') }}">{{ icon("x") }}</button>
         </div>
         {{ side_nav() }}
       </dialog>

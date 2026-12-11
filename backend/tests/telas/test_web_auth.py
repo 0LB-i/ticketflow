@@ -183,7 +183,7 @@ def test_menu_pre_carregado_ao_passar_o_mouse(client: TestClient, db: Session) -
     _entrar(client)
     r = client.get("/chamados")
     assert r.headers["speculation-rules"] == '"/pre-carregamento.json"'
-    assert 'hover:bg-current/15 dark:[&amp;&gt;svg]:text-muted" data-pre-carrega title=' in r.text
+    assert 'text-muted" data-pre-carrega title=' in r.text
     regras = client.get("/pre-carregamento.json")
     assert regras.headers["content-type"] == "application/speculationrules+json"
     assert regras.json()["prefetch"][0]["eagerness"] == "eager"
