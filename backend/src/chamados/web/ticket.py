@@ -812,9 +812,16 @@ async def add_comment(
         db, ticket, since, page.auth.user
     ):
         return await fail(page.t("chamado.tarefaNova"))
-    # O cronômetro parado vai com a tarefa que tem tempo: ela fica com a hora em que ele parou.
+    # O cronômetro vai com a tarefa: rodando, ele para agora e, com o campo vazio, o tempo dele
+    # entra na tarefa; parado, vai com a tarefa que tem tempo (o campo já veio com o dele). A
+    # tarefa fica com a hora em que ele parou. Só sai depois de a tarefa ser gravada.
     timer = await timers.get(db, ticket, page.auth)
-    stopped_at = timer.stopped_at if timer and timer.running_since is None and minutes else None
+    stopped_at = None
+    if timer and timer.running_since is not None and has_text:
+        stopped_at = timers.now()
+        minutes = minutes or timers.minutes(timers.elapsed(timer, stopped_at))
+    elif timer and timer.running_since is None and minutes:
+        stopped_at = timer.stopped_at
     try:
         if acao:
             transition = TransitionIn.model_validate(

@@ -16,7 +16,8 @@
 {#- O cronômetro da pessoa neste chamado (tickets/timers.py), dentro de um formulário (os botões
     levam o csrf_token dele). Conta no servidor: a página mostra os segundos até ser montada, e o
     app.js continua a contagem (data-cronometro). Os botões trocam só este trecho pelo HTMX, e
-    Parar também o tempo da tarefa nova; sem JavaScript, enviam o formulário para a rota dele. -#}
+    Parar também o tempo da tarefa nova; sem JavaScript, enviam o formulário para a rota dele.
+    Adicionar a tarefa com ele rodando também o para (web/ticket.py, add_comment). -#}
 {% macro timer_box() -%}
 {%- set url = "/chamados/" ~ ticket.number ~ "/cronometro/" %}
 {%- set swap = 'hx-target="#cronometro" hx-select="#cronometro" hx-swap="outerHTML"' %}
@@ -35,7 +36,6 @@
   <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('ghost') }}">{{ icon("play", "size-4") }}{{ t("cronometro.continuar") }}</button>
   {%- endif %}
   <button type="submit" formaction="{{ url }}descartar" hx-post="{{ url }}descartar" {{ swap | safe }} class="{{ button_class('ghost') }}">{{ t("cronometro.descartar") }}</button>
-  <span class="text-xs text-muted">{{ t("cronometro.paradoDica") }}</span>
   {%- endif %}
   {%- elif "comment" in actions %}
   <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('secondary') }}">{{ icon("timer", "size-4") }}{{ t("cronometro.iniciar") }}</button>

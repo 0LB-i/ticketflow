@@ -66,7 +66,7 @@ def test_iniciar_parar_e_o_tempo_vai_na_tarefa(
     assert timer.seconds >= 725
     # O tempo da tarefa nova vem preenchido, arredondado para cima.
     assert 'id="nova-tarefa-tempo" name="tempo" value="00:13"' in r.text
-    assert "O tempo vai na tarefa ao salvar." in r.text
+    assert "O tempo vai na tarefa ao salvar." not in r.text  # sem a legenda
 
     parou = timer.stopped_at
     r = client.post(
@@ -93,17 +93,55 @@ def test_continuar_soma_as_voltas(client: TestClient, db: Session, cenario: dict
     assert timers.minutes(_timer(db).seconds) == 15
 
 
-def test_tarefa_sem_tempo_ou_com_ele_rodando_nao_leva_o_cronometro(
+def test_adicionar_a_tarefa_com_ele_rodando_para_e_leva_o_tempo(
     client: TestClient, db: Session, cenario: dict[str, Any]
 ) -> None:
     numero = registrar(client, cenario)["number"]
     _acao(client, numero, "iniciar")
-    client.post(f"/chamados/{numero}/tarefas", data=formulario(client, texto="Andamento"))
-    assert _timer(db).running_since is not None  # rodando, continua
+    _voltar(db, 7 * 60 + 20)
+    antes = now()
+    r = client.post(f"/chamados/{numero}/tarefas", data=formulario(client, texto="Configurei"))
+    assert r.status_code == 200
+    tarefa = db.scalars(select(TicketComment).where(TicketComment.body == "Configurei")).one()
+    assert tarefa.time_spent_minutes == 8  # 7 min 20 s, para cima
+    assert tarefa.done_at >= antes  # a hora em que parou: agora
+    assert db.scalar(select(func.count()).select_from(TicketTimer)) == 0
 
+
+def test_com_ele_rodando_o_tempo_digitado_vale(
+    client: TestClient, db: Session, cenario: dict[str, Any]
+) -> None:
+    numero = registrar(client, cenario)["number"]
+    _acao(client, numero, "iniciar")
+    _voltar(db, 7 * 60)
+    client.post(
+        f"/chamados/{numero}/tarefas", data=formulario(client, texto="Visita", tempo="01:30")
+    )
+    tarefa = db.scalars(select(TicketComment).where(TicketComment.body == "Visita")).one()
+    assert tarefa.time_spent_minutes == 90
+    assert db.scalar(select(func.count()).select_from(TicketTimer)) == 0
+
+
+def test_tarefa_que_falha_nao_para_o_cronometro(
+    client: TestClient, db: Session, cenario: dict[str, Any]
+) -> None:
+    numero = registrar(client, cenario)["number"]
+    _acao(client, numero, "iniciar")
+    r = client.post(
+        f"/chamados/{numero}/tarefas", data=formulario(client, texto="Algo", tempo="abc")
+    )
+    assert r.status_code == 422
+    assert _timer(db).running_since is not None
+
+
+def test_parado_e_tarefa_sem_tempo_fica_com_o_cronometro(
+    client: TestClient, db: Session, cenario: dict[str, Any]
+) -> None:
+    numero = registrar(client, cenario)["number"]
+    _acao(client, numero, "iniciar")
     _acao(client, numero, "parar")
     client.post(f"/chamados/{numero}/tarefas", data=formulario(client, texto="Só um recado"))
-    assert db.scalar(select(func.count()).select_from(TicketTimer)) == 1  # sem tempo, fica
+    assert db.scalar(select(func.count()).select_from(TicketTimer)) == 1  # apagou o tempo: fica
 
 
 def test_descartar(client: TestClient, db: Session, cenario: dict[str, Any]) -> None:
