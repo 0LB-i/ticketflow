@@ -71,7 +71,8 @@
 {% macro uploader(pending=[], simple=False) -%}
 <div data-anexador data-max="10" data-demais="{{ t('anexos.demais', n=10) }}" class="{{ 'flex flex-col items-end gap-2' if simple else 'flex flex-col gap-2 rounded-md border border-dashed border-border-input p-2' }}">
   <div class="flex flex-wrap items-center gap-2">
-    <button type="button" data-escolhe-arquivo class="{{ button_class('secondary', 'sm') }}">{{ icon("paperclip", "size-4") }} {{ t("anexos.anexar") }}</button>
+    {#- Simples (a tarefa do chamado): da altura do campo de tempo e do cronômetro ao lado. #}
+    <button type="button" data-escolhe-arquivo class="{{ button_class('secondary', 'md' if simple else 'sm') }}">{{ icon("paperclip", "size-4") }} {{ t("anexos.anexar") }}</button>
     {%- if not simple %}
     <span class="text-muted">{{ t("anexos.arraste") }}</span>
     {%- endif %}

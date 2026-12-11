@@ -29,16 +29,16 @@
     <span {% if timer.running %}data-cronometro="{{ s }}"{% endif %}>{{ "%d:%02d:%02d" % (s // 3600, s % 3600 // 60, s % 60) }}</span>
   </span>
   {%- if timer.running %}
-  <button type="submit" formaction="{{ url }}parar" hx-post="{{ url }}parar" {{ swap | safe }} hx-select-oob="#tempo-nova-tarefa" class="{{ button_class('secondary', 'sm') }}">{{ icon("stop", "size-4") }}{{ t("cronometro.parar") }}</button>
+  <button type="submit" formaction="{{ url }}parar" hx-post="{{ url }}parar" {{ swap | safe }} hx-select-oob="#tempo-nova-tarefa" class="{{ button_class('secondary') }}">{{ icon("stop", "size-4") }}{{ t("cronometro.parar") }}</button>
   {%- else %}
   {%- if "comment" in actions %}
-  <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('ghost', 'sm') }}">{{ icon("play", "size-4") }}{{ t("cronometro.continuar") }}</button>
+  <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('ghost') }}">{{ icon("play", "size-4") }}{{ t("cronometro.continuar") }}</button>
   {%- endif %}
-  <button type="submit" formaction="{{ url }}descartar" hx-post="{{ url }}descartar" {{ swap | safe }} class="{{ button_class('ghost', 'sm') }}">{{ t("cronometro.descartar") }}</button>
+  <button type="submit" formaction="{{ url }}descartar" hx-post="{{ url }}descartar" {{ swap | safe }} class="{{ button_class('ghost') }}">{{ t("cronometro.descartar") }}</button>
   <span class="text-xs text-muted">{{ t("cronometro.paradoDica") }}</span>
   {%- endif %}
   {%- elif "comment" in actions %}
-  <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('secondary', 'sm') }}">{{ icon("timer", "size-4") }}{{ t("cronometro.iniciar") }}</button>
+  <button type="submit" formaction="{{ url }}iniciar" hx-post="{{ url }}iniciar" {{ swap | safe }} class="{{ button_class('secondary') }}">{{ icon("timer", "size-4") }}{{ t("cronometro.iniciar") }}</button>
   {%- endif %}
 </div>
 {%- endmacro %}
@@ -189,8 +189,8 @@
             <div id="tempo-nova-tarefa">{{ duration_field("tempo", "nova-tarefa-tempo", t("chamado.tempoGasto"), new_comment.time) }}</div>
             {{ timer_box() }}
           </div>
-          {#- mt-8: na altura do campo de tempo, abaixo do rótulo #}
-          <div class="mt-8 min-w-0">{{ uploader(new_pending, simple=True) }}</div>
+          {#- mt-6: na altura do campo de tempo, abaixo do rótulo #}
+          <div class="mt-6 min-w-0">{{ uploader(new_pending, simple=True) }}</div>
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="submit" name="acao" value="" data-exige-texto class="{{ button_class() }}">{{ t("chamado.comentar") }}</button>
