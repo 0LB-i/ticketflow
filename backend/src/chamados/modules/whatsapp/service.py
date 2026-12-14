@@ -510,6 +510,25 @@ async def search_messages(
     return [(message, chat) for message, chat in rows]
 
 
+async def search_chat(
+    db: AsyncSession, chat: WhatsAppChat, search: str
+) -> Sequence[WhatsAppMessage]:
+    """A busca na conversa aberta (a lupa do topo dela): as mensagens dela com o texto, sem
+    diferença de acentos, das mais novas para trás, sem as apagadas."""
+    term = func.immutable_unaccent(contains_pattern(search))
+    query = (
+        select(WhatsAppMessage)
+        .where(
+            WhatsAppMessage.chat_id == chat.id,
+            WhatsAppMessage.deleted_at.is_(None),
+            func.immutable_unaccent(WhatsAppMessage.body).ilike(term, escape=LIKE_ESCAPE),
+        )
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .limit(FOUND)
+    )
+    return (await db.scalars(query)).all()
+
+
 def _position() -> Any:
     """A ordem da conversa: quando a mensagem foi mandada e, no mesmo instante, o id."""
     return tuple_(WhatsAppMessage.sent_at, WhatsAppMessage.id)

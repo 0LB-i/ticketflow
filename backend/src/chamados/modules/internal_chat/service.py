@@ -311,11 +311,10 @@ async def mentions_of(db: AsyncSession, chosen: Sequence[tuple[str, str]]) -> li
 
 
 async def search_messages(
-    db: AsyncSession, me: int, search: str, other_id: int | None = None
+    db: AsyncSession, me: int, search: str
 ) -> list[tuple[InternalMessage, User]]:
     """As mensagens das conversas da pessoa com o texto (sem diferença de acentos), das mais novas
-    para trás, cada uma com a outra pessoa da conversa; com `other_id`, só as da conversa com ela
-    (a busca na conversa aberta). Pelo índice trigram do texto sem acentos
+    para trás, cada uma com a outra pessoa da conversa. Pelo índice trigram do texto sem acentos
     (internal_messages_body_trgm_idx, a mesma `immutable_unaccent` dos dois lados, migração 0006):
     com 300 mil mensagens, ~70 ms num texto comum e 0,4 ms num raro, contra ~350 ms lendo a
     tabela inteira."""
@@ -331,12 +330,32 @@ async def search_messages(
             (InternalChat.user_a_id == me) | (InternalChat.user_b_id == me),
             InternalMessage.deleted_at.is_(None),
             func.immutable_unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
-            true() if other_id is None else other == other_id,
         )
         .order_by(InternalMessage.id.desc())
         .limit(FOUND)
     )
     return [(message, user) for message, user in rows]
+
+
+async def search_chat(
+    db: AsyncSession, chat: InternalChat | None, search: str
+) -> Sequence[InternalMessage]:
+    """A busca na conversa aberta (a lupa do topo dela): as mensagens dela com o texto, sem
+    diferença de acentos, das mais novas para trás, sem as apagadas. Sem conversa, nenhuma."""
+    if chat is None:
+        return []
+    term = func.immutable_unaccent(contains_pattern(search))
+    query = (
+        select(InternalMessage)
+        .where(
+            InternalMessage.chat_id == chat.id,
+            InternalMessage.deleted_at.is_(None),
+            func.immutable_unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
+        )
+        .order_by(InternalMessage.id.desc())
+        .limit(FOUND)
+    )
+    return (await db.scalars(query)).all()
 
 
 def _shown(chat_id: Any, since: int | None, limit: int) -> Select[InternalMessage]:
