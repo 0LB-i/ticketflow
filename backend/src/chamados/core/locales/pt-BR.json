@@ -1718,6 +1718,12 @@
       "fechar": "Parar o áudio",
       "tocando": "Áudio tocando",
       "velocidade": "Velocidade do áudio"
+    },
+    "buscaConversa": {
+      "abrir": "Buscar nesta conversa",
+      "placeholder": "Buscar nesta conversa",
+      "fechar": "Fechar a busca",
+      "nada": "Nenhuma mensagem com “{q}” nesta conversa."
     }
   },
   "interno": {

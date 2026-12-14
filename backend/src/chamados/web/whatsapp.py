@@ -26,6 +26,7 @@ from fastapi.responses import (
     Response,
     StreamingResponse,
 )
+from markupsafe import Markup
 
 from chamados.core.i18n import translate
 from chamados.core.timezone import LOCAL_TZ
@@ -40,6 +41,7 @@ from chamados.modules.whatsapp.bridge import Bridge, BridgeError, get_bridge, me
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
 from chamados.web.formatting import format_date, format_international_phone
 from chamados.web.page import LoggedPage, LoggedPageDep, PageDep, check_csrf
+from chamados.web.whatsapp_text import highlight
 
 router = APIRouter()
 
@@ -698,6 +700,58 @@ async def contact_choices(chat_id: str, page: LoggedPageDep, db: DB) -> HTMLResp
         contacts=await service.contacts(db, chat.channel_id),
         phone_of=service.phone_of,
         chat_label=chat_label,
+    )
+
+
+@dataclass
+class SearchHit:
+    """Uma mensagem achada pela busca na conversa (a lupa do topo dela): o id (o balão, m-<id>),
+    quem mandou, quando e o trecho com o texto buscado em destaque."""
+
+    id: int
+    who: str
+    when: str
+    snippet: Markup
+
+
+def search_snippet(page: LoggedPage, kind: str, body: str | None, q: str) -> Markup:
+    """O trecho da mensagem achada; a de arquivo começa pelo tipo (Foto, Documento…)."""
+    text = highlight(body or "", q)
+    if kind == "text":
+        return text
+    return Markup("{} · {}").format(page.t("whatsapp.tipos." + kind), text)
+
+
+@router.get(URL + "/conversa/{chat_id}/busca")
+async def search_chat(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    q: str = "",
+    filtro: str | None = None,
+    ordem: str | None = None,
+) -> HTMLResponse:
+    """A busca na conversa aberta: as mensagens dela com o texto; clicar leva à mensagem."""
+    chat = await _chat(page, db, chat_id)
+    q = q.strip()
+    labels = Labels(page)
+    me = page.auth.actor.user_id
+    hits = [
+        SearchHit(
+            m.id,
+            page.t("whatsapp.voce")
+            if m.from_me and m.author_id == me
+            else _who(page, chat, m) or chat_label(chat),
+            labels.when(m.sent_at),
+            search_snippet(page, m.kind, m.body, q),
+        )
+        for m in (await service.search_chat(db, chat, q) if q else [])
+    ]
+    return page.render(
+        "whatsapp/_busca_conversa.html",
+        q=q,
+        hits=hits,
+        goto=f"{URL}/conversa/{chat.public_id}?filtro={_filter(filtro)}&ordem={_order(ordem)}",
     )
 
 

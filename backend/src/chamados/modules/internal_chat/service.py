@@ -312,6 +312,27 @@ async def search_messages(
     return [(message, user) for message, user in rows]
 
 
+async def search_chat(
+    db: AsyncSession, chat: InternalChat | None, search: str
+) -> Sequence[InternalMessage]:
+    """A busca na conversa aberta (a lupa do topo dela): as mensagens dela com o texto, sem
+    diferença de acentos, das mais novas para trás, sem as apagadas. Sem conversa, nenhuma."""
+    if chat is None:
+        return []
+    term = func.immutable_unaccent(contains_pattern(search))
+    query = (
+        select(InternalMessage)
+        .where(
+            InternalMessage.chat_id == chat.id,
+            InternalMessage.deleted_at.is_(None),
+            func.immutable_unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
+        )
+        .order_by(InternalMessage.id.desc())
+        .limit(FOUND)
+    )
+    return (await db.scalars(query)).all()
+
+
 def _shown(chat_id: Any, since: int | None, limit: int) -> Select[InternalMessage]:
     """As mensagens que a conversa aberta mostra, da mais nova para a mais antiga: as últimas
     `limit` ou, quando a pessoa carregou as anteriores, todas desde a mais antiga da tela

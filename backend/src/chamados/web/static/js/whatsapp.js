@@ -1708,6 +1708,91 @@ document.addEventListener('htmx:afterRequest', (e) => {
 // Na abertura, as fotos também empurram a conversa: fica no fim depois que carregam.
 window.addEventListener('load', seguirOFim)
 
+// A busca na conversa aberta (chat_search, no topo dela: whatsapp/_macros.html). A lupa abre o
+// campo; o X e o Esc fecham e limpam. Os resultados (#achadas-conversa) somem ao clicar fora ou
+// numa mensagem achada e voltam ao clicar no campo. A mensagem achada que está na tela é levada
+// ao meio dela e pisca; a que não está faz a conversa mostrar desde um pouco antes dela
+// (data-carregar: o `anteriores`, como subir até o topo) e depois vai até ela.
+function fecharBusca (caixa) {
+  if (!caixa) return
+  const abre = caixa.querySelector('[data-abre-busca]')
+  caixa.querySelector('#busca-conversa').value = ''
+  caixa.querySelector('#achadas-conversa').replaceChildren()
+  caixa.querySelector('[data-campo-busca]').hidden = true
+  caixa.querySelector('[data-fecha-busca]').hidden = true
+  abre.hidden = false
+  abre.setAttribute('aria-expanded', 'false')
+  abre.focus()
+}
+
+function destacarMensagem (balao) {
+  balao.scrollIntoView({ block: 'center' })
+  balao.classList.add('ring-2', 'ring-primary')
+  setTimeout(() => balao.classList.remove('ring-2', 'ring-primary'), 2000)
+}
+
+function irParaMensagem (link) {
+  document.getElementById('achadas-conversa').hidden = true
+  const id = link.dataset.irMensagem
+  const balao = document.getElementById(id)
+  if (balao?.closest('#mensagens')) {
+    destacarMensagem(balao)
+    return
+  }
+  htmx.ajax('GET', link.dataset.carregar, { target: '#mensagens', select: '#mensagens', swap: 'outerHTML' }).then(() => {
+    const achado = document.getElementById(id)
+    if (achado) destacarMensagem(achado)
+  })
+}
+
+document.addEventListener('click', (e) => {
+  const caixa = document.querySelector('[data-busca-conversa]')
+  if (!caixa) return
+  const abre = e.target.closest('[data-abre-busca]')
+  if (abre) {
+    abre.hidden = true
+    abre.setAttribute('aria-expanded', 'true')
+    caixa.querySelector('[data-campo-busca]').hidden = false
+    caixa.querySelector('[data-fecha-busca]').hidden = false
+    caixa.querySelector('#busca-conversa').focus()
+    return
+  }
+  if (e.target.closest('[data-fecha-busca]')) {
+    fecharBusca(caixa)
+    return
+  }
+  const achada = e.target.closest('[data-ir-mensagem]')
+  if (achada) {
+    e.preventDefault()
+    irParaMensagem(achada)
+    return
+  }
+  if (caixa.contains(e.target)) return
+  // Fora da busca: os resultados somem; com o campo vazio, a busca fecha (volta a ser a lupa).
+  caixa.querySelector('#achadas-conversa').hidden = true
+  if (!caixa.querySelector('[data-campo-busca]').hidden && !caixa.querySelector('#busca-conversa').value) fecharBusca(caixa)
+})
+
+document.addEventListener('focusin', (e) => {
+  if (e.target.id === 'busca-conversa') document.getElementById('achadas-conversa').hidden = false
+})
+
+// A resposta que chega com a busca já fechada (o X logo depois de digitar) não aparece.
+document.addEventListener('htmx:afterSwap', (e) => {
+  const achadas = e.detail.target
+  if (achadas?.id !== 'achadas-conversa') return
+  if (achadas.closest('[data-busca-conversa]').querySelector('[data-campo-busca]').hidden) achadas.replaceChildren()
+  else achadas.hidden = false
+})
+
+// Na captura: o Esc da busca não chega aos outros (fechar o painel lateral, desistir da resposta).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.target.id !== 'busca-conversa') return
+  e.preventDefault()
+  e.stopPropagation()
+  fecharBusca(e.target.closest('[data-busca-conversa]'))
+}, true)
+
 // Áudio: continua tocando ao enviar, ao chegar mensagem e ao trocar de conversa. Antes de cada troca
 // (no fim do arquivo: depois dos outros htmx:beforeSwap, que decidem se ela acontece; e a troca da
 // pré-carga), o que está tocando vai para o #audio-tocando (audio_dock(), fora do que se troca), e

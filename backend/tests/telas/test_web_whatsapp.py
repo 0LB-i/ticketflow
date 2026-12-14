@@ -3507,3 +3507,56 @@ def test_novo_grupo_pelo_mais_com_os_contatos_e_o_convite(
     r = client.post("/whatsapp/novo-grupo", data={**dados, "numeros": "5511999990000"}, files=foto)
     assert "A foto não foi colocada: A ponte do WhatsApp recusou o pedido." in r.text
     assert "Nem todos entraram" not in r.text and len(ponte.criados) == criados + 2
+
+
+def test_busca_na_conversa_acha_so_as_mensagens_dela(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    """A lupa do topo da conversa: busca só nela, sem diferença de acentos, sem as apagadas, com o
+    texto em destaque; clicar leva à mensagem (data-carregar: a conversa desde antes dela)."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(
+        settings,
+        _msg(canal, "B1", "A impressora parou de novo"),
+        _msg(canal, "B2", "Bom dia"),
+        _msg(canal, "B3", "A impressão saiu torta"),
+        _msg(canal, "B4", "Impressora apagada"),
+        _msg(canal, "B5", "Impressora do grupo", jid=GRUPO_WA, sender=CLIENTE),
+    )
+    db.execute(
+        update(WhatsAppMessage).where(WhatsAppMessage.wa_id == "B4").values(deleted_at=func.now())
+    )
+    db.commit()
+    entrar(client, "ana@x.com")
+    chat = _conversa(db)
+    base = f"/whatsapp/conversa/{chat.public_id}"
+
+    html = client.get(base).text
+    assert (
+        "data-abre-busca" in html
+        and f'hx-get="{base}/busca?filtro=todas&amp;ordem=recentes"' in html
+    )
+
+    ids = {
+        m.wa_id: m.id
+        for m in db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.wa_id.like("B%")))
+    }
+    r = client.get(f"{base}/busca", params={"q": "IMPRESSA"})
+    assert r.status_code == 200
+    # "impressa" sem acento acha a impressão (a impressora, não), com o trecho dela em destaque.
+    assert re.findall(r'data-ir-mensagem="m-(\d+)"', r.text) == [str(ids["B3"])]
+    assert "A <mark>impressã</mark>o saiu torta" in r.text
+
+    r = client.get(f"{base}/busca", params={"q": "impress"})
+    # As mais novas primeiro (mesmo horário: pelo id), só as desta conversa e sem a apagada.
+    achadas = re.findall(r'data-ir-mensagem="m-(\d+)"', r.text)
+    assert achadas == [str(ids["B3"]), str(ids["B1"])]
+    assert "Maria Cliente" in r.text
+    assert (
+        f"{base}?filtro=todas&amp;ordem=recentes&amp;anteriores={ids['B3']}&amp;quantas=10"
+        in r.text
+    )
+
+    assert "Nenhuma mensagem com “xyz” nesta conversa." in client.get(f"{base}/busca?q=xyz").text
+    assert "data-ir-mensagem" not in client.get(f"{base}/busca?q=").text

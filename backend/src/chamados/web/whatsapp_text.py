@@ -5,6 +5,7 @@ antes: nada do que a pessoa digita vira HTML. O visual fica em `.texto-whatsapp`
 (static/css/input.css)."""
 
 import re
+import unicodedata
 from functools import partial
 from html import escape
 
@@ -144,3 +145,36 @@ def links(source: str) -> list[tuple[str, str]]:
             url, _ = _url(match["url"], source[match.start() - 1 : match.start()])
             found.append((url, url if url.lower().startswith("http") else f"https://{url}"))
     return found
+
+
+def _fold(char: str) -> str:
+    """A letra sem acento e minúscula, do mesmo tamanho (um caractere): as posições do texto
+    dobrado valem no original."""
+    base = unicodedata.normalize("NFD", char)[0]
+    low = base.lower()
+    return low if len(low) == 1 else base
+
+
+def highlight(text: str, term: str, around: int = 40) -> Markup:
+    """O trecho da mensagem em volta do texto buscado (a busca na conversa), com ele em <mark>,
+    sem diferença de acentos nem de maiúsculas, como a busca no banco. O texto é escapado; as
+    quebras de linha viram espaço."""
+    text = " ".join(text.split())
+    folded = "".join(_fold(c) for c in text)
+    key = "".join(_fold(c) for c in " ".join(term.split()))
+    first = folded.find(key) if key else -1
+    if first < 0:
+        return Markup("{}{}").format(text[: around * 3], "…" if len(text) > around * 3 else "")
+    start = max(0, first - around)
+    end = min(len(text), first + len(key) + around * 2)
+    parts: list[Markup] = []
+    pos = start
+    while (found := folded.find(key, pos)) != -1 and found + len(key) <= end:
+        parts.append(
+            Markup("{}<mark>{}</mark>").format(text[pos:found], text[found : found + len(key)])
+        )
+        pos = found + len(key)
+    parts.append(Markup.escape(text[pos:end]))
+    return Markup("{}{}{}").format(
+        "…" if start else "", Markup("").join(parts), "…" if end < len(text) else ""
+    )

@@ -1718,6 +1718,12 @@
       "fechar": "Stop the audio",
       "tocando": "Audio playing",
       "velocidade": "Audio speed"
+    },
+    "buscaConversa": {
+      "abrir": "Search this chat",
+      "placeholder": "Search this chat",
+      "fechar": "Close search",
+      "nada": "No messages with “{q}” in this chat."
     }
   },
   "interno": {

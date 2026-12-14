@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from chamados.web.whatsapp_text import whatsapp_text
+from chamados.web.whatsapp_text import highlight, whatsapp_text
 
 
 @pytest.mark.parametrize(
@@ -139,3 +139,15 @@ def test_mencao_aparece_pelo_nome() -> None:
     # Sem a lista (a mensagem de antes), o texto fica como veio; o e-mail não é menção.
     assert whatsapp_text("oi @123") == "oi @123"
     assert whatsapp_text("a@123", mentions=marcados) == "a@123"
+
+
+def test_o_trecho_da_busca_destaca_o_texto_sem_acento_nem_maiusculas() -> None:
+    assert (
+        highlight("A Impressão <b> parou", "impressao")
+        == "A <mark>Impressão</mark> &lt;b&gt; parou"
+    )
+    assert highlight("um\ndois", "DOIS") == "um <mark>dois</mark>"
+    longo = "a" * 100 + " alvo " + "b" * 200
+    trecho = highlight(longo, "alvo", around=10)
+    assert trecho == "…" + "a" * 9 + " <mark>alvo</mark> " + "b" * 19 + "…"
+    assert highlight("sem nada", "xyz") == "sem nada"

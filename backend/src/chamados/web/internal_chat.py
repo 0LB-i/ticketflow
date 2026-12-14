@@ -17,7 +17,7 @@ from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
@@ -31,12 +31,14 @@ from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.whatsapp import (
     CONVERSATION_TARGETS,
     Labels,
+    SearchHit,
     _count,
     _filter,
     _order,
     _since,
     _uuid,
     more,
+    search_snippet,
 )
 
 router = APIRouter()
@@ -413,6 +415,38 @@ async def chat_page(
         filtro=_filter(filtro),
         ordem=_order(ordem),
         q=q.strip(),
+    )
+
+
+@router.get(URL + "/{person_id}/busca")
+async def search_chat(
+    person_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    q: str = "",
+    filtro: str | None = None,
+    ordem: str | None = None,
+) -> HTMLResponse:
+    """A busca na conversa aberta: as mensagens dela com o texto; clicar leva à mensagem."""
+    person = await _person(page, db, person_id)
+    q = q.strip()
+    me = page.auth.actor.user_id
+    labels = Labels(page)
+    chat = await service.find_chat(db, me, person.id) if q else None
+    hits = [
+        SearchHit(
+            m.id,
+            page.t("whatsapp.voce") if m.author_id == me else person.display_name,
+            labels.when(m.sent_at),
+            search_snippet(page, m.kind, m.body, q),
+        )
+        for m in await service.search_chat(db, chat, q)
+    ]
+    return page.render(
+        "whatsapp/_busca_conversa.html",
+        q=q,
+        hits=hits,
+        goto=f"{URL}/{person.public_id}?filtro={_filter(filtro)}&ordem={_order(ordem)}",
     )
 
 

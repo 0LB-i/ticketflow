@@ -245,6 +245,29 @@
 
 {#- Ir para o fim da conversa: aparece quando a pessoa sobe, com quantas mensagens chegaram
     desde então (static/js/whatsapp.js). Fica fora do #mensagens, que se atualiza sozinho. #}
+{#- A busca na conversa aberta, no topo dela (WhatsApp e chat interno): só a lupa; clicar abre o
+    campo (static/js/whatsapp.js), e o que se digita busca nas mensagens desta conversa
+    (`url`: a rota /busca dela, com o filtro e a ordem da lista). Os resultados abrem embaixo
+    (whatsapp/_busca_conversa.html); Esc ou o X fecham e limpam. #}
+{% macro chat_search(url) -%}
+<div role="search" data-busca-conversa class="relative ml-auto flex shrink-0 items-center gap-1">
+  <button type="button" data-abre-busca class="inline-flex size-9 items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg" title="{{ t('whatsapp.buscaConversa.abrir') }}" aria-label="{{ t('whatsapp.buscaConversa.abrir') }}" aria-expanded="false" aria-controls="busca-conversa">
+    {{- icon("search", "size-5") -}}
+  </button>
+  <label data-campo-busca class="relative" hidden>
+    <span class="sr-only">{{ t("whatsapp.buscaConversa.abrir") }}</span>
+    {{ icon("search", "pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted") }}
+    <input type="search" id="busca-conversa" name="q" placeholder="{{ t('whatsapp.buscaConversa.placeholder') }}" autocomplete="off"
+      hx-get="{{ url }}" hx-trigger="input changed delay:300ms, search" hx-sync="this:replace" hx-target="#achadas-conversa" hx-swap="innerHTML"
+      class="h-9 w-72 rounded-md border border-border-input bg-surface pr-3 pl-9 text-fg placeholder:text-muted">
+  </label>
+  <button type="button" data-fecha-busca class="inline-flex size-9 items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg" title="{{ t('whatsapp.buscaConversa.fechar') }}" aria-label="{{ t('whatsapp.buscaConversa.fechar') }}" hidden>
+    {{- icon("x", "size-5") -}}
+  </button>
+  <div id="achadas-conversa" aria-live="polite" class="absolute top-full right-0 z-40 mt-2 max-h-[60dvh] w-96 overflow-y-auto rounded-xl border border-border bg-surface shadow-lg empty:hidden"></div>
+</div>
+{%- endmacro %}
+
 {% macro end_button() -%}
 <button type="button" id="ir-ao-fim" data-ir-ao-fim hidden data-rotulo="{{ t('whatsapp.irParaOFim') }}" data-rotulo-nova="{{ t('whatsapp.novaMensagem') }}" data-rotulo-novas="{{ t('whatsapp.novasMensagens') }}" aria-label="{{ t('whatsapp.irParaOFim') }}" title="{{ t('whatsapp.irParaOFim') }}" class="absolute right-6 bottom-4 z-20 inline-flex size-10 items-center justify-center rounded-full border border-border bg-surface text-muted shadow-md transition hover:text-fg active:scale-95">
   {{- icon("chevron-down", "size-5") -}}

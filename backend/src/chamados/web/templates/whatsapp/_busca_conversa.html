@@ -1,0 +1,23 @@
+{#- Os resultados da busca na conversa aberta (a lupa do topo dela; chat_search, em
+    whatsapp/_macros.html), no WhatsApp e no chat interno: as mensagens com o texto, das mais novas
+    para trás. Clicar leva à mensagem: se ela não está na tela, a conversa passa a mostrar desde um
+    pouco antes dela (`anteriores`, como subir até o topo; static/js/whatsapp.js). -#}
+{%- if not q %}
+{%- elif not hits %}
+<p class="px-4 py-3 text-sm text-muted">{{ t("whatsapp.buscaConversa.nada", q=q) }}</p>
+{%- else %}
+<p class="px-4 pt-3 pb-1 text-xs font-medium text-muted">{{ t("whatsapp.resultadoMensagens") }}</p>
+<ul class="pb-1">
+  {%- for h in hits %}
+  <li>
+    <a href="#m-{{ h.id }}" data-ir-mensagem="m-{{ h.id }}" data-carregar="{{ goto }}&amp;anteriores={{ h.id }}&amp;quantas=10" class="flex flex-col gap-0.5 px-4 py-2 hover:bg-surface-raised">
+      <span class="flex items-baseline gap-2 text-xs">
+        <span class="truncate font-semibold">{{ h.who }}</span>
+        <span class="ml-auto shrink-0 text-muted">{{ h.when }}</span>
+      </span>
+      <span class="line-clamp-2 text-sm text-muted [&_mark]:rounded-sm [&_mark]:bg-primary-subtle [&_mark]:font-semibold [&_mark]:text-primary">{{ h.snippet }}</span>
+    </a>
+  </li>
+  {%- endfor %}
+</ul>
+{%- endif %}

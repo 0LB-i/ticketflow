@@ -665,3 +665,24 @@ def test_mensagem_para_o_assistente_vai_para_a_fila(client: TestClient, db: Sess
     assert job.max_attempts == AGENT_ATTEMPTS
     assert job.group_key == f"internal_chat.agent:{pergunta.chat_id}"
     assert pergunta.author_id == ana.id
+
+
+def test_busca_na_conversa_acha_so_as_mensagens_dela(client: TestClient, db: Session) -> None:
+    """A lupa do topo da conversa: busca só na conversa com a pessoa aberta, sem as apagadas."""
+    ana, bia, caio = _pessoas(db)
+    entrar(client, "ana@x.com")
+    _enviar(client, bia, "Relatório do mês")
+    _enviar(client, bia, "Outro assunto")
+    _enviar(client, caio, "Relatorio do Caio")
+    _enviar(_navegador(client, "bia@x.com"), ana, "O relatório saiu")
+    um, _, _, quatro = _mensagens(db)
+    base = f"{URL}/{bia.public_id}"
+
+    assert "data-abre-busca" in client.get(base).text
+    r = client.get(f"{base}/busca", params={"q": "relatorio"})
+    assert re.findall(r'data-ir-mensagem="m-(\d+)"', r.text) == [str(quatro.id), str(um.id)]
+    assert "Bia Lima" in r.text and "Você" in r.text and "<mark>relatório</mark>" in r.text
+
+    # Sem conversa com a pessoa ainda, nada.
+    dani = criar_usuario(db, "dani@x.com", nome="Dani")
+    assert "Nenhuma mensagem" in client.get(f"{URL}/{dani.public_id}/busca?q=relatorio").text
