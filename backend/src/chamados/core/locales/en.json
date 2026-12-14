@@ -1569,6 +1569,8 @@
     "fixar": "Pin chat",
     "desafixar": "Unpin chat",
     "arrasteFixada": "Drag to reorder pinned chats",
+    "secaoFixadas": "Pinned",
+    "secaoRecentes": "Recent",
     "ordem": {
       "recentes": "Newest first",
       "antigas": "Oldest first"

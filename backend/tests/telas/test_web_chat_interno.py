@@ -438,6 +438,8 @@ def test_fixadas_no_topo_e_a_busca(client: TestClient, db: Session) -> None:
         client.post(f"{URL}/{pessoa.public_id}/fixar", data={"csrf_token": token_csrf(client)})
     html = client.get(URL).text
     assert html.index("Bia Lima") < html.index("Dani Rocha") < html.index("Caio Reis")
+    # Os títulos Fixadas e Recentes (no CSS, pelo data-secoes da lista); na busca, não.
+    assert 'data-secoes style=\'--secao-fixadas: "Fixadas"; --secao-recentes: "Recentes"\'' in html
     with consultas(client) as sql:
         client.post(
             f"{URL}/fixadas/ordem",
@@ -465,6 +467,7 @@ def test_fixadas_no_topo_e_a_busca(client: TestClient, db: Session) -> None:
     assert "Reunião às três" in html and "Mensagens" in html
     html = client.get(f"{URL}?q=dani").text
     assert "Dani Rocha" in html and "Bia Lima" not in html
+    assert "data-secoes" not in html
 
 
 def _abas(html: str) -> dict[str, str]:

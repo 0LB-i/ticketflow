@@ -540,6 +540,33 @@
       box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
     }
   }
+
+  /* Os títulos Fixadas e Recentes da lista do chat (whatsapp/index.html e interno.html, só com
+     fixadas e fora da busca): no CSS, sem <li> a mais, porque a atualização da lista (aplicarLinhas)
+     e o arrastar das fixadas contam as linhas. Os textos vêm traduzidos do <ul> (--secao-*); o
+     título fica na margem de cima da linha, para o centro dela (os botões) não mudar. */
+  #lista-conversas[data-secoes] > li[data-fixada]:first-child,
+  #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada]) {
+    margin-top: 1.75rem;
+  }
+  #lista-conversas[data-secoes] > li[data-fixada]:first-child::before,
+  #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada])::before {
+    position: absolute;
+    bottom: 100%;
+    left: 1.125rem;
+    padding-bottom: 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+  #lista-conversas[data-secoes] > li[data-fixada]:first-child::before {
+    content: var(--secao-fixadas);
+  }
+  #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada])::before {
+    content: var(--secao-recentes);
+  }
 }
 
 /* O microfone no lugar do botão de enviar enquanto não há o que enviar, como no WhatsApp: o campo
