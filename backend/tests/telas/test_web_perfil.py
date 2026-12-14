@@ -105,11 +105,18 @@ def test_foto(client: TestClient, db: Session) -> None:
     assert "immutable" in r.headers["cache-control"]
     with Image.open(io.BytesIO(r.content)) as foto:
         assert (foto.format, foto.size) == ("WEBP", (256, 256))
-    # Outra pessoa não vê esta foto pelo endereço: a rota só devolve a de quem pede.
+    # O /perfil/foto é a de quem pede; a de outra pessoa (o responsável no quadro) vai pelo
+    # public_id, que o papel Cliente não abre.
     criar_usuario(db, "bia@exemplo.com", nome="Bia")
     bia = outra_sessao(client)
     entrar(bia, "bia@exemplo.com")
     assert bia.get(f"{URL}/foto").status_code == 404
+    r = bia.get(f"{URL}/foto/{user.public_id}?v={user.avatar_hash}")
+    assert r.status_code == 200 and r.content == user.avatar
+    criar_usuario(db, "cli@exemplo.com", "client", nome="Cli")
+    cli = outra_sessao(client)
+    entrar(cli, "cli@exemplo.com")
+    assert cli.get(f"{URL}/foto/{user.public_id}", follow_redirects=False).status_code == 303
 
     r = client.post(f"{URL}/foto/remover", data=_form(client), follow_redirects=False)
     assert r.status_code == 303

@@ -97,9 +97,11 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 </div>
 {%- endmacro %}
 
-{#- A cor vem do `kind`; o texto é o nome do status (renomeável pelo admin), docs/10 §10.5. -#}
+{#- A cor vem do `kind`; o texto é o nome do status (renomeável pelo admin), docs/10 §10.5. A
+    mesma cor marca a coluna do status no quadro (board/index.html). -#}
+{%- set STATUS_COLORS = {"open": "blue", "waiting": "violet", "approval": "teal", "delivered": "teal", "closed": "green", "canceled": "red"} %}
 {% macro status_badge(kind, label) -%}
-{{ badge(label, {"open": "blue", "waiting": "violet", "approval": "teal", "delivered": "teal", "closed": "green", "canceled": "red"}[kind]) }}
+{{ badge(label, STATUS_COLORS[kind]) }}
 {%- endmacro %}
 
 {#- Menu lateral: os itens aparecem conforme a permissão (só esconde; a rota é que decide). O papel
@@ -170,10 +172,10 @@ inline-flex items-center justify-center gap-2 rounded-md font-medium transition-
 {#- Menu do usuário: nome, idioma e sair. in_menu: no pé do menu lateral (a partir de 768 px), com o
     nome e o e-mail ao lado da foto e as opções abrindo para cima; recolhido, só a foto. -#}
 {#- Foto da pessoa (Meu perfil) ou, sem ela, a inicial do nome num círculo. Decorativa: o nome
-    está sempre ao lado. -#}
+    está sempre ao lado. A de outra pessoa vem pelo public_id. -#}
 {% macro avatar(user, size="size-8") -%}
 {%- if user.avatar_hash -%}
-<img src="/perfil/foto?v={{ user.avatar_hash }}" alt="" class="{{ size }} shrink-0 rounded-full object-cover">
+<img src="/perfil/foto{{ '' if user.id == page.auth.user.id else '/' ~ user.public_id }}?v={{ user.avatar_hash }}" alt="" loading="lazy" class="{{ size }} shrink-0 rounded-full object-cover">
 {%- else -%}
 <span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-primary-subtle font-semibold text-primary" aria-hidden="true">{{ user.display_name[:1] }}</span>
 {%- endif -%}

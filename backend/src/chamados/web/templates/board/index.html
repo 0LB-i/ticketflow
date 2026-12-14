@@ -1,7 +1,7 @@
 {#- Kanban: uma coluna por status; arrastar o cartão para outra coluna muda o status
     (static/js/quadro.js). -#}
 {% extends "app.html" %}
-{% from "_ui.html" import field, select_field with context %}
+{% from "_ui.html" import avatar, badge, field, select_field, STATUS_COLORS with context %}
 {% from "_icons.html" import icon %}
 
 {% block title %}{{ t("quadro.titulo") }}{% endblock %}
@@ -36,18 +36,19 @@
 
   {#- Cada coluna vai, no mínimo, até o pé da tela (o que sobra depois do cabeçalho e do título):
       dá para soltar o cartão em qualquer altura. Na largura, as colunas dividem o espaço (de 18
-      a 28 rem); se não cabem, o quadro rola para o lado. Os cancelados num fundo vermelho (no
-      escuro, um vermelho mais suave, da claridade das outras colunas). Ao arrastar, a coluna que
-      aceita o cartão ganha o contorno (por dentro: o de fora o overflow do quadro corta no topo e
-      na esquerda) e um véu da marca por cima do fundo (o degradê é uma imagem, que não apaga a cor
-      dela). #}
+      a 28 rem); se não cabem, o quadro rola para o lado. A faixa no topo e o contador vêm na cor
+      do status, a mesma da etiqueta (status_badge). Ao arrastar, a coluna que aceita o cartão
+      ganha o contorno (por dentro: o de fora o overflow do quadro corta no topo e na esquerda) e
+      um véu da marca por cima do fundo. #}
+  {%- set BAND = {"blue": "border-t-blue-fg", "violet": "border-t-violet-fg", "teal": "border-t-teal-fg", "green": "border-t-green-fg", "red": "border-t-red-fg"} %}
   <div class="flex items-start gap-4 overflow-x-auto pb-2">
     {%- for status, cards in columns %}
+    {%- set color = STATUS_COLORS[status.kind] %}
     <section aria-labelledby="coluna-{{ status.id }}" data-coluna="{{ status.id }}"
-      {%- if filters.mes and status.kind in ("closed", "canceled") %} data-data-de="{{ 'concluir_em' if status.kind == 'closed' else 'cancelar_em' }}"{% endif %} class="flex min-h-[calc(100dvh-13rem)] max-w-md min-w-72 flex-1 flex-col gap-2 rounded-lg {{ 'bg-danger/20 dark:bg-[oklch(28%_0.07_20)]' if status.kind == 'canceled' else 'bg-surface-raised' }} p-2 data-alvo:bg-linear-to-b data-alvo:from-primary/15 data-alvo:to-primary/5 data-alvo:ring-2 data-alvo:ring-primary data-alvo:ring-inset">
-      <h2 id="coluna-{{ status.id }}" class="flex items-center justify-between px-1 font-semibold">
+      {%- if filters.mes and status.kind in ("closed", "canceled") %} data-data-de="{{ 'concluir_em' if status.kind == 'closed' else 'cancelar_em' }}"{% endif %} class="flex min-h-[calc(100dvh-13rem)] max-w-md min-w-72 flex-1 flex-col gap-2 rounded-lg border-t-3 {{ BAND[color] }} bg-surface-raised p-2 data-alvo:bg-linear-to-b data-alvo:from-primary/15 data-alvo:to-primary/5 data-alvo:ring-2 data-alvo:ring-primary data-alvo:ring-inset">
+      <h2 id="coluna-{{ status.id }}" class="flex items-center justify-between px-1 pt-1 font-semibold">
         {{ status.name }}
-        <span class="rounded-full bg-surface px-2 text-sm font-normal tabular-nums text-muted">{{ cards | length }}</span>
+        {{ badge(cards | length, color) }}
       </h2>
       {#- Concluídos e cancelados um pouco apagados, para o olho ir primeiro ao que está em
           andamento; voltam ao normal sob o mouse e no foco. #}
@@ -64,10 +65,15 @@
             <span role="img" aria-label="{{ t('chamados.novidade') }}" title="{{ t('chamados.novidade') }}">{{ icon("message-circle", "size-4 shrink-0 text-primary") }}</span>
             {%- endif %}
           </div>
-          {#- O principal e "+N" para os outros responsáveis; todos os nomes ao passar o mouse. #}
+          <p class="mt-1 text-sm text-muted"><span class="tabular-nums">#{{ ticket.number }}</span> · {{ card.client }}</p>
+          {#- A foto (ou a inicial) e o nome do principal, com "+N" para os outros responsáveis
+              (todos os nomes ao passar o mouse); à direita, o tempo gasto nas tarefas. #}
           {%- set others = ticket.co_assignees | map(attribute="user.display_name") | list %}
-          <p class="mt-1 text-sm text-muted">{{ card.client }} · <span class="text-blue-fg"{% if others %} title="{{ ([ticket.assignee.display_name] + others) | join(', ') }}"{% endif %}>{{ ticket.assignee.display_name }}{% if others %} +{{ others | length }}{% endif %}</span></p>
-          <p class="mt-1 flex justify-between gap-2 text-xs text-muted"><span title="{{ datetime(ticket.updated_at) }}">{{ t("quadro.alterado", data=ago(ticket.updated_at)) }}</span> <span class="text-primary tabular-nums">{{ duration(card.minutes) }}</span></p>
+          <div class="mt-2 flex items-center justify-between gap-2 text-sm">
+            <span class="flex min-w-0 items-center gap-1.5">{{ avatar(ticket.assignee, "size-5 text-xs") }}<span class="truncate"{% if others %} title="{{ ([ticket.assignee.display_name] + others) | join(', ') }}"{% endif %}>{{ ticket.assignee.display_name }}{% if others %} +{{ others | length }}{% endif %}</span></span>
+            <span class="flex shrink-0 items-center gap-1 text-xs text-primary">{{ icon("clock", "size-3.5") }}<span class="tabular-nums">{{ duration(card.minutes) }}</span></span>
+          </div>
+          <p class="mt-1 text-xs text-muted"><span title="{{ datetime(ticket.updated_at) }}">{{ t("quadro.alterado", data=ago(ticket.updated_at)) }}</span></p>
           {%- if card.targets %}
           {#- Soltar o cartão numa coluna de `data-destinos` envia o status dela (quadro.js). #}
           <form method="post" action="/chamados/{{ ticket.number }}/status" data-destinos="{{ card.targets | map(attribute='id') | join(' ') }}" hidden>

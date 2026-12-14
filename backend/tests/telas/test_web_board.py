@@ -76,19 +76,20 @@ def test_cada_um_ve_os_seus_e_o_supervisor_os_do_grupo(
         "Cancelado": [],
     }
     # Mais de um responsável: o principal e "+1", com todos ao passar o mouse.
-    assert '<span class="text-blue-fg" title="Bia, Ana">Bia +1</span>' in r.text
+    assert '<span class="truncate" title="Bia, Ana">Bia +1</span>' in r.text
     assert 'name="responsavel"' not in r.text  # sem o filtro: só vê o próprio quadro
     # Sem o Concluído: só o supervisor conclui.
     assert list(_destinos(r.text, meu)) == ["Aguardando cliente", "Entregue", "Cancelado"]
     assert 'name="volta" value="/quadro"' in _cartao(r.text, meu)
-    # A coluna do cancelado tem o fundo avermelhado.
+    # A faixa no topo da coluna na cor do status (a da etiqueta).
     cancelado = _destinos(r.text, meu)["Cancelado"]
-    assert re.search(rf'data-coluna="{cancelado}" class="[^"]*bg-danger/20 dark:bg-', r.text)
+    assert re.search(rf'data-coluna="{cancelado}" class="[^"]*border-t-red-fg ', r.text)
     assert "opacity-70" not in r.text  # nada concluído nem cancelado: nenhum cartão apagado
     assert "Mover para" not in r.text
-    assert (
-        'Cliente Padrão · <span class="text-blue-fg">Ana</span>' in r.text
-    )  # empresa sem nome fantasia: a razão social
+    # O número e o cliente (empresa sem nome fantasia: a razão social); o responsável com a
+    # inicial (sem foto).
+    assert f"#{meu}</span> · Cliente Padrão</p>" in r.text
+    assert 'aria-hidden="true">A</span><span class="truncate">Ana</span>' in r.text
     # Há quanto tempo mudou; a data completa ao passar o mouse.
     assert re.search(r'<span title="\d\d/\d\d/\d{4}, \d\d:\d\d">Alterado agora</span>', r.text)
 
@@ -305,12 +306,12 @@ def test_empresa_aparece_pelo_nome_fantasia(
     )
     db.commit()
     html = client.get("/quadro").text
-    assert 'Papelaria Central · <span class="text-blue-fg">Ana</span>' in html
+    assert "</span> · Papelaria Central</p>" in html
     assert "Comércio de Papéis" not in html
     # Pessoa física: o nome completo, mesmo com um nome fantasia gravado.
     db.execute(text("UPDATE clients SET kind = 'person', name = 'João da Silva'"))
     db.commit()
-    assert 'João da Silva · <span class="text-blue-fg">Ana</span>' in client.get("/quadro").text
+    assert "</span> · João da Silva</p>" in client.get("/quadro").text
 
 
 def test_o_cartao_mostra_o_tempo_gasto(client: TestClient, cenario: dict[str, Any]) -> None:
@@ -319,3 +320,14 @@ def test_o_cartao_mostra_o_tempo_gasto(client: TestClient, cenario: dict[str, An
     cartao = re.search(rf'data-abre="/chamados/{numero}".*?</li>', client.get("/quadro").text, re.S)
     assert cartao
     assert 'tabular-nums">1h30</span>' in cartao.group(0)
+
+
+def test_o_cartao_mostra_a_foto_do_responsavel(
+    client: TestClient, db: Session, cenario: dict[str, Any]
+) -> None:
+    """A foto de outra pessoa vem pelo public_id dela (a do /perfil/foto é a de quem pede)."""
+    registrar(client, cenario)  # da Ana, que a Bia supervisiona
+    db.execute(text("UPDATE users SET avatar_hash = 'abc123' WHERE email = 'ana@x.com'"))
+    db.commit()
+    entrar(client, "bia@x.com")
+    assert f'src="/perfil/foto/{cenario["ana"]}?v=abc123"' in client.get("/quadro").text

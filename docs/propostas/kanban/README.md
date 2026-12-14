@@ -1,6 +1,6 @@
 # Propostas de repaginação do Kanban (2026-12-10)
 
-Desenhos para escolher o novo visual da tela `/quadro`, ainda não implementados. Cada imagem mostra o
+Desenhos para escolher o novo visual da tela `/quadro`. **A escolhida foi a D1** (implementada em 2026-12-14). Cada imagem mostra o
 modo claro à esquerda e o escuro à direita, já com o menu lateral novo (na cor da marca). Os dados
 são de exemplo.
 

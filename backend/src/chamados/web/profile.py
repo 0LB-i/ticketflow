@@ -4,12 +4,14 @@ a senha passam pelas rotas da API (`PATCH /me`, `POST /me/password`); a foto, as
 aparência do chat, por `identity/profile.py`; a verificação em duas etapas, por `identity/mfa.py`.
 """
 
+import uuid
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
+from sqlalchemy import select
 
 from chamados.db.session import DB
 from chamados.modules.clients import documents as doc
@@ -174,7 +176,16 @@ async def save_profile(
 @router.get("/perfil/foto")
 async def avatar(page: LoggedPageDep, db: DB) -> Response:
     """A foto da própria pessoa. O endereço leva o hash (`?v=`), então fica no cache."""
-    data = await profile.avatar(db, page.auth.user)
+    return _photo(await profile.avatar(db, page.auth.user))
+
+
+@router.get("/perfil/foto/{public_id}")
+async def person_avatar(public_id: uuid.UUID, page: LoggedPageDep, db: DB) -> Response:
+    """A foto de outra pessoa (o responsável no cartão do quadro). O papel Cliente não abre."""
+    return _photo(await db.scalar(select(User.avatar).where(User.public_id == public_id)))
+
+
+def _photo(data: bytes | None) -> Response:
     if data is None:
         raise HTTPException(404, "Nenhuma foto cadastrada.")
     return Response(
