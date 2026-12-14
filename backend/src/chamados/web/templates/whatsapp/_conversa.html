@@ -130,7 +130,7 @@
     </div>
     </div>
 
-    <form id="escrever" method="post" action="/whatsapp/conversa/{{ chat.public_id }}/enviar" enctype="multipart/form-data" hx-post="/whatsapp/conversa/{{ chat.public_id }}/enviar" hx-encoding="multipart/form-data" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="mx-4 mb-4 flex shrink-0 flex-col gap-2 rounded-3xl bg-surface p-2 shadow-lg ring-1 ring-border-input has-[#texto:focus-visible]:ring-2 has-[#texto:focus-visible]:ring-focus">
+    <form id="escrever" method="post" action="/whatsapp/conversa/{{ chat.public_id }}/enviar" enctype="multipart/form-data" hx-post="/whatsapp/conversa/{{ chat.public_id }}/enviar" hx-encoding="multipart/form-data" hx-select="#mensagens" hx-target="#mensagens" hx-swap="outerHTML" class="flex shrink-0 flex-col gap-2 border-t border-border bg-surface p-3">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="filtro" value="{{ filtro }}">
       <input type="hidden" name="ordem" value="{{ ordem }}">
@@ -139,12 +139,12 @@
       {#- Editando: a mensagem escolhida no menu; o texto dela vai para o campo e o envio edita
           (o X ou o Esc desistem e limpam o campo, static/js/whatsapp.js). #}
       <input type="hidden" name="edita" value="" data-edita>
-      <div id="editando" class="flex items-center gap-2 rounded-2xl border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
+      <div id="editando" class="flex items-center gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
         {{ icon("pencil", "size-4 shrink-0 text-primary") }}
         <span class="flex-1 font-semibold text-primary">{{ t("whatsapp.editando") }}</span>
         <button type="button" data-cancela-edicao-msg class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg" aria-label="{{ t('whatsapp.cancelarEdicao') }}" title="{{ t('whatsapp.cancelarEdicao') }}">{{ icon("x", "size-4") }}</button>
       </div>
-      <div id="respondendo" class="flex items-start gap-2 rounded-2xl border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
+      <div id="respondendo" class="flex items-start gap-2 rounded-md border-l-4 border-primary bg-surface-raised px-3 py-2 text-sm" hidden>
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="font-semibold text-primary" data-responde-nome></span>
           <span class="line-clamp-2 text-muted" data-responde-texto></span>
@@ -156,8 +156,8 @@
           do envio. #}
       <template id="icone-arquivo">{{ icon("file-text", "size-8") }}</template>
       {{ sending_bubble() }}
-      <ul id="anexos" class="flex flex-wrap gap-3 px-2 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
-      <p id="progresso" class="px-2 text-sm text-muted" role="status" hidden></p>
+      <ul id="anexos" class="flex flex-wrap gap-3 pt-2" aria-label="{{ t('whatsapp.arquivosEscolhidos') }}" hidden></ul>
+      <p id="progresso" class="text-sm text-muted" role="status" hidden></p>
       <div class="relative flex items-end gap-2" data-linha-escrever>
         {{ quick_reply_suggestions() }}
         {{ attach_menu() }}
@@ -165,7 +165,7 @@
         {{ emoji_picker() }}
         {{ gif_picker("/whatsapp/conversa/" ~ chat.public_id ~ "/gifs") }}
         <label for="texto" class="sr-only">{{ t("whatsapp.mensagem") }}</label>
-        <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter aria-controls="sugestoes-rapidas" class="max-h-40 min-h-10 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-fg placeholder:text-muted focus-visible:outline-none">{{ draft }}</textarea>
+        <textarea id="texto" name="texto" rows="1" maxlength="4096" placeholder="{{ t('whatsapp.digite') }}" data-envia-com-enter aria-controls="sugestoes-rapidas" class="max-h-40 min-h-10 flex-1 resize-none rounded-md border border-border-input bg-surface px-3 py-2 text-fg placeholder:text-muted">{{ draft }}</textarea>
         {{ send_buttons() }}
       </div>
       {{ recording_bar() }}

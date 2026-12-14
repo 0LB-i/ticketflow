@@ -57,7 +57,7 @@
       {%- set current = person and person.id == item.id %}
       <li class="group relative"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
         <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="mx-2 my-0.5 flex items-center gap-3 rounded-2xl py-2.5 pr-11 pl-2.5 {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }} aria-[current=page]:ring-1 aria-[current=page]:ring-primary/25"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
-          {{ person_avatar(item, "size-12" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
+          {{ person_avatar(item, "size-10" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-baseline gap-2">
               <span class="truncate {{ 'font-semibold' if row.unread else 'font-medium' }}">{{ item.display_name }}</span>

@@ -34,7 +34,7 @@
   {#- Com o menu aberto, o item sobe acima dos de baixo: senão o seguinte cobre o menu e o clique abre a outra conversa. #}
   <li data-v="{{ keys[item.id] }}" class="group relative has-open:z-30"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
     <a href="/whatsapp/conversa/{{ item.public_id }}{{ suffix }}" class="mx-2 my-0.5 flex items-center gap-3 rounded-2xl py-2.5 pl-2.5 {{ 'pr-20' if manager else 'pr-11' }} {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }} aria-[current=page]:ring-1 aria-[current=page]:ring-primary/25"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
-      {{ chat_avatar(item, "size-12" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
+      {{ chat_avatar(item, "size-10" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="flex items-baseline gap-2">
           <span class="truncate {{ 'font-semibold' if row.unread else 'font-medium' }}">{{ chat_label(item) }}</span>
@@ -374,7 +374,7 @@
 } %}
 {% macro emoji_picker() -%}
 <details data-menu class="relative shrink-0">
-  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.emojis.abrir') }}" aria-label="{{ t('whatsapp.emojis.abrir') }}">
+  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.emojis.abrir') }}" aria-label="{{ t('whatsapp.emojis.abrir') }}">
     {{- icon("smile", "size-5") -}}
   </summary>
   <div data-emojis class="absolute bottom-full left-0 z-20 mb-4 max-h-80 w-80 overflow-y-auto rounded-md border border-border bg-surface p-2 shadow-lg"></div>
@@ -388,7 +388,7 @@
     e a resposta trocaria o #mensagens. #}
 {% macro gif_picker(carregar) -%}
 <details data-menu data-gifs class="relative shrink-0">
-  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.gifs.abrir') }}" aria-label="{{ t('whatsapp.gifs.abrir') }}">
+  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.gifs.abrir') }}" aria-label="{{ t('whatsapp.gifs.abrir') }}">
     <span class="rounded border-2 border-current px-0.5 text-[0.625rem] leading-tight font-bold" aria-hidden="true">GIF</span>
   </summary>
   <div class="absolute bottom-full left-0 z-20 mb-4 w-96 rounded-md border border-border bg-surface p-2 shadow-lg">
@@ -430,8 +430,8 @@
     `gravacao`, escondido (static/js/whatsapp.js). Vale para o WhatsApp e para o chat interno. #}
 {% macro send_buttons() -%}
 <input type="file" name="gravacao" data-gravacao hidden>
-<button type="submit" data-enviar class="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
-<button type="button" data-gravar data-erro="{{ t('whatsapp.gravacao.erro') }}" class="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.gravar') }}" title="{{ t('whatsapp.gravacao.gravar') }}">{{ icon("mic", "size-5") }}</button>
+<button type="submit" data-enviar class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.enviar') }}">{{ icon("send", "size-5") }}</button>
+<button type="button" data-gravar data-erro="{{ t('whatsapp.gravacao.erro') }}" class="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.gravar') }}" title="{{ t('whatsapp.gravacao.gravar') }}">{{ icon("mic", "size-5") }}</button>
 {%- endmacro %}
 
 {#- O áudio que continua tocando depois de sair da conversa dele, no canto de baixo da lista (fora
@@ -453,11 +453,11 @@
 {#- Gravando: no lugar da linha do campo de escrever, a lixeira (desiste), o tempo e o enviar. #}
 {% macro recording_bar() -%}
 <div id="gravando" class="flex items-center justify-end gap-3" hidden>
-  <button type="button" data-grava-cancela class="inline-flex size-10 items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.gravacao.cancelar') }}" title="{{ t('whatsapp.gravacao.cancelar') }}">{{ icon("trash", "size-5") }}</button>
+  <button type="button" data-grava-cancela class="inline-flex size-10 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.gravacao.cancelar') }}" title="{{ t('whatsapp.gravacao.cancelar') }}">{{ icon("trash", "size-5") }}</button>
   <span class="size-2.5 animate-pulse rounded-full bg-danger" aria-hidden="true"></span>
   <span class="sr-only">{{ t("whatsapp.gravacao.gravando") }}</span>
   <span data-grava-tempo class="min-w-10 text-sm tabular-nums text-muted">0:00</span>
-  <button type="button" data-grava-envia class="inline-flex size-10 items-center justify-center rounded-full bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.enviar') }}" title="{{ t('whatsapp.gravacao.enviar') }}">{{ icon("send", "size-5") }}</button>
+  <button type="button" data-grava-envia class="inline-flex size-10 items-center justify-center rounded-md bg-primary text-on-primary hover:bg-primary-hover" aria-label="{{ t('whatsapp.gravacao.enviar') }}" title="{{ t('whatsapp.gravacao.enviar') }}">{{ icon("send", "size-5") }}</button>
 </div>
 {%- endmacro %}
 
@@ -467,7 +467,7 @@
     Vale para o WhatsApp e para o chat interno. #}
 {% macro attach_menu() -%}
 <details data-menu class="relative shrink-0">
-  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.anexar') }}" aria-label="{{ t('whatsapp.anexar') }}">
+  <summary class="inline-flex size-10 cursor-pointer list-none items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg [&::-webkit-details-marker]:hidden" title="{{ t('whatsapp.anexar') }}" aria-label="{{ t('whatsapp.anexar') }}">
     {{- icon("paperclip", "size-5") -}}
   </summary>
   <div role="menu" class="absolute bottom-full left-0 z-20 mb-4 flex min-w-52 flex-col rounded-md border border-border bg-surface p-1 shadow-lg">

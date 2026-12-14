@@ -35,8 +35,9 @@ exemplo.
 
 **A escolhida foi a C10** (implementada em 2026-12-14): as abas WhatsApp / Interno num seletor, as
 linhas da lista arredondadas com o anel da não lida na foto, os balões arredondados sem a pontinha
-(os seguidos encaixados), o dia numa pílula e o campo de escrever num cartão sobre o fundo da
-conversa. Continuam o fundo e a cor do balão de Meu perfil, e o cinza da instalação (o tom de pedra
+(os seguidos encaixados) e o dia numa pílula. O campo de escrever continua o de antes (a barra
+inteira no rodapé; o cartão flutuante foi testado e desfeito), e as fotos da lista, do tamanho de
+antes. Continuam o fundo e a cor do balão de Meu perfil, e o cinza da instalação (o tom de pedra
 dos desenhos dependeria da cor neutra das Configurações). Ficaram de fora, por serem recursos e não
 visual: o "digitando…" e o ponto de online (não existem hoje), a linha "1 mensagem nova", a barra de
 ações ao lado do balão (hoje é a seta do menu) e os títulos Fixadas / Recentes na lista.
