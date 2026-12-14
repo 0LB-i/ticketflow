@@ -657,13 +657,16 @@
   --tf-focus: var(--tf-on-primary);
 }
 /* Os avisos (agenda, WhatsApp e auditoria) seriam da cor do fundo: no claro, brancos com o número
-   na cor do aviso; no item marcado (a pílula branca), os de sempre. O anel os separa do ícone no
-   menu recolhido. */
-:root:not(.dark) .menu-marca a:not([aria-current]) [data-avisos] > span {
+   na cor do aviso; no item marcado (a pílula branca), os de sempre. No menu recolhido, brancos
+   também no item marcado: o aviso sai da pílula para o fundo do menu, e o da cor da marca sumia
+   nele. O anel os separa do ícone e da pílula. */
+:root:not(.dark) .menu-marca a:not([aria-current]) [data-avisos] > span,
+:root:not(.dark)[data-menu='recolhido'] #menu-lateral [data-avisos] > span {
   background-color: var(--tf-surface);
   color: var(--tf-primary);
 }
-:root:not(.dark) .menu-marca a:not([aria-current]) :is(#aviso-agenda, #aviso-auditoria) > span {
+:root:not(.dark) .menu-marca a:not([aria-current]) :is(#aviso-agenda, #aviso-auditoria) > span,
+:root:not(.dark)[data-menu='recolhido'] #menu-lateral :is(#aviso-agenda, #aviso-auditoria) > span {
   color: var(--tf-danger);
 }
 .menu-marca [data-avisos] > span {
