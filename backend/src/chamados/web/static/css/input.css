@@ -541,16 +541,17 @@
     }
   }
 
-  /* Os títulos Fixadas e Recentes da lista do chat (whatsapp/index.html e interno.html, só com
-     fixadas e fora da busca): no CSS, sem <li> a mais, porque a atualização da lista (aplicarLinhas)
-     e o arrastar das fixadas contam as linhas. Os textos vêm traduzidos do <ul> (--secao-*); o
-     título fica na margem de cima da linha, para o centro dela (os botões) não mudar. */
-  #lista-conversas[data-secoes] > li[data-fixada]:first-child,
-  #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada]) {
+  /* O título Fixadas e a linha que separa as fixadas das outras conversas, na lista do chat
+     (whatsapp/index.html e interno.html, só com fixadas e fora da busca; a linha, e não um título,
+     porque a ordem das outras se inverte). No CSS, sem <li> a mais, porque a atualização da lista
+     (aplicarLinhas) e o arrastar das fixadas contam as linhas. O texto vem traduzido do <ul>
+     (--secao-fixadas); o título e a linha ficam na margem de cima da linha da lista, para o centro
+     dela (os botões) não mudar. */
+  #lista-conversas[data-secoes] > li[data-fixada]:first-child {
     margin-top: 1.75rem;
   }
-  #lista-conversas[data-secoes] > li[data-fixada]:first-child::before,
-  #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada])::before {
+  #lista-conversas[data-secoes] > li[data-fixada]:first-child::before {
+    content: var(--secao-fixadas);
     position: absolute;
     bottom: 100%;
     left: 1.125rem;
@@ -561,11 +562,15 @@
     text-transform: uppercase;
     color: var(--color-muted);
   }
-  #lista-conversas[data-secoes] > li[data-fixada]:first-child::before {
-    content: var(--secao-fixadas);
+  #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada]) {
+    margin-top: 0.75rem;
   }
   #lista-conversas[data-secoes] > li[data-fixada] + li:not([data-fixada])::before {
-    content: var(--secao-recentes);
+    content: "";
+    position: absolute;
+    bottom: calc(100% + 0.375rem);
+    inset-inline: 1rem;
+    border-top: 1px solid var(--color-border);
   }
 }
 

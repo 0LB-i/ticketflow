@@ -51,7 +51,7 @@
     <h2 class="px-4 pt-3 pb-1 text-sm font-semibold text-primary">{{ t("interno.resultadoPessoas") }}</h2>
     {%- endif %}
     {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
-    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/interno/fixadas/ordem" data-csrf="{{ csrf_token }}" data-rascunho="{{ t('whatsapp.rascunho') }}"{% if not q %} data-secoes style='--secao-fixadas: "{{ t("whatsapp.secaoFixadas") }}"; --secao-recentes: "{{ t("whatsapp.secaoRecentes") }}"'{% endif %}>
+    <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/interno/fixadas/ordem" data-csrf="{{ csrf_token }}" data-rascunho="{{ t('whatsapp.rascunho') }}"{% if not q %} data-secoes style='--secao-fixadas: "{{ t("whatsapp.secaoFixadas") }}"'{% endif %}>
       {%- for row in rows %}
       {%- set item = row.person %}
       {%- set current = person and person.id == item.id %}
