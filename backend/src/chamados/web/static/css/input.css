@@ -686,3 +686,25 @@
     --tf-focus: inherit;
   }
 }
+
+/* Agenda: o compromisso na cor da origem (tinta-meu, a da marca, nos que a pessoa criou;
+   tinta-convite, o roxo, nos convites), num tom opaco misturado ao fundo, para as linhas da grade
+   não aparecerem por baixo. bg-tinta é o normal e bg-tinta-forte, o do mouse e o do dia inteiro. */
+@utility tinta-meu {
+  --tf-tinta: var(--tf-primary);
+}
+@utility tinta-convite {
+  --tf-tinta: var(--tf-violet-fg);
+}
+@utility bg-tinta {
+  background-color: color-mix(in oklab, var(--tf-tinta) 14%, var(--tf-surface));
+}
+@utility bg-tinta-forte {
+  background-color: color-mix(in oklab, var(--tf-tinta) 26%, var(--tf-surface));
+}
+@utility border-tinta {
+  border-color: var(--tf-tinta);
+}
+@utility text-tinta {
+  color: var(--tf-tinta);
+}

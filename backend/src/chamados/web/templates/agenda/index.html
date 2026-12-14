@@ -1,4 +1,5 @@
-{#- Agenda: mês, semana ou dia; novo e editar numa janela no meio da tela (web/agenda.py). -#}
+{#- Agenda: mês, semana ou dia, com o painel à esquerda (o mini calendário, os de hoje e o filtro
+    das origens); novo e editar numa janela no meio da tela (web/agenda.py). -#}
 {% extends "app.html" %}
 {% from "_ui.html" import alert, button_class, center_panel, checkbox, field with context %}
 {% from "_fields.html" import chips with context %}
@@ -24,166 +25,261 @@
 {%- if a.ends_at <= now %} opacity-60 transition-opacity hover:opacity-100{% endif -%}
 {%- endmacro %}
 
+{#- A cor da origem: a da marca nos que a pessoa criou, o roxo nos convites (input.css). -#}
+{% macro tint(a) -%}
+{{ "tinta-meu" if a.owner_id == me_id else "tinta-convite" }}
+{%- endmacro %}
+
 {% macro ticket_text(ticket) -%}
 #{{ ticket.number }}{% if ticket.title %} · {{ ticket.title }}{% endif %}
 {%- endmacro %}
 
+{#- O chamado ligado, numa etiqueta azul. -#}
+{% macro ticket_chip(ticket) -%}
+<span class="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full bg-blue-bg px-1.5 text-[0.7rem] font-semibold text-blue-fg">{{ icon("ticket", "size-3 shrink-0") }}<span class="truncate">{{ ticket_text(ticket) }}</span></span>
+{%- endmacro %}
+
 {% block content %}
-<div class="mx-auto flex max-w-pagina flex-col gap-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2">
-      <a href="{{ url(view, today) }}" class="{{ button_class('secondary', 'sm') }}">{{ t("agenda.hoje") }}</a>
-      <a href="{{ url(view, prev_day) }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('agenda.anterior') }}">{{ icon("chevron-left", "size-4") }}</a>
-      <a href="{{ url(view, next_day) }}" class="{{ button_class('ghost', 'sm') }}" aria-label="{{ t('agenda.proximo') }}">{{ icon("chevron-right", "size-4") }}</a>
-      <h1 class="text-xl font-semibold first-letter:uppercase">{{ title }}</h1>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <nav aria-label="{{ t('agenda.visao') }}" class="inline-flex rounded-md border border-border-input bg-surface p-0.5">
+<div class="mx-auto flex max-w-pagina gap-6">
+  {#- O painel: some na tela estreita (o Novo vai para o topo). #}
+  <aside aria-label="{{ t('agenda.painel') }}" class="hidden w-64 shrink-0 flex-col gap-5 lg:flex">
+    {% call open_panel(url(view, day, novo="1"), button_class("primary") ~ " w-full") %}{{ icon("plus", "size-4") }} {{ t("agenda.novo") }}{% endcall %}
+
+    {#- Mini calendário: as setas trocam só ele (?mes=); o dia leva a grade até ele, na mesma
+        visão. A faixa marca o período da grade; o ponto, os dias com compromisso. #}
+    <section id="mini-calendario" aria-labelledby="mini-calendario-titulo">
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <h2 id="mini-calendario-titulo" class="font-semibold first-letter:uppercase">{{ mini_title }}</h2>
+        <div class="flex">
+          {%- for month, label, name in ((mini_prev, "agenda.mesAnterior", "chevron-left"), (mini_next, "agenda.mesSeguinte", "chevron-right")) %}
+          {%- set href = url(view, day, mes=month) %}
+          <a href="{{ href }}" hx-get="{{ href }}" hx-select="#mini-calendario" hx-target="#mini-calendario" hx-swap="outerHTML" class="rounded p-1 text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t(label) }}">{{ icon(name, "size-4") }}</a>
+          {%- endfor %}
+        </div>
+      </div>
+      <div class="grid grid-cols-7 gap-y-0.5 text-center text-sm">
+        {%- for name in weekdays %}
+        <span class="py-1 text-xs font-semibold text-muted" aria-hidden="true">{{ name[0] | upper }}</span>
+        {%- endfor %}
+        {%- for week in mini_weeks %}
+        {%- for d in week %}
+        {%- set marked = view != "mes" and period[0] <= d <= period[1] %}
+        <div class="flex h-8 items-center justify-center {{ 'bg-primary/10' if marked }} {{ 'rounded-l-full' if marked and (loop.first or d == period[0]) }} {{ 'rounded-r-full' if marked and (loop.last or d == period[1]) }}">
+          <a href="{{ url(view, d) }}" class="relative inline-flex size-7 items-center justify-center rounded-full tabular-nums {{ 'bg-primary font-semibold text-on-primary' if d == today else 'hover:bg-surface-raised' }} {{ 'text-muted' if d.month != mini_month.month and d != today }}"{% if d == today %} aria-current="date"{% endif %}>
+            {{- d.day -}}
+            {%- if d in busy and d != today %}<span class="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-primary" aria-hidden="true"></span>{% endif -%}
+          </a>
+        </div>
+        {%- endfor %}
+        {%- endfor %}
+      </div>
+    </section>
+
+    {#- Os de hoje, com a hora de agora entre os que passaram e os que vêm. #}
+    <section aria-labelledby="hoje-titulo" class="border-t border-border pt-4">
+      <h2 id="hoje-titulo" class="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">{{ t("agenda.hoje") }} · {{ weekdays[(today.weekday() + 1) % 7] }}, {{ today.day }}</h2>
+      {%- if not today_day.items %}
+      <p class="text-sm text-muted">{{ t("agenda.nenhumHoje") }}</p>
+      {%- else %}
+      {%- set agora %}<li class="flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium text-danger tabular-nums"><span class="size-1.5 rounded-full bg-danger" aria-hidden="true"></span>{{ t("agenda.agora", hora=local(now).strftime("%H:%M")) }}</li>{% endset %}
+      {%- set ns = namespace(agora=False) %}
+      <ul class="flex flex-col">
+        {%- for item in today_day.items %}
+        {%- set a = item.appointment %}
+        {%- if not ns.agora and not a.all_day and a.starts_at > now %}{{ agora }}{% set ns.agora = True %}{% endif %}
+        <li>
+          {% call open_panel(url(view, day, editar=a.public_id | string), "flex flex-col gap-0.5 rounded-r-md border-l-[3px] border-tinta py-1 pr-1.5 pl-2.5 hover:bg-surface-raised " ~ tint(a) ~ past(a)) %}
+            <span class="truncate text-sm font-semibold">{{ a.title }}</span>
+            <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted tabular-nums">
+              <span class="shrink-0">{% if a.all_day %}{{ t("agenda.diaInteiro") }}{% else %}{{ item.start.strftime("%H:%M") }} – {{ item.end.strftime("%H:%M") }}{% endif %}</span>
+              {%- if item.ticket %}{{ ticket_chip(item.ticket) }}{% endif %}
+            </span>
+          {%- endcall %}
+        </li>
+        {%- endfor %}
+        {%- if not ns.agora and today_day.timed %}{{ agora }}{% endif %}
+      </ul>
+      {%- endif %}
+    </section>
+
+    {#- O filtro: aplica ao marcar e fica guardado neste navegador (o cookie de /agenda/mostrar). #}
+    <form method="post" action="/agenda/mostrar" data-envia-ao-mudar class="flex flex-col border-t border-border pt-4">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="visao" value="{{ view }}"><input type="hidden" name="data" value="{{ day.isoformat() }}">
+      <h2 class="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">{{ t("agenda.mostrar") }}</h2>
+      {%- for origin, accent in (("meus", "accent-primary"), ("convites", "accent-violet-fg")) %}
+      <label class="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 hover:bg-surface-raised">
+        <input type="checkbox" name="{{ origin }}" value="1" class="size-4 {{ accent }}"{% if origin not in hidden %} checked{% endif %}>
+        <span class="flex-1">{{ t("agenda.origens." ~ origin) }}</span>
+        <span class="text-xs text-muted tabular-nums">{{ counts[origin] }}</span>
+      </label>
+      {%- endfor %}
+    </form>
+  </aside>
+
+  <div class="flex min-w-0 flex-1 flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <h1 class="mr-auto text-2xl font-semibold first-letter:uppercase">{{ title }}</h1>
+      <div class="flex items-center gap-1">
+        <a href="{{ url(view, today) }}" class="{{ button_class('secondary', 'sm') }}">{{ t("agenda.hoje") }}</a>
+        <a href="{{ url(view, prev_day) }}" class="{{ button_class('ghost', 'sm') }} px-2" aria-label="{{ t('agenda.anterior') }}">{{ icon("chevron-left", "size-4") }}</a>
+        <a href="{{ url(view, next_day) }}" class="{{ button_class('ghost', 'sm') }} px-2" aria-label="{{ t('agenda.proximo') }}">{{ icon("chevron-right", "size-4") }}</a>
+      </div>
+      <nav aria-label="{{ t('agenda.visao') }}" class="inline-flex rounded-lg bg-surface-raised p-0.5">
         {%- for value in ("mes", "semana", "dia") %}
-        <a href="{{ url(value, day) }}" class="rounded px-3 py-1 text-sm font-medium {{ 'bg-primary-subtle text-primary' if value == view else 'text-fg hover:bg-surface-raised' }}"{% if value == view %} aria-current="page"{% endif %}>{{ t("agenda.visoes." ~ value) }}</a>
+        <a href="{{ url(value, day) }}" class="rounded-md px-3 py-1 text-sm font-medium {{ 'bg-surface text-fg shadow-sm' if value == view else 'text-muted hover:text-fg' }}"{% if value == view %} aria-current="page"{% endif %}>{{ t("agenda.visoes." ~ value) }}</a>
         {%- endfor %}
       </nav>
-      {% call open_panel(url(view, day, novo="1"), button_class("primary", "sm")) %}{{ icon("plus", "size-4") }} {{ t("agenda.novo") }}{% endcall %}
+      {% call open_panel(url(view, day, novo="1"), button_class("primary", "sm") ~ " lg:hidden") %}{{ icon("plus", "size-4") }} {{ t("agenda.novo") }}{% endcall %}
     </div>
-  </div>
 
-  {#- Os compromissos que acenderam o aviso do menu (apagado ao abrir a agenda). #}
-  {%- if alerts %}
-  <div class="rounded-lg border border-danger bg-surface p-3 shadow-md" role="status">
-    <p class="font-semibold">{{ t("agenda.emBreve") }}</p>
-    <ul class="mt-1 flex flex-col gap-1">
-      {%- for a, ticket in alerts %}
-      <li>
-        <span class="tabular-nums text-muted">{{ local(a.starts_at).strftime("%H:%M") }}</span>
-        {% call open_panel(url(view, day, editar=a.public_id | string), "font-medium text-primary underline") %}{{ a.title }}{% endcall %}
-        {%- if ticket %} · <a href="/chamados/{{ ticket.number }}" class="text-primary underline">{{ ticket_text(ticket) }}</a>{% endif %}
-      </li>
-      {%- endfor %}
-    </ul>
-  </div>
-  {%- endif %}
-
-  {%- if view == "mes" %}
-  {#- As semanas dividem a altura da tela (no monitor grande, sem a metade de baixo vazia); na tela
-      baixa, cada dia fica com a altura mínima e a página rola. #}
-  <div class="flex min-h-[calc(100dvh-10rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-md">
-    <div class="grid grid-cols-7 bg-surface-raised text-sm text-muted">
-      {%- for name in weekdays %}
-      <div class="px-2 py-1.5 font-medium">{{ name }}</div>
-      {%- endfor %}
+    {#- Os compromissos que acenderam o aviso do menu (apagado ao abrir a agenda). #}
+    {%- if alerts %}
+    <div class="rounded-lg border border-danger bg-surface p-3 shadow-md" role="status">
+      <p class="font-semibold">{{ t("agenda.emBreve") }}</p>
+      <ul class="mt-1 flex flex-col gap-1">
+        {%- for a, ticket in alerts %}
+        <li>
+          <span class="tabular-nums text-muted">{{ local(a.starts_at).strftime("%H:%M") }}</span>
+          {% call open_panel(url(view, day, editar=a.public_id | string), "font-medium text-primary underline") %}{{ a.title }}{% endcall %}
+          {%- if ticket %} · <a href="/chamados/{{ ticket.number }}" class="text-primary underline">{{ ticket_text(ticket) }}</a>{% endif %}
+        </li>
+        {%- endfor %}
+      </ul>
     </div>
-    {%- for week in weeks %}
-    <div class="grid flex-1 grid-cols-7 border-t border-border">
-      {%- for d in week %}
-      <div class="group flex min-h-28 min-w-0 flex-col gap-0.5 border-border p-1 not-first:border-l {{ 'bg-surface-raised/50 text-muted' if not d.in_month }}">
-        <div class="flex items-center justify-between">
-          <a href="{{ url('dia', d.day) }}" class="inline-flex size-7 items-center justify-center rounded-full text-sm tabular-nums {{ 'bg-primary font-semibold text-on-primary' if d.today else 'hover:bg-surface-raised' }}">{{ d.day.day }}</a>
-          {% call open_panel(url(view, day, novo="1", inicio=d.day.isoformat() ~ "T09:00"), "rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-surface-raised focus:opacity-100", t("agenda.novo")) %}{{ icon("plus", "size-4") }}{% endcall %}
+    {%- endif %}
+
+    {%- if view == "mes" %}
+    {#- As semanas dividem a altura da tela (no monitor grande, sem a metade de baixo vazia); na tela
+        baixa, cada dia fica com a altura mínima e a página rola. #}
+    <div class="flex min-h-[calc(100dvh-10rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+      <div class="grid grid-cols-7 border-b border-border">
+        {%- for name in weekdays %}
+        <div class="px-2 py-2 text-xs font-semibold tracking-wide text-muted uppercase">{{ name }}</div>
+        {%- endfor %}
+      </div>
+      {%- for week in weeks %}
+      <div class="grid flex-1 grid-cols-7 not-first:border-t border-border">
+        {%- for d in week %}
+        <div class="group flex min-h-28 min-w-0 flex-col gap-0.5 border-border p-1 not-first:border-l {{ 'bg-surface-raised/60 text-muted' if not d.in_month }}">
+          <div class="flex items-center justify-between">
+            <a href="{{ url('dia', d.day) }}" class="inline-flex size-7 items-center justify-center rounded-full text-sm tabular-nums {{ 'bg-primary font-semibold text-on-primary' if d.today else 'hover:bg-surface-raised' }}">{{ d.day.day }}</a>
+            {% call open_panel(url(view, day, novo="1", inicio=d.day.isoformat() ~ "T09:00"), "rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-surface-raised focus:opacity-100", t("agenda.novo")) %}{{ icon("plus", "size-4") }}{% endcall %}
+          </div>
+          {%- for item in d.items[:month_items] %}
+          {%- set a = item.appointment %}
+          {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded px-1.5 py-0.5 text-xs text-fg hover:bg-tinta-forte " ~ tint(a) ~ (" bg-tinta-forte border-l-[3px] border-tinta font-semibold" if a.all_day else " bg-tinta") ~ past(a)) %}
+            {%- if not a.all_day %}<span class="tabular-nums text-muted">{{ item.start.strftime("%H:%M") }}</span> {% endif %}{{ a.title }}
+          {%- endcall %}
+          {%- endfor %}
+          {%- if d.items | length > month_items %}
+          <a href="{{ url('dia', d.day) }}" class="px-1.5 text-xs font-medium text-primary hover:underline">{{ t("agenda.mais", n=d.items | length - month_items) }}</a>
+          {%- endif %}
         </div>
-        {%- for item in d.items[:month_items] %}
-        {%- set a = item.appointment %}
-        {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded px-1.5 py-0.5 text-xs text-fg " ~ ("bg-primary/25 font-medium hover:bg-primary/35" if a.all_day else "bg-primary/15 hover:bg-primary/25") ~ past(a)) %}
-          {%- if not a.all_day %}<span class="tabular-nums text-muted">{{ item.start.strftime("%H:%M") }}</span> {% endif %}{{ a.title }}
-        {%- endcall %}
         {%- endfor %}
-        {%- if d.items | length > month_items %}
-        <a href="{{ url('dia', d.day) }}" class="px-1.5 text-xs font-medium text-primary hover:underline">{{ t("agenda.mais", n=d.items | length - month_items) }}</a>
-        {%- endif %}
       </div>
       {%- endfor %}
     </div>
-    {%- endfor %}
-  </div>
 
-  {%- else %}
-  {#- Semana ou dia: os do dia inteiro numa faixa no topo e os outros na grade de horas, cada
-      um na altura do horário; os que se sobrepõem dividem a largura. #}
-  {%- set cols = "grid-cols-[4rem_repeat(7,minmax(0,1fr))]" if view == "semana" else "grid-cols-[4rem_minmax(0,1fr)]" %}
-  <div class="overflow-hidden rounded-lg border border-border bg-surface shadow-md">
-    <div class="grid {{ cols }} overflow-y-hidden bg-surface-raised text-sm [scrollbar-gutter:stable]">
-      <div></div>
-      {%- for d in days %}
-      <a href="{{ url('dia', d.day) }}" class="flex items-center gap-2 border-l border-border px-2 py-1.5 hover:underline">
-        <span class="text-muted">{{ weekdays[(d.day.weekday() + 1) % 7] }}</span>
-        <span class="inline-flex size-7 items-center justify-center rounded-full tabular-nums {{ 'bg-primary font-semibold text-on-primary' if d.today else 'font-medium' }}">{{ d.day.day }}</span>
-      </a>
-      {%- endfor %}
-    </div>
-    <div class="grid {{ cols }} overflow-y-hidden border-t border-border [scrollbar-gutter:stable]">
-      <div class="px-2 py-1 text-right text-xs text-muted">{{ t("agenda.diaInteiro") }}</div>
-      {%- for d in days %}
-      <div class="flex min-h-8 min-w-0 flex-col gap-0.5 border-l border-border p-0.5">
-        {%- for item in d.all_day %}
-        {%- set a = item.appointment %}
-        {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded bg-primary-subtle px-1.5 py-0.5 text-xs font-medium text-fg" ~ past(a)) %}{{ a.title }}{% endcall %}
+    {%- else %}
+    {#- Semana ou dia: os do dia inteiro numa faixa no topo e os outros na grade de horas, cada
+        um na altura do horário; os que se sobrepõem ficam em cascata. Sábado e domingo, mais
+        escuros. #}
+    {%- set cols = "grid-cols-[4rem_repeat(7,minmax(0,1fr))]" if view == "semana" else "grid-cols-[4rem_minmax(0,1fr)]" %}
+    {%- macro weekend(d) %}{{ ' bg-surface-raised/70' if view == 'semana' and d.day.weekday() >= 5 }}{% endmacro %}
+    <div class="overflow-hidden rounded-lg border border-border bg-surface shadow-sm">
+      <div class="grid {{ cols }} overflow-y-hidden [scrollbar-gutter:stable]">
+        <div></div>
+        {%- for d in days %}
+        <a href="{{ url('dia', d.day) }}" class="flex flex-col items-center gap-0.5 py-2 hover:bg-surface-raised">
+          <span class="text-xs font-semibold tracking-wide uppercase {{ 'text-primary' if d.today else 'text-muted' }}">{{ weekdays[(d.day.weekday() + 1) % 7] }}</span>
+          <span class="inline-flex size-9 items-center justify-center rounded-full text-xl font-semibold tabular-nums {{ 'bg-primary text-on-primary' if d.today }}">{{ d.day.day }}</span>
+        </a>
         {%- endfor %}
       </div>
-      {%- endfor %}
-    </div>
-    {#- A grade rola por dentro (o dia tem as 24 horas) e abre na `scroll_hour` (agenda.js). Ocupa
-        a altura que sobra da tela: as horas têm no mínimo 3rem e se esticam até preenchê-la (no
-        monitor grande, a semana sem o vazio embaixo). Os compromissos ficam no lugar: a posição
-        deles é em % da coluna. #}
-    <div data-grade class="relative h-[calc(100dvh-16rem)] min-h-72 overflow-y-auto border-t border-border [scrollbar-gutter:stable]">
-    <div class="grid min-h-full {{ cols }}">
-      <div class="flex flex-col">
-        {%- for h in hours %}
-        <div class="min-h-12 flex-1 pr-2 text-right text-xs text-muted tabular-nums"{% if h == scroll_hour %} data-rolar-ate{% endif %}>{{ "%02d:00" | format(h) }}</div>
-        {%- endfor %}
-      </div>
-      {%- for d in days %}
-      <div class="relative flex min-w-0 flex-col border-l border-border" data-dia="{{ d.day.isoformat() }}" data-de="{{ hours.start }}" data-ate="{{ hours.stop }}">
-        {%- for h in hours %}
-        {%- set at = d.day.isoformat() ~ "T" ~ "%02d:00" | format(h) %}
-        {% call open_panel(url(view, day, novo="1", inicio=at), "block min-h-12 flex-1 border-border hover:bg-surface-raised" ~ (" border-t" if not loop.first else ""), t("agenda.novoAs", hora="%02d:00" | format(h))) %}{% endcall %}
-        {%- endfor %}
-        {#- A hora atual: uma linha na cor da marca na coluna de hoje, por cima dos compromissos;
-            o agenda.js a move a cada minuto e a esconde fora do trecho da grade. #}
-        {%- if d.today %}
-        <div data-hora-atual aria-hidden="true" class="pointer-events-none absolute inset-x-0 z-20 h-0.5 -translate-y-1/2 bg-primary"{% if now_top is none %} hidden{% else %} style="top: {{ '%.3f' | format(now_top) }}%"{% endif %}>
-          <span class="absolute -top-1 -left-1.5 size-2.5 rounded-full bg-primary"></span>
+      <div class="grid {{ cols }} overflow-y-hidden border-t border-border [scrollbar-gutter:stable]">
+        <div class="px-2 py-1.5 text-right text-xs text-muted">{{ t("agenda.diaInteiro") }}</div>
+        {%- for d in days %}
+        <div class="flex min-h-8 min-w-0 flex-col gap-0.5 border-l border-border p-0.5{{ weekend(d) }}">
+          {%- for item in d.all_day %}
+          {%- set a = item.appointment %}
+          {% call open_panel(url(view, day, editar=a.public_id | string), "block truncate rounded border-l-[3px] border-tinta bg-tinta px-1.5 py-0.5 text-xs font-semibold text-fg hover:bg-tinta-forte " ~ tint(a) ~ past(a)) %}{{ a.title }}{% endcall %}
+          {%- endfor %}
         </div>
-        {%- endif %}
-        {#- Os compromissos usam 85% da largura, cada um com no máximo 16rem (no dia, a coluna é
-            larga): o resto fica livre para clicar e criar outro no mesmo horário. Os que se
-            sobrepõem dividem esses 85%, lado a lado. #}
-        {%- for item in d.timed %}
-        {%- set a = item.appointment %}
-        {#- No dia, quem criou arrasta a borda de cima (início) ou a de baixo (fim): agenda.js. #}
-        {%- set adjustable = view == "dia" and item.whole and a.owner_id == me_id %}
-        {%- set attrs = {"data-compromisso": a.public_id, "data-inicio": item.minutes[0], "data-fim": item.minutes[1], "draggable": "false"} if adjustable else {} %}
-        {% call open_panel(url(view, day, editar=a.public_id | string), "absolute overflow-hidden rounded-md border-l-4 border-primary bg-primary-subtle px-1.5 py-0.5 text-xs text-fg shadow-md hover:z-10" ~ past(a), style="top: %.3f%%; height: %.3f%%; left: calc(min(%.3f%%, 16rem) * %d); width: calc(min(%.3f%%, 16rem) - 2px)" | format(item.top, item.height, 85 / item.lanes, item.lane, 85 / item.lanes), attrs=attrs) %}
-          {%- if adjustable %}
-          <span data-alca="inicio" aria-hidden="true" class="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"></span>
-          {%- endif %}
-          <span class="block truncate font-medium">{{ a.title }}</span>
-          <span data-horario class="block truncate text-muted tabular-nums">{{ local(a.starts_at).strftime("%H:%M") }} – {{ local(a.ends_at).strftime("%H:%M") }}</span>
-          {%- if item.ticket %}<span class="block truncate text-muted">{{ ticket_text(item.ticket) }}</span>{% endif %}
-          {#- No dia, quem participa: quem criou primeiro, depois os outros em ordem alfabética. #}
-          {%- if view == "dia" and a.attendees | length > 1 %}
-          {%- set guests = a.attendees | rejectattr("user_id", "equalto", a.owner_id) | map(attribute="user.display_name") | sort %}
-          <span class="flex items-center gap-1 text-muted">{{ icon("users", "size-3.5 shrink-0") }}<span class="truncate">{{ ([a.owner.display_name] + guests | list) | join(", ") }}</span></span>
-          {%- endif %}
-          {%- if adjustable %}
-          <span data-alca="fim" aria-hidden="true" class="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"></span>
-          {%- endif %}
-        {%- endcall %}
         {%- endfor %}
       </div>
-      {%- endfor %}
+      {#- A grade rola por dentro (o dia tem as 24 horas) e abre na `scroll_hour` (agenda.js). Ocupa
+          a altura que sobra da tela: as horas têm no mínimo 3rem e se esticam até preenchê-la (no
+          monitor grande, a semana sem o vazio embaixo). Os compromissos ficam no lugar: a posição
+          deles é em % da coluna. A hora fica na altura da linha (o pt-2 deixa a primeira à vista). #}
+      <div data-grade class="relative h-[calc(100dvh-16rem)] min-h-72 overflow-y-auto border-t border-border [scrollbar-gutter:stable]">
+      <div class="grid min-h-full {{ cols }} pt-2">
+        <div class="flex flex-col">
+          {%- for h in hours %}
+          <div class="relative min-h-12 flex-1"{% if h == scroll_hour %} data-rolar-ate{% endif %}><span class="absolute -top-2 right-2 text-xs text-muted tabular-nums">{{ "%02d:00" | format(h) }}</span></div>
+          {%- endfor %}
+        </div>
+        {%- for d in days %}
+        <div class="relative flex min-w-0 flex-col border-l border-border{{ weekend(d) }}" data-dia="{{ d.day.isoformat() }}" data-de="{{ hours.start }}" data-ate="{{ hours.stop }}">
+          {%- for h in hours %}
+          {%- set at = d.day.isoformat() ~ "T" ~ "%02d:00" | format(h) %}
+          {% call open_panel(url(view, day, novo="1", inicio=at), "block min-h-12 flex-1 border-t border-border hover:bg-surface-raised", t("agenda.novoAs", hora="%02d:00" | format(h))) %}{% endcall %}
+          {%- endfor %}
+          {#- A hora atual: uma linha vermelha na coluna de hoje, por cima dos compromissos; o
+              agenda.js a move a cada minuto e a esconde fora do trecho da grade. #}
+          {%- if d.today %}
+          <div data-hora-atual aria-hidden="true" class="pointer-events-none absolute inset-x-0 z-20 h-0.5 -translate-y-1/2 bg-danger"{% if now_top is none %} hidden{% else %} style="top: {{ '%.3f' | format(now_top) }}%"{% endif %}>
+            <span class="absolute -top-1 -left-1.5 size-2.5 rounded-full bg-danger"></span>
+          </div>
+          {%- endif %}
+          {#- Os compromissos ocupam a coluna menos 1rem (no dia, a coluna é larga: no máximo
+              20rem), que fica livre para clicar e criar outro no mesmo horário. Os que se
+              sobrepõem ficam em cascata: cada um começa mais à direita, por cima do anterior,
+              com um contorno da cor do fundo. #}
+          {%- for item in d.timed %}
+          {%- set a = item.appointment %}
+          {#- No dia, quem criou arrasta a borda de cima (início) ou a de baixo (fim): agenda.js. #}
+          {%- set adjustable = view == "dia" and item.whole and a.owner_id == me_id %}
+          {%- set attrs = {"data-compromisso": a.public_id, "data-inicio": item.minutes[0], "data-fim": item.minutes[1], "draggable": "false"} if adjustable else {} %}
+          {%- set horario = local(a.starts_at).strftime("%H:%M") ~ " – " ~ local(a.ends_at).strftime("%H:%M") %}
+          {% call open_panel(url(view, day, editar=a.public_id | string), "absolute overflow-hidden rounded-md border-l-4 border-tinta bg-tinta px-1.5 py-0.5 text-xs text-fg shadow-sm hover:z-10 hover:bg-tinta-forte " ~ tint(a) ~ (" ring-2 ring-surface" if item.lane else "") ~ past(a), style="top: %.3f%%; height: %.3f%%; left: calc(min(100%% - 1rem, 20rem) * %.3f); width: calc(min(100%% - 1rem, 20rem) * %.3f - 2px)" | format(item.top, item.height, item.offset, item.width), attrs=attrs) %}
+            {%- if adjustable %}
+            <span data-alca="inicio" aria-hidden="true" class="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize"></span>
+            {%- endif %}
+            {%- if item.short %}
+            {#- Até meia hora: o título e o horário numa linha. #}
+            <span class="block truncate"><span class="font-semibold">{{ a.title }}</span> <span data-horario class="text-muted tabular-nums">{{ horario }}</span></span>
+            {%- else %}
+            <span class="block truncate font-semibold">{{ a.title }}</span>
+            <span data-horario class="block truncate text-muted tabular-nums">{{ horario }}</span>
+            {%- if item.ticket %}<span class="mt-0.5 flex">{{ ticket_chip(item.ticket) }}</span>{% endif %}
+            {#- No dia, quem participa: quem criou primeiro, depois os outros em ordem alfabética. #}
+            {%- if view == "dia" and a.attendees | length > 1 %}
+            {%- set guests = a.attendees | rejectattr("user_id", "equalto", a.owner_id) | map(attribute="user.display_name") | sort %}
+            <span class="mt-0.5 flex items-center gap-1 text-muted">{{ icon("users", "size-3.5 shrink-0") }}<span class="truncate">{{ ([a.owner.display_name] + guests | list) | join(", ") }}</span></span>
+            {%- endif %}
+            {%- endif %}
+            {%- if adjustable %}
+            <span data-alca="fim" aria-hidden="true" class="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize"></span>
+            {%- endif %}
+          {%- endcall %}
+          {%- endfor %}
+        </div>
+        {%- endfor %}
+      </div>
+      </div>
     </div>
-    </div>
+    {%- if view == "dia" %}
+    {#- Enviado pelo agenda.js ao soltar uma borda, com o compromisso no endereço. #}
+    <form id="form-horario" method="post" hidden>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="visao" value="{{ view }}"><input type="hidden" name="data" value="{{ day.isoformat() }}">
+      <input type="hidden" name="dia" value="{{ day.isoformat() }}">
+      <input type="hidden" name="inicio"><input type="hidden" name="fim">
+    </form>
+    {%- endif %}
+    {%- endif %}
   </div>
-  {%- if view == "dia" %}
-  {#- Enviado pelo agenda.js ao soltar uma borda, com o compromisso no endereço. #}
-  <form id="form-horario" method="post" hidden>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <input type="hidden" name="visao" value="{{ view }}"><input type="hidden" name="data" value="{{ day.isoformat() }}">
-    <input type="hidden" name="dia" value="{{ day.isoformat() }}">
-    <input type="hidden" name="inicio"><input type="hidden" name="fim">
-  </form>
-  {%- endif %}
-  {%- endif %}
 </div>
 
 <div id="painel">

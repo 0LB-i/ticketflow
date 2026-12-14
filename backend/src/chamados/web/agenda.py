@@ -1,9 +1,12 @@
 """Agenda (/agenda): os compromissos da pessoa por mês, semana ou dia, como nos serviços de e-mail.
 
 Novo e editar abrem numa janela no meio da tela (`?novo=1`, `?editar=<id>`); só o dono
-altera, os demais participantes veem o compromisso só para leitura. O chamado é escolhido pela busca
-(`/agenda/chamados`, só os que a pessoa vê). O aviso do menu (`/agenda/aviso`) conta os
-compromissos que começam em até 15 minutos; abrir a agenda o apaga (`take_alerts`).
+altera, os demais participantes veem o compromisso só para leitura. À esquerda, o painel com o
+mini calendário do mês (`?mes=AAAA-MM` troca só ele), os compromissos de hoje e o filtro dos
+criados pela pessoa e dos convites (guardado num cookie, `/agenda/mostrar`). O chamado é
+escolhido pela busca (`/agenda/chamados`, só os que a pessoa vê). O aviso do menu
+(`/agenda/aviso`) conta os compromissos que começam em até 15 minutos; abrir a agenda o apaga
+(`take_alerts`).
 """
 
 import math
@@ -23,9 +26,8 @@ from chamados.modules.appointments.service import AppointmentData, LinkedTicket
 from chamados.modules.organization import router as organization_api
 from chamados.modules.tickets import service as tickets_service
 from chamados.web.formatting import (
+    MONTHS,
     TIMEZONE,
-    format_date,
-    format_day,
     format_month,
     local_parts,
     parse_local,
@@ -42,6 +44,12 @@ VIEWS = ("mes", "semana", "dia")
 FIRST_HOUR, LAST_HOUR = 7, 19
 # Na grade do mês, quantos compromissos cabem num dia; o resto vira "+N".
 MONTH_ITEMS = 3
+# Os sobrepostos ficam em cascata: cada coluna a mais começa este tanto da largura mais à direita
+# (menos, com muitas colunas, para o último não ficar estreito demais).
+CASCADE_STEP = 0.3
+# O filtro do painel: as origens escondidas ("meus" e/ou "convites"), por navegador.
+HIDE_COOKIE = "tf_agenda_ocultar"
+ORIGINS = ("meus", "convites")
 
 FormField = Annotated[str, Form()]
 
@@ -58,6 +66,9 @@ class Item:
     height: float = 0.0
     lane: int = 0
     lanes: int = 1
+    # Na cascata: onde começa e quanto ocupa, em fração da largura útil da coluna.
+    offset: float = 0.0
+    width: float = 1.0
     # O compromisso inteiro cabe no dia (não é o pedaço de um que atravessa a meia-noite): só
     # esse tem as bordas de arrastar.
     whole: bool = False
@@ -67,6 +78,11 @@ class Item:
         """Início e fim em minutos desde a meia-noite do dia (o fim pode ser 1440)."""
         end = 1440 if self.end.date() > self.start.date() else self.end.hour * 60 + self.end.minute
         return self.start.hour * 60 + self.start.minute, end
+
+    @property
+    def short(self) -> bool:
+        """Até meia hora: o título e o horário cabem numa linha só."""
+        return self.end - self.start <= timedelta(minutes=30)
 
 
 @dataclass
@@ -174,21 +190,22 @@ def _midnight(day: date) -> datetime:
 
 
 def _place(items: list[Item], first_hour: int, last_hour: int) -> None:
-    """Posição de cada compromisso na grade (em % da altura) e as colunas dos que se sobrepõem:
-    cada grupo de sobrepostos divide a largura pelo maior número de colunas que ele precisa."""
+    """Posição de cada compromisso na grade (em % da altura) e as colunas dos que se sobrepõem,
+    em cascata: cada coluna começa mais à direita e fica por cima da anterior (a lista fica na
+    ordem do início, a mesma do HTML, que põe o de depois por cima)."""
     span = (last_hour - first_hour) * 60
     group: list[Item] = []
     lane_ends: list[datetime] = []
     group_end: datetime | None = None
-    for item in sorted(items, key=lambda i: (i.start, -(i.end - i.start).total_seconds())):
+    items.sort(key=lambda i: (i.start, -(i.end - i.start).total_seconds()))
+    for item in items:
         day_start = _midnight(item.start.astimezone(TIMEZONE).date())
         minutes = (item.start - day_start).total_seconds() / 60 - first_hour * 60
         length = max((item.end - item.start).total_seconds() / 60, 15)
         item.top = max(minutes, 0) / span * 100
         item.height = min(length, span - max(minutes, 0)) / span * 100
         if group_end is not None and item.start >= group_end:
-            for g in group:
-                g.lanes = len(lane_ends)
+            _cascade(group, len(lane_ends))
             group, lane_ends = [], []
         lane = next((i for i, end in enumerate(lane_ends) if end <= item.start), len(lane_ends))
         if lane == len(lane_ends):
@@ -198,8 +215,15 @@ def _place(items: list[Item], first_hour: int, last_hour: int) -> None:
         item.lane = lane
         group.append(item)
         group_end = item.end if group_end is None else max(group_end, item.end)
+    _cascade(group, len(lane_ends))
+
+
+def _cascade(group: list[Item], lanes: int) -> None:
+    step = min(CASCADE_STEP, 0.7 / max(lanes, 1))
     for g in group:
-        g.lanes = len(lane_ends)
+        g.lanes = lanes
+        g.offset = g.lane * step
+        g.width = 1 - g.offset
 
 
 def _days(
@@ -261,13 +285,63 @@ def _url(view: str, day: date, **extra: str) -> str:
     return f"{URL}?{urlencode({'visao': view, 'data': day.isoformat(), **extra})}"
 
 
+def _day_month(locale: str, value: date, year: bool = False) -> str:
+    """Dia e mês, com o ano se pedido: "14 de dezembro de 2026" ou "December 14, 2026"."""
+    name = MONTHS["en" if locale == "en" else "pt-BR"][value.month - 1]
+    if locale == "en":
+        return f"{name} {value.day}" + (f", {value.year}" if year else "")
+    return f"{value.day} de {name}" + (f" de {value.year}" if year else "")
+
+
+def _week_title(locale: str, first: date, last: date) -> str:
+    """O período da semana sem repetir o mês e o ano: "13 – 19 de dezembro de 2026",
+    "29 de novembro – 5 de dezembro de 2026" (em inglês, "December 13 – 19, 2026")."""
+    if first.year != last.year:
+        return f"{_day_month(locale, first, True)} – {_day_month(locale, last, True)}"
+    if first.month != last.month:
+        return f"{_day_month(locale, first)} – {_day_month(locale, last, True)}"
+    if locale == "en":
+        return f"{_day_month(locale, first)} – {last.day}, {last.year}"
+    return f"{first.day} – {_day_month(locale, last, True)}"
+
+
 def _title(page: LoggedPage, view: str, first: date, last: date, day: date) -> str:
     if view == "mes":
         return format_month(page.locale, day)
     if view == "dia":
         weekday = page.t("agenda.diasSemana").split("|")[(day.weekday() + 1) % 7]
-        return f"{weekday}, {format_date(page.locale, day)}"
-    return f"{format_day(page.locale, first)} – {format_date(page.locale, last)}"
+        return f"{weekday}, {_day_month(page.locale, day, True)}"
+    return _week_title(page.locale, first, last)
+
+
+def _hidden(page: LoggedPage) -> set[str]:
+    """As origens que o filtro do painel esconde (o cookie de /agenda/mostrar)."""
+    return set(page.request.cookies.get(HIDE_COOKIE, "").split(",")) & set(ORIGINS)
+
+
+def _origin(a: Appointment, user_id: int) -> str:
+    return "meus" if a.owner_id == user_id else "convites"
+
+
+def _mini_month(value: str | None, day: date) -> date:
+    """O mês do mini calendário: o da grade, ou o que as setas dele escolheram (`?mes=`)."""
+    try:
+        return date.fromisoformat(f"{value}-01")
+    except ValueError:
+        return day.replace(day=1)
+
+
+def _busy_days(appointments: list[Appointment]) -> set[date]:
+    """Os dias com algum compromisso (o ponto do mini calendário). O fim é exclusivo: o dia
+    inteiro termina na meia-noite seguinte."""
+    days: set[date] = set()
+    for a in appointments:
+        day = a.starts_at.astimezone(TIMEZONE).date()
+        last = (a.ends_at - timedelta(microseconds=1)).astimezone(TIMEZONE).date()
+        while day <= last:
+            days.add(day)
+            day += timedelta(days=1)
+    return days
 
 
 async def _agenda_page(
@@ -279,6 +353,7 @@ async def _agenda_page(
     novo: bool = False,
     inicio: str | None = None,
     editar: str | None = None,
+    mes: str | None = None,
     form: AppointmentForm | None = None,
     error: str | None = None,
     status_code: int = 200,
@@ -291,14 +366,30 @@ async def _agenda_page(
         [] if page.request.headers.get("HX-Request") else await service.take_alerts(db, auth, now)
     )
     first, last = _period(view, day)
-    appointments = await service.between(
+    hidden = _hidden(page)
+    me_id = auth.user.id
+
+    async def shown(start: date, end: date) -> list[Appointment]:
+        found = await service.between(db, auth, _midnight(start), _midnight(end))
+        return [a for a in found if _origin(a, me_id) not in hidden]
+
+    everything = await service.between(
         db, auth, _midnight(first), _midnight(last + timedelta(days=1))
     )
+    # As contas do filtro são do período da grade, com tudo (o escondido também).
+    counts = {o: sum(_origin(a, me_id) == o for a in everything) for o in ORIGINS}
+    appointments = [a for a in everything if _origin(a, me_id) not in hidden]
+    today = _today()
+    today_items = await shown(today, today + timedelta(days=1))
+    mini_month = _mini_month(mes, day)
+    mini_first, mini_last = _period("mes", mini_month)
+    busy = _busy_days(await shown(mini_first, mini_last + timedelta(days=1)))
     edited = await service.get(db, auth, editar) if editar else None
     tickets = await service.linked_tickets(
-        db, auth, [*appointments, *alerts, *filter(None, [edited])]
+        db, auth, [*appointments, *today_items, *alerts, *filter(None, [edited])]
     )
     days = _days(appointments, tickets, first, last, day.month if view == "mes" else None)
+    (today_day,) = _days(today_items, tickets, today, today, None)
     hours = _hours(days, view)
     for d in days:
         _place(d.timed, *hours)
@@ -333,12 +424,25 @@ async def _agenda_page(
         now=now,
         # A grade do dia abre rolada até as 7h, ou até o primeiro compromisso, se for antes.
         scroll_hour=min([FIRST_HOUR, *(i.start.hour for d in days for i in d.timed)]),
-        me_id=auth.user.id,
+        me_id=me_id,
         month_items=MONTH_ITEMS,
+        today_day=today_day,
+        hidden=hidden,
+        counts=counts,
+        mini_month=mini_month,
+        mini_title=format_month(page.locale, mini_month),
+        mini_weeks=[
+            [mini_first + timedelta(days=i + w * 7) for i in range(7)]
+            for w in range((mini_last - mini_first).days // 7 + 1)
+        ],
+        mini_prev=_shift("mes", mini_month, -1).strftime("%Y-%m"),
+        mini_next=_shift("mes", mini_month, 1).strftime("%Y-%m"),
+        busy=busy,
+        period=(first, last),
         alerts=[(a, tickets.get(a.ticket_id) if a.ticket_id else None) for a in alerts],
         back=_url(view, day),
         url=_url,
-        today=_today(),
+        today=today,
         prev_day=_shift(view, day, -1),
         next_day=_shift(view, day, 1),
         edited=edited,
@@ -362,6 +466,7 @@ async def agenda_page(
     novo: bool = False,
     inicio: str | None = None,
     editar: str | None = None,
+    mes: str | None = None,
 ) -> HTMLResponse:
     return await _agenda_page(
         page,
@@ -371,6 +476,7 @@ async def agenda_page(
         novo=novo,
         inicio=inicio,
         editar=editar,
+        mes=mes,
     )
 
 
@@ -486,6 +592,32 @@ async def create_appointment(
 ) -> Response:
     check_csrf(page, csrf_token)
     return await _save(page, db, form, _view(visao), _parse_day(data), None)
+
+
+@router.post(URL + "/mostrar")
+async def show_origins(
+    page: LoggedPageDep,
+    csrf_token: FormField = "",
+    visao: FormField = "mes",
+    data: FormField = "",
+    meus: FormField = "",
+    convites: FormField = "",
+) -> Response:
+    """O filtro do painel (Criados por mim, Convites): grava as origens desmarcadas no cookie,
+    que vale para as próximas vezes neste navegador, e volta para a agenda."""
+    check_csrf(page, csrf_token)
+    hidden = [o for o, checked in (("meus", meus), ("convites", convites)) if not checked]
+    response = RedirectResponse(_url(_view(visao), _parse_day(data)), status_code=303)
+    response.set_cookie(
+        HIDE_COOKIE,
+        ",".join(hidden),
+        max_age=365 * 24 * 3600,
+        path=URL,
+        httponly=True,
+        secure=page.request.app.state.settings.cookie_secure,
+        samesite="lax",
+    )
+    return response
 
 
 @router.post(URL + "/{appointment_id}")

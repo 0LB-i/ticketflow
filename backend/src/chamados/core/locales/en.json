@@ -1300,7 +1300,17 @@
     "confirmarRemocao": "Delete the event",
     "salvo": "Event saved",
     "removido": "Event deleted",
-    "avisos": "events starting soon"
+    "avisos": "events starting soon",
+    "painel": "Calendar and filters",
+    "mesAnterior": "Previous month",
+    "mesSeguinte": "Next month",
+    "nenhumHoje": "No events today.",
+    "agora": "now {hora}",
+    "mostrar": "Show",
+    "origens": {
+      "meus": "Created by me",
+      "convites": "Invitations"
+    }
   },
   "implantacoes": {
     "titulo": "Rollouts",

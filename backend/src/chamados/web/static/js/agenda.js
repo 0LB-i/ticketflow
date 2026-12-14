@@ -14,7 +14,8 @@ const hora = (minutos) => `${dois(Math.floor(minutos / 60) % 24)}:${dois(minutos
 
 const grade = document.querySelector('[data-grade]')
 const alvo = grade?.querySelector('[data-rolar-ate]')
-if (alvo) grade.scrollTop = alvo.offsetTop
+// A hora fica na altura da linha, um pouco acima da faixa dela: a rolagem a deixa à vista.
+if (alvo) grade.scrollTop = Math.max(0, alvo.offsetTop - 8)
 
 let arrasto = null
 

@@ -83,25 +83,45 @@ def test_criar_e_ver_no_mes_na_semana_e_no_dia(client: TestClient, cenario: dict
         assert "Visita ao cliente" in html, visao
     semana = client.get(f"/agenda?visao=semana&data={DIA.isoformat()}").text
     # Domingo a sábado, e o compromisso na altura das 14h (a grade padrão vai das 7h às 19h).
-    assert "08/11 – 14/11/2026" in semana
+    assert "8 – 14 de novembro de 2026" in semana
     assert "14:00 – 15:00" in semana
-    # Sozinho, usa 85% da largura (no máximo 16rem): o resto fica livre para criar outro.
+    # Sozinho, usa a coluna menos 1rem (no máximo 20rem): o resto fica livre para criar outro.
     assert (
-        "top: 58.333%; height: 8.333%; left: calc(min(85.000%, 16rem) * 0);"
-        " width: calc(min(85.000%, 16rem) - 2px)"
+        "top: 58.333%; height: 8.333%; left: calc(min(100% - 1rem, 20rem) * 0.000);"
+        " width: calc(min(100% - 1rem, 20rem) * 1.000 - 2px)"
     ) in semana
     assert "novembro de 2026" in client.get(f"/agenda?visao=mes&data={DIA.isoformat()}").text
 
 
-def test_os_que_se_sobrepoem_dividem_a_largura(client: TestClient, cenario: dict[str, Any]) -> None:
+# A largura útil da coluna: ela menos 1rem (livre para criar outro), no máximo 20rem.
+UTIL = "min(100% - 1rem, 20rem)"
+
+
+def _posicao(html: str, titulo: str) -> str:
+    """O style do cartão do compromisso na grade (a posição e o tamanho)."""
+    achado = re.search(r'style="([^"]*)"[^>]*>(?:(?!</a>).)*?' + titulo, html, re.S)
+    assert achado, titulo
+    return achado.group(1)
+
+
+def test_os_que_se_sobrepoem_ficam_em_cascata(client: TestClient, cenario: dict[str, Any]) -> None:
     _novo(client, titulo="Primeiro")
     _novo(client, titulo="Segundo", inicio_hora="14:30", fim_hora="15:30")
     _novo(client, titulo="Depois", inicio_hora="16:00", fim_hora="17:00")
     html = client.get(f"/agenda?visao=dia&data={DIA.isoformat()}").text
-    assert "left: calc(min(42.500%, 16rem) * 0); width: calc(min(42.500%, 16rem) - 2px)" in html
-    assert "left: calc(min(42.500%, 16rem) * 1); width: calc(min(42.500%, 16rem) - 2px)" in html
+    # O segundo começa 30% mais à direita, por cima (vem depois no HTML), com o contorno.
+    assert f"left: calc({UTIL} * 0.000); width: calc({UTIL} * 1.000 - 2px)" in _posicao(
+        html, "Primeiro"
+    )
+    assert f"left: calc({UTIL} * 0.300); width: calc({UTIL} * 0.700 - 2px)" in _posicao(
+        html, "Segundo"
+    )
+    assert html.index("Primeiro") < html.index("Segundo")
+    assert html.count("ring-2 ring-surface") == 1
     # O das 16h, sozinho.
-    assert "left: calc(min(85.000%, 16rem) * 0); width: calc(min(85.000%, 16rem) - 2px)" in html
+    assert "* 0.000); width: calc(min(100% - 1rem, 20rem) * 1.000 - 2px)" in _posicao(
+        html, "Depois"
+    )
 
 
 def test_dia_inteiro_vai_ate_a_meia_noite_do_ultimo_dia(
@@ -294,17 +314,17 @@ def test_aviso_15_minutos_antes_e_apaga_ao_abrir_a_agenda(
 
 def test_o_dia_tem_as_24_horas_e_abre_nas_7(client: TestClient, cenario: dict[str, Any]) -> None:
     html = client.get(f"/agenda?visao=dia&data={DIA.isoformat()}").text
-    horas = re.findall(r"tabular-nums\"(?: data-rolar-ate)?>(\d\d:00)</div>", html)
+    horas = re.findall(r"tabular-nums\">(\d\d:00)</span></div>", html)
     assert horas == [f"{h:02d}:00" for h in range(24)]
-    assert "data-rolar-ate>07:00" in html
+    assert re.search(r"data-rolar-ate><span[^>]*>07:00", html)
     # Um compromisso às 14h (das 0h às 24h) e, antes das 7h, a grade abre nele.
     _novo(client, inicio_hora="05:00", fim_hora="06:00")
     html = client.get(f"/agenda?visao=dia&data={DIA.isoformat()}").text
     assert "top: 20.833%; height: 4.167%" in html
-    assert "data-rolar-ate>05:00" in html
+    assert re.search(r"data-rolar-ate><span[^>]*>05:00", html)
     # A semana continua das 7h às 19h, esticada até o compromisso.
     semana = client.get(f"/agenda?visao=semana&data={DIA.isoformat()}").text
-    assert re.findall(r"(\d\d):00</div>", semana)[0] == "05"
+    assert re.findall(r"(\d\d):00</span></div>", semana)[0] == "05"
 
 
 def _arrastar(client: TestClient, id_: str, inicio: int, fim: int, dia: date = DIA) -> Any:
@@ -408,3 +428,116 @@ def test_novo_abre_com_o_cursor_no_titulo(
     )
     _novo(client)
     assert "autofocus" not in client.get(f"/agenda?editar={_id(db)}").text
+
+
+def test_titulo_da_semana_sem_repetir_o_mes_e_o_ano(
+    client: TestClient, cenario: dict[str, Any]
+) -> None:
+    def titulo(data: str) -> str:
+        html = client.get(f"/agenda?visao=semana&data={data}").text
+        achado = re.search(r"<h1[^>]*>([^<]*)</h1>", html)
+        assert achado
+        return achado.group(1)
+
+    assert titulo("2026-12-01") == "29 de novembro – 5 de dezembro de 2026"
+    assert titulo("2026-12-30") == "27 de dezembro de 2026 – 2 de janeiro de 2027"
+    html = client.get(f"/agenda?visao=dia&data={DIA.isoformat()}").text
+    assert "qui, 12 de novembro de 2026" in html
+
+
+def test_cor_pela_origem_e_o_filtro_do_painel(client: TestClient, cenario: dict[str, Any]) -> None:
+    _novo(client, titulo="Meu compromisso")
+    _sair_e_entrar(client, "bia@x.com")
+    _novo(
+        client,
+        titulo="Convite da Bia",
+        inicio_hora="10:00",
+        fim_hora="11:00",
+        participantes=[cenario["ana"]],
+    )
+    _sair_e_entrar(client, "ana@x.com")
+    url = f"/agenda?visao=semana&data={DIA.isoformat()}"
+    html = client.get(url).text
+    # Os criados pela pessoa na cor da marca e os convites em roxo.
+    assert "tinta-meu" in html.split("Meu compromisso")[0].rsplit("<a ", 1)[1]
+    assert "tinta-convite" in html.split("Convite da Bia")[0].rsplit("<a ", 1)[1]
+    contas = dict(
+        re.findall(
+            r'name="(meus|convites)" value="1"[^>]*>\s*<span[^>]*>[^<]*</span>\s*<span[^>]*>(\d+)<',
+            html,
+        )
+    )
+    assert contas == {"meus": "1", "convites": "1"}
+
+    # Desmarcar os convites os esconde (o cookie vale nas próximas vezes); as contas continuam.
+    r = client.post(
+        "/agenda/mostrar",
+        data={
+            "csrf_token": token_csrf(client),
+            "visao": "semana",
+            "data": DIA.isoformat(),
+            "meus": "1",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303 and r.headers["location"] == url
+    assert "tf_agenda_ocultar=convites" in r.headers["set-cookie"]
+    html = client.get(url).text
+    assert "Meu compromisso" in html and "Convite da Bia" not in html
+    assert re.search(r'name="convites" value="1" class="[^"]*">', html)  # desmarcado
+    assert re.search(r'name="meus" value="1" class="[^"]*" checked>', html)
+    # Marcar de novo mostra tudo.
+    client.post(
+        "/agenda/mostrar",
+        data={
+            "csrf_token": token_csrf(client),
+            "visao": "semana",
+            "data": DIA.isoformat(),
+            "meus": "1",
+            "convites": "1",
+        },
+    )
+    assert "Convite da Bia" in client.get(url).text
+    # Sem o CSRF, nada muda.
+    r = client.post("/agenda/mostrar", data={"visao": "semana", "data": DIA.isoformat()})
+    assert r.status_code == 403
+
+
+def test_mini_calendario_e_os_de_hoje(client: TestClient, cenario: dict[str, Any]) -> None:
+    hoje = datetime.now(LOCAL_TZ).date()
+    _novo(
+        client,
+        titulo="Reunião de hoje",
+        inicio_data=hoje.isoformat(),
+        fim_data=hoje.isoformat(),
+        inicio_hora="23:00",
+        fim_hora="23:30",
+    )
+    _novo(
+        client,
+        titulo="Visita de amanhã",
+        inicio_data=(hoje + timedelta(days=1)).isoformat(),
+        fim_data=(hoje + timedelta(days=1)).isoformat(),
+    )
+    html = client.get(f"/agenda?visao=semana&data={DIA.isoformat()}").text
+    # Os de hoje, mesmo com a grade em outra semana; o de amanhã não.
+    hoje_html = html.split('id="hoje-titulo"')[1].split("</section>")[0]
+    assert "Reunião de hoje" in hoje_html and "23:00 – 23:30" in hoje_html
+    assert "Visita de amanhã" not in hoje_html
+
+    # O mini calendário mostra o mês da grade, com a semana dela marcada; as setas trocam só ele.
+    mini = html.split('id="mini-calendario"')[1].split("</section>")[0]
+    assert "novembro de 2026" in mini
+    assert mini.count("bg-primary/10") == 7
+    assert 'href="/agenda?visao=semana&amp;data=2026-11-12&amp;mes=2026-12"' in mini
+    html = client.get(f"/agenda?visao=semana&data={DIA.isoformat()}&mes=2026-12").text
+    mini = html.split('id="mini-calendario"')[1].split("</section>")[0]
+    assert "dezembro de 2026" in mini and "bg-primary/10" not in mini
+    # O ponto nos dias com compromisso.
+    _novo(client, titulo="No dia 3", inicio_data="2026-12-03", fim_data="2026-12-03")
+    html = client.get("/agenda?visao=mes&data=2026-12-10").text
+    mini = html.split('id="mini-calendario"')[1].split("</section>")[0]
+    dia3 = re.search(r'data=2026-12-03"[^>]*>3(.*?)</a>', mini, re.S)
+    dia4 = re.search(r'data=2026-12-04"[^>]*>4(.*?)</a>', mini, re.S)
+    assert dia3 and "rounded-full bg-primary" in dia3.group(1)
+    assert dia4 and dia4.group(1).strip() == ""

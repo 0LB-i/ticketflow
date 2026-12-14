@@ -1300,7 +1300,17 @@
     "confirmarRemocao": "Remover o compromisso",
     "salvo": "Compromisso salvo",
     "removido": "Compromisso removido",
-    "avisos": "compromissos começando em breve"
+    "avisos": "compromissos começando em breve",
+    "painel": "Calendário e filtros",
+    "mesAnterior": "Mês anterior",
+    "mesSeguinte": "Próximo mês",
+    "nenhumHoje": "Nenhum compromisso hoje.",
+    "agora": "agora {hora}",
+    "mostrar": "Mostrar",
+    "origens": {
+      "meus": "Criados por mim",
+      "convites": "Convites"
+    }
   },
   "implantacoes": {
     "titulo": "Implantações",
