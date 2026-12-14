@@ -63,13 +63,21 @@ class Bridge:
         *,
         quoted: dict[str, Any] | None = None,
         forwarded: bool = False,
+        mentions: list[str] | None = None,
     ) -> None:
         """`quoted`: a mensagem respondida (id, from_me, participant, text); `forwarded`: vai
-        marcada como encaminhada."""
+        marcada como encaminhada; `mentions`: os jids que o texto marca com @."""
         await self._request(
             "POST",
             f"/channels/{channel}/send",
-            json={"jid": jid, "text": text, "id": wa_id, "quoted": quoted, "forwarded": forwarded},
+            json={
+                "jid": jid,
+                "text": text,
+                "id": wa_id,
+                "quoted": quoted,
+                "forwarded": forwarded,
+                "mentions": mentions,
+            },
         )
 
     async def send_location(
@@ -264,9 +272,11 @@ class Bridge:
         wa_id: str,
         quoted: dict[str, Any] | None = None,
         forwarded: bool = False,
+        mentions: list[str] | None = None,
     ) -> None:
-        """Envia um arquivo da pasta `media` (o caminho é relativo a ela). Um arquivo grande leva
-        minutos para subir ao WhatsApp: por isso só a fila do worker chama."""
+        """Envia um arquivo da pasta `media` (o caminho é relativo a ela), a legenda marcando com
+        @ os jids de `mentions`. Um arquivo grande leva minutos para subir ao WhatsApp: por isso
+        só a fila do worker chama."""
         await self._request(
             "POST",
             f"/channels/{channel}/send-media",
@@ -280,6 +290,7 @@ class Bridge:
                 "id": wa_id,
                 "quoted": quoted,
                 "forwarded": forwarded,
+                "mentions": mentions,
             },
             seconds=30 * 60,
         )

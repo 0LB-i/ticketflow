@@ -11,6 +11,7 @@ ficam em `modules/whatsapp/` (service, messages e, nas telas ao lado, panel e ta
 """
 
 import hashlib
+import json
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -62,6 +63,26 @@ def contact_label(jid: str) -> str:
     if jid.endswith("@s.whatsapp.net") and user.isdigit():
         return format_international_phone(user)
     return user
+
+
+def chosen_mentions(raw: str) -> list[tuple[str, str]]:
+    """O campo `mencoes` do envio (nas duas abas): quem a pessoa escolheu na lista do @, como
+    [{"nome", "id"}] (o nome como entrou no texto; o id é o jid no WhatsApp e a pessoa no chat
+    interno). Malformado, ninguém."""
+    try:
+        data = json.loads(raw) if raw else []
+    except ValueError:
+        return []
+    if not isinstance(data, list):
+        return []
+    return [
+        (d["nome"], d["id"])
+        for d in data[:100]
+        if isinstance(d, dict)
+        and isinstance(d.get("nome"), str)
+        and d["nome"].strip()
+        and isinstance(d.get("id"), str)
+    ]
 
 
 def chat_label(chat: WhatsAppChat) -> str:
@@ -1104,15 +1125,25 @@ async def send(
     ordem: Field = "recentes",
     responde: Field = "",
     edita: Field = "",
+    mencoes: Field = "",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
     gravacao: Annotated[UploadFile | None, File()] = None,
 ) -> Response:
     """Envia o texto, os arquivos ou o áudio gravado (`gravacao`, como mensagem de voz); com
-    `edita` (a mensagem escolhida no menu), edita o texto dela em vez de enviar outra."""
+    `edita` (a mensagem escolhida no menu), edita o texto dela em vez de enviar outra.
+    `mencoes`: quem a pessoa marcou pela lista do @ (o @nome vira @ e os dígitos do jid)."""
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     chosen = [f for f in arquivos or [] if f.filename]
     reply_to = int(responde) if responde.isdigit() else None
+    text, mentions = service.mark_mentions(
+        texto,
+        [
+            service.Mention(name, jid.partition("@")[0], jid)
+            for name, jid in chosen_mentions(mencoes)
+            if service.MENTION_JID.fullmatch(jid)
+        ],
+    )
     try:
         if edita.isdigit():
             await whatsapp_messages.edit_message(db, bridge, page.auth, chat, int(edita), texto)
@@ -1127,9 +1158,13 @@ async def send(
                 whatsapp_messages.Upload(f.filename or "", f.content_type, f.file) for f in chosen
             ]
             media = media_dir(request.app.state.settings)
-            await whatsapp_messages.send_files(db, media, page.auth, chat, uploads, texto, reply_to)
+            await whatsapp_messages.send_files(
+                db, media, page.auth, chat, uploads, text, reply_to, mentions
+            )
         else:
-            await whatsapp_messages.send_text(db, bridge, page.auth, chat, texto, reply_to)
+            await whatsapp_messages.send_text(
+                db, bridge, page.auth, chat, text, reply_to, mentions=mentions
+            )
     except (HTTPException, BridgeError) as exc:
         error = _error(page, exc)
         return await _render(

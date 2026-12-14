@@ -55,7 +55,14 @@ export function ownKey(jid, id) {
 
 // O conteúdo do sendMessage do que não é arquivo: a localização, um contato ou o texto; null sem
 // nenhum deles. Encaminhado, com a marca do WhatsApp.
-export function sendContent({ text, location, contact, forwarded } = {}) {
+// Quem o envio marca com @ (o TicketFlow manda os jids escolhidos na lista do @): só os jids de
+// pessoa, sem repetir. No texto, o @ com os dígitos de cada um (o WhatsApp mostra o nome).
+export function mentionJids(list) {
+  const valid = (Array.isArray(list) ? list : []).filter((jid) => typeof jid === 'string' && /^\d+@(s\.whatsapp\.net|lid)$/.test(jid));
+  return [...new Set(valid)];
+}
+
+export function sendContent({ text, location, contact, forwarded, mentions } = {}) {
   let content = null;
   if (location && Number.isFinite(Number(location.latitude)) && Number.isFinite(Number(location.longitude))) {
     content = {
@@ -69,6 +76,8 @@ export function sendContent({ text, location, contact, forwarded } = {}) {
     content = { contacts: { displayName: contact.name, contacts: [{ displayName: contact.name, vcard: vcard(contact.name, contact.phone) }] } };
   } else if (text) {
     content = { text };
+    const jids = mentionJids(mentions);
+    if (jids.length) content.mentions = jids;
   }
   if (content && forwarded) content.contextInfo = FORWARDED;
   return content;

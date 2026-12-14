@@ -43,6 +43,7 @@ from chamados.modules.whatsapp.service import (
     EMPTY,
     MAX_TEXT,
     TOO_LONG,
+    Mentions,
     _channel_of,
     _count_unread,
     coordinates,
@@ -160,6 +161,12 @@ async def _deliver(
         author = message.author if channel.sign_messages else None
         text = outgoing(text, author.display_name if author is not None else None)
     quoted = await _quoted(db, chat, message.reply_to_wa_id)
+    # Quem o texto marca com @ (a encaminhada vai sem as marcas).
+    marked = (
+        [str(m["jid"]) for m in (message.mentions or {}).values() if m.get("jid")]
+        if not message.forwarded
+        else []
+    )
     # Sem transação aberta durante o envio: subir um arquivo grande leva mais que os 5 min de
     # transação parada que o PostgreSQL aceita, e a sessão cairia no meio.
     await db.commit()
@@ -197,6 +204,7 @@ async def _deliver(
             wa_id=message.wa_id,
             quoted=quoted,
             forwarded=message.forwarded,
+            mentions=marked or None,
         )
     else:
         await bridge.send_text(
@@ -206,6 +214,7 @@ async def _deliver(
             message.wa_id,
             quoted=quoted,
             forwarded=message.forwarded,
+            mentions=marked or None,
         )
     # Só a pendente: o "entregue" pode já ter chegado pelo worker enquanto a ponte respondia, e o
     # objeto na memória ainda diz "pending" (sobrescrever voltaria o tick).
@@ -239,8 +248,10 @@ async def send_text(
     text: str,
     reply_to: int | None = None,
     wa_id: str | None = None,
+    mentions: Mentions | None = None,
 ) -> WhatsAppMessage:
-    """`reply_to`: a mensagem respondida (o id no TicketFlow), se for desta conversa. `wa_id`:
+    """`reply_to`: a mensagem respondida (o id no TicketFlow), se for desta conversa. `mentions`:
+    quem o texto marca com @ (`service.mark_mentions`). `wa_id`:
     o id já escolhido (o do `request_id` do MCP); se a mensagem já existe, volta ela, sem mandar
     de novo ao cliente (a que ficou `pending`, porque o processo caiu antes da ponte, vai para a
     fila; a tarefa não faz nada com a que já saiu)."""
@@ -269,6 +280,7 @@ async def send_text(
         kind="text",
         body=text,
         reply_to_wa_id=await _reply_to(db, chat, reply_to),
+        mentions=mentions,
         status="pending",
         sent_at=now,
     )
@@ -409,10 +421,11 @@ async def send_files(
     uploads: Sequence[Upload],
     caption: str,
     reply_to: int | None = None,
+    mentions: Mentions | None = None,
 ) -> list[WhatsAppMessage]:
-    """Guarda os arquivos na pasta media e os põe na fila de envio, um por mensagem (a legenda e
-    a resposta vão no primeiro). Sem limite de tamanho além do do WhatsApp: só a reserva de
-    disco."""
+    """Guarda os arquivos na pasta media e os põe na fila de envio, um por mensagem (a legenda,
+    quem ela marca com @ e a resposta vão no primeiro). Sem limite de tamanho além do do
+    WhatsApp: só a reserva de disco."""
     caption = caption.strip()
     if len(caption) > MAX_TEXT:
         raise HTTPException(422, TOO_LONG)
@@ -433,6 +446,7 @@ async def send_files(
             author_id=auth.user.id,
             kind=kind_for(mime),
             body=caption if i == 0 and caption else None,
+            mentions=mentions if i == 0 and caption else None,
             reply_to_wa_id=reply_wa_id if i == 0 else None,
             file_name=name,
             media_path=str(relative),

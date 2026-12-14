@@ -1216,35 +1216,87 @@ document.addEventListener('htmx:afterRequest', (e) => {
 // pessoa aparecem acima dele, filtradas pelo que vem depois (//bom → //bomdia; primeiro as que
 // começam assim). Setas escolhem, Enter ou Tab trocam o //… pelo texto, Esc fecha. As opções vêm
 // da janela das mensagens rápidas (li[data-rapida]), que se atualiza quando a pessoa as muda.
-let sugestao = null // { campo, inicio, fim, itens, ativo }
+// Marcar com @ (mention_suggestions, só onde há o #sugestoes-mencao): o mesmo, ao digitar @, com
+// quem dá para marcar (li[data-mencao] no #mencionaveis, pedidos ao servidor no primeiro @ da
+// conversa), filtrado pelo começo de cada palavra do nome e depois pelo meio, sem acentos. A
+// escolha põe @Nome no campo e guarda o nome e o id no envio (mencoes). Na edição, não.
+let sugestao = null // { campo, lista, inicio, fim, itens, ativo }
 
 function fecharSugestoes () {
   sugestao = null
-  const lista = document.getElementById('sugestoes-rapidas')
-  if (lista) lista.hidden = true
+  for (const id of ['sugestoes-rapidas', 'sugestoes-mencao']) {
+    const lista = document.getElementById(id)
+    if (lista) lista.hidden = true
+  }
+}
+
+function semAcento (texto) {
+  return texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase()
 }
 
 function mostrarSugestoes (campo) {
-  const lista = document.getElementById('sugestoes-rapidas')
   const antes = campo.value.slice(0, campo.selectionStart)
-  const achado = campo.selectionStart === campo.selectionEnd && antes.match(/(?:^|\s)\/\/([^\s/]*)$/)
+  const semSelecao = campo.selectionStart === campo.selectionEnd
+  const mencao = semSelecao && !editando() && antes.match(/(?:^|\s)@([^\s@]*)$/)
+  if (mencao && document.getElementById('sugestoes-mencao')) return mostrarMencoes(campo, antes, mencao[1])
+  const lista = document.getElementById('sugestoes-rapidas')
+  const achado = semSelecao && antes.match(/(?:^|\s)\/\/([^\s/]*)$/)
   if (!lista || !achado) return fecharSugestoes()
   const termo = achado[1].toLocaleLowerCase()
-  const todas = Array.from(document.querySelectorAll('#rapidas-conteudo [data-rapida]'), (li) => ({ atalho: li.dataset.atalho, texto: li.dataset.texto }))
+  const todas = Array.from(document.querySelectorAll('#rapidas-conteudo [data-rapida]'), (li) => ({ rotulo: `//${li.dataset.atalho}`, atalho: li.dataset.atalho, detalhe: li.dataset.texto, texto: li.dataset.texto }))
   const itens = [
     ...todas.filter((r) => r.atalho.startsWith(termo)),
     ...todas.filter((r) => !r.atalho.startsWith(termo) && r.atalho.includes(termo))
   ]
-  sugestao = { campo, inicio: antes.length - termo.length - 2, fim: campo.selectionStart, itens, ativo: 0 }
+  sugestao = { campo, lista: lista.id, inicio: antes.length - termo.length - 2, fim: campo.selectionStart, itens, ativo: 0 }
   desenharSugestoes(lista)
 }
 
-function desenharSugestoes (lista) {
+function mostrarMencoes (campo, antes, digitado) {
+  const lista = document.getElementById('sugestoes-mencao')
+  const fonte = document.getElementById('mencionaveis')
+  if (!fonte.dataset.carregado) carregarMencionaveis(fonte, campo)
+  const termo = semAcento(digitado)
+  const todas = Array.from(fonte.querySelectorAll('[data-mencao]'), (li) => ({
+    rotulo: li.dataset.nome,
+    detalhe: li.dataset.detalhe,
+    texto: `@${li.dataset.nome} `,
+    mencao: { nome: li.dataset.nome, id: li.dataset.mencao },
+    chave: semAcento(li.dataset.nome)
+  }))
+  const comeca = (m) => m.chave.split(/\s+/).some((palavra) => palavra.startsWith(termo))
+  const itens = [
+    ...todas.filter(comeca),
+    ...todas.filter((m) => !comeca(m) && m.chave.includes(termo))
+  ]
+  sugestao = { campo, lista: lista.id, inicio: antes.length - digitado.length - 1, fim: campo.selectionStart, itens, ativo: 0 }
+  desenharSugestoes(lista, fonte.dataset.carregado === 'carregando' ? lista.dataset.carregando : lista.dataset.vazio)
+}
+
+// Uma vez por conversa (o #mencionaveis vem vazio com ela); na falha, tenta de novo no próximo @.
+function carregarMencionaveis (fonte, campo) {
+  fonte.dataset.carregado = 'carregando'
+  fetch(fonte.dataset.carregar, { credentials: 'same-origin' })
+    .then((resposta) => {
+      if (!resposta.ok) throw new Error(resposta.status)
+      return resposta.text()
+    })
+    .then((html) => {
+      fonte.innerHTML = html
+      fonte.dataset.carregado = 'sim'
+    })
+    .catch(() => { delete fonte.dataset.carregado })
+    .finally(() => {
+      if (sugestao?.lista === 'sugestoes-mencao' && sugestao.campo === campo && fonte.isConnected) mostrarSugestoes(campo)
+    })
+}
+
+function desenharSugestoes (lista, vazioTexto = lista.dataset.vazio) {
   lista.replaceChildren()
   if (!sugestao.itens.length) {
     const vazio = document.createElement('li')
     vazio.className = 'px-3 py-2 text-sm text-muted'
-    vazio.textContent = lista.dataset.vazio
+    vazio.textContent = vazioTexto
     lista.append(vazio)
   }
   sugestao.itens.forEach((item, i) => {
@@ -1252,13 +1304,16 @@ function desenharSugestoes (lista) {
     opcao.setAttribute('role', 'option')
     opcao.setAttribute('aria-selected', String(i === sugestao.ativo))
     opcao.className = `flex cursor-pointer flex-col rounded px-3 py-2 ${i === sugestao.ativo ? 'bg-primary-subtle' : 'hover:bg-surface-raised'}`
-    const atalho = document.createElement('span')
-    atalho.className = 'font-mono text-sm font-semibold text-primary'
-    atalho.textContent = `//${item.atalho}`
-    const texto = document.createElement('span')
-    texto.className = 'truncate text-sm text-muted'
-    texto.textContent = item.texto
-    opcao.append(atalho, texto)
+    const rotulo = document.createElement('span')
+    rotulo.className = `${item.mencao ? '' : 'font-mono '}text-sm font-semibold text-primary`
+    rotulo.textContent = item.rotulo
+    opcao.append(rotulo)
+    if (item.detalhe) {
+      const detalhe = document.createElement('span')
+      detalhe.className = 'truncate text-sm text-muted'
+      detalhe.textContent = item.detalhe
+      opcao.append(detalhe)
+    }
     // mousedown: o campo não perde o foco (nem o cursor) antes da escolha.
     opcao.addEventListener('mousedown', (e) => {
       e.preventDefault()
@@ -1276,9 +1331,21 @@ function usarSugestao (i) {
   fecharSugestoes()
   if (!item) return
   campo.setRangeText(item.texto, inicio, fim, 'end')
+  if (item.mencao) guardarMencao(campo.form, item.mencao)
   ajustarAltura(campo)
   guardarRascunho(campo)
   campo.focus()
+}
+
+function guardarMencao (form, mencao) {
+  const campo = form?.querySelector('[data-mencoes]')
+  if (!campo) return
+  let escolhidas = []
+  try {
+    escolhidas = JSON.parse(campo.value || '[]')
+  } catch {}
+  if (!escolhidas.some((m) => m.nome === mencao.nome && m.id === mencao.id)) escolhidas.push(mencao)
+  campo.value = JSON.stringify(escolhidas)
 }
 
 document.addEventListener('input', (e) => {
@@ -1286,7 +1353,7 @@ document.addEventListener('input', (e) => {
 })
 document.addEventListener('click', (e) => {
   if (e.target.matches?.('[data-envia-com-enter]')) mostrarSugestoes(e.target)
-  else if (sugestao && !e.target.closest?.('#sugestoes-rapidas')) fecharSugestoes()
+  else if (sugestao && !e.target.closest?.('#sugestoes-rapidas, #sugestoes-mencao')) fecharSugestoes()
 })
 document.addEventListener('focusout', (e) => {
   if (sugestao && e.target === sugestao.campo) fecharSugestoes()
@@ -1298,7 +1365,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     if (!n) return
     sugestao.ativo = (sugestao.ativo + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
-    desenharSugestoes(document.getElementById('sugestoes-rapidas'))
+    desenharSugestoes(document.getElementById(sugestao.lista))
   } else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
     if (!n) return fecharSugestoes()
     usarSugestao(sugestao.ativo)
@@ -1694,6 +1761,10 @@ document.addEventListener('htmx:afterRequest', (e) => {
   form.reset()
   limparResposta()
   limparEdicao()
+  // Quem foi marcado saiu com o texto (na edição, continua com o rascunho que volta ao campo).
+  const mencoes = form.querySelector('[data-mencoes]')
+  if (mencoes && !editou) mencoes.value = ''
+
   const entrada = form.querySelector('[data-anexos-entrada]')
   if (entrada) mostrarAnexos(entrada)
   const campo = form.querySelector('[data-envia-com-enter]')

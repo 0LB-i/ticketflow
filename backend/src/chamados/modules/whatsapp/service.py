@@ -733,6 +733,31 @@ def typed_contact(name: str, phone: str) -> tuple[str, str]:
     return name, digits
 
 
+# Marcar com @ (a lista do @ no campo de escrever, nas duas abas): o que fica no texto depois do @
+# (os dígitos do jid, como o WhatsApp manda; no chat interno, o id da pessoa) → o jid (no interno,
+# nenhum) e o nome que a tela mostra no lugar (`whatsapp_text`).
+Mentions = dict[str, dict[str, str | None]]
+MENTION_JID = re.compile(r"\d+@(?:s\.whatsapp\.net|lid)")
+
+
+class Mention(NamedTuple):
+    name: str  # como entrou no texto, depois do @
+    key: str  # o que fica no texto no lugar do nome
+    jid: str | None = None
+
+
+def mark_mentions(text: str, chosen: Iterable[Mention]) -> tuple[str, Mentions | None]:
+    """Troca no texto o @Nome de cada um que a pessoa escolheu na lista do @ pelo @ com a chave e
+    devolve quem ficou marcado. O nome apagado do texto não marca ninguém; os mais compridos
+    primeiro (o @Ana Lima não vira a marca da Ana seguida de "Lima")."""
+    mentions: Mentions = {}
+    for m in sorted(chosen, key=lambda m: len(m.name), reverse=True):
+        text, found = re.subn(re.escape("@" + m.name) + r"(?!\w)", "@" + m.key, text)
+        if found:
+            mentions[m.key] = {"jid": m.jid, "name": m.name}
+    return text, mentions or None
+
+
 def _forward_query(chat: WhatsAppChat) -> Select[WhatsAppChat]:
     return select(WhatsAppChat).where(
         WhatsAppChat.channel_id == chat.channel_id,

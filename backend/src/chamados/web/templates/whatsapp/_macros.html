@@ -628,6 +628,16 @@
 </dialog>
 {%- endmacro %}
 
+{#- Marcar com @ (nas duas abas): ao digitar @ no campo de escrever, quem dá para marcar aparece
+    acima dele (static/js/whatsapp.js). O #mencionaveis guarda quem veio de `carregar`, pedido no
+    primeiro @ da conversa (whatsapp/_mencoes.html); quem a pessoa escolhe vai no envio (mencoes),
+    e o servidor troca o @nome pelo @ com o número (o id da pessoa, no interno). #}
+{% macro mention_suggestions(carregar) -%}
+<input type="hidden" name="mencoes" value="" data-mencoes>
+<ul id="mencionaveis" data-carregar="{{ carregar }}" hidden></ul>
+<ul id="sugestoes-mencao" role="listbox" aria-label="{{ t('whatsapp.mencoes.titulo') }}" data-vazio="{{ t('whatsapp.mencoes.ninguem') }}" data-carregando="{{ t('whatsapp.mencoes.carregando') }}" class="absolute right-12 bottom-full left-24 z-20 mb-4 max-h-64 overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-lg" hidden></ul>
+{%- endmacro %}
+
 {% macro quick_reply_suggestions() -%}
 <ul id="sugestoes-rapidas" role="listbox" aria-label="{{ t('whatsapp.rapidas.titulo') }}" data-vazio="{{ t('whatsapp.rapidas.semOpcao') }}" class="absolute right-12 bottom-full left-24 z-20 mb-4 max-h-64 overflow-y-auto rounded-md border border-border bg-surface p-1 shadow-lg" hidden></ul>
 {%- endmacro %}

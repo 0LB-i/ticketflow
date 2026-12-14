@@ -1,6 +1,8 @@
 """Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente), o envio
-de texto e de arquivos, os ticks, responder, apagar para todos, encaminhar, fixar e a busca."""
+de texto e de arquivos, os ticks, responder, marcar com @, apagar para todos, encaminhar, fixar e
+a busca."""
 
+import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -305,6 +307,28 @@ def test_responder_mostra_a_mensagem_respondida(client: TestClient, db: Session)
     # Responder a uma mensagem de outra conversa: vai sem a resposta.
     _enviar(bia_nav, ana, "Sem citação", responde=str(outra.id))
     assert _mensagens(db)[-1].reply_to_id is None
+
+
+def test_marcar_com_arroba(client: TestClient, db: Session) -> None:
+    ana, bia, caio = _pessoas(db)
+    entrar(client, "ana@x.com")
+    assert f'data-carregar="{URL}/mencoes"' in client.get(f"{URL}/{bia.public_id}").text
+    # Todas as pessoas do chat, menos a própria.
+    html = client.get(f"{URL}/mencoes").text
+    assert f'data-mencao="{bia.public_id}" data-nome="Bia Lima"' in html
+    assert f'data-mencao="{caio.public_id}" data-nome="Caio Reis"' in html
+    assert str(ana.public_id) not in html
+
+    # O @nome escolhido vira @ e o id da pessoa; o id que não é de uma pessoa não marca ninguém.
+    mencoes = [{"nome": "Caio Reis", "id": str(caio.public_id)}, {"nome": "Zé", "id": "x"}]
+    html = _enviar(client, bia, "Fala com o @Caio Reis e o @Zé", mencoes=json.dumps(mencoes)).text
+    m = _mensagens(db)[-1]
+    assert m.body == f"Fala com o @{caio.id} e o @Zé"
+    assert m.mentions == {str(caio.id): {"jid": None, "name": "Caio Reis"}}
+    assert '<span class="mencao">@Caio Reis</span>' in html
+    # Malformado, ninguém.
+    _enviar(client, bia, "@Caio Reis", mencoes="{")
+    assert _mensagens(db)[-1].body == "@Caio Reis"
 
 
 def test_apagar_para_todos_so_quem_mandou(

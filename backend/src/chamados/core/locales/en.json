@@ -1704,6 +1704,11 @@
       "semOpcao": "No quick reply with this shortcut. Create one in Attach → Quick replies.",
       "fechar": "Close"
     },
+    "mencoes": {
+      "titulo": "Mention with @",
+      "ninguem": "No one with this name.",
+      "carregando": "Loading…"
+    },
     "bloquear": "Block",
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
     "bloqueada": "Chat blocked.",

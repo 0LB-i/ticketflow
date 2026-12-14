@@ -31,7 +31,14 @@ from chamados.modules.jobs import service as jobs
 from chamados.modules.organization.models import Role
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.messages import Upload, _copy, disk_ok, kind_for
-from chamados.modules.whatsapp.service import EPOCH, MAX_TEXT, coordinates, typed_contact
+from chamados.modules.whatsapp.service import (
+    EPOCH,
+    MAX_TEXT,
+    Mention,
+    Mentions,
+    coordinates,
+    typed_contact,
+)
 
 # A conversa aberta: abre com as últimas FIRST (rápida) e logo carrega as outras até PAGE; depois,
 # PAGE a cada subida até o topo.
@@ -285,6 +292,24 @@ async def everyone(db: AsyncSession, me: int, *, but: int | None = None) -> Sequ
     return (await db.scalars(query)).all()
 
 
+async def mentions_of(db: AsyncSession, chosen: Sequence[tuple[str, str]]) -> list[Mention]:
+    """Quem a pessoa marcou pela lista do @ (o nome como entrou no texto e o public_id): só as
+    pessoas do chat. No texto fica o @ e o id da pessoa (`whatsapp.service.mark_mentions`)."""
+    ids: dict[str, uuid.UUID] = {}
+    for name, public_id in chosen:
+        try:
+            ids[name] = uuid.UUID(public_id)
+        except ValueError:
+            continue
+    if not ids:
+        return []
+    users = {
+        u.public_id: u.id
+        for u in await db.scalars(_staff().where(User.public_id.in_(set(ids.values()))))
+    }
+    return [Mention(name, str(users[i])) for name, i in ids.items() if i in users]
+
+
 async def search_messages(
     db: AsyncSession, me: int, search: str, other_id: int | None = None
 ) -> list[tuple[InternalMessage, User]]:
@@ -488,9 +513,11 @@ async def send(
     text: str,
     uploads: Sequence[Upload] = (),
     reply_to: int | None = None,
+    mentions: Mentions | None = None,
 ) -> list[InternalMessage]:
     """O texto, ou os arquivos (um por mensagem, a legenda no primeiro). `reply_to`: a mensagem
-    respondida, se for desta conversa e não estiver apagada (senão, vai sem a resposta)."""
+    respondida, se for desta conversa e não estiver apagada (senão, vai sem a resposta).
+    `mentions`: quem o texto marca com @ (`mentions_of`)."""
     text = text.strip()
     if len(text) > MAX_TEXT:
         raise HTTPException(422, TOO_LONG)
@@ -518,6 +545,7 @@ async def send(
                     author_id=me,
                     kind=kind_for(mime),
                     body=text if i == 0 and text else None,
+                    mentions=mentions if i == 0 and text else None,
                     file_name=name,
                     media_path=str(relative),
                     mime_type=mime,
@@ -532,6 +560,7 @@ async def send(
                 chat_id=chat.id,
                 author_id=me,
                 body=text,
+                mentions=mentions,
                 reply_to_id=replied.id if replied else None,
                 sent_at=now,
             )
@@ -692,6 +721,7 @@ async def forward(db: AsyncSession, me: int, message_id: int, targets: Sequence[
                 author_id=me,
                 kind=message.kind,
                 body=message.body,
+                mentions=message.mentions,
                 file_name=message.file_name,
                 media_path=message.media_path,
                 mime_type=message.mime_type,

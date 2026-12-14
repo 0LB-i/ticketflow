@@ -27,6 +27,7 @@ from chamados.modules.internal_chat import service
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import messages as whatsapp_messages
+from chamados.modules.whatsapp import service as whatsapp_service
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.whatsapp import (
     CONVERSATION_TARGETS,
@@ -37,6 +38,7 @@ from chamados.web.whatsapp import (
     _order,
     _since,
     _uuid,
+    chosen_mentions,
     more,
     search_snippet,
 )
@@ -387,6 +389,18 @@ async def chat_list(
     )
 
 
+# Antes da /{person_id}: "mencoes" não é uma pessoa.
+@router.get(URL + "/mencoes")
+async def mentionable(page: LoggedPageDep, db: DB) -> HTMLResponse:
+    """Quem dá para marcar com @ (todas as pessoas do chat, menos a própria): o whatsapp.js pede
+    ao digitar o primeiro @ da conversa."""
+    people = [
+        (str(u.public_id), u.display_name, "")
+        for u in await service.everyone(db, page.auth.actor.user_id)
+    ]
+    return page.render("whatsapp/_mencoes.html", people=people)
+
+
 @router.get(URL + "/{person_id}")
 async def chat_page(
     person_id: str,
@@ -553,6 +567,7 @@ async def send(
     texto: Field = "",
     responde: Field = "",
     edita: Field = "",
+    mencoes: Field = "",
     filtro: Field = "todas",
     ordem: Field = "recentes",
     arquivos: Annotated[list[UploadFile] | None, File()] = None,
@@ -560,7 +575,8 @@ async def send(
 ) -> Response:
     """Envia o texto, os arquivos ou o áudio gravado (`gravacao`, guardado como veio do navegador:
     a outra pessoa ouve no TicketFlow); com `edita` (a mensagem escolhida no menu), edita o texto
-    dela em vez de enviar outra."""
+    dela em vez de enviar outra. `mencoes`: quem a pessoa marcou pela lista do @ (o @nome vira @
+    e o id da pessoa)."""
     check_csrf(page, csrf_token)
     person = await _person(page, db, person_id)
     uploads = [
@@ -572,14 +588,18 @@ async def send(
         if edita.isdigit():
             await service.edit_message(db, page.auth.actor.user_id, int(edita), texto)
         else:
+            text, mentions = whatsapp_service.mark_mentions(
+                texto, await service.mentions_of(db, chosen_mentions(mencoes))
+            )
             await service.send(
                 db,
                 _files(request),
                 page.auth.actor.user_id,
                 person,
-                texto,
+                text,
                 uploads,
                 reply_to=int(responde) if responde.isdigit() else None,
+                mentions=mentions,
             )
     except HTTPException as exc:
         return await _render(

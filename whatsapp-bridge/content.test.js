@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { proto } from '@whiskeysockets/baileys';
 
-import { addInvite, authorJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, reactContent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
+import { addInvite, authorJids, mentionJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, reactContent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -217,6 +217,15 @@ test('envio: localização, contato (com o vCard) ou texto, e a marca de encamin
   assert.equal(contato.contextInfo.isForwarded, true);
   assert.deepEqual(sendContent({ text: 'Oi' }), { text: 'Oi' });
   assert.equal(sendContent({}), null);
+});
+
+test('envio: o texto marca com @ só os jids de pessoa, sem repetir', () => {
+  assert.deepEqual(sendContent({ text: 'oi @5511988887777 e @123', mentions: ['5511988887777@s.whatsapp.net', '123@lid', '123@lid', 'x@g.us', 7] }), {
+    text: 'oi @5511988887777 e @123',
+    mentions: ['5511988887777@s.whatsapp.net', '123@lid'],
+  });
+  assert.deepEqual(sendContent({ text: 'oi', mentions: [] }), { text: 'oi' });
+  assert.deepEqual(mentionJids(null), []);
 });
 
 test('apagada para todos: o aviso vira o evento com o id da mensagem', () => {

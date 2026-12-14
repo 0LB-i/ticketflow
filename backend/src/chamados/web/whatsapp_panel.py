@@ -161,6 +161,22 @@ async def panel(chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep) ->
     return await _panel(page, db, bridge, await _chat(page, db, chat_id))
 
 
+@router.get(URL + "/conversa/{chat_id}/mencoes")
+async def mentionable(chat_id: str, page: LoggedPageDep, db: DB, bridge: BridgeDep) -> HTMLResponse:
+    """Quem dá para marcar com @ no grupo: o whatsapp.js pede ao digitar o primeiro @ da
+    conversa. O texto leva @ e os dígitos do jid (o WhatsApp mostra o nome)."""
+    chat = await _chat(page, db, chat_id)
+    people = [
+        (
+            p.jid,
+            p.name or contact_label(p.phone or p.jid),
+            contact_label(p.phone) if p.phone and p.name else "",
+        )
+        for p in await whatsapp_panel.mentionable(db, bridge, chat)
+    ]
+    return page.render("whatsapp/_mencoes.html", people=people)
+
+
 GALLERY_TABS = ("midia", "documentos", "links")
 
 

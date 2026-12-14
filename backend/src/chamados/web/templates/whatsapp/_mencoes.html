@@ -1,0 +1,5 @@
+{#- Quem dá para marcar com @ na conversa: (id, nome, detalhe). O whatsapp.js põe no #mencionaveis
+    e filtra pelo que vem depois do @; o id vai no envio (mencoes), e o servidor troca o @nome. #}
+{%- for id, nome, detalhe in people %}
+<li data-mencao="{{ id }}" data-nome="{{ nome }}" data-detalhe="{{ detalhe }}"></li>
+{%- endfor %}

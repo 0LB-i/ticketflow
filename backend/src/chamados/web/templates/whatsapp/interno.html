@@ -69,7 +69,7 @@
               {#- Com rascunho, o whatsapp.js troca a última mensagem (data-previa) por "Rascunho: …". #}
               {%- if row.status %}<span data-previa class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
               <span data-previa class="texto-whatsapp truncate text-sm {{ 'text-fg' if row.unread else 'text-muted' }} {{ 'italic' if row.last and row.last.deleted_at }}">
-                {%- if row.last and row.last.kind == "text" and not row.last.deleted_at %}{{ row.last.body | whatsapp(inline=True) }}
+                {%- if row.last and row.last.kind == "text" and not row.last.deleted_at %}{{ row.last.body | whatsapp(inline=True, mentions=row.last.mentions) }}
                 {%- elif row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
               </span>
               {%- if row.unread %}
@@ -107,7 +107,7 @@
               <span class="truncate font-medium">{{ item.display_name }}</span>
               <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
             </span>
-            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.author_id != item.id %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True) }}</span>
+            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.author_id != item.id %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True, mentions=m.mentions) }}</span>
           </span>
         </a>
       </li>

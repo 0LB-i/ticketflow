@@ -193,6 +193,39 @@ async def chat_info(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> Cha
     return info
 
 
+async def mentionable(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat) -> list[Participant]:
+    """Quem dá para marcar com @ no grupo (a lista do @ no campo de escrever): os participantes,
+    menos o nosso número, pelo nome que o TicketFlow conhece; sem ele, pelo número e, por último,
+    os que só o LID identifica. Fora de um grupo, sem a ponte ou fora do grupo, ninguém."""
+    if not chat.is_group:
+        return []
+    channel = await _channel_of(db, chat)
+    try:
+        data = await bridge.info(channel.public_id, chat.jid)
+    except BridgeError:
+        return []
+    raw = [
+        p
+        for p in data.get("participants") or []
+        if isinstance(p, dict) and p.get("jid") and not p.get("me")
+    ]
+    names, _ = await _known_names(db, chat, raw)
+    people = [
+        Participant(
+            jid=str(p["jid"]),
+            phone=p.get("phone"),
+            name=names.get(str(p.get("phone") or p["jid"])),
+            admin=None,
+            me=False,
+        )
+        for p in raw
+    ]
+    return sorted(
+        people,
+        key=lambda p: (p.name is None, p.phone is None, (p.name or p.phone or p.jid).lower()),
+    )
+
+
 async def _sender_names(db: AsyncSession, channel_id: int, jids: list[str]) -> dict[str, str]:
     """O último nome (pushName) com que cada um mandou mensagem a este número, em qualquer
     conversa: o nome de quem só falou num grupo, ou cuja conversa ficou sem nome."""

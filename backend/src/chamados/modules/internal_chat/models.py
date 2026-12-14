@@ -18,7 +18,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from chamados.db.base import Base
@@ -93,6 +93,9 @@ class InternalMessage(Base):
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
     contact_phone: Mapped[str | None] = mapped_column(Text)
+    # Quem a mensagem marca com @: o que aparece no texto depois do @ (o id da pessoa) → o nome
+    # dela ao enviar ({"jid": None, "name"}, como no WhatsApp); nula sem menção.
+    mentions: Mapped[dict[str, dict[str, str | None]] | None] = mapped_column(JSONB)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # o body é o novo
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

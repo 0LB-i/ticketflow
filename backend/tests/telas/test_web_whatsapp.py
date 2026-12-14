@@ -1762,6 +1762,66 @@ def test_no_grupo_quem_foi_marcado_aparece_pelo_nome(
     assert html.count(">@João ACME</span>") == 2
 
 
+def test_marcar_no_grupo_com_arroba(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db, phone="5511555550000")
+    joao = "5511888880000@s.whatsapp.net"
+    _chega(
+        settings,
+        _msg(canal, "C1", "oi"),
+        _msg(canal, "M1", "oi", jid=GRUPO_WA, sender=joao, push_name="João ACME"),
+    )
+    grupo_wa = _conversa(db, GRUPO_WA)
+    ponte.dados = {
+        "participants": [
+            {"jid": "1@lid", "phone": None, "admin": None, "me": False},
+            {"jid": joao, "phone": joao, "admin": None, "me": False},
+            {
+                "jid": "5511555550000@s.whatsapp.net",
+                "phone": "5511555550000@s.whatsapp.net",
+                "admin": "superadmin",
+                "me": True,
+            },
+        ]
+    }
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{grupo_wa.public_id}"
+    # A lista do @ só no grupo.
+    assert f'data-carregar="{url}/mencoes"' in client.get(url).text
+    assert (
+        "sugestoes-mencao" not in client.get(f"/whatsapp/conversa/{_conversa(db).public_id}").text
+    )
+    # Os participantes menos o nosso número: pelo nome que o TicketFlow conhece, com o telefone;
+    # o que só o LID identifica, por último.
+    html = client.get(f"{url}/mencoes").text
+    assert f'data-mencao="{joao}" data-nome="João ACME" data-detalhe="+55 (11) 88888-0000"' in html
+    assert html.index("João ACME") < html.index('data-nome="1"')
+    assert "5511555550000" not in html
+
+    # O @nome escolhido vira @ e o número (o jid vai à ponte); o que saiu do texto e o jid que
+    # não é de pessoa não marcam ninguém.
+    mencoes = [
+        {"nome": "João ACME", "id": joao},
+        {"nome": "Rita", "id": "x@g.us"},
+        {"nome": "Apagado", "id": "1@lid"},
+    ]
+    dados = {"csrf_token": token_csrf(client), "texto": "@João ACME pode ver? @Rita"}
+    r = client.post(f"{url}/enviar", data={**dados, "mencoes": json.dumps(mencoes)})
+    assert r.status_code == 200
+    m = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.from_me.is_(True)))
+    assert m is not None and m.body == "@5511888880000 pode ver? @Rita"
+    assert m.mentions == {"5511888880000": {"jid": joao, "name": "João ACME"}}
+    assert ponte.enviadas[-1][2].endswith("@5511888880000 pode ver? @Rita")
+    assert ponte.extras[-1]["mentions"] == [joao]
+    assert '<span class="mencao" title="+55 (11) 88888-0000">@João ACME</span>' in r.text
+
+    # Sem a ponte, a lista vem vazia (o @ continua como texto).
+    ponte.fora = True
+    assert "data-mencao" not in client.get(f"{url}/mencoes").text
+
+
 def test_contato_que_chega_tem_o_botao_conversar(
     client: TestClient, db: Session, settings: Settings
 ) -> None:
@@ -2126,6 +2186,7 @@ def test_responder_cita_a_mensagem_aqui_e_no_whatsapp(
     assert ponte.extras[-1] == {
         "quoted": {"id": "M1", "from_me": False, "participant": None, "text": "Qual o prazo?"},
         "forwarded": False,
+        "mentions": None,
     }
     resposta = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.body == "Amanhã"))
     assert resposta is not None and resposta.reply_to_wa_id == "M1"
@@ -2158,6 +2219,7 @@ def test_responder_cita_a_mensagem_aqui_e_no_whatsapp(
     assert ponte.extras[-1] == {
         "quoted": {"id": "G1", "from_me": False, "participant": CLIENTE, "text": "Oi"},
         "forwarded": False,
+        "mentions": None,
     }
 
 
@@ -2213,7 +2275,7 @@ def test_encaminhar_para_outras_conversas_do_numero(
     rodar(settings, enviar)
     # Vai como estava (sem a assinatura), marcada como encaminhada.
     assert ponte.enviadas[-1][1:3] == (outro, "Endereço: Rua A, 10")
-    assert ponte.extras[-1] == {"quoted": None, "forwarded": True}
+    assert ponte.extras[-1] == {"quoted": None, "forwarded": True, "mentions": None}
     html = client.get(f"/whatsapp/conversa/{destino.public_id}").text
     assert html.count("Encaminhada") == 2  # a nossa e a que chegou encaminhada
 
