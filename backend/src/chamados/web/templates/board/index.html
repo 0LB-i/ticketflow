@@ -67,13 +67,11 @@
           </div>
           <p class="mt-1 text-sm text-muted"><span class="tabular-nums">#{{ ticket.number }}</span> · {{ card.client }}</p>
           {#- A foto (ou a inicial) e o nome do principal, com "+N" para os outros responsáveis
-              (todos os nomes ao passar o mouse); à direita, o tempo gasto nas tarefas. #}
+              (todos os nomes ao passar o mouse). #}
           {%- set others = ticket.co_assignees | map(attribute="user.display_name") | list %}
-          <div class="mt-2 flex items-center justify-between gap-2 text-sm">
-            <span class="flex min-w-0 items-center gap-1.5">{{ avatar(ticket.assignee, "size-5 text-xs") }}<span class="truncate"{% if others %} title="{{ ([ticket.assignee.display_name] + others) | join(', ') }}"{% endif %}>{{ ticket.assignee.display_name }}{% if others %} +{{ others | length }}{% endif %}</span></span>
-            <span class="flex shrink-0 items-center gap-1 text-xs text-primary">{{ icon("clock", "size-3.5") }}<span class="tabular-nums">{{ duration(card.minutes) }}</span></span>
-          </div>
-          <p class="mt-1 text-xs text-muted"><span title="{{ datetime(ticket.updated_at) }}">{{ t("quadro.alterado", data=ago(ticket.updated_at)) }}</span></p>
+          <p class="mt-2 flex min-w-0 items-center gap-1.5 text-sm">{{ avatar(ticket.assignee, "size-5 text-xs") }}<span class="truncate"{% if others %} title="{{ ([ticket.assignee.display_name] + others) | join(', ') }}"{% endif %}>{{ ticket.assignee.display_name }}{% if others %} +{{ others | length }}{% endif %}</span></p>
+          {#- Há quanto tempo mudou e, à direita, o tempo gasto nas tarefas. #}
+          <p class="mt-1 flex items-center justify-between gap-2 text-xs text-muted"><span title="{{ datetime(ticket.updated_at) }}">{{ t("quadro.alterado", data=ago(ticket.updated_at)) }}</span> <span class="flex shrink-0 items-center gap-1 text-primary">{{ icon("clock", "size-3.5") }}<span class="tabular-nums">{{ duration(card.minutes) }}</span></span></p>
           {%- if card.targets %}
           {#- Soltar o cartão numa coluna de `data-destinos` envia o status dela (quadro.js). #}
           <form method="post" action="/chamados/{{ ticket.number }}/status" data-destinos="{{ card.targets | map(attribute='id') | join(' ') }}" hidden>
