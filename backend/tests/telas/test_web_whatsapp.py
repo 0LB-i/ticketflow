@@ -3525,7 +3525,10 @@ def test_busca_na_conversa_acha_so_as_mensagens_dela(
         _msg(canal, "B5", "Impressora do grupo", jid=GRUPO_WA, sender=CLIENTE),
     )
     db.execute(
-        update(WhatsAppMessage).where(WhatsAppMessage.wa_id == "B4").values(deleted_at=func.now())
+        # Apagada como em messages._erase: sem o texto.
+        update(WhatsAppMessage)
+        .where(WhatsAppMessage.wa_id == "B4")
+        .values(deleted_at=func.now(), body=None)
     )
     db.commit()
     entrar(client, "ana@x.com")

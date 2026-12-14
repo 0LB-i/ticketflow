@@ -141,13 +141,15 @@ def test_mencao_aparece_pelo_nome() -> None:
     assert whatsapp_text("a@123", mentions=marcados) == "a@123"
 
 
-def test_o_trecho_da_busca_destaca_o_texto_sem_acento_nem_maiusculas() -> None:
+def test_a_busca_mostra_a_mensagem_inteira_com_o_texto_em_destaque() -> None:
+    """Sem diferença de acentos nem de maiúsculas, todas as vezes, com o texto escapado."""
     assert (
         highlight("A Impressão <b> parou", "impressao")
         == "A <mark>Impressão</mark> &lt;b&gt; parou"
     )
-    assert highlight("um\ndois", "DOIS") == "um <mark>dois</mark>"
-    longo = "a" * 100 + " alvo " + "b" * 200
-    trecho = highlight(longo, "alvo", around=10)
-    assert trecho == "…" + "a" * 9 + " <mark>alvo</mark> " + "b" * 19 + "…"
+    longo = "a" * 100 + "\nalvo " + "b" * 200 + " ALVO"
+    assert (
+        highlight(longo, "alvo")
+        == "a" * 100 + "\n<mark>alvo</mark> " + "b" * 200 + " <mark>ALVO</mark>"
+    )
     assert highlight("sem nada", "xyz") == "sem nada"

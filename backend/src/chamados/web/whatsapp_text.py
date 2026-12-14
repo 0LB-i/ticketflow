@@ -155,26 +155,18 @@ def _fold(char: str) -> str:
     return low if len(low) == 1 else base
 
 
-def highlight(text: str, term: str, around: int = 40) -> Markup:
-    """O trecho da mensagem em volta do texto buscado (a busca na conversa), com ele em <mark>,
-    sem diferença de acentos nem de maiúsculas, como a busca no banco. O texto é escapado; as
-    quebras de linha viram espaço."""
-    text = " ".join(text.split())
+def highlight(text: str, term: str) -> Markup:
+    """A mensagem achada pela busca na conversa, inteira, com o texto buscado em <mark> (todas as
+    vezes), sem diferença de acentos nem de maiúsculas, como a busca no banco. O texto é
+    escapado."""
     folded = "".join(_fold(c) for c in text)
-    key = "".join(_fold(c) for c in " ".join(term.split()))
-    first = folded.find(key) if key else -1
-    if first < 0:
-        return Markup("{}{}").format(text[: around * 3], "…" if len(text) > around * 3 else "")
-    start = max(0, first - around)
-    end = min(len(text), first + len(key) + around * 2)
+    key = "".join(_fold(c) for c in term.strip())
     parts: list[Markup] = []
-    pos = start
-    while (found := folded.find(key, pos)) != -1 and found + len(key) <= end:
+    pos = 0
+    while key and (found := folded.find(key, pos)) != -1:
         parts.append(
             Markup("{}<mark>{}</mark>").format(text[pos:found], text[found : found + len(key)])
         )
         pos = found + len(key)
-    parts.append(Markup.escape(text[pos:end]))
-    return Markup("{}{}{}").format(
-        "…" if start else "", Markup("").join(parts), "…" if end < len(text) else ""
-    )
+    parts.append(Markup.escape(text[pos:]))
+    return Markup("").join(parts)

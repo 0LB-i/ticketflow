@@ -432,7 +432,6 @@ async def search_chat(
     q = q.strip()
     me = page.auth.actor.user_id
     labels = Labels(page)
-    chat = await service.find_chat(db, me, person.id) if q else None
     hits = [
         SearchHit(
             m.id,
@@ -440,7 +439,7 @@ async def search_chat(
             labels.when(m.sent_at),
             search_snippet(page, m.kind, m.body, q),
         )
-        for m in await service.search_chat(db, chat, q)
+        for m, _ in (await service.search_messages(db, me, q, person.id) if q else [])
     ]
     return page.render(
         "whatsapp/_busca_conversa.html",

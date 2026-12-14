@@ -736,6 +736,14 @@ async def search_chat(
     q = q.strip()
     labels = Labels(page)
     me = page.auth.actor.user_id
+    # A busca geral do número (a do topo da tela), só nesta conversa. A apagada perde o texto
+    # (messages._erase): não aparece.
+    channel = await db.get(WhatsAppChannel, chat.channel_id)
+    found = (
+        await service.search_messages(db, channel, q, where=WhatsAppChat.id == chat.id)
+        if q and channel
+        else []
+    )
     hits = [
         SearchHit(
             m.id,
@@ -745,7 +753,7 @@ async def search_chat(
             labels.when(m.sent_at),
             search_snippet(page, m.kind, m.body, q),
         )
-        for m in (await service.search_chat(db, chat, q) if q else [])
+        for m, _ in found
     ]
     return page.render(
         "whatsapp/_busca_conversa.html",
