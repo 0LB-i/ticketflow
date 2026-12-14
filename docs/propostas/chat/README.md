@@ -27,6 +27,38 @@ Observações:
 - A recomendação é a C2: liga a conversa aos chamados, que é o que diferencia o chat do TicketFlow
   de um WhatsApp Web.
 
+## Segunda rodada: rebranding com recursos novos (C4 a C9)
+
+Seis propostas que mudam mais que o visual: cada uma traz recursos novos para o WhatsApp e o chat
+interno. Cada imagem tem quatro telas: **WhatsApp em cima, Interno embaixo; claro à esquerda,
+escuro à direita**. Os dados são de exemplo. O item do menu passa a se chamar **Chat** (hoje é
+"WhatsApp", mas a tela tem as duas abas).
+
+Em comum às seis (o que já valia para a C1 a C3, mais):
+
+- **Cartão do chamado** na conversa quando alguém cita `#1004` (o título, o status e o cliente).
+- **Ctrl K** na busca do topo, para ir direto a uma conversa.
+- O enviar e o microfone redondos, o campo numa pílula só.
+
+| Imagem | Proposta | Recursos novos |
+|---|---|---|
+| [C4-central.png](C4-central.png) | **Central de atendimento**: o chat como caixa de entrada do suporte | Filtros Abertas / Minhas / Sem responsável / Resolvidas; **responsável** pela conversa e o botão **Resolver**; tempo esperando resposta (com a meta de 1ª resposta); **nota interna** que o cliente não vê; aviso de quem mais está na conversa. No Interno: aba Menções, status da pessoa e **compartilhar uma conversa do WhatsApp** com um colega |
+| [C5-contexto.png](C5-contexto.png) | **Contexto do cliente**: a C2 levada adiante | Painel fixo com abas (Resumo, Chamados, Mídia, Notas); o contrato do cliente com as horas usadas no mês; **linha do tempo** do contato. No Interno, o painel da pessoa: a agenda de agora, os chamados com ela e os arquivos trocados |
+| [C6-copiloto.png](C6-copiloto.png) | **Copiloto**: a IA dentro do chat | **Resumo da conversa**, **sugestões de resposta**, **Melhorar** o texto antes de enviar, prioridade da lista lida pela IA. No Interno, o Hermes com visual próprio, respostas com cartões de chamado e **botões de ação** |
+| [C7-equipe.png](C7-equipe.png) | **Equipe e atalhos**: para quem usa o teclado | Navegação por caixas, etiquetas e números (com o estado da conexão); **Ctrl K com ações** de uma tecla; mensagens em linha, sem balão. No Interno, **canais por grupo**, mensagens diretas e **conversas paralelas** (threads), "digitando…" |
+| [C8-foco.png](C8-foco.png) | **Foco**: menos moldura, mais conversa | A lista vira um trilho de fotos; a conversa centralizada; **agendar envio**, **lembrete de retorno**, arquivar. No Interno, **status pessoal** (Em reunião até 11:00, Em campo, Não perturbe) e silenciar |
+| [C9-sob-medida.png](C9-sob-medida.png) | **Sob medida**: cada pessoa ajusta o chat | Janela **Aparência do chat** com prévia ao vivo: densidade, tamanho do texto, cor do balão (com degradê), fundo, formato dos balões, Enter envia, assinatura e som; o áudio com a velocidade (1,5×). Amplia o que já existe em Meu perfil |
+
+Observações:
+
+- As propostas não se excluem: dá para escolher uma como base e trazer recursos das outras (ex.: a
+  C5 com a nota interna e o responsável da C4).
+- O que muda mais o funcionamento (e o banco): a C4 (responsável, estado e notas da conversa), a
+  C7 (canais e threads no interno, hoje só conversa de duas pessoas) e o agendar envio da C8.
+- A C6 depende do assistente ligado em Conexões externas; sem ele, os botões não aparecem.
+- A recomendação é a **C5 com a nota interna e o responsável da C4**: liga a conversa ao cliente e
+  aos chamados e resolve a dúvida de "quem está atendendo".
+
 ## Terceira rodada: rebranding só do visual (C10 a C15)
 
 Seis linguagens visuais para a mesma tela. O foco é o desenho e o uso. Cada imagem tem quatro
