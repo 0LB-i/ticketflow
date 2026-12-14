@@ -631,8 +631,10 @@ def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(client: TestClient, db:
         assert achou
         return achou[1]
 
-    assert "cauda-direita" in classes(um) and "cauda" not in classes(dois)
-    assert "cauda-esquerda" in classes(tres) and "mt-1.5" in classes(tres)
+    assert "balao-meu" in classes(um) and "balao-seguinte" not in classes(um)
+    assert "balao-meu" in classes(dois) and "balao-seguinte" in classes(dois)
+    assert "balao-outro" in classes(tres) and "balao-seguinte" not in classes(tres)
+    assert "mt-1.5" in classes(tres)
 
 
 def test_mensagem_para_o_assistente_vai_para_a_fila(client: TestClient, db: Session) -> None:

@@ -512,6 +512,36 @@
   }
 }
 
+/* Os balões do chat (WhatsApp e interno, e a prévia de Meu perfil; visual C10, docs/propostas/chat):
+   arredondados, sem a pontinha, com uma sombra suave. O canto do lado de quem mandou fica mais
+   fechado embaixo e, seguido de outro da mesma pessoa (balao-seguinte), em cima também: os balões
+   de uma sequência se encaixam. A cor continua a do balão (bg-balao-enviado, de Meu perfil). */
+@layer components {
+  .balao {
+    border-radius: 1rem;
+    box-shadow:
+      0 1px 2px rgb(80 40 10 / 0.08),
+      0 2px 8px rgb(80 40 10 / 0.05);
+  }
+  .balao-meu {
+    border-bottom-right-radius: 0.375rem;
+  }
+  .balao-outro {
+    border-bottom-left-radius: 0.375rem;
+  }
+  .balao-meu.balao-seguinte {
+    border-top-right-radius: 0.375rem;
+  }
+  .balao-outro.balao-seguinte {
+    border-top-left-radius: 0.375rem;
+  }
+  @media screen {
+    .dark .balao {
+      box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+    }
+  }
+}
+
 /* O microfone no lugar do botão de enviar enquanto não há o que enviar, como no WhatsApp: o campo
    vazio (o placeholder à vista), sem arquivos escolhidos e sem editar (whatsapp/_macros.html,
    send_buttons). No CSS, e não no whatsapp.js: o campo muda por vários caminhos (emojis, mensagens

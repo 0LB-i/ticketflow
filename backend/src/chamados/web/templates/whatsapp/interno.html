@@ -56,11 +56,11 @@
       {%- set item = row.person %}
       {%- set current = person and person.id == item.id %}
       <li class="group relative"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
-        <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border py-3 pr-11 pl-4 {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }}"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
-          {{ person_avatar(item) }}
+        <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="mx-2 my-0.5 flex items-center gap-3 rounded-2xl py-2.5 pr-11 pl-2.5 {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }} aria-[current=page]:ring-1 aria-[current=page]:ring-primary/25"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
+          {{ person_avatar(item, "size-12" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-baseline gap-2">
-              <span class="truncate font-medium">{{ item.display_name }}</span>
+              <span class="truncate {{ 'font-semibold' if row.unread else 'font-medium' }}">{{ item.display_name }}</span>
               {%- if row.chat %}
               <span class="ml-auto shrink-0 text-xs {{ 'font-semibold text-primary' if row.unread else 'text-muted' }}">{{ when(row.chat.last_message_at) }}</span>
               {%- endif %}
@@ -68,7 +68,7 @@
             <span class="flex items-center gap-1">
               {#- Com rascunho, o whatsapp.js troca a última mensagem (data-previa) por "Rascunho: …". #}
               {%- if row.status %}<span data-previa class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
-              <span data-previa class="texto-whatsapp truncate text-sm text-muted {{ 'italic' if row.last and row.last.deleted_at }}">
+              <span data-previa class="texto-whatsapp truncate text-sm {{ 'text-fg' if row.unread else 'text-muted' }} {{ 'italic' if row.last and row.last.deleted_at }}">
                 {%- if row.last and row.last.kind == "text" and not row.last.deleted_at %}{{ row.last.body | whatsapp(inline=True) }}
                 {%- elif row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
               </span>
@@ -81,7 +81,7 @@
           </span>
         </a>
         {#- Fixar e desafixar: o alfinete fica à vista nas fixadas; nas outras, ao passar o mouse. #}
-        <form method="post" action="/whatsapp/interno/{{ item.public_id }}/fixar" hx-post="/whatsapp/interno/{{ item.public_id }}/fixar" hx-swap="none" class="absolute top-1/2 right-2 -translate-y-1/2">
+        <form method="post" action="/whatsapp/interno/{{ item.public_id }}/fixar" hx-post="/whatsapp/interno/{{ item.public_id }}/fixar" hx-swap="none" class="absolute top-1/2 right-4 -translate-y-1/2">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="fixar" value="{{ '0' if row.pinned else '1' }}">
           {%- set label = t("whatsapp.desafixar" if row.pinned else "whatsapp.fixar") %}

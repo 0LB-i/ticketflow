@@ -7,7 +7,7 @@
     {%- if channel %}
     {#- `data-etiquetas`: a versão das etiquetas do número; a atualização da lista a leva e, se
         mudou, volta inteira, com este filtro de agora (static/js/whatsapp.js). #}
-    <nav id="filtros-whatsapp" aria-label="{{ t('whatsapp.filtros') }}" data-etiquetas="{{ etiquetas_v }}" class="flex shrink-0 gap-2 border-b border-border px-3 py-3">
+    <nav id="filtros-whatsapp" aria-label="{{ t('whatsapp.filtros') }}" data-etiquetas="{{ etiquetas_v }}" class="flex shrink-0 gap-2 px-3 py-3">
       {%- for key in ("todas", "nao_lidas") %}
       {%- set current = filtro == key %}
       {#- Na aba aberta, o link inverte a ordem; a seta mostra a ordem de agora. #}

@@ -811,7 +811,8 @@ def _lista(client: TestClient, **params: str) -> list[str]:
         return []  # nenhuma conversa
     html = partes[1]
     itens = html.split("<li ")[1:]
-    nomes = [re.search(r'<span class="truncate font-medium">([^<]+)<', i) for i in itens]
+    nome = re.compile(r'<span class="truncate font-(?:medium|semibold)">([^<]+)<')
+    nomes = [nome.search(i) for i in itens]
     return [
         ("*" if "data-fixada" in i else "") + n.group(1)
         for i, n in zip(itens, nomes, strict=True)
@@ -1830,17 +1831,20 @@ def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(
     entrar(client, "ana@x.com")
     html = client.get(f"/whatsapp/conversa/{_conversa(db, GRUPO_WA).public_id}").text
     b = _baloes(html, db, "S1", "S2", "S3", "S4", "S5", "S6", "S7")
-    assert "cauda-esquerda" in b["S1"] and "cauda-esquerda" in b["S4"]
-    assert "cauda" not in b["S2"] and "cauda" not in b["S3"]
-    assert "cauda-direita" in b["S5"] and "cauda" not in b["S6"]
-    assert "cauda-direita" in b["S7"] and "mt-1.5" not in b["S7"] and "mt-1.5" in b["S4"]
+    # O primeiro de cada sequência fica solto; os seguintes encaixam nele (balao-seguinte).
+    assert "balao-outro" in b["S1"] and "balao-seguinte" not in b["S1"]
+    assert "balao-seguinte" in b["S2"] and "balao-seguinte" in b["S3"]
+    assert "balao-seguinte" not in b["S4"]
+    assert "balao-meu" in b["S5"] and "balao-seguinte" not in b["S5"]
+    assert "balao-seguinte" in b["S6"]
+    assert "balao-seguinte" not in b["S7"] and "mt-1.5" not in b["S7"] and "mt-1.5" in b["S4"]
     # O nome aparece só no primeiro; nos seguintes, só para o leitor de tela.
     assert html.count("João ACME</p>") == 1
     assert html.count('<span class="sr-only">João ACME: </span>') == 2
 
     html = client.get(f"/whatsapp/conversa/{_conversa(db).public_id}").text
     b = _baloes(html, db, "C1", "C2")
-    assert "cauda-esquerda" in b["C1"] and "cauda" not in b["C2"]
+    assert "balao-seguinte" not in b["C1"] and "balao-seguinte" in b["C2"]
     # O botão de ir para o fim (o whatsapp.js mostra e conta as novas), fora do #mensagens.
     assert 'id="ir-ao-fim"' in html.split('id="mensagens"', 1)[0]
     assert 'data-rotulo-nova="Ir para o fim: 1 mensagem nova"' in html

@@ -29,12 +29,19 @@ Observações:
 
 ## Terceira rodada: rebranding só do visual (C10 a C15)
 
-Seis linguagens visuais para a mesma tela, **sem recurso novo**: tudo o que aparece já existe hoje
-(abas WhatsApp / Interno, filtros, etiquetas, fixadas, responder, reagir, anexos, aviso do chamado
-aberto, painel do contato). O foco é o desenho e o uso. Cada imagem tem quatro telas: **WhatsApp em
-cima, Interno embaixo; claro à esquerda, escuro à direita**. Os dados são de exemplo.
+Seis linguagens visuais para a mesma tela. O foco é o desenho e o uso. Cada imagem tem quatro
+telas: **WhatsApp em cima, Interno embaixo; claro à esquerda, escuro à direita**. Os dados são de
+exemplo.
 
-Melhorias de uso em comum às seis:
+**A escolhida foi a C10** (implementada em 2026-12-14): as abas WhatsApp / Interno num seletor, as
+linhas da lista arredondadas com o anel da não lida na foto, os balões arredondados sem a pontinha
+(os seguidos encaixados), o dia numa pílula e o campo de escrever num cartão sobre o fundo da
+conversa. Continuam o fundo e a cor do balão de Meu perfil, e o cinza da instalação (o tom de pedra
+dos desenhos dependeria da cor neutra das Configurações). Ficaram de fora, por serem recursos e não
+visual: o "digitando…" e o ponto de online (não existem hoje), a linha "1 mensagem nova", a barra de
+ações ao lado do balão (hoje é a seta do menu) e os títulos Fixadas / Recentes na lista.
+
+Melhorias de uso em comum às seis (nos desenhos; nem todas existem hoje, ver acima):
 
 - **Conversa não lida** com o nome em negrito, a hora na cor da marca e o número; a lida fica mais
   apagada. A **conversa aberta** fica marcada (fundo ou barra na cor da marca).

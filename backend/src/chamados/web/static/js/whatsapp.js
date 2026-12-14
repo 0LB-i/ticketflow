@@ -1552,11 +1552,10 @@ function colocarEnviando (proprio = null) {
   if (!mensagens) return
   for (const item of envios) {
     if (item === proprio || item.url !== aberta || item.balao.parentElement === mensagens) continue
-    // Seguido de outra nossa, sem a cauda (como os do servidor).
+    // Seguido de outra nossa, encaixado nela (balao-seguinte, como os do servidor).
     const primeiro = !mensagens.lastElementChild?.classList.contains('self-end')
     item.balao.classList.toggle('mt-1.5', primeiro)
-    item.balao.classList.toggle('rounded-tr-none', primeiro)
-    item.balao.classList.toggle('cauda-direita', primeiro)
+    item.balao.classList.toggle('balao-seguinte', !primeiro)
     mensagens.append(item.balao)
   }
 }

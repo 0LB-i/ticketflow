@@ -179,12 +179,12 @@
             <div class="flex flex-col gap-1">
               <p class="font-medium" id="previa-{{ theme }}">{{ t("perfil.previa." ~ theme) }}</p>
               <div data-previa{% if preview_bubble %} data-balao="{{ preview_bubble }}"{% endif %}{% if user.chat_wallpaper %} data-fundo-whatsapp="{{ user.chat_wallpaper }}"{% endif %} class="{{ theme_class }} flex min-h-64 flex-col justify-end gap-0.5 overflow-hidden rounded-lg border border-border bg-conversa fundo-whatsapp px-6 py-4 text-fg" role="img" aria-labelledby="previa-{{ theme }}">
-                <p class="my-3 self-center rounded-md bg-surface px-3 py-1 text-xs text-muted shadow-sm">{{ t("whatsapp.hoje") }}</p>
-                <div class="relative flex max-w-[85%] flex-col gap-1 self-start rounded-lg rounded-tl-none bg-surface px-3 py-2 shadow-sm cauda-esquerda">
+                <p class="my-3 self-center rounded-full bg-surface px-3 py-1 text-xs font-medium text-muted shadow-sm">{{ t("whatsapp.hoje") }}</p>
+                <div class="relative flex max-w-[85%] flex-col gap-1 self-start balao balao-outro bg-surface px-3 py-2">
                   <p class="text-sm">{{ t("perfil.exemploRecebida") }}</p>
                   <p class="self-end text-xs text-muted">09:41</p>
                 </div>
-                <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-end rounded-lg rounded-tr-none bg-balao-enviado px-3 py-2 shadow-sm cauda-direita">
+                <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-end balao balao-meu bg-balao-enviado px-3 py-2">
                   <span class="block rounded-md border-l-4 border-primary bg-bg/60 px-2 py-1 text-sm">
                     <span class="block font-semibold text-primary">{{ t("perfil.exemploContato") }}</span>
                     <span class="line-clamp-2 text-muted">{{ t("perfil.exemploRecebida") }}</span>
@@ -192,13 +192,13 @@
                   <p class="text-sm">{{ t("perfil.exemploEnviada") }}</p>
                   <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:42<span class="text-blue-fg">{{ icon("check-check", "size-4") }}</span></p>
                 </div>
-                <div class="relative flex max-w-[85%] flex-col gap-1 self-end rounded-lg bg-balao-enviado px-3 py-2 shadow-sm">
+                <div class="relative flex max-w-[85%] flex-col gap-1 self-end balao balao-meu balao-seguinte bg-balao-enviado px-3 py-2">
                   <p class="text-sm">{{ t("perfil.exemploEnviada2") }}</p>
                   <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:42<span>{{ icon("check-check", "size-4") }}</span></p>
                 </div>
                 {#- A de outra pessoa do TicketFlow: à esquerda, com o nome, no tom mais fraco do balão
                     enviado (bg-balao-colega, input.css), como na conversa. #}
-                <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-start rounded-lg rounded-tl-none bg-balao-colega px-3 py-2 shadow-sm cauda-esquerda">
+                <div class="relative mt-1.5 flex max-w-[85%] flex-col gap-1 self-start balao balao-outro bg-balao-colega px-3 py-2">
                   <p class="text-sm font-semibold text-primary">{{ t("perfil.exemploColega") }}</p>
                   <p class="text-sm">{{ t("perfil.exemploColegaTexto") }}</p>
                   <p class="flex items-center justify-end gap-1 self-end text-xs text-muted">09:43<span class="text-blue-fg">{{ icon("check-check", "size-4") }}</span></p>
