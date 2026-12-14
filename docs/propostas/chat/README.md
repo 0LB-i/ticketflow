@@ -26,3 +26,40 @@ Observações:
   essa opção).
 - A recomendação é a C2: liga a conversa aos chamados, que é o que diferencia o chat do TicketFlow
   de um WhatsApp Web.
+
+## Terceira rodada: rebranding só do visual (C10 a C15)
+
+Seis linguagens visuais para a mesma tela, **sem recurso novo**: tudo o que aparece já existe hoje
+(abas WhatsApp / Interno, filtros, etiquetas, fixadas, responder, reagir, anexos, aviso do chamado
+aberto, painel do contato). O foco é o desenho e o uso. Cada imagem tem quatro telas: **WhatsApp em
+cima, Interno embaixo; claro à esquerda, escuro à direita**. Os dados são de exemplo.
+
+Melhorias de uso em comum às seis:
+
+- **Conversa não lida** com o nome em negrito, a hora na cor da marca e o número; a lida fica mais
+  apagada. A **conversa aberta** fica marcada (fundo ou barra na cor da marca).
+- **Fixadas e Recentes** separadas na lista (menos na C11 e na C14, que são densas).
+- **Balões seguidos agrupados**: a ponta (e, onde há, a foto) só na última mensagem da sequência.
+- **Linha "1 mensagem nova"** onde a pessoa parou de ler.
+- **Ações ao passar o mouse** ao lado do balão (responder, reagir, criar chamado, mais), sem cobrir o texto.
+- **"Carlos está digitando…"** e o ponto de online / ausente / fora na foto, no Interno.
+- A conversa abre **no fim** (as mensagens mais novas logo acima do campo de escrever).
+
+| Imagem | Proposta | O que muda no visual |
+|---|---|---|
+| [C10-calor.png](C10-calor.png) | **Calor** | Tons quentes de pedra no lugar do cinza, cantos bem arredondados, sombras suaves. A não lida ganha um anel laranja em volta da foto; abas num seletor; fundo pontilhado discreto; campo de escrever flutuando |
+| [C11-grafite.png](C11-grafite.png) | **Grafite** | Sóbrio e denso, para quem atende muito: linhas finas, fotos quadradas, horários em fonte de números. O balão enviado é escuro (claro no modo escuro), o que separa "eu" de "o cliente" sem depender da cor. Campo de escrever em caixa, com os atalhos (`/`, Enter, Shift+Enter) à vista |
+| [C12-flutuante.png](C12-flutuante.png) | **Painéis flutuantes** | Lista, conversa e ficha do contato em três cartões soltos sobre um fundo com um brilho da marca, com o menu recolhido. O balão enviado é laranja cheio; a ficha (cliente, chamados, mídia) fica aberta ao lado em vez de abrir por cima |
+| [C13-leitura.png](C13-leitura.png) | **Leitura** | Para ler histórico longo: a conversa numa coluna centralizada de 720 px, texto de 15 px com mais entrelinha, fundo liso, foto e nome só na primeira mensagem de cada sequência; a lista mostra duas linhas da última mensagem; campo de escrever largo, como num editor |
+| [C14-contraste.png](C14-contraste.png) | **Alto contraste** | Acessível: texto maior, bordas fortes, botões com o nome ao lado do ícone (Buscar, Painel, Emoji, Anexar, Enviar), o foco do teclado bem visível, a não lida marcada por ponto + negrito + número (nunca só a cor), "Lida" escrito no lugar dos tiques |
+| [C15-marca.png](C15-marca.png) | **Marca forte** | O laranja do TicketFlow em destaque: cabeçalho da conversa numa faixa em degradê, balão enviado em degradê, abas em pílula laranja, fundo com textura da marca. A que menos lembra um WhatsApp Web |
+
+Observações:
+
+- A C12, a C13 e a C15 deixam de usar o fundo e a cor do balão escolhidos em Meu perfil (seria
+  preciso decidir o que fazer com essa opção). A C10, a C11 e a C14 podem manter.
+- A C11 inverte o balão enviado no modo escuro (claro sobre fundo escuro); vale ver se agrada no uso.
+- Os contrastes seguem o docs/17: o laranja cheio com texto branco é o `primary` (`#C2410C`), nunca o
+  `brand-500`; o degradê da C15 vai do `primary` ao `primary-hover`.
+- A recomendação é a **C10 com as ações e a linha de não lidas de todas**: muda a cara da tela sem
+  tirar a opção de Meu perfil e sem mexer na estrutura. Para quem atende o dia todo, a **C11**.
