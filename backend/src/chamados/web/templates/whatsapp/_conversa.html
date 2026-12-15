@@ -31,6 +31,9 @@
         </span>
       </button>
       {{ chat_search("/whatsapp/conversa/" ~ chat.public_id ~ "/busca?filtro=" ~ filtro ~ "&ordem=" ~ ordem) }}
+      {#- Mostra ou esconde o painel lateral, como o botão do menu da esquerda (static/js/whatsapp.js:
+          aberto, o clique só esconde, sem pedir nada ao servidor). #}
+      <button type="button" data-alterna-painel hx-get="/whatsapp/conversa/{{ chat.public_id }}/dados" hx-target="#painel" hx-swap="outerHTML" aria-controls="painel" aria-expanded="false" title="{{ t('whatsapp.painel.abrir') }}" aria-label="{{ t('whatsapp.painel.abrir') }}" class="ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-raised hover:text-fg aria-expanded:bg-surface-raised aria-expanded:text-fg">{{ icon("panel-right") }}</button>
     </div>
 
     {#- Arrastar arquivos sobre as mensagens (entre o nome da conversa e o campo de escrever): o

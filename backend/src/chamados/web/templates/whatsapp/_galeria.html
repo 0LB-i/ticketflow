@@ -9,7 +9,6 @@
   <div class="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
     <button type="button" hx-get="{{ base }}/dados" {{ swap | safe }} class="inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.galeria.voltar') }}" title="{{ t('whatsapp.galeria.voltar') }}">{{ icon("arrow-left") }}</button>
     <h2 id="painel-titulo" class="flex-1 font-semibold">{{ t("whatsapp.painel.midia") }}</h2>
-    <button type="button" data-fecha-painel class="inline-flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('whatsapp.painel.fechar') }}">{{ icon("x") }}</button>
   </div>
 
   <nav class="flex shrink-0 border-b border-border" aria-label="{{ t('whatsapp.painel.midia') }}">

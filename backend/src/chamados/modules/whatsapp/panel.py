@@ -309,6 +309,9 @@ async def rename_group(db: AsyncSession, bridge: Bridge, chat: WhatsAppChat, val
     channel = await _channel_of(db, chat)
     await bridge.group_subject(channel.public_id, chat.jid, subject)
     chat.name = subject
+    # O grupo não tem mais nome de exibição (o do painel é o do WhatsApp): o antigo sai, para o
+    # nome novo aparecer na lista e no topo.
+    chat.display_name = None
     await db.commit()
 
 

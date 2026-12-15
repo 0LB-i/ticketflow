@@ -24,7 +24,7 @@ from chamados.modules.whatsapp import service
 from chamados.modules.whatsapp import tags as whatsapp_tags
 from chamados.modules.whatsapp.bridge import Bridge, BridgeError, media_dir
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppMessage
-from chamados.web.formatting import format_date
+from chamados.web.formatting import format_date, format_number
 from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.tickets import ACTIVE_KINDS
 from chamados.web.whatsapp import (
@@ -118,6 +118,10 @@ async def _panel(
         chat_etiquetas=(await whatsapp_tags.chat_tags(db, [chat.id])).get(chat.id, []),
         pinned=await service.is_pinned(db, page.auth.actor.user_id, chat),
         photos=await whatsapp_messages.media_messages(db, chat, ("image",), 4),
+        # O número de "fotos e arquivos": o que a galeria tem nas abas Mídia e Documentos.
+        media_total=await whatsapp_messages.media_count(
+            db, chat, (*whatsapp_messages.MEDIA_KINDS, "document")
+        ),
         ok=ok,
         error=error,
         added=added or [],
@@ -125,8 +129,9 @@ async def _panel(
         changed=changed,
         contact_label=contact_label,
         chat_label=chat_label,
-        # A data simples, sem o "Hoje" da conversa: "2 desde 04/12/2026".
+        # A data simples, sem o "Hoje" da conversa: "04/12/2026".
         day=lambda value: format_date(page.locale, value.astimezone(LOCAL_TZ).date()),
+        number=lambda value: format_number(page.locale, value),
     )
     if changed:
         response.headers.update(LIST_CHANGED)

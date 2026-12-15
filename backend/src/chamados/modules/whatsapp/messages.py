@@ -20,11 +20,13 @@ from typing import Any, BinaryIO
 import structlog
 from fastapi import HTTPException
 from sqlalchemy import (
+    func,
     or_,
     select,
     update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 from starlette.concurrency import run_in_threadpool
 
 from chamados.modules.identity.deps import Auth
@@ -986,22 +988,31 @@ GALLERY = 120
 MEDIA_KINDS = ("image", "video", "gif")
 
 
+def _media(chat: WhatsAppChat, kinds: Collection[str]) -> list[ColumnElement[bool]]:
+    return [
+        WhatsAppMessage.chat_id == chat.id,
+        WhatsAppMessage.kind.in_(kinds),
+        WhatsAppMessage.media_path.is_not(None),
+        WhatsAppMessage.deleted_at.is_(None),
+    ]
+
+
 async def media_messages(
     db: AsyncSession, chat: WhatsAppChat, kinds: Collection[str], limit: int = GALLERY
 ) -> Sequence[WhatsAppMessage]:
     return (
         await db.scalars(
             select(WhatsAppMessage)
-            .where(
-                WhatsAppMessage.chat_id == chat.id,
-                WhatsAppMessage.kind.in_(kinds),
-                WhatsAppMessage.media_path.is_not(None),
-                WhatsAppMessage.deleted_at.is_(None),
-            )
+            .where(*_media(chat, kinds))
             .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
             .limit(limit)
         )
     ).all()
+
+
+async def media_count(db: AsyncSession, chat: WhatsAppChat, kinds: Collection[str]) -> int:
+    """Quantos arquivos destes tipos a galeria tem (o número do painel)."""
+    return await db.scalar(select(func.count()).where(*_media(chat, kinds))) or 0
 
 
 async def messages_with_links(

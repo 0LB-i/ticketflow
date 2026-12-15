@@ -1021,12 +1021,15 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     html = client.get(f"{url}/dados").text
     assert 'id="painel"' in html and "Dados do contato" in html
     assert "+55 (11) 99999-0000" in html and "Disponível" in html and "Maria Cliente" in html
-    # As mensagens guardadas e desde quando, numa linha só (a data simples, sem o "Hoje").
-    assert re.search(r'Mensagens guardadas:</dt><dd class="min-w-0">2 desde \d\d/\d\d/\d{4}<', html)
+    # O número de mensagens guardadas e, no Sobre, desde quando (a data simples, sem o "Hoje").
+    assert re.search(r'font-semibold">2</span>\s*<span class="text-xs text-muted">mensagens<', html)
+    assert re.search(r'Desde</dt><dd class="min-w-0">\d\d/\d\d/\d{4}<', html)
     # Sem foto, não há o que ampliar.
     assert "data-ver-foto" not in html
-    # O número só embaixo do nome (sem a linha Telefone); o nome de exibição fica atrás do lápis.
-    assert html.count("+55 (11) 99999-0000") == 1
+    # O número só embaixo do nome (sem a linha Telefone), com o copiar; o nome de exibição fica
+    # atrás do lápis.
+    assert html.count("+55 (11) 99999-0000") == 2
+    assert 'data-copia-texto="+55 (11) 99999-0000"' in html
     assert "Telefone:" not in html and 'aria-label="Editar o nome de exibição"' in html
     assert '<form method="post" action="' + url + '/nome-exibicao"' in html
     assert html.split(f'action="{url}/nome-exibicao"')[1].split(">")[0].endswith(" hidden")
@@ -1144,13 +1147,19 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert "Só o pessoal do TicketFlow vê" not in html
     # O nosso número é admin: troca a foto, renomeia e adiciona (fechado até clicar).
     assert "Trocar a foto do grupo" in html and 'aria-label="Renomear o grupo"' in html
-    assert '<details class="group rounded-md border border-border">' in html
+    assert "<details data-adicionar>" in html
+    # O nome no topo é o que renomeia (não há a linha Nome do grupo no Sobre nem o nome de
+    # exibição no grupo).
+    assert "Nome do grupo</dt>" not in html and "Editar o nome de exibição" not in html
     csrf = token_csrf(client)
-    # Renomear: muda no WhatsApp e aqui.
+    # Renomear: muda no WhatsApp e aqui; o nome de exibição antigo sai, para o novo aparecer.
+    grupo_wa.display_name = "Apelido antigo"
+    db.commit()
     r = client.post(f"{url}/grupo/nome", data={"csrf_token": csrf, "nome": " Equipe de suporte "})
     assert r.status_code == 200 and "Grupo renomeado no WhatsApp." in r.text
     assert ponte.renomeados == [(GRUPO_WA, "Equipe de suporte")]
-    assert _conversa(db, GRUPO_WA).name == "Equipe de suporte"
+    renomeado = _conversa(db, GRUPO_WA)
+    assert renomeado.name == "Equipe de suporte" and renomeado.display_name is None
     # Adicionar: cada número com o que o WhatsApp respondeu.
     ponte.adicionar = {"5521988880000": "403"}
     numeros = "+55 11 96666-0000, 5521988880000; 12"
@@ -1159,7 +1168,7 @@ def test_painel_do_grupo_renomeia_adiciona_e_troca_a_foto(
     assert "+55 (11) 96666-0000" in adicionados and "Adicionado" in adicionados
     assert "+55 (21) 98888-0000" in adicionados and "só aceita convite" in adicionados
     assert "+12<" not in adicionados  # curto demais: não é número
-    assert '<details class="group rounded-md border border-border" open>' in r.text
+    assert "<details data-adicionar open>" in r.text
     r = client.post(f"{url}/grupo/participantes", data={"csrf_token": csrf, "numeros": "abc"})
     assert r.status_code == 422 and "código do país" in r.text
     # Trocar a foto: só imagem; o arquivo vai para a ponte e não fica na pasta.
@@ -3132,9 +3141,9 @@ def test_painel_com_os_chamados_do_cliente_e_a_ficha(
     _chega(settings, _msg(canal, "M1", "Oi"))
     maria = _conversa(db)
     url = f"/whatsapp/conversa/{maria.public_id}"
-    # Sem cliente: sem chamados, mas abrir um chamado já leva o contato.
+    # Sem cliente: sem a lista de chamados, mas abrir um chamado já leva o contato.
     html = client.get(f"{url}/dados").text
-    assert "Chamados em andamento" in html and "Nenhum chamado" not in html
+    assert 'id="chamados-titulo"' not in html and "Nenhum chamado" not in html
     assert 'href="/chamados/novo?contato=Maria+Cliente"' in html
     # O telefone da conversa no cadastro: os chamados em andamento dele, os 5 primeiros.
     padrao = db.scalar(select(Client).where(Client.public_id == uuid.UUID(cenario["cliente"])))
@@ -3147,6 +3156,8 @@ def test_painel_com_os_chamados_do_cliente_e_a_ficha(
     html = client.get(f"{url}/dados").text
     mostrados = [int(n) for n in re.findall(r'href="/chamados/(\d+)"', html)]
     assert len(mostrados) == 5 and set(mostrados) < set(numeros)
+    # O número dos chamados em andamento: até 5, e "5+" com mais.
+    assert re.search(r'font-semibold">5\+</span>\s*<span class="text-xs text-muted">chamados', html)
     novo = f'href="/chamados/novo?cliente={cenario["cliente"]}&amp;contato=Maria+Cliente"'
     assert novo in html
     assert f"/chamados?aba=todos&amp;status=todos&amp;cliente={cenario['cliente']}" in html
@@ -3236,8 +3247,10 @@ def test_painel_galeria_de_midia_documentos_e_links(
     db.commit()
     entrar(client, "ana@x.com")
     url = f"/whatsapp/conversa/{maria.public_id}"
-    # O painel mostra as últimas fotos e abre a galeria.
+    # O painel mostra as últimas fotos e abre a galeria; o número conta a foto, o vídeo e o PDF.
     html = client.get(f"{url}/dados").text
+    numero = r'font-semibold">3</span>\s*<span class="text-xs text-muted">fotos e arquivos'
+    assert re.search(numero, html)
     assert f'hx-get="{url}/midia"' in html and f'src="{url}/arquivo/{foto.id}"' in html
     midia = client.get(f"{url}/midia").text
     assert 'aria-current="page">Mídia<' in midia
@@ -3272,7 +3285,7 @@ def test_painel_fixa_e_marca_como_nao_lida(
     client.get(url)  # abrir lê
     assert _nao_lidas(db, maria) == {}
     html = client.get(f"{url}/dados").text
-    assert "Fixar conversa" in html and "Marcar como não lida" in html
+    assert "Fixar conversa" in html and "Marcar como não lida" not in html
     assert "Bloquear a conversa" not in html  # só os responsáveis
     # Fixar pelo painel: o painel volta com o Desafixar, e a lista se atualiza.
     dados = {"csrf_token": token_csrf(client), "fixar": "1", "painel": "1"}

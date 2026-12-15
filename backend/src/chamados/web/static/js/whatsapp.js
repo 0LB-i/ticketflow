@@ -1465,10 +1465,158 @@ document.addEventListener('submit', (e) => {
   if (form.matches?.('[data-encaminhar-form]') && !form.querySelector('input[type=checkbox]:checked')) e.preventDefault()
 })
 
-// O X do painel lateral (os dados da conversa) fecha; o nome da conversa no topo abre de novo.
+// O botão do painel lateral (os dados da conversa), à direita da lupa no topo, alterna como o do
+// menu da esquerda: fechado, pede o painel (o hx-get dele, como o nome da conversa); aberto, só o
+// esconde. O aria-expanded acompanha o painel (aberto pelo botão, pelo nome ou fechado pelo Esc).
+function marcarPainel () {
+  const painel = document.getElementById('painel')
+  document.querySelector('[data-alterna-painel]')?.setAttribute('aria-expanded', String(!!painel && !painel.hidden))
+}
+document.addEventListener('htmx:confirm', (e) => {
+  const painel = document.getElementById('painel')
+  if (!e.detail.elt.matches?.('[data-alterna-painel]') || !painel || painel.hidden) return
+  e.preventDefault()
+  painel.hidden = true
+  marcarPainel()
+})
+document.addEventListener('htmx:afterSettle', marcarPainel)
+
+// Trocar a foto do grupo (o painel): o arquivo escolhido abre a janela de ajuste, com a foto
+// cobrindo o quadrado (o círculo é o que o WhatsApp mostra). Arrastar move; a roda do mouse (pelo
+// ponto do cursor), a barra e as teclas + - dão zoom (até 4×); as setas movem. A foto nunca deixa
+// sobrar espaço vazio. "Usar a foto" manda o recorte quadrado (640 px, JPEG) no lugar do arquivo;
+// Cancelar, o Esc ou fechar a janela desistem.
+const RECORTE_LADO = 640
+const RECORTE_ZOOM_MAX = 4
+const recorte = {}
+
+function recorteMostrar () {
+  const r = recorte
+  const escala = r.base * r.zoom
+  r.x = Math.min(0, Math.max(r.lado - r.img.naturalWidth * escala, r.x))
+  r.y = Math.min(0, Math.max(r.lado - r.img.naturalHeight * escala, r.y))
+  r.img.style.transform = `translate(${r.x}px, ${r.y}px) scale(${escala})`
+  r.barra.value = r.zoom
+}
+
+// Muda o zoom mantendo parado o ponto (px, py) do quadrado; sem ponto, o centro.
+function recorteZoom (zoom, px = recorte.lado / 2, py = recorte.lado / 2) {
+  const r = recorte
+  const novo = Math.min(RECORTE_ZOOM_MAX, Math.max(1, zoom))
+  r.x = px - (px - r.x) * novo / r.zoom
+  r.y = py - (py - r.y) * novo / r.zoom
+  r.zoom = novo
+  recorteMostrar()
+}
+
+document.addEventListener('change', (e) => {
+  const campo = e.target.closest?.('[data-recorta-foto]')
+  if (!campo?.files.length) return
+  const janela = campo.form.querySelector('[data-recorte]')
+  const img = janela.querySelector('[data-recorte-img]')
+  Object.assign(recorte, { campo, janela, img, area: janela.querySelector('[data-recorte-area]'), barra: janela.querySelector('[data-recorte-zoom]'), usou: false })
+  URL.revokeObjectURL(img.src)
+  img.style.transform = 'scale(0)'
+  img.onload = () => {
+    const r = recorte
+    r.lado = r.area.clientWidth
+    r.base = Math.max(r.lado / img.naturalWidth, r.lado / img.naturalHeight)
+    r.zoom = 1
+    r.x = (r.lado - img.naturalWidth * r.base) / 2
+    r.y = (r.lado - img.naturalHeight * r.base) / 2
+    recorteMostrar()
+  }
+  img.src = URL.createObjectURL(campo.files[0])
+  janela.showModal()
+  recorte.area.focus()
+})
+
+document.addEventListener('pointerdown', (e) => {
+  const area = e.target.closest?.('[data-recorte-area]')
+  if (!area || e.button !== 0) return
+  area.setPointerCapture(e.pointerId)
+  recorte.arrasto = { px: e.clientX, py: e.clientY, x: recorte.x, y: recorte.y }
+})
+document.addEventListener('pointermove', (e) => {
+  const a = recorte.arrasto
+  if (!a || !e.target.closest?.('[data-recorte-area]')) return
+  recorte.x = a.x + e.clientX - a.px
+  recorte.y = a.y + e.clientY - a.py
+  recorteMostrar()
+})
+document.addEventListener('pointerup', () => { recorte.arrasto = null })
+document.addEventListener('pointercancel', () => { recorte.arrasto = null })
+
+document.addEventListener('wheel', (e) => {
+  const area = e.target.closest?.('[data-recorte-area]')
+  if (!area) return
+  e.preventDefault()
+  const caixa = area.getBoundingClientRect()
+  recorteZoom(recorte.zoom * Math.exp(-e.deltaY * 0.0015), e.clientX - caixa.left, e.clientY - caixa.top)
+}, { passive: false })
+
+document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-recorte-zoom]')) recorteZoom(Number(e.target.value))
+})
+
+document.addEventListener('keydown', (e) => {
+  if (!e.target.matches?.('[data-recorte-area]')) return
+  const passo = { ArrowLeft: [10, 0], ArrowRight: [-10, 0], ArrowUp: [0, 10], ArrowDown: [0, -10] }[e.key]
+  if (passo) {
+    recorte.x += passo[0]
+    recorte.y += passo[1]
+    recorteMostrar()
+  } else if (e.key === '+' || e.key === '=') {
+    recorteZoom(recorte.zoom * 1.2)
+  } else if (e.key === '-') {
+    recorteZoom(recorte.zoom / 1.2)
+  } else {
+    return
+  }
+  e.preventDefault()
+})
+
 document.addEventListener('click', (e) => {
-  const fechar = e.target.closest?.('[data-fecha-painel]')
-  if (fechar) fechar.closest('#painel').hidden = true
+  if (e.target.closest?.('[data-recorte-cancela]')) {
+    recorte.janela.close()
+    return
+  }
+  if (!e.target.closest?.('[data-recorte-usa]')) return
+  const r = recorte
+  const escala = r.base * r.zoom
+  const tela = document.createElement('canvas')
+  tela.width = tela.height = Math.min(RECORTE_LADO, Math.round(r.lado / escala))
+  tela.getContext('2d').drawImage(r.img, -r.x / escala, -r.y / escala, r.lado / escala, r.lado / escala, 0, 0, tela.width, tela.height)
+  tela.toBlob((blob) => {
+    const arquivos = new DataTransfer()
+    arquivos.items.add(new File([blob], 'foto.jpg', { type: 'image/jpeg' }))
+    r.campo.files = arquivos.files
+    r.usou = true
+    r.janela.close()
+    r.campo.form.requestSubmit()
+  }, 'image/jpeg', 0.9)
+})
+
+// Fechada sem "Usar a foto" (Cancelar, Esc): o arquivo escolhido sai, para escolher de novo.
+document.addEventListener('close', (e) => {
+  if (!e.target.matches?.('[data-recorte]')) return
+  if (!recorte.usou) recorte.campo.value = ''
+  URL.revokeObjectURL(recorte.img.src)
+}, true)
+
+// Copiar o número no painel: o ícone vira o tique por 2 segundos.
+document.addEventListener('click', async (e) => {
+  const botao = e.target.closest?.('[data-copia-texto]')
+  if (!botao) return
+  try {
+    await navigator.clipboard.writeText(botao.dataset.copiaTexto)
+  } catch {
+    return // sem permissão (ou sem HTTPS): o número continua à vista para copiar
+  }
+  const [icone, feito] = [botao.querySelector('[data-copia-icone]'), botao.querySelector('[data-copia-feito]')]
+  icone.hidden = true
+  feito.hidden = false
+  setTimeout(() => { icone.hidden = false; feito.hidden = true }, 2000)
 })
 
 // O Esc também fecha o painel, menos com o foco num campo (no de escrever, o Esc desiste da
@@ -1480,6 +1628,7 @@ document.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea, select, [contenteditable], dialog, details[data-menu]')) return
   const dentro = painel.contains(e.target)
   painel.hidden = true
+  marcarPainel()
   if (dentro) document.querySelector('#conversa [hx-get$="/dados"]')?.focus()
 })
 

@@ -693,6 +693,23 @@
   }
 }
 
+/* A capa do painel da conversa (whatsapp/_painel.html; a P5, docs/propostas/chat/painel): o degradê
+   da marca com um pontilhado, como o fundo da conversa. No escuro, a marca misturada ao fundo, para
+   não acender o painel. Sem texto em cima: os botões dela têm o fundo próprio. */
+.capa-painel {
+  background-image:
+    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.22) 1px, transparent 1.5px),
+    linear-gradient(135deg, var(--tf-primary), var(--tf-brand));
+  background-size: 16px 16px, auto;
+}
+@media screen {
+  .dark .capa-painel {
+    background-image:
+      radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.08) 1px, transparent 1.5px),
+      linear-gradient(135deg, color-mix(in oklch, var(--tf-brand) 55%, var(--tf-bg)), color-mix(in oklch, var(--tf-brand) 25%, var(--tf-bg)));
+  }
+}
+
 /* O menu lateral na cor da marca (app.html: o menu fixo e a gaveta do celular). No claro, o fundo é
    o primary com o texto on-primary (5,2:1 com as cores padrão; o palette.py garante 4,5:1 com
    outras) e o item marcado é uma pílula da superfície com o texto primary; o brilho do alto fica
