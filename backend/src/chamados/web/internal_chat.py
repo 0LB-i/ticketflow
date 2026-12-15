@@ -236,6 +236,8 @@ async def _conversation(
         "since": messages[0].id if since is not None and messages else None,
         "more": more(since),
         "version": service.version(messages, other),
+        # O que o assistente de IA (a integração do outro lado) está fazendo; None parado.
+        "activity": other.activity if other else None,
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
         "everyone": await service.everyone(db, me, but=person.id) if outside else [],
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).

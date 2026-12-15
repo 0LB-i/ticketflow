@@ -1,6 +1,7 @@
 """O assistente de IA no chat interno (`internal_chat.agent`): a tarefa leva a mensagem ao servidor
-de API dele (a API Responses, simulada aqui) e grava a resposta na conversa, em nome da
-integração; esgotadas as tentativas, avisa na conversa."""
+de API dele (a API Responses com streaming, simulada aqui) e grava a resposta na conversa, em nome
+da integração, mostrando o andamento enquanto ele trabalha; esgotadas as tentativas, avisa na
+conversa."""
 
 import json
 from collections.abc import Callable
@@ -30,8 +31,25 @@ from tests.conftest import criar_usuario
 Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
+def _sse(*eventos: dict[str, Any]) -> httpx2.Response:
+    """O streaming (SSE): cada evento com o `event:` e o `data:`, e um comentário de manter viva."""
+    corpo = ": keep-alive\n\n" + "".join(
+        f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in eventos
+    )
+    return httpx2.Response(200, content=corpo, headers={"content-type": "text/event-stream"})
+
+
 def _resposta(*itens: dict[str, Any]) -> httpx2.Response:
-    return httpx2.Response(200, json={"object": "response", "status": "completed", "output": itens})
+    """O streaming de uma resposta: cada item começa (`output_item.added`) e, no fim, a resposta
+    inteira (`response.completed`)."""
+    return _sse(
+        {"type": "response.created", "response": {"status": "in_progress"}},
+        *({"type": "response.output_item.added", "item": item} for item in itens),
+        {
+            "type": "response.completed",
+            "response": {"object": "response", "status": "completed", "output": list(itens)},
+        },
+    )
 
 
 def _mensagem(texto: str, **extra: Any) -> dict[str, Any]:
@@ -136,6 +154,7 @@ def test_responde_na_conversa_citando_a_pergunta(
     assert pedido.headers["X-Hermes-Session-Key"] == sessao
     corpo = json.loads(pedido.content)
     assert corpo["input"] == "Quantos chamados abertos?" and corpo["conversation"] == sessao
+    assert corpo["stream"] is True
     assert "Ana Souza (Colaborador, TI)" in corpo["instructions"]
 
 
@@ -195,3 +214,81 @@ def test_falha_tenta_de_novo_e_na_ultima_avisa_na_conversa(
     assert db.scalar(select(Job.status)) == "failed"
     [aviso] = _do_assistente(db, hermes)
     assert aviso.body == agent.GAVE_UP and aviso.reply_to_id == pergunta.id
+
+
+def _andamento(monkeypatch: pytest.MonkeyPatch) -> list[str | None]:
+    """O que a conversa mostrou do assistente, na ordem (`agent._show`)."""
+    mostrou: list[str | None] = []
+    show = agent._show
+
+    async def espia(db: Any, chat: InternalChat, agent_id: int, activity: str | None) -> None:
+        mostrou.append(activity)
+        await show(db, chat, agent_id, activity)
+
+    monkeypatch.setattr(agent, "_show", espia)
+    return mostrou
+
+
+def test_mostra_o_andamento_enquanto_trabalha(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _ana, hermes, _conexao, chat, _pergunta = _cenario(db)
+    mostrou = _andamento(monkeypatch)
+    _assistente(
+        monkeypatch,
+        lambda _r: _resposta(
+            {"type": "function_call", "name": "mcp_zabbix_get_problems"},
+            {"type": "function_call", "name": "mcp_zabbix_get_hosts"},
+            {"type": "mcp_call", "server_label": "grafana", "name": "create_dashboard"},
+            {"type": "function_call", "name": "list_tickets"},
+            _mensagem("Pronto, 9 dashboards criados."),
+        ),
+    )
+    assert _rodar(settings)
+    # Trabalhando; a mesma ferramenta seguida não avisa de novo; parado com a resposta.
+    assert mostrou == ["", "Zabbix", "Grafana", "list_tickets", None]
+    [resposta] = _do_assistente(db, hermes)
+    assert resposta.body == "Pronto, 9 dashboards criados."
+    lado = db.get(InternalChatMember, (chat.id, hermes.id))
+    assert lado is not None and lado.activity is None
+
+
+def test_a_resposta_repetida_num_json_so_tambem_serve(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A nova tentativa com a mesma `Idempotency-Key` pode voltar a resposta guardada sem o
+    streaming."""
+    _ana, hermes, _conexao, _chat, _pergunta = _cenario(db)
+    _assistente(
+        monkeypatch,
+        lambda _r: httpx2.Response(200, json={"status": "completed", "output": [_mensagem("Oi!")]}),
+    )
+    assert _rodar(settings)
+    assert [m.body for m in _do_assistente(db, hermes)] == ["Oi!"]
+
+
+@pytest.mark.parametrize(
+    ("eventos", "erro"),
+    [
+        ([{"type": "response.failed", "response": {"error": {"message": "x"}}}], client.REFUSED),
+        ([{"type": "error", "message": "x"}], client.REFUSED),
+        # A conexão fechou antes do `response.completed`.
+        ([{"type": "response.output_item.added", "item": {"type": "function_call"}}], client.CUT),
+    ],
+)
+def test_streaming_sem_resposta_tenta_de_novo_e_tira_o_andamento(
+    db: Session,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    eventos: list[dict[str, Any]],
+    erro: str,
+) -> None:
+    _ana, hermes, _conexao, chat, _pergunta = _cenario(db)
+    mostrou = _andamento(monkeypatch)
+    _assistente(monkeypatch, lambda _r: _sse(*eventos))
+    assert _rodar(settings)
+    job = db.scalar(select(Job))
+    assert job is not None and job.status == "queued" and job.last_error == f"AgentError: {erro}"
+    assert _do_assistente(db, hermes) == [] and mostrou[0] == "" and mostrou[-1] is None
+    lado = db.get(InternalChatMember, (chat.id, hermes.id))
+    assert lado is not None and lado.activity is None

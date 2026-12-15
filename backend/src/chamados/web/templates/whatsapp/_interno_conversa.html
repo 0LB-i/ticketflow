@@ -78,6 +78,13 @@
         </p>
       </div>
       {%- endfor %}
+      {#- O assistente de IA trabalhando na resposta (o lado da integração, `activity`). #}
+      {%- if activity is not none %}
+      <p class="mt-1.5 flex items-center gap-2 self-start balao balao-outro bg-surface px-3 py-2 text-sm text-muted italic">
+        <span class="size-2 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true"></span>
+        {{- t("interno.trabalhandoEm", nome=person.display_name, ferramenta=activity) if activity else t("interno.trabalhando", nome=person.display_name) -}}
+      </p>
+      {%- endif %}
       {%- if error %}<div class="mt-2">{{ alert(error) }}</div>{% endif %}
     </div>
     </div>

@@ -1759,6 +1759,8 @@
     "resultadoPessoas": "People",
     "escolhaPessoa": "Choose someone to chat with.",
     "semMensagens": "No messages with {nome} yet.",
+    "trabalhando": "{nome} is working…",
+    "trabalhandoEm": "{nome} is working: using {ferramenta}…",
     "apagada": "This message was deleted",
     "voceApagou": "You deleted this message",
     "responder": "Reply",

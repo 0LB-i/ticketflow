@@ -60,6 +60,9 @@ class InternalChatMember(Base):
     last_read_id: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     last_delivered_id: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     pin_position: Mapped[int | None] = mapped_column(Integer)
+    # Só no lado de uma integração com assistente de IA (`agent`): o que ele está fazendo enquanto
+    # trabalha ("" trabalhando; o nome da ferramenta em uso); nula parado.
+    activity: Mapped[str | None] = mapped_column(Text)
 
 
 class InternalMessage(Base):

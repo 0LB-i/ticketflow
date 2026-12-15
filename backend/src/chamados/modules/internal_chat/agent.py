@@ -2,7 +2,8 @@
 token de API) que tem um assistente ligado na tela Conexões externas (`connections`); o envio
 põe na fila a tarefa `internal_chat.agent_reply` (`service._ask_agent`), e o worker leva a
 mensagem ao servidor de API do assistente (`connections.client.ask`, ex.: o Hermes) e grava a
-resposta na conversa, em nome da integração.
+resposta na conversa, em nome da integração. Enquanto ele trabalha, o lado da integração na conversa
+(`InternalChatMember.activity`) diz o que ele está fazendo, e a conversa aberta mostra.
 
 Uma sessão do assistente por conversa (`conversation` e `X-Hermes-Session-Key`): cada pessoa
 conversa com ele à parte. Ele age com as permissões do token da integração, quem quer que
@@ -12,7 +13,7 @@ from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from chamados.config import Settings
@@ -21,7 +22,7 @@ from chamados.modules.connections.client import ask
 from chamados.modules.connections.service import agent_for
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat import service
-from chamados.modules.internal_chat.models import InternalChat, InternalMessage
+from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.organization.models import Team, TeamMember
 from chamados.modules.system.service import user_locale
 from chamados.modules.whatsapp.service import MAX_TEXT
@@ -97,7 +98,20 @@ async def _context(
     return None if answered else (messages, chat, person, agent_id)
 
 
-def _write(db: AsyncSession, chat: InternalChat, agent_id: int, reply_to: int, text: str) -> None:
+async def _show(db: AsyncSession, chat: InternalChat, agent_id: int, activity: str | None) -> None:
+    """O que o assistente está fazendo na conversa ("" trabalhando, o nome da ferramenta; None
+    parado), sem o commit."""
+    await db.execute(
+        update(InternalChatMember)
+        .where(InternalChatMember.chat_id == chat.id, InternalChatMember.user_id == agent_id)
+        .values(activity=activity)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def _write(
+    db: AsyncSession, chat: InternalChat, agent_id: int, reply_to: int, text: str
+) -> None:
     now = datetime.now(UTC)
     db.add_all(
         InternalMessage(
@@ -110,6 +124,7 @@ def _write(db: AsyncSession, chat: InternalChat, agent_id: int, reply_to: int, t
         for i, part in enumerate(_chunks(text))
     )
     chat.last_message_at = now
+    await _show(db, chat, agent_id, None)
 
 
 async def reply(db: AsyncSession, _settings: Settings, args: dict[str, Any]) -> None:
@@ -126,17 +141,34 @@ async def reply(db: AsyncSession, _settings: Settings, args: dict[str, Any]) -> 
     url, key = conn.url, conn.key
     instructions = await _instructions(db, person)
     await service.mark_read(db, chat, agent_id)
+    await _show(db, chat, agent_id, "")
     await db.commit()  # nenhuma transação aberta enquanto o assistente pensa (3.12)
+    shown = ""
+
+    async def progress(tool: str) -> None:
+        nonlocal shown
+        if tool != shown:  # cada mudança avisa as telas (o gatilho da coluna)
+            shown = tool
+            await _show(db, chat, agent_id, tool)
+            await db.commit()
+
     session = f"ticketflow-{chat.public_id}"
-    text = await ask(
-        url,
-        key,
-        session=session,
-        instructions=instructions,
-        text=_input(messages),
-        request_id=f"{session}-{messages[0].id}",
-    )
-    _write(db, chat, agent_id, messages[0].id, text)
+    try:
+        text = await ask(
+            url,
+            key,
+            session=session,
+            instructions=instructions,
+            text=_input(messages),
+            request_id=f"{session}-{messages[0].id}",
+            progress=progress,
+        )
+    except Exception:
+        await db.rollback()
+        await _show(db, chat, agent_id, None)
+        await db.commit()
+        raise
+    await _write(db, chat, agent_id, messages[0].id, text)
     await db.commit()
 
 
@@ -146,5 +178,7 @@ async def gave_up(db: AsyncSession, _settings: Settings, args: dict[str, Any]) -
     if found is None:
         return
     messages, chat, person, agent_id = found
-    _write(db, chat, agent_id, messages[0].id, translate(GAVE_UP, await user_locale(db, person)))
+    await _write(
+        db, chat, agent_id, messages[0].id, translate(GAVE_UP, await user_locale(db, person))
+    )
     await db.commit()

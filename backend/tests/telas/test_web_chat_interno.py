@@ -694,6 +694,44 @@ def test_mensagem_para_o_assistente_vai_para_a_fila(client: TestClient, db: Sess
     assert pergunta.author_id == ana.id
 
 
+def test_o_andamento_do_assistente_aparece_na_conversa(client: TestClient, db: Session) -> None:
+    """Enquanto o assistente trabalha (o lado da integração, `activity`), a conversa mostra o que
+    ele está fazendo; a versão muda a cada mudança, e a tela se atualiza."""
+    papel = db.scalar(select(Role).where(Role.code == "agent"))
+    criar_usuario(db, "ana@x.com", nome="Ana Souza")
+    martina = User(full_name="Martina", display_name="Martina", role=papel, is_integration=True)
+    db.add(martina)
+    db.commit()
+    entrar(client, "ana@x.com")
+    _enviar(client, martina, "Cria os dashboards?")
+    base = f"{URL}/{martina.public_id}"
+
+    def versao() -> str:
+        html = client.get(base).text
+        return html.split("?versao=", 1)[1].split("&", 1)[0]
+
+    def trabalhando(activity: str | None) -> None:
+        db.execute(
+            update(InternalChatMember)
+            .where(InternalChatMember.user_id == martina.id)
+            .values(activity=activity)
+        )
+        db.commit()
+
+    parado = versao()
+    assert "está trabalhando" not in client.get(base).text
+    trabalhando("")
+    assert "Martina está trabalhando…" in client.get(base).text
+    assert client.get(f"{base}?versao={parado}").status_code == 200
+    trabalhando("Zabbix")
+    assert "Martina está trabalhando: consultando Zabbix…" in client.get(base).text
+    zabbix = versao()
+    assert client.get(f"{base}?versao={zabbix}").status_code == 204
+    trabalhando(None)
+    assert client.get(f"{base}?versao={zabbix}").status_code == 200
+    assert versao() == parado
+
+
 def test_busca_na_conversa_acha_so_as_mensagens_dela(client: TestClient, db: Session) -> None:
     """A lupa do topo da conversa: busca só na conversa com a pessoa aberta, sem as apagadas."""
     ana, bia, caio = _pessoas(db)

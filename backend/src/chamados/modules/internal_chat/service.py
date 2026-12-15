@@ -7,6 +7,7 @@ Só as duas pessoas da conversa veem as mensagens e os arquivos: cada leitura pa
 `get_person` (a outra pessoa) ou `message_for` (a mensagem de uma conversa da pessoa).
 """
 
+import hashlib
 import mimetypes
 import uuid
 from collections.abc import Sequence
@@ -417,12 +418,21 @@ def version(messages: Sequence[InternalMessage], other: InternalChatMember | Non
     )
     read = other.last_read_id if other else 0
     delivered = other.last_delivered_id if other else 0
-    return f"{last}-{deleted}-{edited}-{read}-{delivered}"
+    activity = _activity_mark(other.activity if other else None)
+    return f"{last}-{deleted}-{edited}-{read}-{delivered}-{activity}"
+
+
+def _activity_mark(activity: str | None) -> str:
+    """O andamento do assistente na versão (vai no endereço): uma impressão curta do texto."""
+    if activity is None:
+        return ""
+    return hashlib.sha1(activity.encode(), usedforsecurity=False).hexdigest()[:8]
 
 
 async def current_version(db: AsyncSession, me: int, other: int, since: int | None = None) -> str:
     """A version() da conversa com `other` (as últimas `FIRST` mensagens ou, com `since`, desde
-    ela: list_messages; e o que ela leu e recebeu), numa consulta só, sem carregar as mensagens."""
+    ela: list_messages; o que ela leu e recebeu; o andamento do assistente), numa consulta só,
+    sem carregar as mensagens."""
 
     a, b = _pair(me, other)
     chat = (
@@ -439,7 +449,7 @@ async def current_version(db: AsyncSession, me: int, other: int, since: int | No
             .scalar_subquery()
         )
 
-    last, deleted, edited, read, delivered = (
+    last, deleted, edited, read, delivered, activity = (
         await db.execute(
             select(
                 func.max(shown.c.id),
@@ -447,10 +457,12 @@ async def current_version(db: AsyncSession, me: int, other: int, since: int | No
                 func.floor(func.extract("epoch", func.max(shown.c.edited_at)) * 1_000_000),
                 theirs(InternalChatMember.last_read_id),
                 theirs(InternalChatMember.last_delivered_id),
+                theirs(InternalChatMember.activity),
             )
         )
     ).one()
-    return f"{last or 0}-{deleted}-{int(edited or 0)}-{read or 0}-{delivered or 0}"
+    mark = _activity_mark(activity)
+    return f"{last or 0}-{deleted}-{int(edited or 0)}-{read or 0}-{delivered or 0}-{mark}"
 
 
 def unread_count(me: int) -> Select[int]:

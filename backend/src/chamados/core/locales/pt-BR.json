@@ -1759,6 +1759,8 @@
     "resultadoPessoas": "Pessoas",
     "escolhaPessoa": "Escolha uma pessoa para conversar.",
     "semMensagens": "Nenhuma mensagem com {nome} ainda.",
+    "trabalhando": "{nome} está trabalhando…",
+    "trabalhandoEm": "{nome} está trabalhando: consultando {ferramenta}…",
     "apagada": "Mensagem apagada",
     "voceApagou": "Você apagou esta mensagem",
     "responder": "Responder",
