@@ -1753,7 +1753,6 @@
       "fixar": "Fixar",
       "desafixar": "Desafixar",
       "titulo": "Por quanto tempo fixar?",
-      "aviso": "A mensagem fica no topo da conversa para todos. Dá para desafixar quando quiser.",
       "duracao": {
         "86400": "24 horas",
         "604800": "7 dias",

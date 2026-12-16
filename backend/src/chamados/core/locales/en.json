@@ -1753,7 +1753,6 @@
       "fixar": "Pin",
       "desafixar": "Unpin",
       "titulo": "How long to pin?",
-      "aviso": "The message stays at the top of the chat for everyone. You can unpin it any time.",
       "duracao": {
         "86400": "24 hours",
         "604800": "7 days",
