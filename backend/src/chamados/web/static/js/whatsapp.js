@@ -1748,12 +1748,15 @@ let emEnvio = null
 function enfileirarTexto (form) {
   const campo = form.querySelector('[data-envia-com-enter]')
   const valores = {}
-  for (const nome of ['csrf_token', 'texto', 'responde', 'filtro', 'ordem']) valores[nome] = form.elements[nome]?.value ?? ''
+  for (const nome of ['csrf_token', 'texto', 'responde', 'filtro', 'ordem', 'mencoes']) valores[nome] = form.elements[nome]?.value ?? ''
   const balao = document.getElementById('balao-enviando').content.firstElementChild.cloneNode(true)
   balao.querySelector('[data-texto]').textContent = valores.texto.trim()
   balao.querySelector('[data-hora]').textContent = new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: '2-digit', minute: '2-digit' })
   envios.push({ url: form.getAttribute('action'), valores, balao, troca: false })
   campo.value = ''
+  // Quem foi marcado vai com este texto, não com o próximo envio.
+  const mencoes = form.querySelector('[data-mencoes]')
+  if (mencoes) mencoes.value = ''
   guardarRascunho(campo)
   ajustarAltura(campo)
   limparResposta()
@@ -1820,6 +1823,10 @@ function devolverTexto (item) {
   const campo = document.querySelector('[data-envia-com-enter]')
   if (campo && !editando() && campo.form.getAttribute('action') === item.url) {
     campo.value = juntar(campo.value)
+    // Quem estava marcado volta com o texto.
+    try {
+      for (const mencao of JSON.parse(item.valores.mencoes || '[]')) guardarMencao(campo.form, mencao)
+    } catch {}
     ajustarAltura(campo)
     guardarRascunho(campo)
     return

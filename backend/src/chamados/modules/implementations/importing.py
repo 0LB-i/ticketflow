@@ -44,6 +44,9 @@ MAX_BYTES = 256 * 1024
 CONFIRM_BYTES = 4 * MAX_BYTES
 MAX_ROWS = 1000
 MAX_COLUMNS = 100
+# As células vão para o banco em partes: uma consulta do Postgres aceita até 65.535 parâmetros, e
+# cada célula usa 5 (as 1000 linhas × 100 colunas passariam disso).
+CELLS_PER_INSERT = 5000
 # O formulário da prévia: um campo por linha, três por coluna, o CSV e o CSRF (mais que os 1000 do
 # Starlette); o CSV vai codificado (%XX), até 3 vezes os bytes dele.
 CONFIRM_FIELDS = MAX_ROWS + 3 * MAX_COLUMNS + 10
@@ -115,10 +118,13 @@ def _table(text: str, dialect: type[csv.Dialect] | csv.Dialect) -> list[list[str
         raise HTTPException(422, "A planilha precisa do cabeçalho e de pelo menos uma linha.")
     if len(rows) > MAX_ROWS + 1:
         raise HTTPException(422, "A planilha pode ter até 1000 linhas.")
-    width = max(len(row) for row in rows)
-    # As colunas vazias do fim (sem cabeçalho e sem valor) ficam de fora.
-    while width > 1 and not any(len(row) >= width and row[width - 1] for row in rows):
-        width -= 1
+    # As colunas vazias do fim (sem cabeçalho e sem valor) ficam de fora: tira as células vazias do
+    # fim de cada linha antes de medir (procurar coluna por coluna em todas as linhas travava o
+    # servidor com uma linha de milhares de vírgulas).
+    for row in rows:
+        while row and not row[-1]:
+            row.pop()
+    width = max(1, *(len(row) for row in rows))
     if width - 1 > MAX_COLUMNS:
         raise HTTPException(422, "A planilha pode ter até 100 colunas.")
     return [(row + [""] * width)[:width] for row in rows]
@@ -366,8 +372,9 @@ async def run(
                 "value": None if status else value,
                 "updated_by": auth.user.id,
             }
-    if cells:
-        stmt = insert(ImplementationCell).values(list(cells.values()))
+    values = list(cells.values())
+    for start in range(0, len(values), CELLS_PER_INSERT):
+        stmt = insert(ImplementationCell).values(values[start : start + CELLS_PER_INSERT])
         await db.execute(
             stmt.on_conflict_do_update(
                 index_elements=["row_id", "column_id"],

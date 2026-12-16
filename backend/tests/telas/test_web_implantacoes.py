@@ -643,6 +643,28 @@ def test_importar_planilha_do_excel_perto_do_limite(
     assert len(db.scalars(select(ImplementationRow)).all()) == 1000
 
 
+def test_importar_mais_celulas_que_os_parametros_de_uma_consulta(
+    client: TestClient, cenario: dict[str, Any], db: Session
+) -> None:
+    """1000 linhas × 14 colunas: 14 mil células, mais que os 65.535 parâmetros que uma consulta do
+    Postgres aceita (5 por célula). Grava tudo, em partes."""
+    url = _url(client)
+    cabecalho = "Cliente," + ",".join(f"C{i}" for i in range(1, 15))
+    linhas = "".join(f"Linha {i}," + ",".join(["OK"] * 14) + "\r\n" for i in range(1000))
+    csv_text = _campo_csv(_enviar(client, url, f"{cabecalho}\r\n{linhas}".encode()).text)
+    form = {
+        "csrf_token": token_csrf(client),
+        "csv": csv_text,
+        **{f"coluna_{i}_incluir": "1" for i in range(1, 15)},
+        **{f"coluna_{i}_nome": f"C{i}" for i in range(1, 15)},
+        **{f"coluna_{i}_tipo": "text" for i in range(1, 15)},
+        **{f"linha_{i}": "livre" for i in range(1, 1001)},
+    }
+    r = client.post(f"{url}/importar/confirmar", data=form, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    assert len(db.scalars(select(ImplementationCell)).all()) == 14_000
+
+
 def test_pelo_titulo_volta_a_grade(
     client: TestClient, cenario: dict[str, Any], db: Session
 ) -> None:

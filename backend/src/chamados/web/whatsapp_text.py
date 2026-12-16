@@ -63,8 +63,14 @@ def _url(raw: str, before: str) -> tuple[str, str]:
     mesmo marcador abriu colado antes dele, como em *https://x.com*) e o que sobrou."""
     end = _URL_END + (before if before in "*_~" else "")
     url = raw.rstrip(end)
-    while url.endswith(")") and url.count("(") < url.count(")"):
-        url = url[:-1].rstrip(end)
+    # Conta os parênteses uma vez e anda pelo índice: recontar e recortar a cada volta fazia a
+    # mensagem com milhares de ) no fim travar o servidor (o custo crescia com o quadrado).
+    opened, closed, size = url.count("("), url.count(")"), len(url)
+    while size and url[size - 1] == ")" and opened < closed:
+        size, closed = size - 1, closed - 1
+        while size and url[size - 1] in end:
+            size -= 1
+    url = url[:size]
     return url, raw[len(url) :]
 
 

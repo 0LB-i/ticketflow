@@ -113,7 +113,18 @@ def test_na_lista_o_endereco_nao_ganha_formatacao() -> None:
     )
 
 
-@pytest.mark.parametrize("texto", ["*a " * 21000, "_a " * 21000, "*a b*c " * 9300, "~" * 60000])
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "*a " * 21000,
+        "_a " * 21000,
+        "*a b*c " * 9300,
+        "~" * 60000,
+        "http://a" + ")" * 65000,
+        "https://x.com/" + ")." * 32000,
+    ],
+    ids=["negrito", "italico", "misturado", "riscado", "parenteses", "parenteses-e-ponto"],
+)
 def test_mensagem_longa_cheia_de_marcadores_nao_trava(texto: str) -> None:
     inicio = time.perf_counter()
     whatsapp_text(texto)
