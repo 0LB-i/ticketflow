@@ -447,6 +447,33 @@ document.addEventListener('click', (e) => {
   })
 }, true)
 
+// A linha das não lidas (new_line, em whatsapp/_macros.html): o servidor só a manda ao abrir a
+// conversa, antes da primeira que a pessoa não tinha lido. A conversa abre nela, com as não lidas
+// embaixo (as que cabem na tela; sem passar do fim), e ela continua no lugar nas trocas do
+// #mensagens (a atualização, enviar, as anteriores) enquanto a conversa fica aberta.
+function abrirNaLinhaNova () {
+  const mensagens = document.getElementById('mensagens')
+  const linha = mensagens?.querySelector(':scope > [data-linha-novas]')
+  if (!linha) return false
+  const faixa = mensagens.querySelector(':scope > [data-fixadas]')
+  const margem = 8 + (faixa?.offsetHeight ?? 0)
+  mensagens.scrollTop += linha.getBoundingClientRect().top - mensagens.getBoundingClientRect().top - margem
+  // O botão de ir para o fim conta as recebidas depois da linha.
+  let lida = linha.previousElementSibling
+  while (lida && !lida.id.startsWith('m-')) lida = lida.previousElementSibling
+  fim.ultima = lida?.id ?? null
+  fim.indo = false
+  return true
+}
+
+function devolverLinhaNova (mensagens) {
+  const guardada = rolagem.linhaNova
+  rolagem.linhaNova = null
+  if (!guardada || !mensagens || mensagens.querySelector(':scope > [data-linha-novas]')) return
+  const antes = guardada.antes && document.getElementById(guardada.antes)
+  if (antes?.parentElement === mensagens) antes.before(guardada.linha)
+}
+
 // A tela da conversa pronta: na abertura e depois de trocar de conversa sem recarregar a página
 // (os links da lista trocam só o #conversa, nas duas abas):
 // iniciar() roda de novo no #conversa novo.
@@ -458,8 +485,8 @@ function iniciar () {
   marcarAberta()
   colocarEnviando()
   // A conversa abre no fim: o que está nela já foi visto, e as fotos que carregam depois a
-  // mantêm no fim (enquanto a pessoa não subir).
-  rolarAteOFim()
+  // mantêm no fim (enquanto a pessoa não subir). Com não lidas, abre na linha delas.
+  if (!abrirNaLinhaNova()) rolarAteOFim()
   atualizarBotaoDoFim()
   seguirAsFotos(document.getElementById('mensagens'))
   observarMensagens()
@@ -1003,24 +1030,31 @@ document.addEventListener('click', (e) => {
     janela.showModal()
     carregarAoAbrir(janela)
   }
-  // Fixar: a janela da duração (7 dias marcado), apontando para a mensagem escolhida.
+  // Fixar a mensagem e silenciar a conversa (o menu dela na lista): a janela da duração (a
+  // padrão marcada), apontando para a mensagem ou a conversa escolhida.
   const fixar = e.target.closest?.('[data-fixar]')
-  if (fixar) {
-    const janela = document.getElementById('fixar')
-    const form = janela.querySelector('[data-fixar-form]')
-    form.action = fixar.dataset.fixar
-    form.setAttribute('hx-post', fixar.dataset.fixar)
-    htmx.process(form)
-    form.querySelector('[data-padrao]').checked = true
-    janela.showModal()
-  }
+  if (fixar) abrirDuracao('fixar', fixar.dataset.fixar)
+  const silenciar = e.target.closest?.('[data-silenciar]')
+  if (silenciar) abrirDuracao('silenciar', silenciar.dataset.silenciar)
   const copiar = e.target.closest?.('[data-copiar]')
   if (copiar) copiarTexto(copiar.dataset.copiar, copiar.dataset.copiado)
 })
 
-// Fixar: a janela fecha ao enviar; a conversa volta já com a fixada.
+function abrirDuracao (id, endereco) {
+  const janela = document.getElementById(id)
+  const form = janela?.querySelector('form')
+  if (!form) return
+  form.action = endereco
+  form.setAttribute('hx-post', endereco)
+  htmx.process(form)
+  form.querySelector('[data-padrao]').checked = true
+  janela.showModal()
+}
+
+// Fixar e silenciar: a janela fecha ao enviar; a conversa volta já com a fixada, e a lista se
+// atualiza com a silenciada.
 document.addEventListener('submit', (e) => {
-  if (e.target.matches?.('[data-fixar-form]')) e.target.closest('dialog').close()
+  if (e.target.matches?.('[data-fixar-form], [data-silenciar-form]')) e.target.closest('dialog').close()
 })
 
 // A faixa das fixadas (pinned_bar): uma de cada vez. Clicar leva à mensagem (o clique da busca,
@@ -1913,6 +1947,9 @@ document.addEventListener('htmx:beforeSwap', (e) => {
       return
     }
     rolagem.noFim = fim.indo || noFimDaConversa(alvo)
+    // A linha das não lidas só vem ao abrir a conversa: a troca a traz de volta (htmx:afterSwap).
+    const linha = alvo.querySelector(':scope > [data-linha-novas]')
+    rolagem.linhaNova = linha ? { linha, antes: linha.nextElementSibling?.id } : null
     rolagem.mensagens = alvo.scrollTop
     // As anteriores carregadas: a mensagem que estava no topo fica no mesmo lugar da tela.
     const primeira = e.detail.requestConfig?.elt?.hasAttribute('data-anteriores') && baloes(alvo)[0]
@@ -1931,6 +1968,7 @@ document.addEventListener('htmx:afterSwap', (e) => {
   if (lista && rolagem.lista !== undefined) lista.scrollTop = rolagem.lista
   if (e.detail.target?.id !== 'mensagens') return
   const mensagens = document.getElementById('mensagens')
+  devolverLinhaNova(mensagens)
   // Os textos que ainda vão continuam no fim (menos o desta resposta, que já veio de verdade).
   const envio = e.detail.requestConfig?.elt?.id === 'envios'
   colocarEnviando(envio ? emEnvio : null)

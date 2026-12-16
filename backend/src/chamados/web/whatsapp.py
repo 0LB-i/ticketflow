@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, NamedTuple
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
@@ -97,6 +97,15 @@ def _uuid(value: str | None) -> uuid.UUID | None:
         return uuid.UUID(value) if value else None
     except ValueError:
         return None
+
+
+class NewLine(NamedTuple):
+    """A linha das não lidas, ao abrir a conversa (nas duas abas): antes da mensagem `id`, a
+    primeira que a pessoa não leu, com quantas são (`total`). O whatsapp.js a mantém nas trocas do
+    #mensagens enquanto a conversa fica aberta."""
+
+    id: int
+    total: int
 
 
 @dataclass
@@ -257,7 +266,10 @@ def _bubbles(
     messages: list[WhatsAppMessage],
     replies: dict[str, WhatsAppMessage],
     authors: dict[int, str],
+    new_id: int | None = None,
 ) -> list[Bubble]:
+    """Os balões da conversa. `new_id`: a primeira não lida (a linha das não lidas fica antes
+    dela, e ela começa uma sequência)."""
     labels = Labels(page)
     senders = {m.sender_jid: m.sender_name for m in messages if m.sender_jid and m.sender_name}
     bubbles = []
@@ -270,7 +282,7 @@ def _bubbles(
         # Quem mandou: o lado, quem respondeu (ou o celular, a resposta automática) e, no grupo,
         # o número de quem escreveu (dois com o mesmo nome não se juntam).
         this = _Sender(m.from_me, who, m.sender_jid if chat.is_group and not m.from_me else None)
-        first = day is not None or sender is None or not sender.same(this)
+        first = day is not None or sender is None or not sender.same(this) or m.id == new_id
         mine = m.from_me and m.author_id in (None, page.auth.actor.user_id)
         bubble = Bubble(m, day, labels.time(m.sent_at), who, first=first, mine=mine)
         sender = this
@@ -400,13 +412,26 @@ async def _render(
     # resposta, ela se atualiza na hora (o número de não lidas dela e o da aba WhatsApp). A
     # pré-carga (o mouse parado sobre a conversa na lista, PRELOADED) não marca: quem a usa, ao
     # clicar, marca por POST …/lida.
+    # Ao abrir a conversa (não na troca só do #mensagens), a linha das não lidas fica onde a
+    # pessoa parou de ler; a conversa carrega até ela, se preciso (`new`: a primeira e quantas).
     list_changed = False
+    new: NewLine | None = None
     if chat is not None and not only_list:
+        me = page.auth.actor.user_id
+        if page.request.headers.get(PRELOADED) != "true":
+            count = await service.mark_read(db, chat, me)
+            list_changed = only_chat and count > 0
+        else:
+            count = await service.unread_of(db, chat, me)
+        opening = messages is None and page.request.headers.get("HX-Target") != "mensagens"
+        first = await service.first_new(db, chat, me, count) if opening else None
         if messages is None:
             messages = await service.list_messages(db, chat, since=since)
-        if page.request.headers.get(PRELOADED) != "true":
-            read = await service.mark_read(db, chat, page.auth.actor.user_id)
-            list_changed = only_chat and read
+        if first is not None:
+            new = NewLine(first, count)
+            if since is None and all(m.id != first for m in messages):
+                since = await service.older_start(db, chat, first, service.NEW_CONTEXT)
+                messages = await service.list_messages(db, chat, since=since)
     messages = messages or []
     # Os endereços da tela: os links da lista e das abas levam o filtro, a ordem e a busca; as
     # ações voltam para `here` (onde a tela está).
@@ -446,7 +471,7 @@ async def _render(
             status_code=status_code,
             **with_tags(tags),
             manager=manager,
-            **await _conversation(page, db, chat, messages, draft, error, since=since),
+            **await _conversation(page, db, chat, messages, draft, error, since=since, new=new),
         )
         if list_changed:
             response.headers.update(LIST_CHANGED)
@@ -514,7 +539,7 @@ async def _render(
         **with_tags(state.tags),
         **(
             await _conversation(
-                page, db, chat, messages, draft, error, empty=only_list, since=since
+                page, db, chat, messages, draft, error, empty=only_list, since=since, new=new
             )
             if chat
             else {}
@@ -541,17 +566,20 @@ async def _conversation(
     *,
     empty: bool = False,
     since: int | None = None,
+    new: NewLine | None = None,
 ) -> dict[str, object]:
     """O que a conversa aberta (whatsapp/_conversa.html) mostra. `empty`: na atualização da lista,
     que só usa o #conversas, sem as consultas. Trocando só o #mensagens (a atualização da conversa
     aberta, enviar, apagar, editar: `hx-select`), sem o que fica fora dele. `since`: a pessoa
-    carregou as anteriores (a tela mostra desde a mais antiga dela)."""
+    carregou as anteriores (a tela mostra desde a mais antiga dela). `new`: a linha das não
+    lidas, ao abrir a conversa."""
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     replies = await service.replied(db, chat, messages)
     pins = [] if empty else await service.pinned_messages(db, chat)
     authors = await whatsapp_messages.reaction_authors(db, [*messages, *pins])
     return {
-        "bubbles": _bubbles(page, chat, messages, replies, authors),
+        "bubbles": _bubbles(page, chat, messages, replies, authors, new.id if new else None),
+        "novas": new,
         # A faixa das fixadas, no topo da conversa (de todos: da equipe, do celular e do contato).
         "pins": _pinned_views(page, chat, pins, messages, authors),
         "pinned": whatsapp_messages.pinned,
@@ -570,6 +598,8 @@ async def _conversation(
         "can_delete": lambda m: whatsapp_messages.can_delete(m, page.auth.actor.user_id),
         # Editar: só o texto que a pessoa mandou, nos 15 minutos do WhatsApp.
         "can_edit": lambda m: whatsapp_messages.can_edit(m, page.auth.actor.user_id),
+        # Reenviar: a que não foi enviada, só de quem a mandou.
+        "can_resend": lambda m: whatsapp_messages.can_resend(m, page.auth.actor.user_id),
         # Reagir: a que já está no WhatsApp; o menu marca a reação do número.
         "can_react": whatsapp_messages.can_react,
         "own_reaction": whatsapp_messages.own_reaction,
@@ -934,6 +964,37 @@ async def delete(
     try:
         await whatsapp_messages.delete_message(db, bridge, page.auth, chat, message_id)
     except (HTTPException, BridgeError) as exc:
+        error = _error(page, exc)
+    return await _render(
+        page,
+        db,
+        chat=chat,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        error=error,
+        status_code=422 if error else 200,
+    )
+
+
+@router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/reenviar")
+async def resend(
+    chat_id: str,
+    message_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Manda de novo a mensagem que não foi enviada (o botão no balão dela, só de quem a mandou);
+    devolve a conversa, com ela no fim (ou o erro)."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    error = None
+    try:
+        await whatsapp_messages.resend_message(db, bridge, page.auth, chat, message_id)
+    except HTTPException as exc:
         error = _error(page, exc)
     return await _render(
         page,

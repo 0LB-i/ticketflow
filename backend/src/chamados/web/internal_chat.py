@@ -32,6 +32,7 @@ from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.whatsapp import (
     CONVERSATION_TARGETS,
     Labels,
+    NewLine,
     PinnedView,
     SearchHit,
     _count,
@@ -68,8 +69,13 @@ class Bubble:
 
 
 def _bubbles(
-    page: LoggedPage, messages: list[InternalMessage], other: InternalChatMember | None
+    page: LoggedPage,
+    messages: list[InternalMessage],
+    other: InternalChatMember | None,
+    new_id: int | None = None,
 ) -> list[Bubble]:
+    """Os balões da conversa. `new_id`: a primeira não lida (a linha das não lidas fica antes
+    dela, e ela começa uma sequência)."""
     labels = Labels(page)
     me = page.auth.actor.user_id
     bubbles = []
@@ -86,7 +92,7 @@ def _bubbles(
                 labels.time(m.sent_at),
                 mine,
                 service.status_of(m, other) if mine and m.deleted_at is None else None,
-                first=day is not None or m.author_id != author,
+                first=day is not None or m.author_id != author or m.id == new_id,
             )
         )
         previous = local
@@ -219,7 +225,12 @@ async def _conversation(
     chat = None if empty else await service.find_chat(db, me, person.id)
     messages: list[InternalMessage] = []
     since = None
+    new: NewLine | None = None
     if chat is not None:
+        # Ao abrir a conversa (não na troca só do #mensagens), a linha das não lidas fica onde a
+        # pessoa parou de ler; a conversa carrega até ela, se preciso.
+        if outside and anteriores is None and (found := await service.first_new(db, chat, me)):
+            new = NewLine(*found)
         await service.mark_read(db, chat, me)
         # Depois de carregar as anteriores, a tela pede desde a mais antiga dela (_since).
         since = (
@@ -228,6 +239,9 @@ async def _conversation(
             else _since(page)
         )
         messages = await service.list_messages(db, chat, since=since)
+        if new is not None and since is None and all(m.id != new.id for m in messages):
+            since = await service.older_start(db, chat, new.id, whatsapp_service.NEW_CONTEXT)
+            messages = await service.list_messages(db, chat, since=since)
     other = await service.member(db, chat, person.id) if chat else None
     pins = await service.pinned_messages(db, chat) if chat else []
 
@@ -236,7 +250,8 @@ async def _conversation(
 
     return {
         "chat": chat,
-        "bubbles": _bubbles(page, messages, other),
+        "bubbles": _bubbles(page, messages, other, new.id if new else None),
+        "novas": new,
         # A faixa das fixadas, no topo da conversa (as duas pessoas veem as mesmas).
         "pins": [PinnedView(m, name(m.author_id), name(m.pinned_by_id)) for m in pins],
         "pinned": service.pinned,

@@ -36,6 +36,7 @@ from chamados.modules.whatsapp.service import (
     EPOCH,
     MAX_PINS,
     MAX_TEXT,
+    NEW_MAX,
     Mention,
     Mentions,
     coordinates,
@@ -534,6 +535,28 @@ async def mark_read(db: AsyncSession, chat: InternalChat, me: int) -> None:
     )
     if result.rowcount:  # type: ignore[attr-defined]
         await db.commit()
+
+
+async def first_new(db: AsyncSession, chat: InternalChat, me: int) -> tuple[int, int] | None:
+    """Onde a pessoa parou de ler, antes de abrir a conversa (mark_read): a primeira mensagem da
+    outra pessoa depois da última lida (até `NEW_MAX` acima do fim) e quantas são; as apagadas não
+    contam, como em `unread_count`. None: nenhuma."""
+    last_read = select(InternalChatMember.last_read_id).where(
+        InternalChatMember.chat_id == chat.id, InternalChatMember.user_id == me
+    )
+    unread = select(InternalMessage.id).where(
+        InternalMessage.chat_id == chat.id,
+        InternalMessage.id > last_read.scalar_subquery(),
+        InternalMessage.author_id != me,
+        InternalMessage.deleted_at.is_(None),
+    )
+    count = await db.scalar(select(func.count()).select_from(unread.subquery()))
+    if not count:
+        return None
+    first = await db.scalar(
+        unread.order_by(InternalMessage.id.desc()).offset(min(count, NEW_MAX) - 1).limit(1)
+    )
+    return (first, count) if first is not None else None
 
 
 def status_of(message: InternalMessage, other: InternalChatMember | None) -> str:

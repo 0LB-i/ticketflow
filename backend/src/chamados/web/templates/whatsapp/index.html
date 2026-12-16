@@ -6,7 +6,7 @@
     delas, para não perder o que está sendo digitado. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import audio_dock, chat_avatar, chat_row, emoji_template, sources, tags_dialog with context %}
+{% from "whatsapp/_macros.html" import audio_dock, chat_avatar, chat_row, emoji_template, mute_dialog, sources, tags_dialog with context %}
 
 {% block title %}{{ chat and chat_label(chat) or t("whatsapp.titulo") }}{% endblock %}
 
@@ -106,6 +106,8 @@
   {%- endif %}
   {%- if channel %}
   {% include "whatsapp/_novo.html" %}
+  {#- Silenciar: o menu de cada conversa da lista abre a janela da duração. #}
+  {{ mute_dialog() }}
   {%- endif %}
   {{ emoji_template() }}
 </div>

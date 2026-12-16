@@ -180,6 +180,23 @@ class WhatsAppPin(Base):
     position: Mapped[int] = mapped_column(Integer)
 
 
+class WhatsAppMute(Base):
+    """Conversa silenciada por uma pessoa (só no TicketFlow, não no celular): as não lidas dela
+    aparecem na linha, em cinza, mas não contam no número da aba WhatsApp nem no aviso do menu.
+    `until`: até quando (nula: sempre); passado o prazo, vale como não silenciada (migração
+    0029)."""
+
+    __tablename__ = "whatsapp_mutes"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    chat_id: Mapped[int] = mapped_column(
+        ForeignKey("whatsapp_chats.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # As cores das etiquetas (as do badge(), _ui.html), na ordem do arco-íris, como na janela.
 TAG_COLORS = (
     "red",

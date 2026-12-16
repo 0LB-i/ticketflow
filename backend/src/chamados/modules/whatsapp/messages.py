@@ -65,6 +65,7 @@ MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 NO_TARGET = "Escolha para quem encaminhar."
 NOT_FORWARDABLE = "O arquivo desta mensagem ainda não foi baixado; ela não pode ser encaminhada."
 NOT_AUTHOR = "Só quem mandou a mensagem pode apagá-la."
+NOT_RESENDER = "Só quem mandou a mensagem pode reenviá-la."
 NOT_SENT = "A mensagem ainda não foi enviada ao WhatsApp."
 TOO_OLD = "O WhatsApp só deixa apagar para todos até 2 dias depois do envio."
 NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
@@ -615,6 +616,52 @@ async def forward(
         _queue_send(db, copy)
     await db.commit()
     return len(chats)
+
+
+# Reenviar ---------------------------------------------------------------------------------------
+
+
+def can_resend(message: WhatsAppMessage, user_id: int) -> bool:
+    """A que a fila desistiu de enviar (`failed`, give_up_send), só para quem a mandou."""
+    return (
+        message.from_me
+        and message.author_id == user_id
+        and message.deleted_at is None
+        and message.status == "failed"
+    )
+
+
+async def resend_message(
+    db: AsyncSession, bridge: Bridge, auth: Auth, chat: WhatsAppChat, message_id: int
+) -> None:
+    """Manda de novo a mensagem que não foi enviada, com o mesmo id do WhatsApp (se a primeira
+    tentativa chegou a sair, o cliente não a recebe duas vezes). Ela passa para o fim da conversa,
+    com a hora de agora: é quando o cliente a recebe, e os prazos de editar e de apagar contam
+    dela. Sem a ponte, vai para a fila, como um envio novo."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id or message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if not message.from_me or message.author_id != auth.user.id:
+        raise HTTPException(403, NOT_RESENDER)
+    now = datetime.now(UTC)
+    # Só a que continua `failed`: dois cliques (ou duas abas) não mandam duas vezes.
+    result = await db.execute(
+        update(WhatsAppMessage)
+        .where(WhatsAppMessage.id == message.id, WhatsAppMessage.status == "failed")
+        .values(status="pending", sent_at=now)
+    )
+    if not result.rowcount:  # type: ignore[attr-defined]
+        return
+    if chat.last_message_at is None or chat.last_message_at < now:
+        chat.last_message_at = now
+    await db.commit()
+    await db.refresh(message, ["status", "sent_at", "author"])
+    try:
+        await _deliver(db, bridge, message)
+    except BridgeError as e:
+        log.warning("whatsapp_envio_para_a_fila", message_id=message.id, erro=str(e))
+        _queue_send(db, message)
+    await db.commit()
 
 
 # Apagar para todos -------------------------------------------------------------------------------

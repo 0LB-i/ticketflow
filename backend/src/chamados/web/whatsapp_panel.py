@@ -1,5 +1,5 @@
 """Telas do painel lateral de uma conversa do WhatsApp (os dados, o cliente, o nome de exibição,
-fixar, bloquear e a administração do grupo) e do + da lista (nova conversa e novo grupo).
+fixar, silenciar, bloquear e a administração do grupo) e do + da lista (nova conversa e novo grupo).
 """
 
 import uuid
@@ -59,6 +59,27 @@ async def toggle_pin(
         await service.unpin(db, page.auth.actor.user_id, chat)
     else:
         await service.pin(db, page.auth.actor.user_id, chat)
+    if page.request.headers.get("HX-Request"):
+        return Response(status_code=204, headers=LIST_CHANGED)
+    return RedirectResponse(f"{URL}/conversa/{chat.public_id}", status_code=303)
+
+
+@router.post(URL + "/conversa/{chat_id}/silenciar")
+async def toggle_mute(
+    chat_id: str,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    duracao: Field = "",
+) -> Response:
+    """Silencia a conversa para quem clicou pela `duracao` em segundos (8 horas, 1 semana ou "0",
+    sempre; a janela do menu da conversa na lista); sem `duracao`, tira o silêncio."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    if duracao:
+        await service.mute(db, page.auth.actor.user_id, chat, service.mute_seconds(duracao))
+    else:
+        await service.unmute(db, page.auth.actor.user_id, chat)
     if page.request.headers.get("HX-Request"):
         return Response(status_code=204, headers=LIST_CHANGED)
     return RedirectResponse(f"{URL}/conversa/{chat.public_id}", status_code=303)

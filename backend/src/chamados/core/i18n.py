@@ -271,6 +271,7 @@ EN: dict[str, str] = {
     "Pessoa não encontrada.": "Person not found.",
     "Mensagem não encontrada.": "Message not found.",
     "Só quem mandou a mensagem pode apagá-la.": "Only the sender can delete this message.",
+    "Só quem mandou a mensagem pode reenviá-la.": "Only the sender can resend this message.",
     "Escolha para quem encaminhar.": "Choose who to forward to.",
     "Esta pessoa não tem telefone no cadastro.": "This person has no phone number on file.",
     "Só dá para editar até 24 horas depois do envio.": (
@@ -452,6 +453,7 @@ EN: dict[str, str] = {
     ),
     "Escolha um emoji para reagir.": "Choose an emoji to react.",
     "Escolha por quanto tempo fixar.": "Choose how long to pin.",
+    "Escolha por quanto tempo silenciar.": "Choose how long to mute.",
     "GIF não encontrado.": "GIF not found.",
     "O WhatsApp só deixa apagar para todos até 2 dias depois do envio.": (
         "WhatsApp only allows deleting for everyone up to 2 days after sending."

@@ -1430,6 +1430,7 @@
     "peloCelular": "Pelo celular",
     "respostaAutomatica": "Resposta automática",
     "naoLidas": "{n} mensagens não lidas",
+    "naoLida": "1 mensagem não lida",
     "hoje": "Hoje",
     "ontem": "Ontem",
     "mensagem": "Mensagem",
@@ -1603,6 +1604,7 @@
       "read": "Lida",
       "failed": "Não enviada"
     },
+    "reenviar": "Reenviar",
     "soltar": "Solte os arquivos para enviar",
     "opcoes": "Mais opções",
     "editar": "Editar",
@@ -1731,6 +1733,18 @@
     "bloquear": "Bloquear",
     "confirmarBloqueio": "Bloquear esta conversa? Ela some da lista de todos que atendem este número (o WhatsApp não muda). A administração do número desbloqueia.",
     "bloqueada": "Conversa bloqueada.",
+    "silenciada": "Silenciada",
+    "silenciar": {
+      "silenciar": "Silenciar",
+      "tirar": "Tirar o silêncio",
+      "titulo": "Silenciar conversa",
+      "explicacao": "As mensagens novas continuam aparecendo na conversa, mas não contam no aviso do menu nem na aba WhatsApp. Só para você.",
+      "duracao": {
+        "28800": "8 horas",
+        "604800": "1 semana",
+        "0": "Sempre"
+      }
+    },
     "gravacao": {
       "cancelar": "Descartar o áudio",
       "enviar": "Enviar o áudio",

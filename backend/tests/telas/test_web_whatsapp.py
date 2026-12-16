@@ -40,6 +40,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChat,
     WhatsAppGif,
     WhatsAppMessage,
+    WhatsAppMute,
     WhatsAppPin,
     WhatsAppUnread,
 )
@@ -646,6 +647,7 @@ def test_abre_com_50_e_o_topo_carrega_mais_100(
         *(_msg(canal, f"W{n:03}", f"Msg {n:03}", ts=inicio + 60 * n) for n in range(250)),
     )
     chat = _conversa(db)
+    _le_tudo(db, chat)  # sem não lidas: a conversa não carrega até a primeira delas
 
     def id_de(n: int) -> str:
         return str(db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.wa_id == f"W{n:03}")))
@@ -1657,10 +1659,10 @@ def test_responsavel_bloqueia_pelo_menu_e_a_administracao_desbloqueia(
     )
     maria, joao = _conversa(db), _conversa(db, outro)
     url = f"/whatsapp/conversa/{maria.public_id}"
-    # Quem não é responsável não tem opções: a seta do menu não aparece, o painel não tem o
-    # Bloquear; bloquear é recusado.
+    # Quem não é responsável não tem o Bloquear (o menu da conversa só com o Silenciar, nem o
+    # painel); bloquear é recusado.
     entrar(client, "bia@x.com")
-    assert "Mais opções" not in client.get("/whatsapp").text
+    assert "/bloquear" not in client.get("/whatsapp").text
     assert "Bloquear a conversa" not in client.get(f"{url}/dados").text
     r = client.post(f"{url}/bloquear", data={"csrf_token": token_csrf(client)})
     assert r.status_code == 403
@@ -3828,3 +3830,198 @@ def test_busca_na_conversa_acha_so_as_mensagens_dela(
 
     assert "Nenhuma mensagem com “xyz” nesta conversa." in client.get(f"{base}/busca?q=xyz").text
     assert "data-ir-mensagem" not in client.get(f"{base}/busca?q=").text
+
+
+# Reenviar, a linha das não lidas e silenciar ----------------------------------------------------
+
+
+def test_reenviar_a_mensagem_que_nao_foi_enviada(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}"
+    ponte.fora = True
+    client.post(f"{url}/enviar", data={"csrf_token": token_csrf(client), "texto": "Oi!"})
+    mensagem = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.from_me))
+    assert mensagem is not None and mensagem.status == "pending"
+    reenviar = f"{url}/mensagem/{mensagem.id}/reenviar"
+    botao = f'hx-post="{reenviar}"'
+    # Enquanto a fila tenta, não há o que reenviar.
+    assert botao not in client.get(url).text
+
+    # A fila desiste: a mensagem fica "Não enviada", com o Reenviar só para quem a mandou.
+    async def desistir(sm: async_sessionmaker[AsyncSession]) -> None:
+        async with sm() as s:
+            await whatsapp_messages.give_up_send(s, mensagem.id)
+
+    rodar(settings, desistir)
+    html = client.get(url).text
+    assert "Não enviada" in html and botao in html and "Reenviar" in html
+    bia = outra_sessao(client)
+    entrar(bia, "bia@x.com")
+    assert botao not in bia.get(url).text
+    r = bia.post(reenviar, data={"csrf_token": token_csrf(bia)})
+    assert r.status_code == 422 and "Só quem mandou a mensagem pode reenviá-la." in r.text
+    db.expire_all()
+    assert mensagem.status == "failed"
+
+    # Chegou outra do cliente depois; a reenviada vai para o fim, com a hora de agora e o mesmo
+    # id do WhatsApp. Sem o CSRF, nada.
+    _chega(settings, _msg(canal, "M2", "Alguém aí?", ts=int(datetime.now(UTC).timestamp())))
+    assert client.post(reenviar).status_code == 403
+    antes = mensagem.sent_at
+    ponte.fora = False
+    r = client.post(reenviar, data={"csrf_token": token_csrf(client)})
+    assert r.status_code == 200 and botao not in r.text
+    m2 = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M2"))
+    assert m2 is not None
+    assert r.text.index(f'id="m-{m2.id}"') < r.text.index(f'id="m-{mensagem.id}"')
+    db.expire_all()
+    assert mensagem.status == "sent" and mensagem.sent_at > antes
+    assert [(e[2], e[3]) for e in ponte.enviadas] == [("*Ana:*\nOi!", mensagem.wa_id)]
+    assert _conversa(db).last_message_at == mensagem.sent_at
+    # De novo (dois cliques), não manda outra vez.
+    client.post(reenviar, data={"csrf_token": token_csrf(client)})
+    assert len(ponte.enviadas) == 1
+
+    # Sem a ponte, o reenvio vai para a fila, como um envio novo.
+    db.execute(
+        update(WhatsAppMessage).where(WhatsAppMessage.id == mensagem.id).values(status="failed")
+    )
+    db.execute(delete(Job))
+    db.commit()
+    ponte.fora = True
+    client.post(reenviar, data={"csrf_token": token_csrf(client)})
+    db.expire_all()
+    assert mensagem.status == "pending"
+    job = db.scalar(select(Job).where(Job.task == "whatsapp.send"))
+    assert job is not None and job.args == {"message_id": mensagem.id}
+
+
+def _linha_nova(html: str) -> tuple[str, str] | None:
+    """A linha das não lidas: o texto e a mensagem que vem logo depois dela."""
+    achou = re.search(
+        r'data-linha-novas role="separator" aria-label="([^"]+)".*?id="m-(\d+)"', html, re.S
+    )
+    return (achou.group(1), achou.group(2)) if achou else None
+
+
+def test_a_linha_das_nao_lidas_ao_abrir_a_conversa(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"))
+    chat = _conversa(db)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}"
+    # A primeira vez abre na linha; tudo lido, sem ela.
+    assert _linha_nova(client.get(url).text) is not None
+    assert _linha_nova(client.get(url).text) is None
+    _chega(settings, _msg(canal, "M2", "Tudo bem?"), _msg(canal, "M3", "Preciso de ajuda"))
+    ids = {m.wa_id: str(m.id) for m in db.scalars(select(WhatsAppMessage))}
+    # A pré-carga já traz a linha (e não marca como lida); abrir também, antes da primeira que a
+    # pessoa não leu. A conversa só vem uma vez com ela: depois, já lida, não.
+    pre = {"HX-Request": "true", "HX-Target": "conversa", "HX-Preloaded": "true"}
+    assert _linha_nova(client.get(url, headers=pre).text) == ("2 mensagens não lidas", ids["M2"])
+    assert _linha_nova(client.get(url).text) == ("2 mensagens não lidas", ids["M2"])
+    assert _linha_nova(client.get(url).text) is None
+    # Com a conversa aberta, o que chega não traz a linha (a troca só do #mensagens).
+    _chega(settings, _msg(canal, "M4", "Alô?"))
+    so_mensagens = {"HX-Request": "true", "HX-Target": "mensagens"}
+    assert _linha_nova(client.get(url, headers=so_mensagens).text) is None
+    # As mandadas pela própria pessoa não contam; uma só não lida, no singular.
+    client.post(f"{url}/enviar", data={"csrf_token": token_csrf(client), "texto": "Oi!"})
+    _chega(settings, _msg(canal, "M5", "Obrigada"))
+    ids = {m.wa_id: str(m.id) for m in db.scalars(select(WhatsAppMessage))}
+    assert _linha_nova(client.get(url).text) == ("1 mensagem não lida", ids["M5"])
+
+
+def test_a_linha_das_nao_lidas_carrega_a_conversa_ate_ela(
+    client: TestClient, db: Session, settings: Settings
+) -> None:
+    """Com mais não lidas que as 50 do começo, a conversa abre desde um pouco antes delas (e as
+    atualizações continuam desde lá: o data-desde)."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, *(_msg(canal, f"L{n:02}", f"Lida {n:02}") for n in range(10)))
+    chat = _conversa(db)
+    _le_tudo(db, chat)
+    _chega(settings, *(_msg(canal, f"N{n:02}", f"Nova {n:02}") for n in range(60)))
+    ids = {m.wa_id: str(m.id) for m in db.scalars(select(WhatsAppMessage))}
+    entrar(client, "ana@x.com")
+    html = client.get(f"/whatsapp/conversa/{chat.public_id}").text
+    assert _linha_nova(html) == ("60 mensagens não lidas", ids["N00"])
+    assert "Lida 06<" not in html and "Lida 07<" in html and "Nova 59<" in html
+    assert re.search(rf'id="mensagens"[^>]*data-desde="{ids["L07"]}"', html)
+
+
+def test_silenciar_a_conversa_so_para_quem_silenciou(
+    client: TestClient, db: Session, settings: Settings, database_url: str
+) -> None:
+    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Oi"), _msg(canal, "M2", "Tudo bem?"))
+    chat = _conversa(db)
+    entrar(client, "ana@x.com")
+    url = f"/whatsapp/conversa/{chat.public_id}/silenciar"
+    hx = {"HX-Request": "true"}  # sem ele, a resposta leva à conversa, que a abre (lida)
+    html = client.get("/whatsapp").text
+    # O menu da conversa (para todos, não só os responsáveis) tem o Silenciar, e a janela da
+    # duração fica fora da lista.
+    assert f'data-silenciar="{url}"' in html and 'id="silenciar"' in html
+    assert (
+        "Conversas não lidas: 1" in html and 'data-avisos="1"' in client.get("/whatsapp/aviso").text
+    )
+
+    # Silenciada por 8 horas: a lista se atualiza; o aviso do menu e a aba WhatsApp não contam
+    # mais, mas a linha mostra as não lidas (em cinza) e ela continua na aba Não lidas.
+    with _escuta(database_url) as escuta:
+        r = client.post(
+            url, data={"csrf_token": token_csrf(client), "duracao": "28800"}, headers=hx
+        )
+        assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-lista"
+        assert _avisos(escuta) == [{"canal": canal.id, "conversa": str(chat.public_id)}]
+    mute = db.scalar(select(WhatsAppMute))
+    assert mute is not None and mute.user_id == ana.id and mute.until is not None
+    assert timedelta(hours=7, minutes=59) < mute.until - datetime.now(UTC) <= timedelta(hours=8)
+    html = client.get("/whatsapp").text
+    assert "Conversas não lidas" not in html and "Silenciada" in html
+    assert "2 mensagens não lidas" in html and "Tirar o silêncio" in html
+    assert f'data-silenciar="{url}"' not in html
+    assert 'data-avisos="0"' in client.get("/whatsapp/aviso").text
+    assert _lista(client, filtro="nao_lidas") == ["Maria Cliente"]
+    # A Bia não silenciou.
+    bia = outra_sessao(client)
+    entrar(bia, "bia@x.com")
+    assert 'data-avisos="1"' in bia.get("/whatsapp/aviso").text
+    assert "Silenciada" not in bia.get("/whatsapp").text
+
+    # Passado o prazo, volta a contar; "Sempre" não tem prazo.
+    db.execute(update(WhatsAppMute).values(until=datetime.now(UTC) - timedelta(minutes=1)))
+    db.commit()
+    assert 'data-avisos="1"' in client.get("/whatsapp/aviso").text
+    client.post(url, data={"csrf_token": token_csrf(client), "duracao": "0"}, headers=hx)
+    db.expire_all()
+    mute = db.scalar(select(WhatsAppMute))
+    assert mute is not None and mute.until is None
+    assert 'data-avisos="0"' in client.get("/whatsapp/aviso").text
+
+    # Tirar o silêncio; outra duração, sem o CSRF ou de fora do grupo do número, não.
+    client.post(url, data={"csrf_token": token_csrf(client)}, headers=hx)
+    assert db.scalar(select(func.count()).select_from(WhatsAppMute)) == 0
+    assert 'data-avisos="1"' in client.get("/whatsapp/aviso").text
+    r = client.post(url, data={"csrf_token": token_csrf(client), "duracao": "60"})
+    assert r.status_code == 422
+    assert client.post(url, data={"duracao": "0"}).status_code == 403
+    criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
+    rui = outra_sessao(client)
+    entrar(rui, "rui@x.com")
+    assert rui.post(url, data={"csrf_token": token_csrf(rui), "duracao": "0"}).status_code == 403
+    assert db.scalar(select(func.count()).select_from(WhatsAppMute)) == 0

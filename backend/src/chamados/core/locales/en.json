@@ -1430,6 +1430,7 @@
     "peloCelular": "From the phone",
     "respostaAutomatica": "Automatic reply",
     "naoLidas": "{n} unread messages",
+    "naoLida": "1 unread message",
     "hoje": "Today",
     "ontem": "Yesterday",
     "mensagem": "Message",
@@ -1603,6 +1604,7 @@
       "read": "Read",
       "failed": "Not sent"
     },
+    "reenviar": "Resend",
     "soltar": "Drop the files to send",
     "opcoes": "More options",
     "editar": "Edit",
@@ -1731,6 +1733,18 @@
     "bloquear": "Block",
     "confirmarBloqueio": "Block this chat? It disappears from the list of everyone who handles this number (WhatsApp is not changed). The number's admin page unblocks it.",
     "bloqueada": "Chat blocked.",
+    "silenciada": "Muted",
+    "silenciar": {
+      "silenciar": "Mute",
+      "tirar": "Unmute",
+      "titulo": "Mute chat",
+      "explicacao": "New messages still show up in the chat, but they don't count in the menu badge or the WhatsApp tab. Only for you.",
+      "duracao": {
+        "28800": "8 hours",
+        "604800": "1 week",
+        "0": "Always"
+      }
+    },
     "gravacao": {
       "cancelar": "Discard the audio",
       "enviar": "Send the audio",

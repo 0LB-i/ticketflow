@@ -230,13 +230,14 @@ def test_abrir_pela_lista_troca_so_a_conversa(client: TestClient, db: Session) -
     assert 'id="busca-whatsapp"' in trecho and 'id="filtros-whatsapp"' in trecho
     assert f'action="{URL}/{caio.public_id}"' in trecho  # a busca, nesta conversa
     # A atualização das mensagens também volta só com a conversa, e sem consultar o que fica fora
-    # do #mensagens (as pessoas das janelas Contato e Encaminhar, as mensagens rápidas).
+    # do #mensagens (as pessoas das janelas Contato e Encaminhar, as mensagens rápidas) nem as
+    # não lidas da linha delas (que só vem ao abrir a conversa).
     with consultas(client) as sql:
         client.get(f"{URL}/{bia.public_id}", headers=hx)
     with consultas(client) as so_mensagens:
         r = client.get(f"{URL}/{bia.public_id}", headers={**hx, "HX-Target": "mensagens"})
     assert "Oi, Bia" in r.text and 'id="conversas"' not in r.text
-    assert len(so_mensagens) == len(sql) - 2
+    assert len(so_mensagens) == len(sql) - 3
     assert not any("FROM quick_replies" in s for s in so_mensagens)
     assert "/encaminhar" in r.text  # o menu de cada mensagem
 
@@ -826,3 +827,46 @@ def test_busca_na_conversa_acha_so_as_mensagens_dela(client: TestClient, db: Ses
     # Sem conversa com a pessoa ainda, nada.
     dani = criar_usuario(db, "dani@x.com", nome="Dani")
     assert "Nenhuma mensagem" in client.get(f"{URL}/{dani.public_id}/busca?q=relatorio").text
+
+
+def _linha_nova(html: str) -> tuple[str, str] | None:
+    """A linha das não lidas: o texto e a mensagem que vem logo depois dela."""
+    achou = re.search(
+        r'data-linha-novas role="separator" aria-label="([^"]+)".*?id="m-(\d+)"', html, re.S
+    )
+    return (achou.group(1), achou.group(2)) if achou else None
+
+
+def test_a_linha_das_nao_lidas_ao_abrir_a_conversa(client: TestClient, db: Session) -> None:
+    ana, bia, _ = _pessoas(db)
+    bia_nav = _navegador(client, "bia@x.com")
+    _enviar(bia_nav, ana, "Oi, Ana")
+    entrar(client, "ana@x.com")
+    url = f"{URL}/{bia.public_id}"
+    (oi,) = _mensagens(db)
+    assert _linha_nova(client.get(url).text) == ("1 mensagem não lida", str(oi.id))
+    # Lida, sem a linha; as da própria pessoa e as apagadas não contam.
+    assert _linha_nova(client.get(url).text) is None
+    _enviar(client, bia, "Oi!")
+    _enviar(bia_nav, ana, "Tudo bem?")
+    _enviar(bia_nav, ana, "Errei")
+    _enviar(bia_nav, ana, "Preciso de ajuda")
+    tudo_bem, errei, *_ = _mensagens(db)[2:]
+    bia_nav.post(f"{URL}/mensagem/{errei.id}/apagar", data={"csrf_token": token_csrf(bia_nav)})
+    assert _linha_nova(client.get(url).text) == ("2 mensagens não lidas", str(tudo_bem.id))
+    # Com a conversa aberta, o que chega não traz a linha (a troca só do #mensagens).
+    _enviar(bia_nav, ana, "Alô?")
+    so_mensagens = {"HX-Request": "true", "HX-Target": "mensagens"}
+    assert _linha_nova(client.get(url, headers=so_mensagens).text) is None
+
+    # Com mais não lidas que as 50 do começo, a conversa abre desde um pouco antes delas.
+    db.add_all(
+        InternalMessage(chat_id=oi.chat_id, author_id=bia.id, body=f"Nova {n:02}")
+        for n in range(60)
+    )
+    db.commit()
+    ids = {m.body: str(m.id) for m in _mensagens(db)}
+    html = client.get(url).text
+    assert _linha_nova(html) == ("60 mensagens não lidas", ids["Nova 00"])
+    assert "Tudo bem?<" not in html and "Preciso de ajuda<" in html and "Nova 59<" in html
+    assert re.search(rf'id="mensagens"[^>]*data-desde="{errei.id}"', html)

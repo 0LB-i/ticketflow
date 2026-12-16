@@ -53,6 +53,7 @@ from chamados.modules.whatsapp.models import (
     WhatsAppChat,
     WhatsAppChatTag,
     WhatsAppMessage,
+    WhatsAppMute,
     WhatsAppPin,
     WhatsAppTag,
     WhatsAppUnread,
@@ -132,10 +133,23 @@ async def _channel_of(db: AsyncSession, chat: WhatsAppChat) -> WhatsAppChannel:
 # Leitura ----------------------------------------------------------------------------------------
 
 
+def muted(user_id: Any, chat_id: Any) -> Any:
+    """A conversa está silenciada por `user_id` agora (sem prazo, ou ainda no prazo)."""
+    return (
+        select(WhatsAppMute.chat_id)
+        .where(
+            WhatsAppMute.chat_id == chat_id,
+            WhatsAppMute.user_id == user_id,
+            WhatsAppMute.until.is_(None) | (WhatsAppMute.until > func.now()),
+        )
+        .exists()
+    )
+
+
 def unread_count(actor: Actor) -> Select[int]:
     """Quantas conversas dos números da pessoa têm mensagem que ela não leu (o número na aba
-    WhatsApp); as bloqueadas não contam. As telas a juntam à consulta da lista delas
-    (`list_state`)."""
+    WhatsApp); as bloqueadas e as que ela silenciou não contam. As telas a juntam à consulta da
+    lista delas (`list_state`)."""
     return (
         select(func.count())
         .select_from(WhatsAppUnread)
@@ -145,6 +159,7 @@ def unread_count(actor: Actor) -> Select[int]:
             WhatsAppUnread.user_id == actor.user_id,
             WhatsAppChannel.team_id.in_(actor.teams),
             WhatsAppChat.blocked_at.is_(None),
+            ~muted(actor.user_id, WhatsAppChat.id),
         )
     )
 
@@ -165,6 +180,7 @@ class ChatRow:
     last: WhatsAppMessage | None
     pinned: bool = False
     unread: int = 0  # as que a pessoa da lista não leu
+    muted: bool = False  # silenciada pela pessoa da lista: as não lidas em cinza
     tags: list[TagView] = field(default_factory=list)
 
 
@@ -183,15 +199,16 @@ def _list_page(
     tag: int | None = None,
     groups: bool = False,
 ) -> Any:
-    """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas e as
-    não lidas de `user_id`; com `tag`, só as que têm a etiqueta; com `groups`, só os grupos (a
-    etiqueta Grupos, fixa)."""
+    """As `CHATS` conversas da página (só a tabela das conversas), com a posição das fixadas, as
+    não lidas de `user_id` e se ela a silenciou; com `tag`, só as que têm a etiqueta; com
+    `groups`, só os grupos (a etiqueta Grupos, fixa)."""
     page = (
         select(
             WhatsAppChat.id,
             WhatsAppChat.last_message_at,
             WhatsAppPin.position,
             func.coalesce(WhatsAppUnread.count, 0).label("unread"),
+            muted(user_id, WhatsAppChat.id).label("muted"),
         )
         .outerjoin(
             WhatsAppPin,
@@ -286,7 +303,14 @@ async def list_chats(
     last = _last_message(top.c.id, WhatsAppMessage.id)
     message = aliased(WhatsAppMessage)
     query = (
-        select(WhatsAppChat, message, top.c.position, top.c.unread, _tags_json(chat_id=top.c.id))
+        select(
+            WhatsAppChat,
+            message,
+            top.c.position,
+            top.c.unread,
+            top.c.muted,
+            _tags_json(chat_id=top.c.id),
+        )
         .select_from(top)
         .join(WhatsAppChat, WhatsAppChat.id == top.c.id)
         .outerjoin(last, true())
@@ -296,8 +320,8 @@ async def list_chats(
     if only is not None:
         query = query.where(top.c.id.in_(only))
     return [
-        ChatRow(chat, msg, position is not None, unread, _tag_views(tags))
-        for chat, msg, position, unread, tags in await db.execute(query)
+        ChatRow(chat, msg, position is not None, unread, silenced, _tag_views(tags))
+        for chat, msg, position, unread, silenced, tags in await db.execute(query)
     ]
 
 
@@ -349,6 +373,7 @@ async def list_state(
             top.c.position,
             WhatsAppChat.last_message_at,
             top.c.unread,
+            top.c.muted,
             WhatsAppChat.display_name,
             WhatsAppChat.name,
             WhatsAppChat.jid,
@@ -1112,6 +1137,40 @@ async def reorder_pins(db: AsyncSession, user_id: int, chat_ids: Sequence[uuid.U
     await db.commit()
 
 
+# Silenciadas ------------------------------------------------------------------------------------
+
+# Por 8 horas, 1 semana ou sempre (0), como no WhatsApp (em segundos).
+MUTE_SECONDS = (28800, 604800, 0)
+MUTE_DURATION = "Escolha por quanto tempo silenciar."
+
+
+def mute_seconds(value: str) -> int:
+    """A duração escolhida na janela de silenciar (só as do WhatsApp)."""
+    seconds = int(value) if value.isdigit() else -1
+    if seconds not in MUTE_SECONDS:
+        raise HTTPException(422, MUTE_DURATION)
+    return seconds
+
+
+async def mute(db: AsyncSession, user_id: int, chat: WhatsAppChat, seconds: int) -> None:
+    """Silencia a conversa para a pessoa por `seconds` (0: sempre); silenciar de novo troca o
+    prazo."""
+    until = datetime.now(UTC) + timedelta(seconds=seconds) if seconds else None
+    await db.execute(
+        insert(WhatsAppMute)
+        .values(user_id=user_id, chat_id=chat.id, until=until)
+        .on_conflict_do_update(index_elements=["user_id", "chat_id"], set_={"until": until})
+    )
+    await db.commit()
+
+
+async def unmute(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
+    await db.execute(
+        delete(WhatsAppMute).where(WhatsAppMute.user_id == user_id, WhatsAppMute.chat_id == chat.id)
+    )
+    await db.commit()
+
+
 # Não lidas --------------------------------------------------------------------------------------
 
 
@@ -1150,15 +1209,48 @@ async def mark_unread(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> Non
     await db.commit()
 
 
-async def mark_read(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> bool:
-    """A conversa lida por `user_id` (só para ela: as não lidas dos outros ficam). Devolve se
-    havia não lidas."""
-    result = await db.execute(
-        delete(WhatsAppUnread).where(
+async def mark_read(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> int:
+    """A conversa lida por `user_id` (só para ela: as não lidas dos outros ficam). Devolve
+    quantas ela não tinha lido (0: nenhuma)."""
+    count = await db.scalar(
+        delete(WhatsAppUnread)
+        .where(WhatsAppUnread.chat_id == chat.id, WhatsAppUnread.user_id == user_id)
+        .returning(WhatsAppUnread.count)
+    )
+    if not count:
+        return 0
+    await db.commit()
+    return int(count)
+
+
+async def unread_of(db: AsyncSession, chat: WhatsAppChat, user_id: int) -> int:
+    """Quantas mensagens da conversa `user_id` não leu, sem marcar como lidas (a pré-carga)."""
+    count = await db.scalar(
+        select(WhatsAppUnread.count).where(
             WhatsAppUnread.chat_id == chat.id, WhatsAppUnread.user_id == user_id
         )
     )
-    if not result.rowcount:  # type: ignore[attr-defined]
-        return False
-    await db.commit()
-    return True
+    return count or 0
+
+
+# A linha das não lidas fica, no máximo, tantas mensagens acima do fim; e, quando a conversa abre
+# carregando até ela, com tantas já lidas acima.
+NEW_MAX = 200
+NEW_CONTEXT = 3
+
+
+async def first_new(db: AsyncSession, chat: WhatsAppChat, user_id: int, count: int) -> int | None:
+    """Onde a pessoa parou de ler: a mais antiga das `count` últimas mensagens que não são dela
+    (as dela não contam como não lidas, `_count_unread`), até `NEW_MAX`."""
+    if count <= 0:
+        return None
+    return await db.scalar(
+        select(WhatsAppMessage.id)
+        .where(
+            WhatsAppMessage.chat_id == chat.id,
+            ~WhatsAppMessage.from_me | WhatsAppMessage.author_id.is_distinct_from(user_id),
+        )
+        .order_by(WhatsAppMessage.sent_at.desc(), WhatsAppMessage.id.desc())
+        .offset(min(count, NEW_MAX) - 1)
+        .limit(1)
+    )
