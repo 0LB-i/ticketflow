@@ -49,23 +49,16 @@ async def toggle_pin(
     chat_id: str,
     page: LoggedPageDep,
     db: DB,
-    bridge: BridgeDep,
     csrf_token: Field = "",
     fixar: Field = "1",
-    painel: Field = "",
 ) -> Response:
-    """Fixa (ou, com `fixar=0`, desafixa) a conversa no topo da lista de quem clicou. Do painel
-    (`painel`), volta o painel, com o botão trocado."""
+    """Fixa (ou, com `fixar=0`, desafixa) a conversa no topo da lista de quem clicou."""
     check_csrf(page, csrf_token)
     chat = await _chat(page, db, chat_id)
     if fixar == "0":
         await service.unpin(db, page.auth.actor.user_id, chat)
     else:
         await service.pin(db, page.auth.actor.user_id, chat)
-    if painel:
-        response = await _panel(page, db, bridge, chat)
-        response.headers.update(LIST_CHANGED)
-        return response
     if page.request.headers.get("HX-Request"):
         return Response(status_code=204, headers=LIST_CHANGED)
     return RedirectResponse(f"{URL}/conversa/{chat.public_id}", status_code=303)
@@ -116,7 +109,6 @@ async def _panel(
         tickets_shown=TICKETS_SHOWN,
         etiquetas=await whatsapp_tags.tags(db, chat.channel_id),
         chat_etiquetas=(await whatsapp_tags.chat_tags(db, [chat.id])).get(chat.id, []),
-        pinned=await service.is_pinned(db, page.auth.actor.user_id, chat),
         photos=await whatsapp_messages.media_messages(db, chat, ("image",), 4),
         # O número de "fotos e arquivos": o que a galeria tem nas abas Mídia e Documentos.
         media_total=await whatsapp_messages.media_count(

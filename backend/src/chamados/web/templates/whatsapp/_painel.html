@@ -1,7 +1,6 @@
 {#- Painel lateral da conversa (web/whatsapp_panel.py, GET /whatsapp/conversa/<id>/dados), no visual
     P5 (docs/propostas/chat/painel): a capa na cor da marca com a foto, o nome, o número e as
-    etiquetas; as ações (abrir chamado e fixar); os
-    números (mensagens, chamados em andamento e fotos e arquivos); o cliente, os chamados em
+    etiquetas; os números (mensagens, chamados em andamento e fotos e arquivos); o cliente, os chamados em
     andamento dele, no grupo os participantes (os que têm conversa aqui abrem ela), o "Sobre", a
     mídia (que abre a galeria, whatsapp/_galeria.html) e, no pé, sair do grupo e bloquear (só os
     responsáveis). O que se muda fica atrás do lápis (`editavel`): o nome de exibição (só do
@@ -48,8 +47,6 @@
 {%- endmacro %}
 
 {%- set link_secao = "inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline" %}
-{%- set pilula = "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-2 rounded-full px-2.5 transition-colors" %}
-{%- set pilula_normal = pilula ~ " bg-surface-raised text-fg hover:bg-border" %}
 
 <aside id="painel" aria-labelledby="painel-titulo" class="flex w-128 shrink-0 flex-col border-l border-border bg-surface">
   <h2 id="painel-titulo" class="sr-only">{{ t("whatsapp.painel.grupo" if chat.is_group else "whatsapp.painel.contato") }}</h2>
@@ -127,7 +124,7 @@
           <p class="text-lg font-semibold break-words">{{ chat_label(chat) }}</p>
           {%- else %}
           <label for="nome-exibicao" class="font-medium">{{ t("whatsapp.painel.nomeExibicao") }}</label>
-          <input id="nome-exibicao" name="nome" value="{{ chat.display_name or '' }}" maxlength="100" placeholder="{{ chat.name or contact_label(chat.jid) }}" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
+          <input id="nome-exibicao" name="nome" value="{{ chat.display_name or chat.name or '' }}" maxlength="100" placeholder="{{ chat.name or contact_label(chat.jid) }}" class="h-10 rounded-md border border-border-input bg-surface px-3 text-fg placeholder:text-muted">
           {%- endif %}
           {%- endcall %}
           {%- endif %}
@@ -170,23 +167,6 @@
           <button type="button" data-abre-dialogo="etiquetas" title="{{ t('whatsapp.etiquetas.nenhumaCriada') }}" class="inline-flex cursor-pointer items-center gap-1 text-sm font-medium text-primary hover:underline">{{ icon("tag", "size-4") }}{{ t("whatsapp.etiquetas.criarAgora") }}</button>
           {%- endif %}
         </div>
-      </div>
-
-      {#- As ações: abrir um chamado com o cliente e o contato (numa aba nova, para a conversa
-          continuar aberta) e fixar (só para a pessoa). #}
-      <div class="flex flex-wrap items-center justify-center gap-2">
-        {%- if page.can("ticket.create") %}
-        {%- set contato = none if chat.is_group else chat.display_name or chat.name %}
-        {%- set novo = ([("cliente", clients[0].public_id)] if clients | length == 1 else []) + ([("contato", contato)] if contato else []) %}
-        <a href="/chamados/novo{% if novo %}?{{ novo | urlencode }}{% endif %}" target="_blank" rel="noopener" class="inline-flex h-9 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover">{{ icon("ticket", "size-4") }}{{ t("whatsapp.painel.abrirChamado") }}</a>
-        {%- endif %}
-        {%- set rotulo_fixar = t("whatsapp.desafixar" if pinned else "whatsapp.fixar") %}
-        <form method="post" action="{{ base }}/fixar" hx-post="{{ base }}/fixar" {{ swap | safe }}>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <input type="hidden" name="fixar" value="{{ '0' if pinned else '1' }}">
-          <input type="hidden" name="painel" value="1">
-          <button type="submit" class="{{ pilula ~ ' bg-primary-subtle text-primary hover:bg-border' if pinned else pilula_normal }}" aria-label="{{ rotulo_fixar }}" title="{{ rotulo_fixar }}">{{ icon("pin", "size-4") }}</button>
-        </form>
       </div>
 
       {%- if ok %}{{ alert(ok, "success") }}{% endif %}

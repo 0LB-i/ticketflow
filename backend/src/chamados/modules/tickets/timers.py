@@ -49,11 +49,13 @@ async def get(db: AsyncSession, ticket: Ticket, auth: Auth) -> TicketTimer | Non
     )
 
 
-async def start(db: AsyncSession, auth: Auth, ticket: Ticket) -> None:
+async def start(db: AsyncSession, auth: Auth, ticket: Ticket, counted: int = 0) -> None:
+    """Liga o cronômetro. `counted`: os segundos que ele já contou antes de o chamado existir (o
+    cronômetro do formulário do chamado novo)."""
     service.require(auth, ticket, "comment")
     timer = await get(db, ticket, auth)
     if timer is None:
-        timer = TicketTimer(ticket_id=ticket.id, user_id=auth.user.id, seconds=0)
+        timer = TicketTimer(ticket_id=ticket.id, user_id=auth.user.id, seconds=counted)
         db.add(timer)
     if timer.running_since is None:
         timer.running_since = now()

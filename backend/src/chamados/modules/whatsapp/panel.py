@@ -284,8 +284,10 @@ async def _known_names(
 
 
 async def set_display_name(db: AsyncSession, chat: WhatsAppChat, value: str) -> None:
-    """O nome que só o pessoal do TicketFlow vê (vazio volta ao nome do WhatsApp)."""
+    """O nome que só o pessoal do TicketFlow vê (vazio ou igual ao do WhatsApp volta a ele)."""
     name = value.strip() or None
+    if name == chat.name:
+        name = None
     if name and len(name) > NAME_MAX:
         raise HTTPException(422, NAME_TOO_LONG)
     chat.display_name = name

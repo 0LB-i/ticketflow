@@ -1,0 +1,18 @@
+{#- A janela do chamado novo, por cima do chat (whatsapp/index.html e interno.html): o "Novo chamado"
+    do topo (app.html, data-novo-chamado) a abre sem sair da conversa (static/js/whatsapp.js). Na
+    primeira vez, carrega o editor (data-scripts) e o formulário (data-formulario, o
+    tickets/_novo_form.html); fechar sem registrar guarda o que foi escrito, e registrar fecha a
+    janela e mostra o aviso com o link do chamado. No WhatsApp (data-conversa-whatsapp), o formulário
+    vem com o cliente vinculado à conversa aberta; aberta de outra conversa, a janela o pede de novo. -#}
+{% from "_icons.html" import icon %}
+<dialog id="novo-chamado-janela" data-novo-chamado-janela data-formulario="/chamados/novo?flutuante=1"{% if conversa_whatsapp %} data-conversa-whatsapp{% endif %} data-scripts="{{ static('js/vendor/tiptap-3.31.4.js') }} {{ static('js/chamado.js') }}" data-abrir="{{ t('novoChamado.abrir') }}" data-erro="{{ t('comum.erroInesperado') }}" aria-labelledby="novo-chamado-titulo" class="m-auto w-[calc(100vw-4rem)] max-w-7xl overflow-hidden rounded-lg border border-border bg-bg p-0 text-fg shadow-xl backdrop:bg-black/50">
+  <div class="flex max-h-[calc(100dvh-4rem)] flex-col">
+    <div class="flex items-center justify-between gap-4 border-b border-border bg-surface px-4 py-3">
+      <h2 id="novo-chamado-titulo" class="text-lg font-semibold">{{ t("novoChamado.titulo") }}</h2>
+      <button type="button" data-fecha-dialogo class="rounded p-1 text-muted hover:bg-surface-raised hover:text-fg" aria-label="{{ t('comum.fechar') }}">{{ icon("x") }}</button>
+    </div>
+    {%- set carregando %}<div data-novo-carregando class="flex h-96 items-center justify-center">{{ icon("loader-circle", "size-6 animate-spin text-muted") }}</div>{% endset %}
+    <div id="novo-chamado-corpo" class="min-h-0 overflow-y-auto px-4 pt-4">{{ carregando }}</div>
+    <template data-novo-vazio>{{ carregando }}</template>
+  </div>
+</dialog>

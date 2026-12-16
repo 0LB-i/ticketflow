@@ -1033,6 +1033,8 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     assert "Telefone:" not in html and 'aria-label="Editar o nome de exibição"' in html
     assert '<form method="post" action="' + url + '/nome-exibicao"' in html
     assert html.split(f'action="{url}/nome-exibicao"')[1].split(">")[0].endswith(" hidden")
+    # O campo já vem com o nome do WhatsApp escrito, para editar ou apagar.
+    assert 'name="nome" value="Maria Cliente"' in html
     # O nome de exibição troca o nome na lista, no topo e na busca (só no TicketFlow).
     dados = {"csrf_token": token_csrf(client), "nome": "  Maria (financeiro) "}
     r = client.post(f"{url}/nome-exibicao", data=dados)
@@ -1052,6 +1054,10 @@ def test_painel_do_contato_com_o_nome_de_exibicao(
     dados["nome"] = ""
     client.post(f"{url}/nome-exibicao", data=dados)
     assert _lista(client) == ["Maria Cliente"]
+    # Salvar o nome do WhatsApp sem mudar não o congela como nome de exibição.
+    dados["nome"] = "Maria Cliente"
+    client.post(f"{url}/nome-exibicao", data=dados)
+    assert _conversa(db).display_name is None
     # Contato não é grupo: não renomeia nem adiciona.
     r = client.post(f"{url}/grupo/nome", data={"csrf_token": token_csrf(client), "nome": "X"})
     assert r.status_code == 422 and "não é um grupo" in r.text
@@ -1319,6 +1325,8 @@ def test_abrir_pela_lista_troca_so_a_conversa(
     pagina = client.get(f"/whatsapp/conversa/{maria.public_id}").text
     # Os emojis vêm uma vez, fora do #conversa (o whatsapp.js os copia ao abrir a carinha).
     assert pagina.count('<template id="emojis">') == 1 and 'data-emoji="👍"' in pagina
+    # A janela do chamado novo também (o "Novo chamado" do topo a abre sem sair da conversa).
+    assert pagina.count('id="novo-chamado-janela"') == 1 and "data-conversa-whatsapp" in pagina
     hx = {"HX-Request": "true", "HX-Target": "conversa"}
     r = client.get(f"/whatsapp/conversa/{joao.public_id}?filtro=todas&ordem=recentes", headers=hx)
     trecho = r.text
@@ -1328,7 +1336,7 @@ def test_abrir_pela_lista_troca_so_a_conversa(
     assert 'id="busca-whatsapp"' in trecho and 'id="filtros-whatsapp"' in trecho
     assert f'action="/whatsapp/conversa/{joao.public_id}"' in trecho  # a busca, nesta conversa
     assert '<div id="painel" hidden></div>' in trecho and trecho.startswith("<title>")
-    assert "Olá" in trecho and "data-emoji=" not in trecho
+    assert "Olá" in trecho and "data-emoji=" not in trecho and "novo-chamado-janela" not in trecho
     # Lida: a lista se atualiza na hora (ela não veio); aberta de novo, não precisa.
     assert r.headers.get("HX-Trigger") == "whatsapp-lista"
     r = client.get(f"/whatsapp/conversa/{joao.public_id}", headers=hx)
@@ -3141,10 +3149,13 @@ def test_painel_com_os_chamados_do_cliente_e_a_ficha(
     _chega(settings, _msg(canal, "M1", "Oi"))
     maria = _conversa(db)
     url = f"/whatsapp/conversa/{maria.public_id}"
-    # Sem cliente: sem a lista de chamados, mas abrir um chamado já leva o contato.
+    # Sem cliente: sem a lista de chamados (e sem abrir chamado: ele fica no topo da tela), e a
+    # janela do chamado novo vem sem cliente.
     html = client.get(f"{url}/dados").text
     assert 'id="chamados-titulo"' not in html and "Nenhum chamado" not in html
-    assert 'href="/chamados/novo?contato=Maria+Cliente"' in html
+    assert "/chamados/novo" not in html
+    vazio = client.get(f"/chamados/novo?flutuante=1&conversa={maria.public_id}").text
+    assert f'value="{cenario["cliente"]}"' not in vazio
     # O telefone da conversa no cadastro: os chamados em andamento dele, os 5 primeiros.
     padrao = db.scalar(select(Client).where(Client.public_id == uuid.UUID(cenario["cliente"])))
     assert padrao is not None
@@ -3158,15 +3169,25 @@ def test_painel_com_os_chamados_do_cliente_e_a_ficha(
     assert len(mostrados) == 5 and set(mostrados) < set(numeros)
     # O número dos chamados em andamento: até 5, e "5+" com mais.
     assert re.search(r'font-semibold">5\+</span>\s*<span class="text-xs text-muted">chamados', html)
-    novo = f'href="/chamados/novo?cliente={cenario["cliente"]}&amp;contato=Maria+Cliente"'
-    assert novo in html
     assert f"/chamados?aba=todos&amp;status=todos&amp;cliente={cenario['cliente']}" in html
     # A Ana não vê clientes: o nome sem link para a ficha.
     assert f'href="/admin/clientes/{cenario["cliente"]}"' not in html
-    # O formulário do chamado novo vem com o cliente e o contato.
-    form = client.get(f"/chamados/novo?cliente={cenario['cliente']}&contato=Maria+Cliente").text
-    assert f'value="{cenario["cliente"]}"' in form and 'value="Maria Cliente"' in form
-    assert "Cliente Padrão" in form
+    # A janela do chamado novo aberta nesta conversa vem com o cliente dela.
+    novo = f"/chamados/novo?flutuante=1&conversa={maria.public_id}"
+    form = client.get(novo).text
+    assert f'value="{cenario["cliente"]}"' in form and "Cliente Padrão" in form
+    # Inativo, ou com a conversa errada, sem cliente.
+    for endereco in (
+        f"/chamados/novo?flutuante=1&conversa={uuid.uuid4()}",
+        "/chamados/novo?conversa=x",
+    ):
+        assert client.get(endereco).status_code == 200
+        assert f'value="{cenario["cliente"]}"' not in client.get(endereco).text
+    padrao.is_active = False
+    db.commit()
+    assert f'value="{cenario["cliente"]}"' not in client.get(novo).text
+    padrao.is_active = True
+    db.commit()
     # Quem cuida de clientes abre a ficha.
     grupo(db, "TI").manages_clients = True
     db.commit()
@@ -3276,7 +3297,7 @@ def test_painel_galeria_de_midia_documentos_e_links(
 def test_painel_fixa_e_marca_como_nao_lida(
     client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
 ) -> None:
-    ana = criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
     canal = _numero(db)
     _chega(settings, _msg(canal, "M1", "Oi"))
     maria = _conversa(db)
@@ -3285,16 +3306,9 @@ def test_painel_fixa_e_marca_como_nao_lida(
     client.get(url)  # abrir lê
     assert _nao_lidas(db, maria) == {}
     html = client.get(f"{url}/dados").text
-    assert "Fixar conversa" in html and "Marcar como não lida" not in html
+    # Fixar fica na lista de conversas, não no painel.
+    assert "Fixar conversa" not in html and "Marcar como não lida" not in html
     assert "Bloquear a conversa" not in html  # só os responsáveis
-    # Fixar pelo painel: o painel volta com o Desafixar, e a lista se atualiza.
-    dados = {"csrf_token": token_csrf(client), "fixar": "1", "painel": "1"}
-    r = client.post(f"{url}/fixar", data=dados)
-    assert r.status_code == 200 and "Desafixar conversa" in r.text
-    assert r.headers["HX-Trigger"] == "whatsapp-lista"
-    assert db.scalar(select(WhatsAppPin).where(WhatsAppPin.user_id == ana.id)) is not None
-    r = client.post(f"{url}/fixar", data={**dados, "fixar": "0"})
-    assert "Fixar conversa" in r.text
     # Não lida: só para ela, e a tela sai da conversa (para a lista do número).
     dados = {"csrf_token": token_csrf(client), "volta": url}
     r = client.post(f"{url}/nao-lida", data=dados, headers={"HX-Request": "true"})

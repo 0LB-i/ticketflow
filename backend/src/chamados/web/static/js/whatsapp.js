@@ -568,6 +568,8 @@ function arrastandoArquivos (e) {
 
 document.addEventListener('dragover', (e) => {
   if (!arrastandoArquivos(e) || !document.getElementById('area-mensagens')) return
+  // Na janela do chamado novo, os anexos e o editor recebem o arquivo (static/js/chamado.js).
+  if (e.target.closest?.('[data-novo-chamado-janela]')) return
   e.preventDefault() // sem isto, o navegador abre o arquivo no lugar da tela
   e.dataTransfer.dropEffect = e.target.closest?.('#area-mensagens') ? 'copy' : 'none'
 })
@@ -2087,3 +2089,92 @@ document.addEventListener('play', (e) => {
 document.addEventListener('ended', (e) => {
   if (e.target.closest?.('#audio-tocando')) e.target.closest('[data-audio]').remove()
 }, true)
+
+// --- chamado novo por cima do chat (tickets/_novo_janela.html) -------------------------------
+
+// O "Novo chamado" do topo (app.html) abre a janela em vez de sair da conversa. Na primeira vez,
+// carrega o editor e o chamado.js (data-scripts, um depois do outro: o chamado.js usa o Tiptap) e
+// pede o formulário; fechar sem registrar guarda o que foi escrito. Com Ctrl, Shift ou o botão do
+// meio, o link segue o caminho normal (a página do chamado novo).
+let scriptsDoChamado
+function carregarScriptsDoChamado (janela) {
+  scriptsDoChamado ??= janela.dataset.scripts.split(' ').reduce((antes, src) => antes.then(() =>
+    new Promise((pronto, falhou) => {
+      const script = document.createElement('script')
+      script.src = src
+      script.onload = pronto
+      script.onerror = falhou
+      document.head.append(script)
+    })), Promise.resolve())
+  return scriptsDoChamado
+}
+
+async function abrirNovoChamado (janela) {
+  janela.showModal()
+  const corpo = janela.querySelector('#novo-chamado-corpo')
+  // No WhatsApp, o formulário traz o cliente da conversa aberta: de outra conversa, um novo.
+  const conversa = 'conversaWhatsapp' in janela.dataset
+    ? document.getElementById('conversa')?.dataset.conversa ?? ''
+    : ''
+  if (!corpo.dataset.carregando && (corpo.dataset.conversa ?? conversa) !== conversa) {
+    corpo.replaceChildren(janela.querySelector('template[data-novo-vazio]').content.cloneNode(true))
+  }
+  if (!corpo.querySelector('[data-novo-carregando]') || corpo.dataset.carregando) return
+  corpo.dataset.carregando = ''
+  corpo.dataset.conversa = conversa
+  try {
+    await carregarScriptsDoChamado(janela)
+    const endereco = janela.dataset.formulario + (conversa ? '&conversa=' + encodeURIComponent(conversa) : '')
+    await htmx.ajax('GET', endereco, { target: corpo, swap: 'innerHTML' })
+  } catch {
+    scriptsDoChamado = undefined
+  } finally {
+    delete corpo.dataset.carregando
+  }
+  // Sem o formulário (o script ou o pedido falhou), o aviso; o próximo clique tenta de novo.
+  if (corpo.querySelector('[data-novo-carregando]')) {
+    janela.close()
+    avisar(janela.dataset.erro, { erro: true })
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const link = e.target.closest('a[data-novo-chamado]')
+  const janela = document.querySelector('[data-novo-chamado-janela]')
+  if (!link || !janela || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  abrirNovoChamado(janela)
+})
+
+// Fechar a janela sem registrar descarta o cronômetro do formulário (ele só existe com o chamado);
+// o resto do que foi escrito fica. O close não sobe: na captura.
+document.addEventListener('close', (e) => {
+  if (e.target.matches?.('[data-novo-chamado-janela]')) {
+    e.target.querySelector('[data-cronometro-descarta]:not([hidden])')?.click()
+  }
+}, true)
+
+// O erro do formulário (422) volta para a janela, como na página.
+document.addEventListener('htmx:beforeSwap', (e) => {
+  if (e.detail.target?.id === 'novo-chamado-corpo' && e.detail.xhr.status === 422) {
+    e.detail.shouldSwap = true
+    e.detail.isError = false
+  }
+})
+
+// Registrado (o HX-Trigger do POST): a janela fecha e volta vazia (a próxima pede o formulário de
+// novo), e o aviso traz o link do chamado, numa aba nova (a conversa continua aqui).
+document.addEventListener('chamado-registrado', (e) => {
+  const janela = document.querySelector('[data-novo-chamado-janela]')
+  const corpo = janela.querySelector('#novo-chamado-corpo')
+  corpo.replaceChildren(janela.querySelector('template[data-novo-vazio]').content.cloneNode(true))
+  janela.close()
+  htmx.trigger(document.body, 'cronometro') // o cronômetro ligado no formulário aparece no topo
+  const aviso = avisar(e.detail.texto, { erro: e.detail.erro })
+  const link = document.createElement('a')
+  link.href = e.detail.endereco
+  link.target = '_blank'
+  link.className = 'ml-auto shrink-0 font-medium text-primary hover:underline'
+  link.textContent = janela.dataset.abrir
+  aviso.querySelector('[data-aviso-texto]').after(link)
+})

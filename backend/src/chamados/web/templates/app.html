@@ -51,7 +51,7 @@
       <div class="ml-auto flex items-center gap-1 md:ml-0">
         {#- Sempre visível para quem registra chamados (docs/13 §13.1) #}
         {%- if page.can("ticket.create") %}
-        <a href="/chamados/novo" class="mr-1 inline-flex h-9 items-center gap-1 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">
+        <a href="/chamados/novo" data-novo-chamado class="mr-1 inline-flex h-9 items-center gap-1 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">
           {{ icon("plus", "size-4") }}
           <span class="hidden sm:inline">{{ t("chamados.novo") }}</span>
           <span class="sr-only sm:hidden">{{ t("chamados.novo") }}</span>

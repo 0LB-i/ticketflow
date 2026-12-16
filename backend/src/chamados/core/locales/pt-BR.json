@@ -377,6 +377,11 @@
     "limite": "Mostrando os {n} chamados mais antigos. Filtre por responsável para ver os demais."
   },
   "novoChamado": {
+    "cronometroNaoIniciado": "Chamado #{numero} registrado, mas o cronômetro não foi iniciado: {erro}",
+    "tarefa": "Tarefa",
+    "tarefaDica": "Opcional: a tarefa já feita neste chamado.",
+    "tarefaNaoSalva": "Chamado #{numero} registrado, mas a tarefa não foi salva: {erro}",
+    "abrir": "Abrir",
     "titulo": "Novo chamado",
     "semGrupo": "Você ainda não é membro de nenhum grupo. Peça ao administrador para incluí-lo em um grupo antes de registrar chamados.",
     "grupo": "Grupo",
@@ -1512,7 +1517,6 @@
       "escolherCliente": "Escolher o cliente…",
       "telefoneSalvo": "Telefone adicionado ao cadastro de {cliente}.",
       "chamados": "Chamados em andamento",
-      "abrirChamado": "Abrir chamado",
       "semChamados": "Nenhum chamado em andamento.",
       "verTodosChamados": "Ver todos os chamados do cliente",
       "midia": "Mídia, documentos e links",

@@ -598,3 +598,37 @@ document.addEventListener('focusout', (e) => {
   const caixa = e.target.closest?.('[data-cliente]')
   if (caixa && !caixa.contains(e.relatedTarget)) fecharOpcoes(caixa)
 })
+
+// --- cronômetro do chamado novo (tickets/_novo_form.html) ----------------------------------
+
+// Conta no navegador (o app.js mostra os segundos, data-cronometro) e, no envio, manda os
+// segundos contados (`cronometro`): o chamado registrado liga o cronômetro dele já com eles.
+function inicioDoCronometro(caixa) {
+  const contados = caixa.querySelector('input[name=cronometro]').value
+  caixa.inicio = contados === '' ? undefined : Date.now() - Number(contados) * 1000
+}
+htmx.onLoad((raiz) => raiz.querySelectorAll('[data-cronometro-novo]').forEach(inicioDoCronometro))
+document.addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-cronometro-inicia], [data-cronometro-descarta]')
+  const caixa = botao?.closest('[data-cronometro-novo]')
+  if (!caixa) return
+  const ligar = botao.matches('[data-cronometro-inicia]')
+  caixa.querySelector('input[name=cronometro]').value = ligar ? '0' : ''
+  inicioDoCronometro(caixa)
+  const conta = caixa.querySelector('[data-cronometro-rodando] > span:last-child')
+  delete conta.cronometroDesde
+  if (ligar) conta.dataset.cronometro = '0'
+  else delete conta.dataset.cronometro
+  conta.textContent = '0:00:00'
+  caixa.querySelector('[data-cronometro-inicia]').hidden = ligar
+  caixa.querySelector('[data-cronometro-rodando]').hidden = !ligar
+  caixa.querySelector('[data-cronometro-descarta]').hidden = !ligar
+})
+// Na captura: antes de o HTMX (ou o navegador) juntar os campos do formulário.
+document.addEventListener('submit', (e) => {
+  for (const caixa of e.target.querySelectorAll('[data-cronometro-novo]')) {
+    if (caixa.inicio === undefined) continue
+    const segundos = Math.floor((Date.now() - caixa.inicio) / 1000)
+    caixa.querySelector('input[name=cronometro]').value = String(segundos)
+  }
+}, true)

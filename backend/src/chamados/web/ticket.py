@@ -4,6 +4,7 @@ tarefas. O que aparece depende de `allowed_actions`; cada ação passa pela mesm
 `tickets/queries.py`.
 """
 
+import json
 import re
 import unicodedata
 import uuid
@@ -40,6 +41,7 @@ from chamados.modules.tickets.schemas import (
     TransferIn,
     TransitionIn,
 )
+from chamados.modules.whatsapp import service as whatsapp_service
 from chamados.web.formatting import (
     SUGGESTED_TIMES,
     local_parts,
@@ -47,6 +49,7 @@ from chamados.web.formatting import (
     parse_local,
 )
 from chamados.web.page import (
+    FlashKind,
     LoggedPage,
     LoggedPageDep,
     PageDep,
@@ -150,6 +153,10 @@ async def _uploads_in_text(page: LoggedPage, db: DB, text: str) -> list[str]:
 # --- registro ------------------------------------------------------------------------------
 
 
+# O cronômetro do formulário do chamado novo conta no navegador: no máximo um dia.
+TIMER_MAX = 24 * 3600
+
+
 @dataclass
 class NewTicketForm:
     team: str = ""
@@ -162,6 +169,12 @@ class NewTicketForm:
     contact: str = ""
     assignees: list[str] = field(default_factory=list)
     attachments: list[str] = field(default_factory=list)
+    # A tarefa já feita, opcional, gravada logo depois do registro (quem pode adicionar tarefa).
+    task: str = ""
+    task_time: str = ""
+    # Os segundos do cronômetro ligado no formulário (None: desligado): vão na tarefa, se houver;
+    # sem ela, ele segue rodando no chamado.
+    timer: int | None = None
 
 
 async def _new_ticket_page(
@@ -171,7 +184,9 @@ async def _new_ticket_page(
     errors: dict[str, str] | None = None,
     error: str | None = None,
     status_code: int = 200,
+    floating: bool = False,
 ) -> HTMLResponse:
+    """A página do chamado novo ou, `floating`, só o formulário, para a janela do chat."""
     auth = page.auth
     teams = (await organization_api.list_teams(auth, db)).items
     team_options = [(str(t.id), t.name) for t in _registrable(page, teams)]
@@ -180,8 +195,9 @@ async def _new_ticket_page(
         form.status = str(next((s.id for s in statuses if s.kind == "open"), ""))
     members = _members(teams, form.team)
     return page.render(
-        "tickets/new.html",
+        "tickets/_novo_form.html" if floating else "tickets/new.html",
         status_code=status_code,
+        flutuante=floating,
         form=form,
         errors=errors or {},
         error=error,
@@ -189,6 +205,7 @@ async def _new_ticket_page(
         members=members,
         names=dict(members),
         can_choose_status=page.can("ticket.transition"),
+        can_add_task=page.can("ticket.comment"),
         # Os concluídos só para quem supervisiona algum grupo (ou o admin); o serviço confere o
         # grupo escolhido.
         status_options=[
@@ -216,10 +233,15 @@ def _registrable(page: LoggedPage, teams: list[TeamOut]) -> list[TeamOut]:
 
 @router.get("/chamados/novo")
 async def new_ticket_page(
-    page: LoggedPageDep, db: DB, grupo: str = "", cliente: str = "", contato: str = ""
+    page: LoggedPageDep,
+    db: DB,
+    grupo: str = "",
+    flutuante: str = "",
+    conversa: str = "",
 ) -> HTMLResponse:
-    """O formulário do chamado novo. `cliente` (o id) e `contato` já vêm preenchidos quando ele
-    abre de outra tela (o painel de uma conversa do WhatsApp)."""
+    """O formulário do chamado novo. Com `flutuante`, só o formulário, para a janela que o "Novo
+    chamado" do topo abre por cima do chat (tickets/_novo_janela.html); `conversa` (o id da
+    conversa do WhatsApp aberta atrás dela) já traz o cliente vinculado a ela."""
     teams = (await organization_api.list_teams(page.auth, db)).items
     available = [str(t.id) for t in _registrable(page, teams)]
     # Com um grupo só, ele já vem escolhido; trocar de grupo recomeça a lista de responsáveis.
@@ -228,21 +250,22 @@ async def new_ticket_page(
     # do grupo podem ser responsáveis).
     mine = {str(i) for i in _my_team_ids(page, teams)}
     me = str(page.auth.user.public_id)
-    form = NewTicketForm(
-        team=team, assignees=[me] if team in mine else [], contact=contato.strip()[:200]
-    )
-    client = await _active_client(db, cliente)
+    form = NewTicketForm(team=team, assignees=[me] if team in mine else [])
+    client = await _chat_client(page, db, conversa) if conversa else None
     if client is not None:
         form.client_id, form.client_name = str(client.public_id), client.label
-    return await _new_ticket_page(page, db, form)
+    return await _new_ticket_page(page, db, form, floating=bool(flutuante))
 
 
-async def _active_client(db: DB, public_id: str) -> Client | None:
+async def _chat_client(page: LoggedPage, db: DB, chat_id: str) -> Client | None:
+    """O cliente vinculado à conversa do WhatsApp (o escolhido no painel ou o único com o telefone
+    dela), se ativo; sem ele, com mais de um ou sem acesso à conversa, nenhum."""
     try:
-        key = uuid.UUID(public_id)
-    except ValueError:
+        chat = await whatsapp_service.get_chat(db, page.auth.actor, uuid.UUID(chat_id))
+    except (ValueError, HTTPException):
         return None
-    return await db.scalar(select(Client).where(Client.public_id == key, Client.is_active))
+    clients = await whatsapp_service.chat_clients(db, chat)
+    return clients[0] if len(clients) == 1 and clients[0].is_active else None
 
 
 @router.post("/chamados/novo")
@@ -262,8 +285,15 @@ async def create_ticket(
     contato: Field = "",
     responsaveis: Ids = None,
     attachment_ids: Ids = None,
+    tarefa: Field = "",
+    tarefa_tempo: Field = "",
+    cronometro: Field = "",
+    flutuante: Field = "",
 ) -> Response:
+    """Registra o chamado e abre a página dele; da janela do chat (`flutuante`), a tela fica onde
+    está: o erro volta no formulário da janela, e o registrado vem no aviso (`HX-Trigger`)."""
     check_csrf(page, csrf_token)
+    floating = bool(flutuante)
     form = NewTicketForm(
         team=grupo,
         status=status_id,
@@ -275,8 +305,19 @@ async def create_ticket(
         contact=contato,
         assignees=list(dict.fromkeys(responsaveis or [])),
         attachments=attachment_ids or [],
+        task=tarefa if page.can("ticket.comment") else "",
+        task_time=tarefa_tempo if page.can("ticket.comment") else "",
+        timer=min(int(cronometro), TIMER_MAX)
+        if cronometro.isascii() and cronometro.isdigit() and page.can("ticket.comment")
+        else None,
     )
     started = form.started.value()
+    try:
+        task_minutes = parse_duration(form.task_time.strip())
+    except ValueError:
+        task_minutes, task_time_error = None, "chamado.tempoInvalido"
+    else:
+        task_time_error = "chamado.tempoSemTexto" if task_minutes and not form.task.strip() else ""
     errors = {
         k: v
         for k, v in {
@@ -290,11 +331,14 @@ async def create_ticket(
             else "novoChamado.inicioNoFuturo"
             if started and started > datetime.now(UTC)
             else "",
+            "task_time": task_time_error,
         }.items()
         if v
     }
     if errors:
-        return await _new_ticket_page(page, db, form, errors=errors, status_code=422)
+        return await _new_ticket_page(
+            page, db, form, errors=errors, status_code=422, floating=floating
+        )
 
     # A API guarda um responsável principal (quem registra, se estiver na lista) e os demais.
     me = str(page.auth.user.public_id)
@@ -318,16 +362,62 @@ async def create_ticket(
                 ),
             }
         )
+        # A tarefa confere antes do registro, para o erro voltar no formulário. Como no detalhe
+        # (add_comment), o cronômetro ligado vai com ela: com o campo vazio, o tempo dele entra na
+        # tarefa (arredondado para cima), e ele não segue no chamado.
+        task = (
+            CommentIn.model_validate(
+                {
+                    "body": form.task,
+                    "time_spent_minutes": task_minutes
+                    or (timers.minutes(form.timer) if form.timer is not None else None),
+                    "attachment_ids": await _uploads_in_text(page, db, form.task),
+                }
+            )
+            if form.task.strip()
+            else None
+        )
         ticket = await tickets_service.create(db, page.auth, data)
     except ValidationError:
         error = page.t("comum.erroInesperado")
     except HTTPException as exc:
         error = page.api_message(exc)
     else:
+        registered = page.t("novoChamado.registrado", numero=ticket.number)
+        kind: FlashKind = "success"
+        if task:
+            try:
+                await tickets_api.add_comment(str(ticket.number), task, page.auth, db)
+            except HTTPException as exc:
+                # O chamado já existe: ele abre, e o aviso diz que a tarefa ficou de fora.
+                kind = "error"
+                registered = page.t(
+                    "novoChamado.tarefaNaoSalva", numero=ticket.number, erro=page.api_message(exc)
+                )
+        if form.timer is not None and not task:
+            try:
+                loaded = await tickets_service.load(db, page.auth, str(ticket.number))
+                await timers.start(db, page.auth, loaded, form.timer)
+            except HTTPException as exc:
+                kind = "error"
+                registered = page.t(
+                    "novoChamado.cronometroNaoIniciado",
+                    numero=ticket.number,
+                    erro=page.api_message(exc),
+                )
+        if floating:
+            event = {
+                "texto": registered,
+                "endereco": f"/chamados/{ticket.number}",
+                "erro": kind == "error",
+            }
+            return Response(
+                status_code=204, headers={"HX-Trigger": json.dumps({"chamado-registrado": event})}
+            )
         response = RedirectResponse(f"/chamados/{ticket.number}", status_code=303)
-        page.flash(response, ("success", page.t("novoChamado.registrado", numero=ticket.number)))
+        page.flash(response, (kind, registered))
         return response
-    return await _new_ticket_page(page, db, form, error=error, status_code=422)
+    return await _new_ticket_page(page, db, form, error=error, status_code=422, floating=floating)
 
 
 @router.get("/clientes/opcoes")

@@ -120,4 +120,7 @@
 
   {% include "whatsapp/_interno_conversa.html" %}
 </div>
+{%- if page.can("ticket.create") %}
+{% include "tickets/_novo_janela.html" %}
+{%- endif %}
 {% endblock %}

@@ -377,6 +377,11 @@
     "limite": "Showing the {n} oldest tickets. Filter by assignee to see the others."
   },
   "novoChamado": {
+    "cronometroNaoIniciado": "Ticket #{numero} created, but the timer was not started: {erro}",
+    "tarefa": "Task",
+    "tarefaDica": "Optional: the task already done on this ticket.",
+    "tarefaNaoSalva": "Ticket #{numero} created, but the task was not saved: {erro}",
+    "abrir": "Open",
     "titulo": "New ticket",
     "semGrupo": "You are not a member of any team yet. Ask the administrator to add you to a team before creating tickets.",
     "grupo": "Team",
@@ -1512,7 +1517,6 @@
       "escolherCliente": "Choose the client…",
       "telefoneSalvo": "Phone added to {cliente}'s record.",
       "chamados": "Tickets in progress",
-      "abrirChamado": "New ticket",
       "semChamados": "No tickets in progress.",
       "verTodosChamados": "See all of the client's tickets",
       "midia": "Media, documents and links",

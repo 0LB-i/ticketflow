@@ -59,6 +59,12 @@ def test_a_lista_tem_todas_as_pessoas_menos_clientes_inativos_e_a_propria(
     assert "Bia Lima" in html and "Caio Reis" in html
     assert "Zeca Inativo" not in html and "Cliente Externo" not in html
     assert f"{URL}/{ana.public_id}" not in html  # a própria pessoa não aparece
+    # O "Novo chamado" do topo abre a janela por cima do chat.
+    assert (
+        'id="novo-chamado-janela"' in html
+        and 'data-formulario="/chamados/novo?flutuante=1"' in html
+        and "data-conversa-whatsapp" not in html
+    )
     # Sem número do WhatsApp, a aba WhatsApp nem aparece.
     assert 'href="/whatsapp"' not in html.split('id="conversas"', 1)[1].split("</nav>", 1)[0]
     # Conversar com quem não está na lista: 404.

@@ -1024,15 +1024,6 @@ async def pin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
     await db.commit()
 
 
-async def is_pinned(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> bool:
-    found = await db.scalar(
-        select(WhatsAppPin.chat_id).where(
-            WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chat.id
-        )
-    )
-    return found is not None
-
-
 async def unpin(db: AsyncSession, user_id: int, chat: WhatsAppChat) -> None:
     await db.execute(
         delete(WhatsAppPin).where(WhatsAppPin.user_id == user_id, WhatsAppPin.chat_id == chat.id)

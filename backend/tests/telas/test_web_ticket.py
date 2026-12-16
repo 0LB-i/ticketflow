@@ -3,6 +3,7 @@
 Cenário (a fixture `cenario`): Ana e Bia (supervisora) no TI, Caio na Infra.
 """
 
+import json
 import re
 from datetime import UTC, datetime
 from html import unescape
@@ -110,6 +111,59 @@ def test_registro_confere_os_campos(client: TestClient, cenario: dict[str, Any])
     r = client.post("/chamados/novo", data=formulario(client, **_novo(cenario, **futuro)))
     assert "O início não pode ficar no futuro." in r.text
     assert client.post("/chamados/novo", data=_novo(cenario)).status_code == 403  # sem CSRF
+
+
+def test_registro_na_janela_do_chat(client: TestClient, cenario: dict[str, Any]) -> None:
+    # Por cima do chat (tickets/_novo_janela.html): só o formulário, que envia pelo HTMX.
+    r = client.get("/chamados/novo?flutuante=1")
+    assert r.status_code == 200 and "<html" not in r.text and "<title>" not in r.text
+    assert 'hx-post="/chamados/novo" hx-target="#novo-chamado-corpo"' in r.text
+    assert '<input type="hidden" name="flutuante" value="1">' in r.text
+    assert 'id="tempos-sugeridos"' in r.text and "data-fecha-dialogo" in r.text
+    # O erro volta no formulário da janela.
+    dados = formulario(client, **_novo(cenario, titulo="Oi", flutuante="1"))
+    r = client.post("/chamados/novo", data=dados)
+    assert r.status_code == 422 and "<html" not in r.text
+    assert "Informe um título com pelo menos 3 letras." in r.text
+    assert 'name="flutuante" value="1"' in r.text
+    # Registrado: a tela fica onde está, e o aviso vem no HX-Trigger.
+    r = client.post("/chamados/novo", data={**dados, "titulo": "Impressora parada"})
+    assert r.status_code == 204, r.text
+    evento = json.loads(r.headers["HX-Trigger"])["chamado-registrado"]
+    numero = int(evento["endereco"].rsplit("/", 1)[1])
+    texto = f"Chamado #{numero} registrado"
+    assert evento == {"texto": texto, "endereco": f"/chamados/{numero}", "erro": False}
+    assert client.get(f"{API}/{numero}").json()["title"] == "Impressora parada"
+    # Fora do chat, o "Novo chamado" do topo é o link de sempre (a janela não existe).
+    html = client.get("/chamados").text
+    assert 'href="/chamados/novo" data-novo-chamado' in html and "novo-chamado-janela" not in html
+
+
+def test_registro_com_a_tarefa_feita(client: TestClient, cenario: dict[str, Any]) -> None:
+    assert 'name="tarefa"' in client.get("/chamados/novo").text
+    # O tempo inválido ou sem texto volta no formulário, sem registrar.
+    dados = formulario(client, **_novo(cenario, tarefa="", tarefa_tempo="01:30"))
+    r = client.post("/chamados/novo", data=dados)
+    assert r.status_code == 422 and "Descreva a tarefa feita nesse tempo." in r.text
+    r = client.post(
+        "/chamados/novo", data={**dados, "tarefa": "Troquei o toner", "tarefa_tempo": "1h"}
+    )
+    assert r.status_code == 422 and "Informe horas e minutos válidos" in r.text
+    assert 'value="1h"' in r.text and "Troquei o toner" in r.text
+    # Com a tarefa: ela é a primeira do chamado, com o tempo.
+    dados = {**dados, "tarefa": "Troquei o toner", "tarefa_tempo": "01:30"}
+    r = client.post("/chamados/novo", data=dados, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    numero = int(r.headers["location"].rsplit("/", 1)[1])
+    assert aviso(client, numero) == f"Chamado #{numero} registrado"
+    [tarefa] = client.get(f"{API}/{numero}/comments").json()["items"]
+    assert tarefa["body"] == "Troquei o toner" and tarefa["time_spent_minutes"] == 90
+    # Sem a tarefa, o chamado sai sem nenhuma.
+    r = client.post(
+        "/chamados/novo", data={**dados, "tarefa": "", "tarefa_tempo": ""}, follow_redirects=False
+    )
+    numero = int(r.headers["location"].rsplit("/", 1)[1])
+    assert client.get(f"{API}/{numero}/comments").json()["items"] == []
 
 
 def test_registro(client: TestClient, cenario: dict[str, Any]) -> None:

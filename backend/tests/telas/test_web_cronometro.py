@@ -43,6 +43,52 @@ def _voltar(db: Session, segundos: int) -> None:
     db.commit()
 
 
+def test_ligado_no_chamado_novo_segue_no_chamado(
+    client: TestClient, db: Session, cenario: dict[str, Any]
+) -> None:
+    html = client.get("/chamados/novo").text
+    assert "data-cronometro-inicia" in html and 'name="cronometro" value=""' in html
+    novo = {
+        "grupo": cenario["ti"],
+        "titulo": "Impressora parada",
+        "client_id": cenario["cliente"],
+        "responsaveis": [cenario["ana"]],
+        "inicio_ajustado": "0",
+    }
+    # Com erro, o formulário volta com ele contando de onde estava.
+    r = client.post(
+        "/chamados/novo", data=formulario(client, **{**novo, "titulo": "Oi"}, cronometro="95")
+    )
+    assert r.status_code == 422 and 'name="cronometro" value="95"' in r.text
+    assert 'data-cronometro="95">0:01:35<' in r.text
+    # Registrado sem tarefa: o cronômetro do chamado roda, já com os segundos contados.
+    r = client.post(
+        "/chamados/novo", data=formulario(client, **novo, cronometro="95"), follow_redirects=False
+    )
+    assert r.status_code == 303, r.text
+    numero = int(r.headers["location"].rsplit("/", 1)[1])
+    timer = _timer(db)
+    assert timer.seconds == 95 and timer.running_since is not None
+    assert db.scalar(select(func.count()).select_from(TicketComment)) == 0
+    html = client.get(f"/chamados/{numero}").text
+    assert "data-cronometro=" in html and "Parar" in html
+    # Desligado (vazio) ou um valor estranho: nenhum cronômetro.
+    for valor in ("", "-5", "abc"):
+        client.post("/chamados/novo", data=formulario(client, **novo, cronometro=valor))
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(TicketTimer)) == 1
+    # Com a tarefa, como no detalhe: o tempo dele vai nela (para cima, com o campo vazio; o
+    # digitado vale mais), e ele não segue no chamado.
+    for tempo, minutos in (("", 3), ("00:10", 10)):
+        dados = formulario(client, **novo, tarefa="Troquei o toner", tarefa_tempo=tempo)
+        r = client.post("/chamados/novo", data={**dados, "cronometro": "125"})
+        numero = int(r.url.path.rsplit("/", 1)[1])
+        [tarefa] = client.get(f"/api/v1/tickets/{numero}/comments").json()["items"]
+        assert tarefa["time_spent_minutes"] == minutos
+    db.expire_all()
+    assert db.scalar(select(func.count()).select_from(TicketTimer)) == 1
+
+
 def test_iniciar_parar_e_o_tempo_vai_na_tarefa(
     client: TestClient, db: Session, cenario: dict[str, Any]
 ) -> None:

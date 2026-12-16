@@ -109,4 +109,7 @@
   {%- endif %}
   {{ emoji_template() }}
 </div>
+{%- if page.can("ticket.create") %}
+{% with conversa_whatsapp = true %}{% include "tickets/_novo_janela.html" %}{% endwith %}
+{%- endif %}
 {% endblock %}
