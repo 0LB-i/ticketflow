@@ -41,9 +41,8 @@ from chamados.modules.whatsapp.service import (
     typed_contact,
 )
 
-# A conversa aberta: abre com as últimas FIRST (rápida) e logo carrega as outras até PAGE; depois,
-# PAGE a cada subida até o topo.
-FIRST = 30
+# A conversa aberta: abre com as últimas FIRST; depois, PAGE a cada subida até o topo.
+FIRST = 50
 PAGE = 100
 FOUND = 50  # mensagens achadas pela busca
 

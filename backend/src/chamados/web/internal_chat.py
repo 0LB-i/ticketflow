@@ -39,7 +39,6 @@ from chamados.web.whatsapp import (
     _since,
     _uuid,
     chosen_mentions,
-    more,
     search_snippet,
 )
 
@@ -234,7 +233,7 @@ async def _conversation(
         "bubbles": _bubbles(page, messages, other),
         "older": chat is not None and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
-        "more": more(since),
+        "more": service.PAGE,
         "version": service.version(messages, other),
         # O que o assistente de IA (a integração do outro lado) está fazendo; None parado.
         "activity": other.activity if other else None,

@@ -131,11 +131,9 @@ def test_a_conversa_e_a_lista_so_voltam_quando_mudam(client: TestClient, db: Ses
     assert r.status_code == 200 and 'aria-current="page"' in r.text  # a aberta, marcada
 
 
-def test_abre_com_30_completa_100_e_o_topo_carrega_mais_100(
-    client: TestClient, db: Session
-) -> None:
-    """Como no WhatsApp: abre com as últimas 30 e logo pede as 70 que faltam para 100, o topo pede
-    mais 100 e a atualização com a mais antiga da tela (HX-Desde) não as tira."""
+def test_abre_com_50_e_o_topo_carrega_mais_100(client: TestClient, db: Session) -> None:
+    """Como no WhatsApp: abre com as últimas 50 (as anteriores só pela rolagem), o topo pede mais
+    100 e a atualização com a mais antiga da tela (HX-Desde) não as tira."""
     ana, bia, _ = _pessoas(db)
     entrar(client, "ana@x.com")
     _enviar(client, bia, "Msg 000")
@@ -149,28 +147,24 @@ def test_abre_com_30_completa_100_e_o_topo_carrega_mais_100(
     url = f"{URL}/{bia.public_id}"
     so_mensagens = {"HX-Request": "true", "HX-Target": "mensagens"}
 
-    def anteriores(html: str) -> tuple[str, str, bool] | None:
+    def anteriores(html: str) -> tuple[str, str] | None:
         achou = re.search(
-            r'data-anteriores( data-anteriores-logo)? hx-get="[^"?]+'
-            r"\?anteriores=(\d+)&amp;quantas=(\d+)&amp;",
-            html,
+            r'data-anteriores hx-get="[^"?]+\?anteriores=(\d+)&amp;quantas=(\d+)&amp;', html
         )
-        return (achou.group(2), achou.group(3), bool(achou.group(1))) if achou else None
+        return (achou.group(1), achou.group(2)) if achou else None
 
     def desde(html: str) -> str | None:
         achou = re.search(r'id="mensagens"[^>]*data-desde="(\d+)"', html)
         return achou.group(1) if achou else None
 
     html = client.get(url).text
-    assert "Msg 249<" in html and "Msg 220<" in html and "Msg 219<" not in html
-    assert anteriores(html) == (ids["Msg 220"], "70", True) and desde(html) is None
-    r = client.get(url, params={"anteriores": ids["Msg 220"], "quantas": 70}, headers=so_mensagens)
-    assert "Msg 150<" in r.text and "Msg 149<" not in r.text and "Msg 249<" in r.text
-    assert desde(r.text) == ids["Msg 150"]
-    assert anteriores(r.text) == (ids["Msg 150"], "100", False)
-    r = client.get(url, params={"anteriores": ids["Msg 150"], "quantas": 100}, headers=so_mensagens)
-    assert "Msg 050<" in r.text and "Msg 049<" not in r.text and desde(r.text) == ids["Msg 050"]
-    r = client.get(url, params={"anteriores": ids["Msg 050"], "quantas": 100}, headers=so_mensagens)
+    assert "Msg 249<" in html and "Msg 200<" in html and "Msg 199<" not in html
+    assert anteriores(html) == (ids["Msg 200"], "100") and desde(html) is None
+    r = client.get(url, params={"anteriores": ids["Msg 200"], "quantas": 100}, headers=so_mensagens)
+    assert "Msg 100<" in r.text and "Msg 099<" not in r.text and "Msg 249<" in r.text
+    assert desde(r.text) == ids["Msg 100"]
+    assert anteriores(r.text) == (ids["Msg 100"], "100")
+    r = client.get(url, params={"anteriores": ids["Msg 100"], "quantas": 100}, headers=so_mensagens)
     assert "Msg 000<" in r.text and desde(r.text) == ids["Msg 000"] and anteriores(r.text) is None
 
     versao = r.text.split("?versao=", 1)[1].split("&", 1)[0]
@@ -180,7 +174,7 @@ def test_abre_com_30_completa_100_e_o_topo_carrega_mais_100(
     r = client.post(f"{url}/enviar", data=data, headers=com_desde)
     assert "Msg 000<" in r.text and "Msg 250<" in r.text and desde(r.text) == ids["Msg 000"]
     r = client.get(url, params={"versao": versao}, headers=so_mensagens)
-    assert "Msg 221<" in r.text and "Msg 220<" not in r.text and desde(r.text) is None
+    assert "Msg 201<" in r.text and "Msg 200<" not in r.text and desde(r.text) is None
 
 
 def test_a_tela_se_atualiza_pelos_avisos_e_so_com_a_aba_visivel(

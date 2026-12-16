@@ -174,17 +174,17 @@ document.addEventListener('scroll', (e) => {
 
 // As mensagens anteriores (o [data-anteriores], no topo do #mensagens quando há mais antigas):
 // perto do topo, pede mais; a resposta traz o #mensagens inteiro desde elas, e a tela fica onde
-// estava (htmx:afterSwap, abaixo). A conversa abre só com as últimas (rápida): logo depois
-// (data-anteriores-logo), pede as que faltam sem esperar a rolagem. Depois, cada pedido que troca o #mensagens (a atualização,
-// enviar, apagar, editar) leva a mais antiga da tela (o data-desde, no cabeçalho HX-Desde) e as
-// anteriores continuam lá.
+// estava (htmx:afterSwap, abaixo). A conversa abre só com as últimas (service.FIRST); as outras
+// vêm só pela rolagem (pedi-las logo ao abrir desenhava a conversa duas vezes: a travada da
+// troca). Depois, cada pedido que troca o #mensagens (a atualização, enviar, apagar, editar) leva
+// a mais antiga da tela (o data-desde, no cabeçalho HX-Desde) e as anteriores continuam lá.
 const PERTO_DO_TOPO = 300 // px
 
 function carregarAnteriores () {
   const mensagens = document.getElementById('mensagens')
   const anteriores = mensagens?.querySelector(':scope > [data-anteriores]')
   if (!anteriores || anteriores.classList.contains('htmx-request')) return
-  if (!anteriores.hasAttribute('data-anteriores-logo') && mensagens.scrollTop > PERTO_DO_TOPO) return
+  if (mensagens.scrollTop > PERTO_DO_TOPO) return
   htmx.trigger(anteriores, 'carregar')
 }
 

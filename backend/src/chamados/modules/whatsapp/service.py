@@ -59,9 +59,8 @@ from chamados.modules.whatsapp.models import (
 )
 
 MAX_TEXT = 4096
-# A conversa aberta: abre com as últimas FIRST (rápida) e logo carrega as outras até PAGE; depois,
-# PAGE a cada subida até o topo.
-FIRST = 30
+# A conversa aberta: abre com as últimas FIRST; depois, PAGE a cada subida até o topo.
+FIRST = 50
 PAGE = 100
 CHATS = 300  # conversas na lista
 

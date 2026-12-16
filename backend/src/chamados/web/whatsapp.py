@@ -315,12 +315,6 @@ def _count(quantas: int) -> int:
     return max(1, min(quantas, service.PAGE))
 
 
-def more(since: int | None) -> int:
-    """Quantas anteriores o topo pede: logo depois de abrir (as últimas `FIRST`), as que faltam
-    para `PAGE`; depois, `PAGE`."""
-    return service.PAGE - service.FIRST if since is None else service.PAGE
-
-
 async def _render(
     page: LoggedPage,
     db: DB,
@@ -521,7 +515,7 @@ async def _conversation(
         # Chegando ao topo, carrega as anteriores; depois, a tela pede desde a mais antiga dela.
         "older": not empty and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
-        "more": more(since),
+        "more": service.PAGE,
         # Encaminhar só aparece com outra conversa no número (a lista vem ao abrir a janela).
         "can_forward": not empty and await service.can_forward(db, chat),
         "forwardable": service.forwardable,
