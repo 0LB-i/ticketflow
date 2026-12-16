@@ -58,10 +58,10 @@ NO_FILE = "Arquivo não encontrado."
 MESSAGE_NOT_FOUND = "Mensagem não encontrada."
 ONLY_AUTHOR = "Só quem mandou a mensagem pode apagá-la."
 NOT_EDITABLE = "Só dá para editar o texto de uma mensagem que você mandou."
-EDIT_TOO_OLD = "Só dá para editar até 15 minutos depois do envio."
+EDIT_TOO_OLD = "Só dá para editar até 24 horas depois do envio."
 
-# Editar: como no WhatsApp, o texto e até 15 minutos depois do envio.
-EDIT_WINDOW = timedelta(minutes=15)
+# Editar: o texto, até 24 horas depois do envio (o WhatsApp deixa só 15 minutos).
+EDIT_WINDOW = timedelta(hours=24)
 NO_TARGET = "Escolha para quem encaminhar."
 NO_PHONE = "Esta pessoa não tem telefone no cadastro."
 
@@ -699,7 +699,7 @@ def can_edit(message: InternalMessage, me: int, now: datetime | None = None) -> 
 
 
 async def edit_message(db: AsyncSession, me: int, message_id: int, text: str) -> InternalMessage:
-    """Edita o texto de uma mensagem que a pessoa mandou (até 15 minutos depois do envio)."""
+    """Edita o texto de uma mensagem que a pessoa mandou (até 24 horas depois do envio)."""
     message, _ = await message_for(db, me, message_id)
     if message.deleted_at is not None:
         raise HTTPException(404, MESSAGE_NOT_FOUND)

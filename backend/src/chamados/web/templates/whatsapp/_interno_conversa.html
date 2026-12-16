@@ -48,7 +48,7 @@
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
         {%- else %}
         {#- O menu da mensagem: fixar para as duas pessoas e, nas da pessoa, editar (o texto, até
-            15 minutos) e apagar para todos. #}
+            24 horas) e apagar para todos. #}
         {{ message_menu_button(
           m.id, t("whatsapp.voce") if b.mine else person.display_name, snippet(m),
           copiar=(("+" ~ m.contact_phone) if m.contact_phone else m.body) if m.body or m.contact_phone else None,

@@ -273,8 +273,8 @@ EN: dict[str, str] = {
     "Só quem mandou a mensagem pode apagá-la.": "Only the sender can delete this message.",
     "Escolha para quem encaminhar.": "Choose who to forward to.",
     "Esta pessoa não tem telefone no cadastro.": "This person has no phone number on file.",
-    "Só dá para editar até 15 minutos depois do envio.": (
-        "You can only edit up to 15 minutes after sending."
+    "Só dá para editar até 24 horas depois do envio.": (
+        "You can only edit up to 24 hours after sending."
     ),
     # Conexões externas: o assistente de IA no chat interno
     "O assistente não respondeu: confira o endereço e se o servidor de API dele está ligado.": (

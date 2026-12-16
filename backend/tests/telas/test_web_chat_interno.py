@@ -631,16 +631,16 @@ def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -
     assert r.status_code == 422 and "Só dá para editar o texto" in r.text
     assert _enviar(client, bia, "  ", edita=str(minha.id)).status_code == 422
 
-    # Depois de 15 minutos, não.
+    # Depois de 24 horas, não.
     db.execute(
         update(InternalMessage)
         .where(InternalMessage.id == minha.id)
-        .values(sent_at=datetime.now(UTC) - timedelta(minutes=16))
+        .values(sent_at=datetime.now(UTC) - timedelta(hours=25))
     )
     db.commit()
     assert "data-msg-editar=" not in client.get(base).text
     r = _enviar(client, bia, "Tarde", edita=str(minha.id))
-    assert r.status_code == 422 and "até 15 minutos depois do envio" in r.text
+    assert r.status_code == 422 and "até 24 horas depois do envio" in r.text
     assert [m.body for m in _mensagens(db)] == ["Reunião às 3"]
 
 

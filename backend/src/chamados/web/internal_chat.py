@@ -250,7 +250,7 @@ async def _conversation(
         "everyone": await service.everyone(db, me, but=person.id) if outside else [],
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
         "quick_replies": await quick_replies.list_for(db, me) if outside else [],
-        # Editar: só o texto que a pessoa mandou, até 15 minutos depois do envio.
+        # Editar: só o texto que a pessoa mandou, até 24 horas depois do envio.
         "can_edit": lambda m: service.can_edit(m, me),
         "inline": whatsapp_messages.inline_mime,
         "draft": draft,
