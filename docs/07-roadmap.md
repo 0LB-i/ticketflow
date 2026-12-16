@@ -186,6 +186,7 @@ O desenho de banco destes itens está em [`esboco-schema-futuro.sql`](esboco-sch
 - Bot no Teams e no Slack
 - Atualização em tempo real por Server-Sent Events
 - PWA / notificações push no celular
+- Chat interno: **"digitando…"** no topo da conversa enquanto a outra pessoa escreve (um aviso de poucos segundos, sem guardar no banco); **online**, o ponto verde na foto de quem está com o TicketFlow aberto; e **status pessoal** ("Em reunião até 11:00", "Em campo", "Não perturbe"), que aparece na lista e no topo da conversa e some sozinho na hora marcada (colunas novas em `users`). É o item 15 do levantamento de melhorias dos chats (2026-12-16) e vem da proposta C7/C8 ([propostas do chat](propostas/chat/README.md))
 
 ## Riscos principais
 
