@@ -13,9 +13,9 @@ Em 2026-10-23 entraram os tokens de API (com a tela Tokens de API e a `Idempoten
 
 Em 2026-11-12 entrou a agenda, com os compromissos ligados a um chamado e o aviso no menu (3.7.3).
 
-Em 2026-12-09 entraram as implantações: listas em grade, com os clientes (ou nomes livres) nas linhas e os itens a implantar nas colunas, de uma pessoa ou de um grupo (3.7.4).
+Em 2026-11-18 entrou o chat do WhatsApp: os números ligados pelo QR code, a ponte em Node e as conversas (3.15); e, em 2026-11-19, na mesma tela, o chat interno entre as pessoas do TicketFlow (3.15.1).
 
-Na branch `chat-whatsapp` (fora da `main`, em teste), o chat do WhatsApp: os números ligados pelo QR code, a ponte em Node e as conversas (3.15); e, na mesma tela, o chat interno entre as pessoas do TicketFlow (3.15.1).
+Em 2026-12-09 entraram as implantações: listas em grade, com os clientes (ou nomes livres) nas linhas e os itens a implantar nas colunas, de uma pessoa ou de um grupo (3.7.4).
 
 ---
 
@@ -492,7 +492,7 @@ Assistentes de IA (Claude Code e outros clientes MCP) consultam e operam os cham
 
 ### 3.15 Chat do WhatsApp (`modules/whatsapp/`, `whatsapp-bridge/`)
 
-Na branch `chat-whatsapp`, em teste. Os funcionários conversam com os clientes pelos números da empresa, ligados ao TicketFlow como um aparelho conectado (o WhatsApp Web), pelo QR code: vale o WhatsApp comum e o app Business. A conexão é a **Baileys**, não oficial: o número pode ser banido, e uma mudança do WhatsApp pode exigir atualizar a biblioteca.
+Os funcionários conversam com os clientes pelos números da empresa, ligados ao TicketFlow como um aparelho conectado (o WhatsApp Web), pelo QR code: vale o WhatsApp comum e o app Business. A conexão é a **Baileys**, não oficial: o número pode ser banido, e uma mudança do WhatsApp pode exigir atualizar a biblioteca.
 
 ```
 WhatsApp ◄──► ponte (Node, Baileys) ── fila em disco (queue.sqlite) ── socket Unix ──► worker: grava, depois confirma
@@ -532,7 +532,7 @@ WhatsApp ◄──► ponte (Node, Baileys) ── fila em disco (queue.sqlite) 
 
 ### 3.15.1 Chat interno (`modules/internal_chat/`)
 
-Na branch `chat-whatsapp`, em teste. Conversas de duas pessoas do TicketFlow, sem passar pelo WhatsApp, na mesma tela: as abas **WhatsApp** e **Interno** no topo da lista (`sources()` em `whatsapp/_macros.html`), cada uma com quantas conversas têm mensagem não lida (`whatsapp.service.unread_count`, sem as bloqueadas, e `internal_chat.service.unread_count`, que o `list_state` de cada tela junta à consulta da lista), nas duas telas; os dois números entram no `list_version` de cada tela, que se atualiza pelos avisos do banco (3.15). Quem não tem número do WhatsApp nos grupos vai direto de `/whatsapp` para `/whatsapp/interno`, sem a aba WhatsApp. A soma dos dois (`whatsapp.service.unread_total`) é o aviso do item WhatsApp do menu (`GET /whatsapp/aviso`, `whatsapp/_aviso.html`, como o da agenda: a cada minuto e, na tela do chat, quando a lista volta mudada); o `app.js` a junta à da agenda no título da aba, "(3) Chamados · TicketFlow".
+Conversas de duas pessoas do TicketFlow, sem passar pelo WhatsApp, na mesma tela: as abas **WhatsApp** e **Interno** no topo da lista (`sources()` em `whatsapp/_macros.html`), cada uma com quantas conversas têm mensagem não lida (`whatsapp.service.unread_count`, sem as bloqueadas, e `internal_chat.service.unread_count`, que o `list_state` de cada tela junta à consulta da lista), nas duas telas; os dois números entram no `list_version` de cada tela, que se atualiza pelos avisos do banco (3.15). Quem não tem número do WhatsApp nos grupos vai direto de `/whatsapp` para `/whatsapp/interno`, sem a aba WhatsApp. A soma dos dois (`whatsapp.service.unread_total`) é o aviso do item WhatsApp do menu (`GET /whatsapp/aviso`, `whatsapp/_aviso.html`, como o da agenda: a cada minuto e, na tela do chat, quando a lista volta mudada); o `app.js` a junta à da agenda no título da aba, "(3) Chamados · TicketFlow".
 
 - **Quem aparece:** todas as pessoas ativas e não excluídas, sem o papel Cliente (`service._staff`), menos a própria; o Cliente nem entra (a tela fica fora de `ALLOWED_TO_CLIENTS`). A lista (`list_people`, uma consulta: a conversa pelo par, a última mensagem por LATERAL, as não lidas e o lado da outra pessoa para os ticks) traz as fixadas no topo, depois as conversas da mais recente (ou da mais antiga, a seta da aba) e, por último, quem ainda não conversou, pelo nome. A foto é a do perfil (`GET /whatsapp/interno/foto/<pessoa>?v=<hash>`).
 - **Tabelas** (migração `0059`): `internal_chats` (uma por par, `user_a_id < user_b_id`, criada na primeira mensagem ou ao fixar, `open_chat`), `internal_chat_members` (o lado de cada pessoa: `last_read_id`, `last_delivered_id` e `pin_position`) e `internal_messages` (texto, um arquivo com a legenda, um contato ou a localização, migração `0063`; `reply_to_id`, `forwarded`, `deleted_at`, `edited_at`, migração `0067`). O contato é uma pessoa com telefone no cadastro ou o digitado (`send_contact`); a localização, a atual (`send_location`), pelo mesmo menu Anexar do WhatsApp.
