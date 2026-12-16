@@ -935,6 +935,35 @@ def test_o_canal_do_grupo_e_so_de_quem_esta_nele(client: TestClient, db: Session
     assert client.get(canal).status_code == 404
 
 
+def test_quem_volta_ao_grupo_conta_como_quem_entra_agora(client: TestClient, db: Session) -> None:
+    """Quem sai do grupo perde o lado no canal (o gatilho da migração 0031): na volta, as mensagens
+    do tempo fora não contam como não lidas, só as de depois de voltar."""
+    criar_usuario(db, "ana@x.com", nome="Ana Souza", grupos={"Suporte": "member"})
+    bia = criar_usuario(db, "bia@x.com", nome="Bia Lima", grupos={"Suporte": "member"})
+    suporte = grupo(db, "Suporte")
+    entrar(client, "ana@x.com")
+    _enviar(client, suporte, "Antes de sair")
+    bia_nav = _navegador(client, "bia@x.com")
+    bia_nav.get(f"{URL}/{suporte.public_id}")  # lida
+
+    db.execute(
+        delete(TeamMember).where(TeamMember.team_id == suporte.id, TeamMember.user_id == bia.id)
+    )
+    db.commit()
+    lados = select(InternalChatMember.user_id).join(
+        InternalChat, InternalChat.id == InternalChatMember.chat_id
+    )
+    assert bia.id not in db.scalars(lados.where(InternalChat.team_id == suporte.id)).all()
+    _enviar(client, suporte, "Enquanto fora")
+
+    # (A hora de agora: o now() do banco, nos testes, é o do começo do teste.)
+    db.add(TeamMember(team_id=suporte.id, user_id=bia.id, added_at=datetime.now(UTC)))
+    db.commit()
+    assert "mensagens não lidas" not in bia_nav.get(URL).text
+    _enviar(client, suporte, "Depois de voltar")
+    assert "1 mensagens não lidas" in bia_nav.get(URL).text
+
+
 def test_no_canal_fica_lida_quando_todos_leem(client: TestClient, db: Session) -> None:
     """Os ticks do canal contam todas as outras pessoas dele, menos a integração do assistente
     (que não lê o canal e nem recebe a pergunta). O canal conta nas não lidas do aviso do menu,

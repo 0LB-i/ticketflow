@@ -3961,6 +3961,40 @@ def test_a_linha_das_nao_lidas_carrega_a_conversa_ate_ela(
     assert re.search(rf'id="mensagens"[^>]*data-desde="{ids["L07"]}"', html)
 
 
+def test_desafixar_pelo_celular_no_mesmo_segundo_de_fixar_pelo_ticketflow(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """O aviso da ponte vem em segundos inteiros: fixar pelo TicketFlow guarda a hora sem os
+    microssegundos, e o desafixar pelo celular no mesmo segundo não fica "antes" dela."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    _chega(settings, _msg(canal, "M1", "Mensagem 1"))
+    chat = _conversa(db)
+    m1 = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "M1"))
+    assert m1 is not None
+    entrar(client, "ana@x.com")
+    fixar = f"/whatsapp/conversa/{chat.public_id}/mensagem/{m1.id}/fixar"
+    client.post(fixar, data={"csrf_token": token_csrf(client), "duracao": "86400"})
+    db.refresh(m1)
+    assert m1.pinned_at is not None and m1.pinned_at.microsecond == 0
+
+    _chega(
+        settings,
+        {
+            "type": "pin",
+            "channel": str(canal.public_id),
+            "jid": CLIENTE,
+            "id": "M1",
+            "from_me": True,
+            "sender": None,
+            "pinned": False,
+            "ts": int(m1.pinned_at.timestamp()),
+        },
+    )
+    db.refresh(m1)
+    assert m1.pinned_until is None and m1.pinned_by is None
+
+
 def test_silenciar_a_conversa_so_para_quem_silenciou(
     client: TestClient, db: Session, settings: Settings, database_url: str
 ) -> None:
@@ -3987,7 +4021,10 @@ def test_silenciar_a_conversa_so_para_quem_silenciou(
             url, data={"csrf_token": token_csrf(client), "duracao": "28800"}, headers=hx
         )
         assert r.status_code == 204 and r.headers["HX-Trigger"] == "whatsapp-lista"
-        assert _avisos(escuta) == [{"canal": canal.id, "conversa": str(chat.public_id)}]
+        # O aviso só para as telas da Ana (a `pessoa`): as da Bia não pedem a lista de novo.
+        assert _avisos(escuta) == [
+            {"canal": canal.id, "conversa": str(chat.public_id), "pessoa": ana.id}
+        ]
     mute = db.scalar(select(WhatsAppMute))
     assert mute is not None and mute.user_id == ana.id and mute.until is not None
     assert timedelta(hours=7, minutes=59) < mute.until - datetime.now(UTC) <= timedelta(hours=8)
@@ -4017,8 +4054,9 @@ def test_silenciar_a_conversa_so_para_quem_silenciou(
     client.post(url, data={"csrf_token": token_csrf(client)}, headers=hx)
     assert db.scalar(select(func.count()).select_from(WhatsAppMute)) == 0
     assert 'data-avisos="1"' in client.get("/whatsapp/aviso").text
-    r = client.post(url, data={"csrf_token": token_csrf(client), "duracao": "60"})
-    assert r.status_code == 422
+    for duracao in ("60", "²"):  # "²" é dígito para o isdigit(), mas não um número
+        r = client.post(url, data={"csrf_token": token_csrf(client), "duracao": duracao})
+        assert r.status_code == 422
     assert client.post(url, data={"duracao": "0"}).status_code == 403
     criar_usuario(db, "rui@x.com", nome="Rui", grupos={"Outro": "member"})
     rui = outra_sessao(client)

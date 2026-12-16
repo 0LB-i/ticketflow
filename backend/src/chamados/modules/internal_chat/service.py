@@ -60,6 +60,7 @@ from chamados.modules.whatsapp.service import (
     pins_mark,
     pins_mark_columns,
     typed_contact,
+    unpin_oldest,
 )
 
 # A conversa aberta: abre com as últimas FIRST; depois, PAGE a cada subida até o topo.
@@ -196,8 +197,9 @@ async def find_channel(db: AsyncSession, team: Team) -> InternalChat | None:
 async def open_channel(db: AsyncSession, team: Team) -> InternalChat:
     """O canal do grupo, criado na primeira vez (sem commit), com o lado de cada pessoa que está no
     grupo e ainda não tem o dela: quem entrou no grupo depois de mensagens já mandadas as vê (o
-    histórico é de todos), mas só as de depois de entrar contam como não lidas. Roda a cada envio:
-    o aviso do banco vai para todas as pessoas do canal."""
+    histórico é de todos), mas só as de depois de entrar contam como não lidas (quem sai do grupo
+    perde o lado, migração 0031: a volta conta como entrada). Roda a cada envio: o aviso do banco
+    vai para todas as pessoas do canal."""
     await db.execute(insert(InternalChat).values(team_id=team.id).on_conflict_do_nothing())
     chat = await find_channel(db, team)
     if chat is None:  # impossível: acabou de ser inserida (ou já existia)
@@ -255,27 +257,17 @@ class Side:
 
 
 def _others_min(column: str, chat_id: Any, team_id: Any, me: int) -> Any:
-    """No canal, o menor `last_read_id` (ou `last_delivered_id`) das outras pessoas dele
-    (`_in_channel`). Com apelidos: dentro da consulta da lista, não se confunde com as tabelas
-    dela."""
+    """No canal, o menor `last_read_id` (ou `last_delivered_id`) das outras pessoas dele: as de
+    `_in_channel`, a mesma regra da tela. O lado com apelido e as pessoas sem se ligar à consulta
+    de fora (`correlate_except`): dentro da lista, não se confundem com as tabelas dela; o grupo
+    (`team_id`) e a conversa (`chat_id`) podem vir dela."""
     side = aliased(InternalChatMember)
-    user = aliased(User)
-    role = aliased(Role)
-    team_member = aliased(TeamMember)
+    people = (
+        _in_channel(team_id).with_only_columns(User.id).correlate_except(User, Role, TeamMember)
+    )
     return (
         select(func.min(getattr(side, column)))
-        .select_from(side)
-        .join(user, user.id == side.user_id)
-        .join(role, role.id == user.role_id)
-        .join(team_member, (team_member.user_id == side.user_id) & (team_member.team_id == team_id))
-        .where(
-            side.chat_id == chat_id,
-            side.user_id != me,
-            user.is_active.is_(True),
-            user.deleted_at.is_(None),
-            role.code != CLIENT_ROLE,
-            user.is_integration.is_(False),
-        )
+        .where(side.chat_id == chat_id, side.user_id != me, side.user_id.in_(people))
         .scalar_subquery()
     )
 
@@ -1147,11 +1139,6 @@ def _clear_pin(message: InternalMessage) -> None:
     message.pinned_at = message.pinned_until = message.pinned_by_id = None
 
 
-def pinned(message: InternalMessage) -> bool:
-    """Fixada agora (a do prazo vencido já não está)."""
-    return message.pinned_until is not None and message.pinned_until > datetime.now(UTC)
-
-
 async def pinned_messages(db: AsyncSession, chat: InternalChat) -> list[InternalMessage]:
     """As fixadas da conversa (a faixa no topo dela), da fixada por último para trás."""
     return list((await db.scalars(pinned_query(InternalMessage, chat.id).limit(MAX_PINS))).all())
@@ -1170,11 +1157,7 @@ async def pin_message(db: AsyncSession, me: int, message_id: int, seconds: int) 
         message.pinned_at = now
         message.pinned_until = now + timedelta(seconds=seconds)
         message.pinned_by_id = me
-        others = await db.scalars(
-            pinned_query(InternalMessage, chat.id).where(InternalMessage.id != message.id)
-        )
-        for old in list(others)[MAX_PINS - 1 :]:
-            _clear_pin(old)
+        await unpin_oldest(db, message, _clear_pin)
     await db.commit()
     return chat
 

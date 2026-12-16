@@ -43,7 +43,6 @@ from chamados.modules.whatsapp.service import (
     CONTACT_REQUIRED,
     DISK_FULL,
     EMPTY,
-    MAX_PINS,
     MAX_TEXT,
     TOO_LONG,
     Mentions,
@@ -52,9 +51,9 @@ from chamados.modules.whatsapp.service import (
     coordinates,
     forwardable,
     phone_of,
-    pinned_query,
     poll_question,
     typed_contact,
+    unpin_oldest,
 )
 
 log = structlog.get_logger(__name__)
@@ -876,11 +875,6 @@ def can_pin(message: WhatsAppMessage) -> bool:
     return can_react(message)
 
 
-def pinned(message: WhatsAppMessage) -> bool:
-    """Fixada agora (a do prazo vencido já não está)."""
-    return message.pinned_until is not None and message.pinned_until > datetime.now(UTC)
-
-
 def _clear_pin(message: WhatsAppMessage, at: datetime | None = None) -> None:
     """Desafixa. `at`: quando (fica em `pinned_at`: o aviso de antes, do histórico, não vale)."""
     message.pinned_at = at
@@ -899,11 +893,7 @@ async def set_pin(
     message.pinned_at = at
     message.pinned_until = at + timedelta(seconds=seconds)
     message.pinned_by = by
-    others = await db.scalars(
-        pinned_query(WhatsAppMessage, message.chat_id).where(WhatsAppMessage.id != message.id)
-    )
-    for old in list(others)[MAX_PINS - 1 :]:
-        _clear_pin(old, at)
+    await unpin_oldest(db, message, lambda old: _clear_pin(old, at))
 
 
 async def pin_message(
@@ -918,7 +908,10 @@ async def pin_message(
         raise HTTPException(422, NOT_SENT)
     channel = await _channel_of(db, chat)
     await bridge.pin(channel.public_id, chat.jid, _target(chat, message), seconds, new_wa_id())
-    await set_pin(db, message, f"{OWN}:{auth.user.id}", seconds, datetime.now(UTC))
+    # Em segundos inteiros, como o `ts` dos avisos da ponte: o desafixar pelo celular no mesmo
+    # segundo não fica "antes" desta e vale (_ingest_pin).
+    at = datetime.now(UTC).replace(microsecond=0)
+    await set_pin(db, message, f"{OWN}:{auth.user.id}", seconds, at)
     await db.commit()
 
 

@@ -10,7 +10,7 @@ Acesso: os membros do grupo do número veem e respondem todas as conversas dele.
 import hashlib
 import re
 import uuid
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
@@ -741,6 +741,20 @@ def pins_mark_columns(model: Any, chat_id: Any) -> tuple[Any, Any]:
     return count, newest
 
 
+def pinned(message: Any) -> bool:
+    """Fixada agora (a do prazo vencido já não está). Serve às duas tabelas, como pinned_query."""
+    return message.pinned_until is not None and message.pinned_until > datetime.now(UTC)
+
+
+async def unpin_oldest(db: AsyncSession, message: Any, clear: Callable[[Any], None]) -> None:
+    """`message` acabou de ser fixada: com MAX_PINS fixadas na conversa, a fixada há mais tempo
+    sai (`clear` a desafixa, do jeito de cada tabela), como no WhatsApp. Serve às duas tabelas."""
+    model = type(message)
+    others = await db.scalars(pinned_query(model, message.chat_id).where(model.id != message.id))
+    for old in list(others)[MAX_PINS - 1 :]:
+        clear(old)
+
+
 async def pinned_messages(db: AsyncSession, chat: WhatsAppChat) -> list[WhatsAppMessage]:
     """As fixadas da conversa (a faixa no topo dela), da fixada por último para trás."""
     return list((await db.scalars(pinned_query(WhatsAppMessage, chat.id).limit(MAX_PINS))).all())
@@ -1146,7 +1160,7 @@ MUTE_DURATION = "Escolha por quanto tempo silenciar."
 
 def mute_seconds(value: str) -> int:
     """A duração escolhida na janela de silenciar (só as do WhatsApp)."""
-    seconds = int(value) if value.isdigit() else -1
+    seconds = int(value) if value.isascii() and value.isdigit() else -1
     if seconds not in MUTE_SECONDS:
         raise HTTPException(422, MUTE_DURATION)
     return seconds

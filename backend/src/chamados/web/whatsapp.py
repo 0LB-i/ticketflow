@@ -582,7 +582,7 @@ async def _conversation(
         "novas": new,
         # A faixa das fixadas, no topo da conversa (de todos: da equipe, do celular e do contato).
         "pins": _pinned_views(page, chat, pins, messages, authors),
-        "pinned": whatsapp_messages.pinned,
+        "pinned": service.pinned,
         # Fixar e desafixar: a que já está no WhatsApp, como reagir.
         "can_pin": whatsapp_messages.can_pin,
         # O botão Conversar dos contatos: a conversa com ele, se já existe.

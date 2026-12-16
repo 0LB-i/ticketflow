@@ -282,7 +282,7 @@ async def _conversation(
         "novas": new,
         # A faixa das fixadas, no topo da conversa (as duas pessoas veem as mesmas).
         "pins": [PinnedView(m, name(m.author_id), name(m.pinned_by_id)) for m in pins],
-        "pinned": service.pinned,
+        "pinned": whatsapp_service.pinned,
         "older": chat is not None and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
         "more": service.PAGE,

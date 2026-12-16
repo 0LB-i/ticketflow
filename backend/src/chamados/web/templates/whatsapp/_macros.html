@@ -1,6 +1,6 @@
 {#- Peças da tela do WhatsApp usadas na lista, na conversa e no painel lateral. -#}
 {% from "_icons.html" import icon %}
-{% from "_ui.html" import badge %}
+{% from "_ui.html" import badge, button_class %}
 
 {#- As cores das etiquetas (whatsapp_tags.color): a bolinha de escolher e do filtro; na lista e no
     painel, a etiqueta é o badge() da mesma cor. #}
@@ -398,8 +398,8 @@
       {%- endfor %}
     </fieldset>
     <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
-      <button type="button" data-fecha-dialogo class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised">{{ t("interno.cancelar") }}</button>
-      <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("whatsapp.fixada.fixar") }}</button>
+      <button type="button" data-fecha-dialogo class="{{ button_class('ghost', 'sm') }}">{{ t("interno.cancelar") }}</button>
+      <button type="submit" class="{{ button_class('primary', 'sm') }}">{{ t("whatsapp.fixada.fixar") }}</button>
     </div>
   </form>
 </dialog>
@@ -425,8 +425,8 @@
       {%- endfor %}
     </fieldset>
     <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
-      <button type="button" data-fecha-dialogo class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised">{{ t("interno.cancelar") }}</button>
-      <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("whatsapp.silenciar.silenciar") }}</button>
+      <button type="button" data-fecha-dialogo class="{{ button_class('ghost', 'sm') }}">{{ t("interno.cancelar") }}</button>
+      <button type="submit" class="{{ button_class('primary', 'sm') }}">{{ t("whatsapp.silenciar.silenciar") }}</button>
     </div>
   </form>
 </dialog>
