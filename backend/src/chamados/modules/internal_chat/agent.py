@@ -3,7 +3,8 @@ token de API) que tem um assistente ligado na tela Conexões externas (`connecti
 põe na fila a tarefa `internal_chat.agent_reply` (`service._ask_agent`), e o worker leva a
 mensagem ao servidor de API do assistente (`connections.client.ask`, ex.: o Hermes) e grava a
 resposta na conversa, em nome da integração. Enquanto ele trabalha, o lado da integração na conversa
-(`InternalChatMember.activity`) diz o que ele está fazendo, e a conversa aberta mostra.
+(`InternalChatMember.activity`) diz o que ele está fazendo, e a conversa aberta mostra; o que ele
+diz no meio do trabalho (os comentários) vai para a conversa na hora, como no WhatsApp.
 
 Uma sessão do assistente por conversa (`conversation` e `X-Hermes-Session-Key`): cada pessoa
 conversa com ele à parte. Ele age com as permissões do token da integração, quem quer que
@@ -112,8 +113,8 @@ async def _show(db: AsyncSession, chat: InternalChat, agent_id: int, activity: s
     )
 
 
-async def _write(
-    db: AsyncSession, chat: InternalChat, agent_id: int, reply_to: int, text: str
+def _add(
+    db: AsyncSession, chat: InternalChat, agent_id: int, reply_to: int | None, text: str
 ) -> None:
     now = datetime.now(UTC)
     db.add_all(
@@ -127,6 +128,12 @@ async def _write(
         for i, part in enumerate(_chunks(text))
     )
     chat.last_message_at = now
+
+
+async def _write(
+    db: AsyncSession, chat: InternalChat, agent_id: int, reply_to: int, text: str
+) -> None:
+    _add(db, chat, agent_id, reply_to, text)
     await _show(db, chat, agent_id, None)
 
 
@@ -155,6 +162,21 @@ async def reply(db: AsyncSession, _settings: Settings, args: dict[str, Any]) -> 
             await _show(db, chat, agent_id, tool)
             await db.commit()
 
+    async def note(text: str) -> None:
+        """O comentário vira mensagem na hora, sem citar a pergunta (a citação marca a pergunta
+        respondida). Na nova tentativa, o assistente pode repetir os que já foram: esses, não."""
+        sent = await db.scalar(
+            select(InternalMessage.id).where(
+                InternalMessage.chat_id == chat.id,
+                InternalMessage.author_id == agent_id,
+                InternalMessage.id > messages[0].id,
+                InternalMessage.body == next(_chunks(text)),
+            )
+        )
+        if sent is None:
+            _add(db, chat, agent_id, None, text)
+            await db.commit()
+
     session = f"ticketflow-{chat.public_id}"
     try:
         text = await ask(
@@ -165,6 +187,7 @@ async def reply(db: AsyncSession, _settings: Settings, args: dict[str, Any]) -> 
             text=_input(messages),
             request_id=f"{session}-{messages[0].id}",
             progress=progress,
+            note=note,
         )
     except Exception:
         await db.rollback()

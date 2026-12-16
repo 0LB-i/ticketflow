@@ -28,6 +28,8 @@ TOO_LONG = "O assistente passou do prazo para responder."
 
 # O que o assistente está fazendo: o nome da ferramenta em uso (a cada uma que começa).
 Progress = Callable[[str], Awaitable[None]]
+# O que ele diz no meio do trabalho (os comentários, `phase: commentary`), a cada um que chega.
+Note = Callable[[str], Awaitable[None]]
 
 
 class AgentError(Exception):
@@ -56,15 +58,27 @@ async def check(url: str, key: str) -> None:
     _check(response)
 
 
-def _reply_text(data: dict[str, Any]) -> str:
-    """O texto das mensagens do assistente (`output_text`), sem os comentários do meio do
-    trabalho (`phase: commentary`) nem as chamadas de ferramentas."""
+def _text(item: dict[str, Any]) -> str:
+    """O texto (`output_text`) de uma mensagem do assistente."""
     parts = [
         content.get("text", "").strip()
-        for item in data.get("output") or []
-        if item.get("type") == "message" and item.get("phase") != "commentary"
         for content in item.get("content") or []
         if content.get("type") == "output_text"
+    ]
+    return "\n\n".join(p for p in parts if p)
+
+
+def _commentary(item: dict[str, Any]) -> bool:
+    return item.get("type") == "message" and item.get("phase") == "commentary"
+
+
+def _reply_text(data: dict[str, Any]) -> str:
+    """O texto das mensagens do assistente, sem os comentários do meio do trabalho (já foram,
+    pelo `note`) nem as chamadas de ferramentas."""
+    parts = [
+        _text(item)
+        for item in data.get("output") or []
+        if item.get("type") == "message" and not _commentary(item)
     ]
     return "\n\n".join(p for p in parts if p)
 
@@ -95,9 +109,9 @@ async def _events(response: httpx2.Response) -> AsyncIterator[dict[str, Any]]:
             data = []
 
 
-async def _completed(response: httpx2.Response, progress: Progress) -> dict[str, Any]:
+async def _completed(response: httpx2.Response, progress: Progress, note: Note) -> dict[str, Any]:
     """A resposta do evento `response.completed`, avisando `progress` de cada ferramenta que o
-    assistente começa a usar."""
+    assistente começa a usar e `note` de cada comentário do meio do trabalho."""
     async for event in _events(response):
         kind = event.get("type")
         if kind == "response.completed":
@@ -105,7 +119,13 @@ async def _completed(response: httpx2.Response, progress: Progress) -> dict[str,
         if kind in ("response.failed", "error"):
             log.warning("assistente_falhou", evento=json.dumps(event)[:500])
             raise AgentError(REFUSED)
-        if kind == "response.output_item.added" and (tool := _tool(event.get("item") or {})):
+        if kind != "response.output_item.added":
+            continue
+        item = event.get("item") or {}
+        if _commentary(item):
+            if text := _text(item):
+                await note(text)
+        elif tool := _tool(item):
             await progress(tool)
     raise AgentError(CUT)
 
@@ -119,6 +139,7 @@ async def ask(
     text: str,
     request_id: str,
     progress: Progress,
+    note: Note,
 ) -> str:
     """A resposta do assistente, na sessão da conversa, pelo streaming (`stream: true`): os
     eventos chegam enquanto ele trabalha, e a conexão não fica parada até cair. A mesma
@@ -148,7 +169,7 @@ async def ask(
             if response.headers.get("content-type", "").startswith("application/json"):
                 data = json.loads(await response.aread())
             else:
-                data = await _completed(response, progress)
+                data = await _completed(response, progress, note)
     except httpx2.TransportError as e:
         raise AgentError(DOWN) from e
     except TimeoutError as e:

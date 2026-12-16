@@ -1,7 +1,7 @@
 """O assistente de IA no chat interno (`internal_chat.agent`): a tarefa leva a mensagem ao servidor
 de API dele (a API Responses com streaming, simulada aqui) e grava a resposta na conversa, em nome
-da integração, mostrando o andamento enquanto ele trabalha; esgotadas as tentativas, avisa na
-conversa."""
+da integração, mostrando o andamento e os comentários enquanto ele trabalha; esgotadas as
+tentativas, avisa na conversa."""
 
 import json
 from collections.abc import Callable
@@ -139,9 +139,11 @@ def test_responde_na_conversa_citando_a_pergunta(
     assert _rodar(settings)
     assert db.scalar(select(Job.status)) == "done"
 
-    [resposta] = _do_assistente(db, hermes)
+    # O comentário do meio do trabalho vai antes, à parte e sem citar a pergunta.
+    [comentario, resposta] = _do_assistente(db, hermes)
+    assert comentario.body == "Vou olhar a fila." and comentario.reply_to_id is None
     assert resposta.chat_id == chat.id and resposta.reply_to_id == pergunta.id
-    assert resposta.body == "Há 3 chamados abertos."  # sem o comentário do meio do trabalho
+    assert resposta.body == "Há 3 chamados abertos."
     # A pergunta ficou lida (os ticks azuis do lado da Ana)
     lado = db.get(InternalChatMember, (chat.id, hermes.id))
     assert lado is not None and lado.last_read_id >= pergunta.id
@@ -251,6 +253,30 @@ def test_mostra_o_andamento_enquanto_trabalha(
     assert resposta.body == "Pronto, 9 dashboards criados."
     lado = db.get(InternalChatMember, (chat.id, hermes.id))
     assert lado is not None and lado.activity is None
+
+
+def test_comentario_vai_na_hora_e_a_nova_tentativa_nao_o_repete(
+    db: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A conexão cai depois do comentário: ele já está na conversa, e a nova tentativa (que o
+    assistente pode repetir pela `Idempotency-Key`) não o grava de novo."""
+    _ana, hermes, _conexao, _chat, _pergunta = _cenario(db)
+    comentario = _mensagem("Vou olhar o Zabbix.", phase="commentary")
+    _assistente(
+        monkeypatch,
+        lambda _r: _sse({"type": "response.output_item.added", "item": comentario}),
+    )
+    assert _rodar(settings)
+    assert db.scalar(select(Job.status)) == "queued"
+    assert [m.body for m in _do_assistente(db, hermes)] == ["Vou olhar o Zabbix."]
+
+    _assistente(monkeypatch, lambda _r: _resposta(comentario, _mensagem("Tudo no ar.")))
+    job = db.scalar(select(Job))
+    assert job is not None
+    job.run_after = datetime.now(UTC)
+    db.commit()
+    assert _rodar(settings)
+    assert [m.body for m in _do_assistente(db, hermes)] == ["Vou olhar o Zabbix.", "Tudo no ar."]
 
 
 def test_a_resposta_repetida_num_json_so_tambem_serve(
