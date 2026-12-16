@@ -1715,14 +1715,16 @@ document.addEventListener('keydown', (e) => {
 })
 
 // Os dados que se editam no painel (o nome, o cliente, o nome e a descrição do grupo): o lápis
-// troca o texto pelo formulário, com o cursor no campo; Cancelar ou Esc voltam ao texto, com o
-// valor de antes.
+// troca o texto pelo formulário, com o cursor no campo (no fim do texto, para continuar dele);
+// Cancelar ou Esc voltam ao texto, com o valor de antes.
 function editarCampo (campo, editando) {
   const form = campo.querySelector('form')
   campo.querySelector('[data-campo-ver]').hidden = editando
   form.hidden = !editando
   if (editando) {
-    form.querySelector('input:not([type=hidden]), select, textarea')?.focus()
+    const el = form.querySelector('input:not([type=hidden]), select, textarea')
+    el?.focus()
+    if (el?.type === 'text' || el?.type === 'textarea') el.setSelectionRange(el.value.length, el.value.length)
   } else {
     form.reset()
     campo.querySelector('[data-edita-campo]').focus()
