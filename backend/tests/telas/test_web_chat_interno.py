@@ -644,6 +644,81 @@ def test_editar_so_o_proprio_texto_e_no_prazo(client: TestClient, db: Session) -
     assert [m.body for m in _mensagens(db)] == ["Reunião às 3"]
 
 
+def _faixa(html: str) -> str:
+    """A faixa das fixadas, no topo da conversa ("" sem ela)."""
+    if "data-fixadas" not in html:
+        return ""
+    inicio = html.index("data-fixadas")
+    return html[inicio : html.index("</nav>", inicio)]
+
+
+def test_fixar_mensagens_para_as_duas_pessoas(client: TestClient, db: Session) -> None:
+    """Fixar pelo menu (com o prazo escolhido) põe a mensagem na faixa do topo da conversa, para as
+    duas pessoas, com quem fixou; até 3, a 4ª tira a mais antiga; desafixar e apagar tiram."""
+    ana, bia, _caio = _pessoas(db)
+    entrar(client, "ana@x.com")
+    for texto in ("um", "dois", "tres", "quatro"):
+        _enviar(client, bia, texto)
+    um, dois, tres, quatro = _mensagens(db)
+    base = f"{URL}/{bia.public_id}"
+    html = client.get(base).text
+    assert f'data-msg-fixar="{URL}/mensagem/{um.id}/fixar"' in html and not _faixa(html)
+    versao = html.split("?versao=", 1)[1].split("&", 1)[0]
+
+    # A Ana fixa por 30 dias: a faixa mostra a mensagem e o menu dela passa a Desafixar.
+    r = client.post(
+        f"{URL}/mensagem/{um.id}/fixar",
+        data={"csrf_token": token_csrf(client), "volta": base, "duracao": "2592000"},
+    )
+    assert r.status_code == 200 and "um" in _faixa(r.text) and "Fixada por Você" in _faixa(r.text)
+    assert f'data-msg-fixar="{URL}/mensagem/{um.id}/fixar" data-msg-fixada' in r.text
+    (m, *_) = _mensagens(db)
+    assert m.pinned_until and m.pinned_at and m.pinned_by_id == ana.id
+    assert m.pinned_until - m.pinned_at == timedelta(days=30)
+    # A conversa aberta se atualiza.
+    assert client.get(f"{base}?versao={versao}").status_code == 200
+
+    # A Bia vê a fixada pela Ana e fixa outra; outro prazo não vale.
+    bia_nav = _navegador(client, "bia@x.com")
+    assert "Fixada por Ana Souza" in _faixa(bia_nav.get(f"{URL}/{ana.public_id}").text)
+    bia_csrf = token_csrf(bia_nav)
+    r = bia_nav.post(
+        f"{URL}/mensagem/{dois.id}/fixar", data={"csrf_token": bia_csrf, "duracao": "604800"}
+    )
+    assert r.status_code == 200
+    r = bia_nav.post(
+        f"{URL}/mensagem/{tres.id}/fixar", data={"csrf_token": bia_csrf, "duracao": "5"}
+    )
+    assert r.status_code == 422
+    faixa = _faixa(client.get(base).text)
+    assert faixa.index(">dois<") < faixa.index(">um<") and "Fixada por Bia Lima" in faixa
+
+    # Caio, de fora da conversa, nem a vê.
+    caio_nav = _navegador(client, "caio@x.com")
+    r = caio_nav.post(
+        f"{URL}/mensagem/{um.id}/fixar",
+        data={"csrf_token": token_csrf(caio_nav), "duracao": "86400"},
+    )
+    assert r.status_code == 404
+
+    # A 4ª tira a fixada há mais tempo.
+    for m in (tres, quatro):
+        client.post(
+            f"{URL}/mensagem/{m.id}/fixar",
+            data={"csrf_token": token_csrf(client), "duracao": "86400"},
+        )
+    assert [m.body for m in _mensagens(db) if m.pinned_until] == ["dois", "tres", "quatro"]
+
+    # Desafixar ("0") e apagar tiram da faixa.
+    client.post(
+        f"{URL}/mensagem/{dois.id}/fixar", data={"csrf_token": token_csrf(client), "duracao": "0"}
+    )
+    client.post(f"{URL}/mensagem/{tres.id}/apagar", data={"csrf_token": token_csrf(client)})
+    assert [m.body for m in _mensagens(db) if m.pinned_until] == ["quatro"]
+    faixa = _faixa(client.get(base).text)
+    assert faixa.count("data-fixada-item") == 1 and ">quatro<" in faixa
+
+
 def test_mensagens_seguidas_da_mesma_pessoa_ficam_juntas(client: TestClient, db: Session) -> None:
     ana, bia, _ = _pessoas(db)
     entrar(client, "ana@x.com")

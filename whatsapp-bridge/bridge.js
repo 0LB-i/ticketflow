@@ -16,6 +16,8 @@
 //   POST /channels/:id/edit      { jid, id, text } edita o texto de uma mensagem nossa
 //   POST /channels/:id/react     { jid, target, emoji, id } reage à mensagem `target` ({ id,
 //                                from_me, participant }) com o emoji (vazio: tira a reação)
+//   POST /channels/:id/pin       { jid, target, seconds, id } fixa a mensagem `target` (como no
+//                                react) para todos por `seconds` (0: desafixa)
 //   POST /channels/:id/avatars   { jids } busca as fotos desses contatos e grupos (evento `avatar`)
 //   POST /channels/:id/avatar-full { jid } baixa a foto do contato ou grupo em tamanho original
 //                                (a do evento `avatar` é a miniatura) e responde o caminho
@@ -60,7 +62,7 @@ import makeWASocket, {
 import pino from 'pino';
 import QRCode from 'qrcode';
 
-import { addInvite, authorJids, FORWARDED, isGroup, mentionJids, notMember, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, reactContent, receiptOf, sendContent, sendOptions } from './content.js';
+import { addInvite, authorJids, FORWARDED, isGroup, mentionJids, notMember, MEDIA_KINDS, messageEvent, messageSecretOf, openSecretEdit, ownKey, pinContent, reactContent, receiptOf, sendContent, sendOptions } from './content.js';
 import { avatarPath, diskOk, HISTORY_MAX, idleGuard, incomingPath, makeDownloadLanes, makeSerialQueue, mediaContent, resolveInside } from './media.js';
 import { openQueue } from './queue.js';
 
@@ -77,9 +79,11 @@ mkdirSync(SESSIONS, { recursive: true, mode: 0o700 });
 mkdirSync(MEDIA, { recursive: true, mode: 0o750 });
 const queue = openQueue(path.join(DIR, 'queue.sqlite'));
 const channels = new Map(); // id → { sock, state, qr, phone, name, stopping, retries }
-// Ids das mídias e das reações enviadas daqui: o arquivo já está na pasta media, não precisa
-// baixar de novo; a reação o TicketFlow já gravou.
+// Ids das mídias, das reações e das fixadas enviadas daqui: o arquivo já está na pasta media, não
+// precisa baixar de novo; a reação e a fixada o TicketFlow já gravou.
 const sentHere = new Set();
+// Os avisos sobre outra mensagem (o id é o dela): não viram mensagem nova nem têm o que baixar.
+const NOTICES = new Set(['revoke', 'edit', 'reaction', 'pin']);
 
 function log(event, fields = {}) {
   console.log(JSON.stringify({ event, ...fields }));
@@ -561,10 +565,11 @@ async function open(id) {
       if (!event) continue;
       const pair = await withPhones(sock, msg, event);
       if (pair) lids.push(pair);
-      // Apagada, editada ou a reação: só o aviso (a conversa e quem o mandou, pelo número, como a
-      // mensagem). A reação mandada daqui o TicketFlow já gravou, com quem reagiu.
-      if (event.type === 'revoke' || event.type === 'edit' || event.type === 'reaction') {
-        if (!(event.type === 'reaction' && sentHere.has(msg.key.id))) events.push(event);
+      // Apagada, editada, a reação ou a fixada: só o aviso (a conversa e quem o mandou, pelo
+      // número, como a mensagem). A reação e a fixada mandadas daqui o TicketFlow já gravou, com
+      // quem fez.
+      if (NOTICES.has(event.type)) {
+        if (!((event.type === 'reaction' || event.type === 'pin') && sentHere.has(msg.key.id))) events.push(event);
         continue;
       }
       if (isGroup(event.jid)) event.chat_name = await groupName(channel, event.jid);
@@ -613,7 +618,7 @@ async function open(id) {
       if (!event) continue;
       await withPhones(sock, msg, event);
       events.push(event);
-      if (event.type === 'revoke' || event.type === 'edit' || event.type === 'reaction') continue;
+      if (NOTICES.has(event.type)) continue;
       logUnsupported(id, msg, event);
       media.push([msg, event]);
     }
@@ -886,6 +891,18 @@ async function handle(req, res) {
         if (sentHere.size > 10_000) sentHere.delete(sentHere.values().next().value);
       }
       await channel.sock.sendMessage(jid, reactContent(jid, target, emoji), sendOptions(jid, { id: messageId }));
+      return send(res, 200, { ok: true });
+    }
+    if (action === 'pin') {
+      const channel = channels.get(id);
+      if (!channel?.sock || channel.state !== 'connected') return send(res, 503, { error: 'desconectado' });
+      const { jid, target, seconds, id: messageId } = await readJson(req);
+      if (!jid || !target?.id || !Number.isInteger(seconds)) return send(res, 400, { error: 'jid, target e seconds são obrigatórios' });
+      if (messageId) {
+        sentHere.add(messageId);
+        if (sentHere.size > 10_000) sentHere.delete(sentHere.values().next().value);
+      }
+      await channel.sock.sendMessage(jid, pinContent(jid, target, seconds), sendOptions(jid, { id: messageId }));
       return send(res, 200, { ok: true });
     }
     if (action === 'send') {

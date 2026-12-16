@@ -75,6 +75,12 @@ class InternalMessage(Base):
         CheckConstraint(f"kind IN {KINDS}", name="kind"),
         # A conversa aberta: as mensagens da mais nova para trás.
         Index("internal_messages_chat_idx", "chat_id", text("id DESC")),
+        # As fixadas da conversa (a faixa no topo dela), sem passar pelas outras mensagens.
+        Index(
+            "internal_messages_pinned_idx",
+            "chat_id",
+            postgresql_where=text("pinned_until IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -101,9 +107,14 @@ class InternalMessage(Base):
     mentions: Mapped[dict[str, dict[str, str | None]] | None] = mapped_column(JSONB)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # o body é o novo
+    # Fixada no topo da conversa (para as duas pessoas): quando, até quando (24 horas, 7 dias ou 30
+    # dias depois, como no WhatsApp) e por quem; as três nulas na que não está fixada.
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    author: Mapped[User] = relationship(lazy="joined")
+    author: Mapped[User] = relationship(lazy="joined", foreign_keys=[author_id])
     reply_to: Mapped["InternalMessage | None"] = relationship(
         remote_side=[id], lazy="selectin", join_depth=1
     )

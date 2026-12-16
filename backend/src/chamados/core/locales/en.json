@@ -1748,6 +1748,20 @@
       "placeholder": "Search this chat",
       "fechar": "Close search",
       "nada": "No messages with “{q}” in this chat."
+    },
+    "fixada": {
+      "fixar": "Pin",
+      "desafixar": "Unpin",
+      "titulo": "How long to pin?",
+      "aviso": "The message stays at the top of the chat for everyone. You can unpin it any time.",
+      "duracao": {
+        "86400": "24 hours",
+        "604800": "7 days",
+        "2592000": "30 days"
+      },
+      "rotulo": "Pinned",
+      "faixa": "Pinned messages",
+      "por": "Pinned by {nome}"
     }
   },
   "interno": {

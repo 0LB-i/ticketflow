@@ -611,10 +611,11 @@ async def older_start(
     return before if first is None else first
 
 
-def version(messages: Sequence[WhatsAppMessage]) -> str:
+def version(messages: Sequence[WhatsAppMessage], pins: Sequence[WhatsAppMessage] = ()) -> str:
     """O que a conversa aberta mostra: muda com mensagem nova, com os ticks, com o arquivo que
-    terminou de baixar, com a apagada, com a editada e com as reações. A atualização da conversa
-    aberta só troca a tela quando muda (current_version, a mesma conta no banco)."""
+    terminou de baixar, com a apagada, com a editada, com as reações e com as fixadas (`pins`, de
+    toda a conversa). A atualização da conversa aberta só troca a tela quando muda
+    (current_version, a mesma conta no banco)."""
     last = messages[-1].id if messages else 0
     ticks = sum(RANK.get(m.status, 0) for m in messages if m.from_me)
     files = sum(1 for m in messages if m.media_path)
@@ -629,7 +630,7 @@ def version(messages: Sequence[WhatsAppMessage]) -> str:
         ((m.reacted_at - EPOCH) // timedelta(microseconds=1) for m in messages if m.reacted_at),
         default=0,
     )
-    return f"{last}-{ticks}-{files}-{deleted}-{edited}-{reacted}"
+    return f"{last}-{ticks}-{files}-{deleted}-{edited}-{reacted}-{pins_mark(pins)}"
 
 
 async def current_version(db: AsyncSession, chat: WhatsAppChat, since: int | None = None) -> str:
@@ -654,11 +655,70 @@ async def current_version(db: AsyncSession, chat: WhatsAppChat, since: int | Non
                 func.count(shown.c.deleted_at),
                 func.floor(func.extract("epoch", func.max(shown.c.edited_at)) * 1_000_000),
                 func.floor(func.extract("epoch", func.max(shown.c.reacted_at)) * 1_000_000),
+                *pins_mark_columns(WhatsAppMessage, chat.id),
             )
         )
     ).one()
-    last, ticks, files, deleted, edited, reacted = row
-    return f"{last or 0}-{int(ticks or 0)}-{files}-{deleted}-{int(edited or 0)}-{int(reacted or 0)}"
+    last, ticks, files, deleted, edited, reacted, pins, pinned = row
+    return (
+        f"{last or 0}-{int(ticks or 0)}-{files}-{deleted}-{int(edited or 0)}-{int(reacted or 0)}"
+        f"-{pins}-{int(pinned or 0)}"
+    )
+
+
+# Mensagens fixadas (nas duas abas) ------------------------------------------------------------
+
+# Por 24 horas, 7 dias ou 30 dias, como no WhatsApp (em segundos, como a ponte manda e recebe); até
+# MAX_PINS por conversa: fixar mais uma tira a fixada há mais tempo.
+PIN_SECONDS = (86400, 604800, 2592000)
+PIN_DEFAULT = 604800
+MAX_PINS = 3
+PIN_DURATION = "Escolha por quanto tempo fixar."
+
+
+def pin_seconds(value: str) -> int:
+    """A duração escolhida na janela Fixar, em segundos ("0": desafixar); outra, 422."""
+    if value == "0":
+        return 0
+    if not (value.isascii() and value.isdigit()) or int(value) not in PIN_SECONDS:
+        raise HTTPException(422, PIN_DURATION)
+    return int(value)
+
+
+def pinned_query(model: Any, chat_id: Any) -> Select[Any]:
+    """As fixadas que valem na conversa, da fixada por último para trás. Serve às duas tabelas
+    (WhatsAppMessage e InternalMessage têm as mesmas colunas `pinned_*`)."""
+    return (
+        select(model)
+        .where(model.chat_id == chat_id, model.pinned_until > func.now())
+        .order_by(model.pinned_at.desc(), model.id.desc())
+    )
+
+
+def pins_mark(pins: Sequence[Any]) -> str:
+    """As fixadas na versão da conversa aberta: quantas e a fixada por último (em microssegundos,
+    como o banco conta). Desafixar e vencer o prazo tiram uma; fixar mais uma muda a última."""
+    newest = max((m.pinned_at for m in pins), default=None)
+    micros = (newest - EPOCH) // timedelta(microseconds=1) if newest else 0
+    return f"{len(pins)}-{micros}"
+
+
+def pins_mark_columns(model: Any, chat_id: Any) -> tuple[Any, Any]:
+    """A pins_mark() no banco (current_version): quantas (até MAX_PINS, as que a conversa mostra)
+    e a fixada por último."""
+    active = (model.chat_id == chat_id, model.pinned_until > func.now())
+    count = select(func.least(func.count(), MAX_PINS)).where(*active).scalar_subquery()
+    newest = (
+        select(func.floor(func.extract("epoch", func.max(model.pinned_at)) * 1_000_000))
+        .where(*active)
+        .scalar_subquery()
+    )
+    return count, newest
+
+
+async def pinned_messages(db: AsyncSession, chat: WhatsAppChat) -> list[WhatsAppMessage]:
+    """As fixadas da conversa (a faixa no topo dela), da fixada por último para trás."""
+    return list((await db.scalars(pinned_query(WhatsAppMessage, chat.id).limit(MAX_PINS))).all())
 
 
 async def replied(

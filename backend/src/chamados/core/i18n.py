@@ -451,6 +451,7 @@ EN: dict[str, str] = {
         "WhatsApp only allows editing up to 15 minutes after sending."
     ),
     "Escolha um emoji para reagir.": "Choose an emoji to react.",
+    "Escolha por quanto tempo fixar.": "Choose how long to pin.",
     "GIF não encontrado.": "GIF not found.",
     "O WhatsApp só deixa apagar para todos até 2 dias depois do envio.": (
         "WhatsApp only allows deleting for everyone up to 2 days after sending."

@@ -852,6 +852,15 @@ function montarMenu (menu) {
   if (copiar) copiar.dataset.copiar = d.msgCopiar
   const encaminhar = item('encaminhar', d.msgEncaminhar)
   if (encaminhar) encaminhar.dataset.encaminhar = d.msgEncaminhar
+  // Fixar (abre a janela da duração) ou, na fixada, Desafixar (envia direto).
+  const fixada = d.msgFixada !== undefined
+  const fixar = item('fixar', fixada ? undefined : d.msgFixar)
+  if (fixar) fixar.dataset.fixar = d.msgFixar
+  const desafixar = item('desafixar', fixada ? d.msgFixar : undefined)
+  if (desafixar) {
+    desafixar.action = d.msgFixar
+    desafixar.setAttribute('hx-post', d.msgFixar)
+  }
   const baixar = item('baixar', d.msgBaixar)
   if (baixar) baixar.href = d.msgBaixar
   const editar = item('editar', d.msgEditar)
@@ -875,6 +884,7 @@ function montarMenu (menu) {
     salvarGif.setAttribute('hx-post', d.msgSalvarGif)
   }
   menu.append(conteudo)
+  if (desafixar) htmx.process(desafixar)
   if (apagar) htmx.process(apagar)
   if (reagir) htmx.process(reagir)
   if (salvarGif) htmx.process(salvarGif)
@@ -993,9 +1003,45 @@ document.addEventListener('click', (e) => {
     janela.showModal()
     carregarAoAbrir(janela)
   }
+  // Fixar: a janela da duração (7 dias marcado), apontando para a mensagem escolhida.
+  const fixar = e.target.closest?.('[data-fixar]')
+  if (fixar) {
+    const janela = document.getElementById('fixar')
+    const form = janela.querySelector('[data-fixar-form]')
+    form.action = fixar.dataset.fixar
+    form.setAttribute('hx-post', fixar.dataset.fixar)
+    htmx.process(form)
+    form.querySelector('[data-padrao]').checked = true
+    janela.showModal()
+  }
   const copiar = e.target.closest?.('[data-copiar]')
   if (copiar) copiarTexto(copiar.dataset.copiar, copiar.dataset.copiado)
 })
+
+// Fixar: a janela fecha ao enviar; a conversa volta já com a fixada.
+document.addEventListener('submit', (e) => {
+  if (e.target.matches?.('[data-fixar-form]')) e.target.closest('dialog').close()
+})
+
+// A faixa das fixadas (pinned_bar): uma de cada vez. Clicar leva à mensagem (o clique da busca,
+// data-ir-mensagem) e passa para a próxima, como no WhatsApp; a troca do #mensagens (que traz a
+// faixa de novo) continua na mesma, enquanto a conversa não muda.
+const fixadaVez = { conversa: null, i: 0 }
+function mostrarFixada () {
+  const itens = document.querySelectorAll('[data-fixadas] [data-fixada-item]')
+  if (!itens.length) return
+  const conversa = document.getElementById('conversa')?.dataset.conversa
+  if (conversa !== fixadaVez.conversa) Object.assign(fixadaVez, { conversa, i: 0 })
+  itens.forEach((item, i) => { item.hidden = i !== fixadaVez.i % itens.length })
+}
+document.addEventListener('click', (e) => {
+  const item = e.target.closest?.('[data-fixada-item]')
+  if (!item) return
+  fixadaVez.i = [...item.parentElement.querySelectorAll('[data-fixada-item]')].indexOf(item) + 1
+  // Depois do clique da busca, que pode trocar o #mensagens (a mensagem fora da tela).
+  setTimeout(mostrarFixada)
+})
+document.addEventListener('htmx:afterSettle', mostrarFixada)
 
 // A foto da mensagem abre na própria tela, na janela #ver-foto (com o Ctrl, ou o botão do meio, abre
 // numa aba nova, como um link). Lá, o zoom: a roda do mouse aproxima pelo centro (a foto não anda

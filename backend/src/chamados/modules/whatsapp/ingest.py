@@ -1,5 +1,5 @@
 """O que chega da ponte do WhatsApp (`ingest`, chamado pelo consumer dentro do worker): as
-mensagens, os ticks, os arquivos, as edições, os nomes, as fotos e os LIDs.
+mensagens, os ticks, os arquivos, as edições, as reações, as fixadas, os nomes, as fotos e os LIDs.
 """
 
 import hashlib
@@ -38,6 +38,7 @@ from chamados.modules.whatsapp.messages import (
     kind_for,
     new_wa_id,
     outgoing,
+    set_pin,
     set_reaction,
     signed,
 )
@@ -52,6 +53,8 @@ from chamados.modules.whatsapp.models import (
 )
 from chamados.modules.whatsapp.service import (
     DISK_FULL,
+    PIN_DEFAULT,
+    PIN_SECONDS,
     RANK,
     _count_unread,
 )
@@ -376,7 +379,18 @@ async def _ingest_reaction(
 ) -> None:
     """A reação de alguém (o emoji vazio: tirou), a uma mensagem da conversa do aviso. A do número
     pelo celular (`from_me`) substitui a que houver dele; a mandada daqui a ponte não repassa."""
-    message = await db.scalar(
+    message = await _in_chat(db, channel, event)
+    reactor = OWN if event.get("from_me") is True else event.get("sender")
+    if message is None or message.deleted_at is not None or not reactor:
+        return
+    set_reaction(message, str(reactor), str(event.get("emoji") or "")[:16])
+
+
+async def _in_chat(
+    db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]
+) -> WhatsAppMessage | None:
+    """A mensagem que a reação ou a fixada aponta, de qualquer um, na conversa do aviso."""
+    return await db.scalar(
         select(WhatsAppMessage)
         .join(WhatsAppChat, WhatsAppChat.id == WhatsAppMessage.chat_id)
         .where(
@@ -385,10 +399,28 @@ async def _ingest_reaction(
             WhatsAppMessage.wa_id == str(event.get("id")),
         )
     )
-    reactor = OWN if event.get("from_me") is True else event.get("sender")
-    if message is None or message.deleted_at is not None or not reactor:
+
+
+async def _ingest_pin(db: AsyncSession, channel: WhatsAppChannel, event: dict[str, Any]) -> None:
+    """Alguém fixou (`pinned`, por `seconds`) ou desafixou uma mensagem da conversa do aviso: o
+    contato, alguém do grupo ou o número pelo celular (`from_me`); a fixada daqui a ponte não
+    repassa. O aviso de antes da última mudança (o histórico chega fora de ordem) e o de prazo já
+    vencido não mudam nada."""
+    message = await _in_chat(db, channel, event)
+    by = OWN if event.get("from_me") is True else event.get("sender")
+    if message is None or message.deleted_at is not None or not by:
         return
-    set_reaction(message, str(reactor), str(event.get("emoji") or "")[:16])
+    at = _timestamp(event.get("ts"))
+    if message.pinned_at is not None and at < message.pinned_at:
+        return
+    seconds = 0
+    if event.get("pinned") is True:
+        given = event.get("seconds")
+        seconds = min(given, max(PIN_SECONDS)) if isinstance(given, int) else 0
+        seconds = seconds if seconds > 0 else PIN_DEFAULT
+        if at + timedelta(seconds=seconds) <= datetime.now(UTC):
+            return
+    await set_pin(db, message, str(by), seconds, at)
 
 
 def _avatar_hash(media: Path, relative: str | None) -> str | None:
@@ -577,6 +609,8 @@ async def ingest(db: AsyncSession, events: Iterable[dict[str, Any]], media: Path
             await _ingest_edit(db, channel, event)
         elif kind == "reaction" and event.get("id"):
             await _ingest_reaction(db, channel, event)
+        elif kind == "pin" and event.get("id"):
+            await _ingest_pin(db, channel, event)
         elif kind == "connection" and event.get("state") in STATES:
             channel.state = event["state"]
             if channel.state == "connected":

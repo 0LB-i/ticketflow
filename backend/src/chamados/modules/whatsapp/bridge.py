@@ -150,6 +150,18 @@ class Bridge:
             json={"jid": jid, "target": target, "emoji": emoji, "id": wa_id},
         )
 
+    async def pin(
+        self, channel: uuid.UUID, jid: str, target: dict[str, Any], seconds: int, wa_id: str
+    ) -> None:
+        """Fixa a mensagem `target` ({ id, from_me, participant }) para todos da conversa por
+        `seconds` (24 horas, 7 dias ou 30 dias; 0 desafixa). `wa_id`: o id do aviso, que a ponte
+        não devolve como mensagem nova."""
+        await self._request(
+            "POST",
+            f"/channels/{channel}/pin",
+            json={"jid": jid, "target": target, "seconds": seconds, "id": wa_id},
+        )
+
     async def avatars(self, channel: uuid.UUID, jids: list[str]) -> None:
         """Pede as fotos desses contatos e grupos: a ponte busca uma de cada vez e manda o evento
         `avatar` de cada uma."""

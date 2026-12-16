@@ -278,12 +278,14 @@
 {#- A seta do menu de uma mensagem (aparece ao passar o mouse). O menu não vem pronto: o
     whatsapp.js o copia do message_menu() no primeiro clique, com o que estes data-msg-* dizem
     (60 menus prontos na conversa deixavam a troca de conversa lenta). Sem `copiar`, `encaminhar`,
-    `baixar`, `editar` (o texto), `apagar` ou `reagir` (o endereço), a opção não aparece. `reacao`:
-    o emoji com que o número já reagiu (o menu o marca; escolhê-lo de novo tira a reação). #}
-{% macro message_menu_button(id, nome, texto, copiar=None, encaminhar=None, baixar=None, editar=None, apagar=None, reagir=None, reacao=None, salvar_gif=None) -%}
+    `fixar`, `baixar`, `editar` (o texto), `apagar` ou `reagir` (o endereço), a opção não aparece.
+    `fixada`: o menu mostra Desafixar no lugar de Fixar. `reacao`: o emoji com que o número já
+    reagiu (o menu o marca; escolhê-lo de novo tira a reação). #}
+{% macro message_menu_button(id, nome, texto, copiar=None, encaminhar=None, fixar=None, fixada=False, baixar=None, editar=None, apagar=None, reagir=None, reacao=None, salvar_gif=None) -%}
 <details data-menu data-msg="{{ id }}" data-msg-nome="{{ nome }}" data-msg-texto="{{ texto }}"
   {%- if copiar is not none %} data-msg-copiar="{{ copiar }}"{% endif %}
   {%- if encaminhar is not none %} data-msg-encaminhar="{{ encaminhar }}"{% endif %}
+  {%- if fixar is not none %} data-msg-fixar="{{ fixar }}"{% if fixada %} data-msg-fixada{% endif %}{% endif %}
   {%- if baixar is not none %} data-msg-baixar="{{ baixar }}"{% endif %}
   {%- if editar is not none %} data-msg-editar="{{ editar }}"{% endif %}
   {%- if apagar is not none %} data-msg-apagar="{{ apagar }}"{% endif %}
@@ -297,10 +299,12 @@
 {%- endmacro %}
 
 {#- O menu das mensagens, um só na tela: reagir (os emojis rápidos e o + com todos, só no
-    WhatsApp), editar (quando há), responder, copiar o texto, encaminhar, baixar o arquivo, salvar
-    o GIF na biblioteca do número (só no WhatsApp) e apagar para todos. `campos`: os campos
-    escondidos do Reagir e do Apagar, além do CSRF. #}
+    WhatsApp), responder, copiar o texto, encaminhar, fixar (ou desafixar), baixar o arquivo,
+    salvar o GIF na biblioteca do número (só no WhatsApp), editar (quando há) e, depois de uma
+    linha, apagar para todos. `campos`: os campos escondidos do Reagir, do Desafixar e do Apagar,
+    além do CSRF. #}
 {% macro message_menu(campos, confirmar=None) -%}
+{%- set item = "flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised" %}
 <template id="menu-mensagem">
   <div role="menu" class="absolute top-full right-0 z-20 mt-1 min-w-44 rounded-md border border-border bg-surface p-1 shadow-lg">
     <form method="post" data-item="reagir" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML" class="mb-1 border-b border-border pb-1">
@@ -317,24 +321,95 @@
       </div>
       <div data-emojis-reacao hidden class="mt-1 max-h-64 w-72 overflow-y-auto"></div>
     </form>
-    <button type="button" role="menuitem" data-item="editar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
-    <button type="button" role="menuitem" data-item="responder" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
-    <button type="button" role="menuitem" data-item="copiar" data-copiado="{{ t('whatsapp.copiado') }}" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
-    <button type="button" role="menuitem" data-item="encaminhar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
-    <a download role="menuitem" data-item="baixar" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("download", "size-4") }}{{ t("whatsapp.baixar") }}</a>
-    <form method="post" data-item="salvar-gif" hx-swap="none" data-salvo="{{ t('whatsapp.gifs.salvo') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-surface-raised">{{ icon("star", "size-4") }}{{ t("whatsapp.gifs.salvar") }}</button>
-    </form>
-    <form method="post" data-item="apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML"{% if confirmar %} hx-confirm="{{ confirmar }}"{% endif %}>
+    <button type="button" role="menuitem" data-item="responder" class="{{ item }}">{{ icon("reply", "size-4") }}{{ t("interno.responder") }}</button>
+    <button type="button" role="menuitem" data-item="copiar" data-copiado="{{ t('whatsapp.copiado') }}" class="{{ item }}">{{ icon("copy", "size-4") }}{{ t("whatsapp.copiar") }}</button>
+    <button type="button" role="menuitem" data-item="encaminhar" class="{{ item }}">{{ icon("forward", "size-4") }}{{ t("interno.encaminhar") }}</button>
+    {#- Fixar abre a janela da duração (pin_dialog); Desafixar envia direto. #}
+    <button type="button" role="menuitem" data-item="fixar" class="{{ item }}">{{ icon("pin", "size-4") }}{{ t("whatsapp.fixada.fixar") }}</button>
+    <form method="post" data-item="desafixar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {%- for nome, valor in campos.items() %}
       <input type="hidden" name="{{ nome }}" value="{{ valor }}">
       {%- endfor %}
-      <button type="submit" role="menuitem" class="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm text-danger hover:bg-surface-raised">{{ icon("trash", "size-4") }}{{ t("interno.apagar") }}</button>
+      <input type="hidden" name="duracao" value="0">
+      <button type="submit" role="menuitem" class="{{ item }}">{{ icon("pin-off", "size-4") }}{{ t("whatsapp.fixada.desafixar") }}</button>
+    </form>
+    <a download role="menuitem" data-item="baixar" class="{{ item }}">{{ icon("download", "size-4") }}{{ t("whatsapp.baixar") }}</a>
+    <form method="post" data-item="salvar-gif" hx-swap="none" data-salvo="{{ t('whatsapp.gifs.salvo') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" role="menuitem" class="{{ item }}">{{ icon("star", "size-4") }}{{ t("whatsapp.gifs.salvar") }}</button>
+    </form>
+    <button type="button" role="menuitem" data-item="editar" class="{{ item }}">{{ icon("pencil", "size-4") }}{{ t("whatsapp.editar") }}</button>
+    {#- A linha separa o Apagar das outras opções. #}
+    <form method="post" data-item="apagar" hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML"{% if confirmar %} hx-confirm="{{ confirmar }}"{% endif %} class="mt-1 border-t border-border pt-1">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {%- for nome, valor in campos.items() %}
+      <input type="hidden" name="{{ nome }}" value="{{ valor }}">
+      {%- endfor %}
+      <button type="submit" role="menuitem" class="{{ item }} text-danger">{{ icon("trash", "size-4") }}{{ t("interno.apagar") }}</button>
     </form>
   </div>
 </template>
+{%- endmacro %}
+
+{#- Fixar: a janela que pergunta por quanto tempo (24 horas, 7 dias ou 30 dias, como no WhatsApp;
+    7 dias marcado). O menu da mensagem a abre e aponta o formulário para ela
+    (static/js/whatsapp.js); a conversa volta já com a fixada. `campos`: como no message_menu. #}
+{% macro pin_dialog(campos) -%}
+<dialog id="fixar" aria-labelledby="fixar-titulo" class="m-auto w-full max-w-sm rounded-lg border border-border bg-surface p-0 text-fg shadow-xl backdrop:bg-black/40">
+  <form method="post" action="" data-fixar-form hx-target="#mensagens" hx-select="#mensagens" hx-swap="outerHTML" class="flex flex-col">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {%- for nome, valor in campos.items() %}
+    <input type="hidden" name="{{ nome }}" value="{{ valor }}">
+    {%- endfor %}
+    <h2 id="fixar-titulo" class="border-b border-border px-4 py-3 font-semibold">{{ t("whatsapp.fixada.titulo") }}</h2>
+    <fieldset class="flex flex-col gap-1 px-4 py-3">
+      <legend class="sr-only">{{ t("whatsapp.fixada.titulo") }}</legend>
+      {%- for segundos in ("86400", "604800", "2592000") %}
+      <label class="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-raised">
+        <input type="radio" name="duracao" value="{{ segundos }}"{% if segundos == "604800" %} checked data-padrao{% endif %} class="size-4 accent-primary">
+        {{- t("whatsapp.fixada.duracao." ~ segundos) -}}
+      </label>
+      {%- endfor %}
+      <p class="mt-1 text-sm text-muted">{{ t("whatsapp.fixada.aviso") }}</p>
+    </fieldset>
+    <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
+      <button type="button" data-fecha-dialogo class="h-9 rounded-md px-3 text-sm font-medium hover:bg-surface-raised">{{ t("interno.cancelar") }}</button>
+      <button type="submit" class="h-9 rounded-md bg-primary px-3 text-sm font-medium text-on-primary hover:bg-primary-hover">{{ t("whatsapp.fixada.fixar") }}</button>
+    </div>
+  </form>
+</dialog>
+{%- endmacro %}
+
+{#- A faixa das fixadas, no topo das mensagens (dentro do #mensagens, que se atualiza sozinho),
+    como no WhatsApp: uma de cada vez, a fixada por último primeiro. Clicar leva à mensagem (a que
+    não está na tela a conversa carrega, como na busca: `goto`) e passa para a próxima; os
+    tracinhos à esquerda mostram qual delas é (static/js/whatsapp.js). Ao passar o mouse, quem
+    fixou. `snippet`: o texto curto da mensagem, de cada aba. #}
+{% macro pinned_bar(pins, goto, snippet) -%}
+{%- if pins %}
+<nav data-fixadas aria-label="{{ t('whatsapp.fixada.faixa') }}" class="sticky -top-4 z-10 -mx-6 -mt-4 mb-2 flex items-stretch border-b border-border bg-surface shadow-sm">
+  {%- for p in pins %}
+  {%- set m = p.message %}
+  {%- set atual = loop.index0 %}
+  <a href="#m-{{ m.id }}" data-fixada-item data-ir-mensagem="m-{{ m.id }}" data-carregar="{{ goto }}&amp;anteriores={{ m.id }}&amp;quantas=10" title="{{ t('whatsapp.fixada.por', nome=p.by) }}"{% if not loop.first %} hidden{% endif %} class="flex min-w-0 flex-1 items-center gap-3 px-4 py-2 hover:bg-surface-raised">
+    {%- if pins | length > 1 %}
+    <span class="flex shrink-0 flex-col gap-0.5 self-stretch py-0.5" aria-hidden="true">
+      {%- for _ in pins %}
+      <span class="w-0.5 flex-1 rounded-full {{ 'bg-primary' if loop.index0 == atual else 'bg-border' }}"></span>
+      {%- endfor %}
+    </span>
+    {%- endif %}
+    {{ icon("pin", "size-4 shrink-0 text-muted") }}
+    <span class="flex min-w-0 flex-col text-sm">
+      <span class="truncate font-semibold text-primary">{{ p.who }}</span>
+      <span class="truncate text-muted">{{ snippet(m) }}</span>
+    </span>
+    <span class="sr-only">{{ t("whatsapp.fixada.por", nome=p.by) }}</span>
+  </a>
+  {%- endfor %}
+</nav>
+{%- endif %}
 {%- endmacro %}
 
 {#- O texto curto de uma mensagem do chat interno: na lista, na resposta e na busca. #}

@@ -70,6 +70,7 @@ class PonteFalsa(Bridge):
         self.apagadas: list[tuple[str, str]] = []  # apagadas para todos (jid, id)
         self.editadas: list[tuple[str, str]] = []  # editadas (id, texto novo)
         self.reacoes: list[tuple[str, dict[str, Any], str]] = []  # (jid, a mensagem, o emoji)
+        self.fixadas: list[tuple[str, dict[str, Any], int]] = []  # (jid, a mensagem, o prazo)
         self.midias: list[dict[str, Any]] = []
         self.iniciados: list[uuid.UUID] = []
         self.desconectados: list[uuid.UUID] = []
@@ -137,6 +138,12 @@ class PonteFalsa(Bridge):
     ) -> None:
         self._confere()
         self.reacoes.append((jid, target, emoji))
+
+    async def pin(
+        self, channel: uuid.UUID, jid: str, target: dict[str, Any], seconds: int, wa_id: str
+    ) -> None:
+        self._confere()
+        self.fixadas.append((jid, target, seconds))
 
     async def send_media(self, channel: uuid.UUID, jid: str, **dados: Any) -> None:
         self._confere()
@@ -2720,6 +2727,180 @@ def test_reacoes_ver_e_reagir_em_nome_do_numero(
     assert reacoes() is None
     r = client.post(reagir, data={"csrf_token": token_csrf(client), "emoji": "👍"})
     assert r.status_code == 422 and len(ponte.reacoes) == 4
+
+
+def test_fixar_mensagens_para_todos_e_ver_as_fixadas_por_outros(
+    client: TestClient, db: Session, settings: Settings, ponte: PonteFalsa
+) -> None:
+    """Fixar pelo menu escolhe o prazo e vai à ponte em nome do número; a faixa no topo da conversa
+    mostra as fixadas por qualquer um (a equipe, o celular, o contato), até 3; a 4ª tira a mais
+    antiga; desafixar e apagar tiram da faixa."""
+    criar_usuario(db, "ana@x.com", nome="Ana", grupos={"Suporte": "member"})
+    criar_usuario(db, "bia@x.com", nome="Bia", grupos={"Suporte": "member"})
+    canal = _numero(db)
+    rita = "5511777770000@s.whatsapp.net"
+    _chega(
+        settings,
+        *(_msg(canal, f"M{i}", f"Mensagem {i}") for i in range(1, 5)),
+        _msg(canal, "G1", "Bom dia", jid=GRUPO_WA, sender=rita, push_name="Rita", chat_name="ACME"),
+    )
+    chat = _conversa(db)
+    base = f"/whatsapp/conversa/{chat.public_id}"
+    ids = {
+        m.wa_id: m.id
+        for m in db.scalars(select(WhatsAppMessage).where(WhatsAppMessage.chat_id == chat.id))
+    }
+    fixar = f"{base}/mensagem/{ids['M1']}/fixar"
+    entrar(client, "ana@x.com")
+    html = client.get(base).text
+    assert f'data-msg-fixar="{fixar}"' in html and "data-fixadas" not in html
+    assert 'id="fixar"' in html  # a janela do prazo
+
+    # A Ana fixa por 24 horas: vai à ponte com a chave da mensagem; a faixa mostra a fixada.
+    csrf = token_csrf(client)
+    r = client.post(fixar, data={"csrf_token": csrf, "duracao": "86400"})
+    assert r.status_code == 200 and "data-fixadas" in r.text and "Fixada por Você" in r.text
+    assert f'data-msg-fixar="{fixar}" data-msg-fixada' in r.text
+    assert ponte.fixadas == [(CLIENTE, {"id": "M1", "from_me": False, "participant": None}, 86400)]
+    db.expire_all()
+    m1 = db.get(WhatsAppMessage, ids["M1"])
+    assert m1 is not None and m1.pinned_by and m1.pinned_until and m1.pinned_at
+    assert m1.pinned_until - m1.pinned_at == timedelta(hours=24)
+
+    # A Bia vê quem fixou. Outro prazo não vale.
+    bia = outra_sessao(client)
+    entrar(bia, "bia@x.com")
+    assert "Fixada por Ana" in bia.get(base).text
+    r = client.post(fixar, data={"csrf_token": csrf, "duracao": "60"})
+    assert r.status_code == 422 and "Escolha por quanto tempo fixar." in r.text
+
+    # O cliente fixa outra pelo WhatsApp e o número, pelo celular, mais uma: a conversa aberta se
+    # atualiza e mostra as três, da fixada por último para trás.
+    versao = _versao(client.get(base).text)
+    agora = int(time.time())
+    evento = {"type": "pin", "channel": str(canal.public_id), "jid": CLIENTE, "pinned": True}
+    _chega(
+        settings,
+        {
+            **evento,
+            "id": "M2",
+            "from_me": False,
+            "sender": CLIENTE,
+            "seconds": 604800,
+            "ts": agora + 10,
+        },
+    )
+    _chega(
+        settings,
+        {
+            **evento,
+            "id": "M3",
+            "from_me": True,
+            "sender": None,
+            "seconds": 2592000,
+            "ts": agora + 11,
+        },
+    )
+    r = client.get(base, params={"versao": versao})
+    assert r.status_code == 200
+    faixa = r.text[
+        r.text.index("data-fixadas") : r.text.index("</nav>", r.text.index("data-fixadas"))
+    ]
+    assert faixa.count("data-fixada-item") == 3
+    assert faixa.index("Mensagem 3") < faixa.index("Mensagem 2") < faixa.index("Mensagem 1")
+    assert "Fixada por Pelo celular" in faixa and "Fixada por Maria Cliente" in faixa
+    assert client.get(base, params={"versao": _versao(r.text)}).status_code == 204
+
+    # A 4ª tira a fixada há mais tempo (a da Ana).
+    client.post(
+        f"{base}/mensagem/{ids['M4']}/fixar", data={"csrf_token": csrf, "duracao": "604800"}
+    )
+    db.expire_all()
+    fixadas = db.scalars(
+        select(WhatsAppMessage.wa_id).where(WhatsAppMessage.pinned_until.is_not(None))
+    ).all()
+    assert sorted(fixadas) == ["M2", "M3", "M4"]
+
+    # O cliente desafixa a dele; o aviso antigo (o histórico fora de ordem) não fixa de novo.
+    _chega(
+        settings,
+        {
+            **evento,
+            "id": "M2",
+            "from_me": False,
+            "sender": CLIENTE,
+            "pinned": False,
+            "ts": agora + 12,
+        },
+    )
+    _chega(
+        settings,
+        {
+            **evento,
+            "id": "M2",
+            "from_me": False,
+            "sender": CLIENTE,
+            "seconds": 604800,
+            "ts": agora + 10,
+        },
+    )
+    # O de prazo já vencido também não.
+    _chega(
+        settings,
+        {
+            **evento,
+            "id": "M1",
+            "from_me": False,
+            "sender": CLIENTE,
+            "seconds": 86400,
+            "ts": agora - 90000,
+        },
+    )
+    db.expire_all()
+    fixadas = db.scalars(
+        select(WhatsAppMessage.wa_id).where(WhatsAppMessage.pinned_until.is_not(None))
+    ).all()
+    assert sorted(fixadas) == ["M3", "M4"]
+
+    # Desafixar pelo menu ("0"); a apagada sai da faixa.
+    r = client.post(f"{base}/mensagem/{ids['M4']}/fixar", data={"csrf_token": csrf, "duracao": "0"})
+    assert r.status_code == 200 and ponte.fixadas[-1][2] == 0
+    _chega(
+        settings,
+        {
+            "type": "revoke",
+            "channel": str(canal.public_id),
+            "jid": CLIENTE,
+            "id": "M3",
+            "from_me": False,
+            "sender": CLIENTE,
+        },
+    )
+    assert "data-fixadas" not in client.get(base).text
+
+    # O prazo vencido sai da faixa sozinho.
+    db.execute(
+        update(WhatsAppMessage)
+        .where(WhatsAppMessage.id == ids["M2"])
+        .values(
+            pinned_at=func.now() - timedelta(days=2), pinned_until=func.now() - timedelta(days=1)
+        )
+    )
+    db.commit()
+    assert "data-fixadas" not in client.get(base).text
+
+    # No grupo, a chave leva quem escreveu.
+    g1 = db.scalar(select(WhatsAppMessage).where(WhatsAppMessage.wa_id == "G1"))
+    assert g1 is not None
+    grupo_url = f"/whatsapp/conversa/{_conversa(db, GRUPO_WA).public_id}"
+    client.post(
+        f"{grupo_url}/mensagem/{g1.id}/fixar", data={"csrf_token": csrf, "duracao": "604800"}
+    )
+    assert ponte.fixadas[-1] == (
+        GRUPO_WA,
+        {"id": "G1", "from_me": False, "participant": rita},
+        604800,
+    )
 
 
 def test_gifs_salvos_do_numero_salvar_enviar_e_tirar(

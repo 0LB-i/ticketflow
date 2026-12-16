@@ -450,6 +450,17 @@ export function messageEvent(channel, msg, { history = false, openEdit = null } 
     const id = reaction.key?.id;
     return id ? { type: 'reaction', channel, id, jid, from_me: fromMe, sender, emoji: reaction.text || '' } : null;
   }
+  // Fixar ou desafixar: aponta a mensagem pelo id, na conversa do aviso (como a reação), com o
+  // prazo em segundos (24 horas, 7 dias ou 30 dias) e quando foi (`ts`). `from_me`: quem fixou
+  // foi o número (pelo celular).
+  const pin = content.pinInChatMessage;
+  if (pin) {
+    const id = pin.key?.id;
+    if (!id) return null;
+    const pinned = Number(pin.type) === PIN_FOR_ALL;
+    const seconds = pinned ? Number(content.messageContextInfo?.messageAddOnDurationInSecs) || 0 : 0;
+    return { type: 'pin', channel, id, jid, from_me: fromMe, sender, pinned, seconds, ts: timestamp(msg.messageTimestamp) };
+  }
   const described = describe(content);
   if (!described) return null;
   const context = contextOf(content);
@@ -499,6 +510,17 @@ export function sendOptions(jid, { id, quoted } = {}) {
 export function reactContent(jid, target, emoji) {
   const key = { remoteJid: jid, id: String(target.id), fromMe: Boolean(target.from_me), participant: target.participant || undefined };
   return { react: { text: String(emoji || ''), key } };
+}
+
+// proto.Message.PinInChatMessage.Type: fixar e desafixar para todos.
+const PIN_FOR_ALL = 1;
+const UNPIN_FOR_ALL = 2;
+
+// O conteúdo do sendMessage que fixa a mensagem `target` (como na reação) por `seconds` (86400,
+// 604800 ou 2592000, os prazos do WhatsApp); 0 desafixa.
+export function pinContent(jid, target, seconds) {
+  const key = { remoteJid: jid, id: String(target.id), fromMe: Boolean(target.from_me), participant: target.participant || undefined };
+  return seconds > 0 ? { pin: key, type: PIN_FOR_ALL, time: seconds } : { pin: key, type: UNPIN_FOR_ALL };
 }
 
 // Encaminhada: o WhatsApp mostra "Encaminhada" em cima da mensagem.

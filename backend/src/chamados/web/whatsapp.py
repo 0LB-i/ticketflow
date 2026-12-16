@@ -4,10 +4,11 @@ ordem), as etiquetas de cada número (só no TicketFlow), as conversas fixadas d
 topo, na ordem que ela arrasta), a busca (a do topo da tela, aqui só no WhatsApp: conversas pelo
 nome ou número e mensagens pelo texto), as fotos dos contatos e dos grupos, o envio de texto, de
 arquivos (respondendo a uma mensagem), de contatos e da localização, encaminhar para outras
-conversas do número, apagar para todos, editar e os ticks. A conversa aberta e a lista se atualizam
-pelos avisos do banco (SSE, `GET /whatsapp/eventos`, `modules/whatsapp/push`), com uma reserva a
-cada 60 s: a conversa pela `versao` e a lista pela impressão (`lista`), 204 sem mudança. As regras
-ficam em `modules/whatsapp/` (service, messages e, nas telas ao lado, panel e tags).
+conversas do número, apagar para todos, editar, fixar as mensagens e os ticks. A conversa aberta
+e a lista se atualizam pelos avisos do banco (SSE, `GET /whatsapp/eventos`,
+`modules/whatsapp/push`), com uma reserva a cada 60 s: a conversa pela `versao` e a lista pela
+impressão (`lista`), 204 sem mudança. As regras ficam em `modules/whatsapp/` (service, messages
+e, nas telas ao lado, panel e tags).
 """
 
 import hashlib
@@ -34,6 +35,7 @@ from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.identity.sessions import cookie_names
 from chamados.modules.internal_chat import service as internal_chat
+from chamados.modules.internal_chat.models import InternalMessage
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.modules.whatsapp import push, service
@@ -176,6 +178,29 @@ class _Sender:
         return self.jid.endswith("@lid") != other.jid.endswith("@lid")
 
 
+def _person(
+    page: LoggedPage,
+    chat: WhatsAppChat,
+    senders: dict[str, str],
+    authors: dict[int, str],
+    who: str,
+) -> str:
+    """Quem reagiu ou fixou: a pessoa da tela ("Você"), quem da equipe fez isso pelo TicketFlow,
+    o número pelo celular, o contato ou, no grupo, quem mandou (o nome que ele tem nas mensagens
+    da tela, ou o número)."""
+    own = whatsapp_messages.OWN + ":"
+    if who.startswith(own) and who[len(own) :].isdigit():
+        user_id = int(who[len(own) :])
+        if user_id == page.auth.actor.user_id:
+            return page.t("whatsapp.voce")
+        return authors.get(user_id) or page.t("whatsapp.peloCelular")
+    if whatsapp_messages.is_own(who):
+        return page.t("whatsapp.peloCelular")
+    if chat.is_group:
+        return senders.get(who) or contact_label(who)
+    return chat_label(chat)
+
+
 def _reactions(
     page: LoggedPage,
     chat: WhatsAppChat,
@@ -184,30 +209,46 @@ def _reactions(
     authors: dict[int, str],
     bubble: Bubble,
 ) -> None:
-    """As reações do balão. Quem reagiu: a pessoa da tela ("Você"), quem da equipe reagiu pelo
-    TicketFlow, o número pelo celular, o contato ou, no grupo, quem mandou (o nome que ele tem nas
-    mensagens da tela, ou o número)."""
-    own = whatsapp_messages.OWN + ":"
-
-    def name(reactor: str) -> str:
-        if reactor.startswith(own) and reactor[len(own) :].isdigit():
-            user_id = int(reactor[len(own) :])
-            if user_id == page.auth.actor.user_id:
-                return page.t("whatsapp.voce")
-            return authors.get(user_id) or page.t("whatsapp.peloCelular")
-        if whatsapp_messages.is_own(reactor):
-            return page.t("whatsapp.peloCelular")
-        if chat.is_group:
-            return senders.get(reactor) or contact_label(reactor)
-        return chat_label(chat)
-
+    """As reações do balão, com quem reagiu (_person)."""
     reactions = m.reactions or {}
     count: dict[str, int] = {}
     for emoji in reactions.values():
         count[emoji] = count.get(emoji, 0) + 1
     bubble.reactions = sorted(count, key=lambda e: -count[e])[:3]
     bubble.reaction_count = len(reactions)
-    bubble.reaction_title = "\n".join(f"{name(r)}: {e}" for r, e in reactions.items())
+    bubble.reaction_title = "\n".join(
+        f"{_person(page, chat, senders, authors, r)}: {e}" for r, e in reactions.items()
+    )
+
+
+@dataclass
+class PinnedView:
+    """Uma mensagem da faixa das fixadas, no topo da conversa (aqui e no chat interno): de quem
+    ela é e quem a fixou."""
+
+    message: WhatsAppMessage | InternalMessage
+    who: str
+    by: str
+
+
+def _pinned_views(
+    page: LoggedPage,
+    chat: WhatsAppChat,
+    pins: list[WhatsAppMessage],
+    messages: list[WhatsAppMessage],
+    authors: dict[int, str],
+) -> list[PinnedView]:
+    senders = {
+        m.sender_jid: m.sender_name for m in [*messages, *pins] if m.sender_jid and m.sender_name
+    }
+    return [
+        PinnedView(
+            m,
+            _who(page, chat, m) or chat_label(chat),
+            _person(page, chat, senders, authors, m.pinned_by or whatsapp_messages.OWN),
+        )
+        for m in pins
+    ]
 
 
 def _bubbles(
@@ -507,9 +548,15 @@ async def _conversation(
     carregou as anteriores (a tela mostra desde a mais antiga dela)."""
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
     replies = await service.replied(db, chat, messages)
-    authors = await whatsapp_messages.reaction_authors(db, messages)
+    pins = [] if empty else await service.pinned_messages(db, chat)
+    authors = await whatsapp_messages.reaction_authors(db, [*messages, *pins])
     return {
         "bubbles": _bubbles(page, chat, messages, replies, authors),
+        # A faixa das fixadas, no topo da conversa (de todos: da equipe, do celular e do contato).
+        "pins": _pinned_views(page, chat, pins, messages, authors),
+        "pinned": whatsapp_messages.pinned,
+        # Fixar e desafixar: a que já está no WhatsApp, como reagir.
+        "can_pin": whatsapp_messages.can_pin,
         # O botão Conversar dos contatos: a conversa com ele, se já existe.
         "contact_chats": {} if empty else await service.contact_chats(db, chat, messages),
         # Chegando ao topo, carrega as anteriores; depois, a tela pede desde a mais antiga dela.
@@ -532,7 +579,7 @@ async def _conversation(
         "quick_replies": (
             await quick_replies.list_for(db, page.auth.actor.user_id) if outside else []
         ),
-        "version": service.version(messages),
+        "version": service.version(messages, pins),
         "inline": whatsapp_messages.inline_mime,
         "draft": draft,
         "error": error,
@@ -918,6 +965,39 @@ async def react(
     error = None
     try:
         await whatsapp_messages.react_message(db, bridge, page.auth, chat, message_id, emoji)
+    except (HTTPException, BridgeError) as exc:
+        error = _error(page, exc)
+    return await _render(
+        page,
+        db,
+        chat=chat,
+        filtro=_filter(filtro),
+        ordem=_order(ordem),
+        error=error,
+        status_code=422 if error else 200,
+    )
+
+
+@router.post(URL + "/conversa/{chat_id}/mensagem/{message_id}/fixar")
+async def pin(
+    chat_id: str,
+    message_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    bridge: BridgeDep,
+    csrf_token: Field = "",
+    duracao: Field = "",
+    filtro: Field = "todas",
+    ordem: Field = "recentes",
+) -> Response:
+    """Fixa a mensagem no topo da conversa, para todos, pela `duracao` escolhida em segundos (24
+    horas, 7 dias ou 30 dias; "0" desafixa); devolve a conversa (ou o erro)."""
+    check_csrf(page, csrf_token)
+    chat = await _chat(page, db, chat_id)
+    error = None
+    try:
+        seconds = service.pin_seconds(duracao)
+        await whatsapp_messages.pin_message(db, bridge, page.auth, chat, message_id, seconds)
     except (HTTPException, BridgeError) as exc:
         error = _error(page, exc)
     return await _render(

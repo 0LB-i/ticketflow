@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import { proto } from '@whiskeysockets/baileys';
 
-import { addInvite, authorJids, mentionJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, reactContent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
+import { addInvite, authorJids, mentionJids, messageEvent, messageSecretOf, notMember, openSecretEdit, ownKey, pinContent, reactContent, receiptOf, sendContent, sendOptions, vcardPhone } from './content.js';
 
 const key = (extra = {}) => ({ remoteJid: '5511999990000@s.whatsapp.net', id: 'ABC', fromMe: false, ...extra });
 
@@ -355,6 +355,46 @@ test('reagir: a chave da mensagem (no grupo, de quem a escreveu) e o emoji', () 
   });
   assert.deepEqual(reactContent('5511999990000@s.whatsapp.net', { id: 'M2', from_me: true }, ''), {
     react: { text: '', key: { remoteJid: '5511999990000@s.whatsapp.net', id: 'M2', fromMe: true, participant: undefined } },
+  });
+});
+
+test('fixada: a mensagem pelo id, quem fixou, o prazo e quando (desafixar vem sem prazo)', () => {
+  const grupo = messageEvent('c1', {
+    key: key({ remoteJid: '1203@g.us', participant: '5511888880000@s.whatsapp.net', id: 'P1' }),
+    messageTimestamp: 1765000000,
+    message: {
+      pinInChatMessage: { key: { remoteJid: '1203@g.us', id: 'M1', fromMe: true }, type: 1, senderTimestampMs: 1765000000000 },
+      messageContextInfo: { messageAddOnDurationInSecs: 604800 },
+    },
+  });
+  assert.deepEqual(grupo, {
+    type: 'pin',
+    channel: 'c1',
+    id: 'M1',
+    jid: '1203@g.us',
+    from_me: false,
+    sender: '5511888880000@s.whatsapp.net',
+    pinned: true,
+    seconds: 604800,
+    ts: 1765000000,
+  });
+  const tirou = messageEvent('c1', { key: key({ fromMe: true }), message: { pinInChatMessage: { key: { id: 'M1' }, type: 2 } } });
+  assert.equal(tirou.pinned, false);
+  assert.equal(tirou.seconds, 0);
+  assert.equal(tirou.from_me, true);
+  // Sem a mensagem de destino, nada (e não vira uma mensagem "não suportada").
+  assert.equal(messageEvent('c1', { key: key(), message: { pinInChatMessage: { type: 1 } } }), null);
+});
+
+test('fixar: a chave da mensagem (no grupo, de quem a escreveu) e o prazo; 0 desafixa', () => {
+  assert.deepEqual(pinContent('1203@g.us', { id: 'M1', from_me: false, participant: '5511888880000@s.whatsapp.net' }, 86400), {
+    pin: { remoteJid: '1203@g.us', id: 'M1', fromMe: false, participant: '5511888880000@s.whatsapp.net' },
+    type: 1,
+    time: 86400,
+  });
+  assert.deepEqual(pinContent('5511999990000@s.whatsapp.net', { id: 'M2', from_me: true }, 0), {
+    pin: { remoteJid: '5511999990000@s.whatsapp.net', id: 'M2', fromMe: true, participant: undefined },
+    type: 2,
   });
 });
 

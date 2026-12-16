@@ -1,7 +1,7 @@
 """Regras do chat interno: quem aparece (as pessoas ativas, sem o papel Cliente), as conversas de
 duas pessoas, o envio de texto, de arquivos, de contatos e da localização, a resposta, o
-encaminhamento, o apagar para todos, os ticks (✓ enviada, ✓✓ chegou à tela da outra pessoa, ✓✓ azul
-lida) e as fixadas.
+encaminhamento, o apagar para todos, as mensagens fixadas, os ticks (✓ enviada, ✓✓ chegou à tela da
+outra pessoa, ✓✓ azul lida) e as conversas fixadas.
 
 Só as duas pessoas da conversa veem as mensagens e os arquivos: cada leitura passa por
 `get_person` (a outra pessoa) ou `message_for` (a mensagem de uma conversa da pessoa).
@@ -34,10 +34,14 @@ from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.messages import Upload, _copy, disk_ok, kind_for
 from chamados.modules.whatsapp.service import (
     EPOCH,
+    MAX_PINS,
     MAX_TEXT,
     Mention,
     Mentions,
     coordinates,
+    pinned_query,
+    pins_mark,
+    pins_mark_columns,
     typed_contact,
 )
 
@@ -405,10 +409,15 @@ async def older_start(db: AsyncSession, chat: InternalChat, before: int, count: 
     return before if first is None else first
 
 
-def version(messages: Sequence[InternalMessage], other: InternalChatMember | None) -> str:
+def version(
+    messages: Sequence[InternalMessage],
+    other: InternalChatMember | None,
+    pins: Sequence[InternalMessage] = (),
+) -> str:
     """O que a conversa aberta mostra: muda com mensagem nova, com a apagada, com a editada (em
-    microssegundos, como o banco conta) e com os ticks. A atualização pelo aviso só troca a tela
-    quando muda (current_version, a mesma conta no banco)."""
+    microssegundos, como o banco conta), com os ticks e com as fixadas (`pins`, de toda a
+    conversa). A atualização pelo aviso só troca a tela quando muda (current_version, a mesma
+    conta no banco)."""
     last = messages[-1].id if messages else 0
     deleted = sum(1 for m in messages if m.deleted_at is not None)
     edited = max(
@@ -418,7 +427,7 @@ def version(messages: Sequence[InternalMessage], other: InternalChatMember | Non
     read = other.last_read_id if other else 0
     delivered = other.last_delivered_id if other else 0
     activity = _activity_mark(other.activity if other else None)
-    return f"{last}-{deleted}-{edited}-{read}-{delivered}-{activity}"
+    return f"{last}-{deleted}-{edited}-{read}-{delivered}-{activity}-{pins_mark(pins)}"
 
 
 def _activity_mark(activity: str | None) -> str:
@@ -448,7 +457,7 @@ async def current_version(db: AsyncSession, me: int, other: int, since: int | No
             .scalar_subquery()
         )
 
-    last, deleted, edited, read, delivered, activity = (
+    last, deleted, edited, read, delivered, activity, pins, pinned = (
         await db.execute(
             select(
                 func.max(shown.c.id),
@@ -457,11 +466,15 @@ async def current_version(db: AsyncSession, me: int, other: int, since: int | No
                 theirs(InternalChatMember.last_read_id),
                 theirs(InternalChatMember.last_delivered_id),
                 theirs(InternalChatMember.activity),
+                *pins_mark_columns(InternalMessage, chat),
             )
         )
     ).one()
     mark = _activity_mark(activity)
-    return f"{last or 0}-{deleted}-{int(edited or 0)}-{read or 0}-{delivered or 0}-{mark}"
+    return (
+        f"{last or 0}-{deleted}-{int(edited or 0)}-{read or 0}-{delivered or 0}-{mark}"
+        f"-{pins}-{int(pinned or 0)}"
+    )
 
 
 def unread_count(me: int) -> Select[int]:
@@ -716,6 +729,7 @@ async def delete_message(db: AsyncSession, root: Path, me: int, message_id: int)
         return chat
     path = message.media_path
     message.deleted_at = datetime.now(UTC)
+    _clear_pin(message)
     message.kind = "text"
     message.body = message.file_name = message.media_path = message.mime_type = None
     message.file_size = message.latitude = message.longitude = message.contact_phone = None
@@ -766,6 +780,45 @@ async def forward(db: AsyncSession, me: int, message_id: int, targets: Sequence[
         chat.last_message_at = now
     await db.commit()
     return len(users)
+
+
+# Fixar mensagens --------------------------------------------------------------------------------
+
+
+def _clear_pin(message: InternalMessage) -> None:
+    message.pinned_at = message.pinned_until = message.pinned_by_id = None
+
+
+def pinned(message: InternalMessage) -> bool:
+    """Fixada agora (a do prazo vencido já não está)."""
+    return message.pinned_until is not None and message.pinned_until > datetime.now(UTC)
+
+
+async def pinned_messages(db: AsyncSession, chat: InternalChat) -> list[InternalMessage]:
+    """As fixadas da conversa (a faixa no topo dela), da fixada por último para trás."""
+    return list((await db.scalars(pinned_query(InternalMessage, chat.id).limit(MAX_PINS))).all())
+
+
+async def pin_message(db: AsyncSession, me: int, message_id: int, seconds: int) -> InternalChat:
+    """Fixa a mensagem no topo da conversa, para as duas pessoas, por `seconds` (0: desafixa).
+    Com MAX_PINS fixadas, a fixada há mais tempo sai, como no WhatsApp."""
+    message, chat = await message_for(db, me, message_id)
+    if message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if not seconds:
+        _clear_pin(message)
+    else:
+        now = datetime.now(UTC)
+        message.pinned_at = now
+        message.pinned_until = now + timedelta(seconds=seconds)
+        message.pinned_by_id = me
+        others = await db.scalars(
+            pinned_query(InternalMessage, chat.id).where(InternalMessage.id != message.id)
+        )
+        for old in list(others)[MAX_PINS - 1 :]:
+            _clear_pin(old)
+    await db.commit()
+    return chat
 
 
 def message_file(root: Path, message: InternalMessage) -> Path:

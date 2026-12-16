@@ -258,6 +258,12 @@ class WhatsAppMessage(Base):
             text("sent_at DESC"),
             postgresql_where=text("sender_name IS NOT NULL"),
         ),
+        # As fixadas da conversa (a faixa no topo dela), sem passar pelas outras mensagens.
+        Index(
+            "whatsapp_messages_pinned_idx",
+            "chat_id",
+            postgresql_where=text("pinned_until IS NOT NULL"),
+        ),
         # 10% de cada página livres para os ticks: o UPDATE do status fica na mesma página, sem
         # entrar de novo nos índices (migração base).
         {"postgresql_with": {"fillfactor": 90}},
@@ -297,6 +303,14 @@ class WhatsAppMessage(Base):
     # `reacted_at`: a última mudança (a conversa aberta se atualiza).
     reactions: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     reacted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fixada no topo da conversa, como no WhatsApp (por qualquer um: o contato, o número pelo
+    # celular ou pelo TicketFlow): até quando (24 horas, 7 dias ou 30 dias depois; nula na que não
+    # está fixada) e por quem (como nas reações: o jid do contato, "me:<id>" pelo TicketFlow, "me"
+    # pelo celular). `pinned_at`: a última vez que foi fixada ou desafixada (o aviso de antes, do
+    # histórico que chega fora de ordem, não vale); nula na que nunca foi.
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pinned_by: Mapped[str | None] = mapped_column(Text)
     # Quem a mensagem marca com @: o que aparece no texto depois do @ (o número ou o LID) → o jid
     # e o nome que o TicketFlow conhecia ao gravá-la ({"jid", "name"}); nula sem menção.
     mentions: Mapped[dict[str, dict[str, str | None]] | None] = mapped_column(JSONB)

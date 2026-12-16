@@ -1,10 +1,10 @@
 """Chat interno (/whatsapp/interno): as conversas entre as pessoas do TicketFlow, na tela do
 WhatsApp (a aba Interno, ao lado da WhatsApp), com a mesma aparência: todas as pessoas (sem o
 papel Cliente) na lista, as abas Todas e Não lidas com a ordem, as fixadas, a busca, os
-arquivos, os contatos, a localização, os ticks, responder, encaminhar e apagar para todos. A
-conversa aberta e a lista se atualizam pelos avisos do banco (o SSE da tela do WhatsApp, `GET
-/whatsapp/eventos`), com uma reserva a cada 60 s (204 sem mudança), como no WhatsApp. As regras
-ficam em `modules/internal_chat/service`.
+arquivos, os contatos, a localização, os ticks, responder, encaminhar, fixar as mensagens e
+apagar para todos. A conversa aberta e a lista se atualizam pelos avisos do banco (o SSE da tela
+do WhatsApp, `GET /whatsapp/eventos`), com uma reserva a cada 60 s (204 sem mudança), como no
+WhatsApp. As regras ficam em `modules/internal_chat/service`.
 """
 
 import hashlib
@@ -32,6 +32,7 @@ from chamados.web.page import LoggedPage, LoggedPageDep, check_csrf
 from chamados.web.whatsapp import (
     CONVERSATION_TARGETS,
     Labels,
+    PinnedView,
     SearchHit,
     _count,
     _filter,
@@ -228,13 +229,21 @@ async def _conversation(
         )
         messages = await service.list_messages(db, chat, since=since)
     other = await service.member(db, chat, person.id) if chat else None
+    pins = await service.pinned_messages(db, chat) if chat else []
+
+    def name(user_id: int | None) -> str:
+        return page.t("whatsapp.voce") if user_id == me else person.display_name
+
     return {
         "chat": chat,
         "bubbles": _bubbles(page, messages, other),
+        # A faixa das fixadas, no topo da conversa (as duas pessoas veem as mesmas).
+        "pins": [PinnedView(m, name(m.author_id), name(m.pinned_by_id)) for m in pins],
+        "pinned": service.pinned,
         "older": chat is not None and await service.has_older(db, chat, messages),
         "since": messages[0].id if since is not None and messages else None,
         "more": service.PAGE,
-        "version": service.version(messages, other),
+        "version": service.version(messages, other, pins),
         # O que o assistente de IA (a integração do outro lado) está fazendo; None parado.
         "activity": other.activity if other else None,
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
@@ -335,6 +344,23 @@ async def delete(
     """Apaga para todos (só quem mandou). Volta para a conversa, que mostra o aviso no lugar."""
     check_csrf(page, csrf_token)
     await service.delete_message(db, _files(request), page.auth.actor.user_id, message_id)
+    return RedirectResponse(_back(volta), status_code=303)
+
+
+@router.post(URL + "/mensagem/{message_id}/fixar")
+async def pin(
+    message_id: int,
+    page: LoggedPageDep,
+    db: DB,
+    csrf_token: Field = "",
+    volta: Field = "",
+    duracao: Field = "",
+) -> Response:
+    """Fixa a mensagem no topo da conversa, para as duas pessoas, pela `duracao` escolhida em
+    segundos (24 horas, 7 dias ou 30 dias; "0" desafixa). Volta para a conversa."""
+    check_csrf(page, csrf_token)
+    seconds = whatsapp_service.pin_seconds(duracao)
+    await service.pin_message(db, page.auth.actor.user_id, message_id, seconds)
     return RedirectResponse(_back(volta), status_code=303)
 
 

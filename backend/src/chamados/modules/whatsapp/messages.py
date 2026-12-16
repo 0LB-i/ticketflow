@@ -1,6 +1,6 @@
 """O envio de mensagens do chat do WhatsApp (texto, arquivos, áudio, localização, contato, GIF,
-encaminhar), apagar e editar para todos, as reações, a biblioteca de GIFs do número, os arquivos e
-as fotos das conversas e o reenvio pela fila de tarefas.
+encaminhar), apagar e editar para todos, as reações, fixar as mensagens, a biblioteca de GIFs do
+número, os arquivos e as fotos das conversas e o reenvio pela fila de tarefas.
 """
 
 import asyncio
@@ -43,6 +43,7 @@ from chamados.modules.whatsapp.service import (
     CONTACT_REQUIRED,
     DISK_FULL,
     EMPTY,
+    MAX_PINS,
     MAX_TEXT,
     TOO_LONG,
     Mentions,
@@ -51,6 +52,7 @@ from chamados.modules.whatsapp.service import (
     coordinates,
     forwardable,
     phone_of,
+    pinned_query,
     poll_question,
     typed_contact,
 )
@@ -642,6 +644,7 @@ def _erase(message: WhatsAppMessage) -> None:
     message.body = message.file_name = message.media_path = message.mime_type = None
     message.file_size = message.latitude = message.longitude = message.contact_phone = None
     message.reactions = None
+    _clear_pin(message)
 
 
 async def delete_message(
@@ -735,11 +738,11 @@ def own_reaction(message: WhatsAppMessage) -> str | None:
 
 
 async def reaction_authors(db: AsyncSession, messages: Sequence[WhatsAppMessage]) -> dict[int, str]:
-    """Os nomes de quem reagiu pelo TicketFlow (o "me:<id>") nas mensagens da tela."""
+    """Os nomes de quem reagiu ou fixou pelo TicketFlow (o "me:<id>") nas mensagens da tela."""
     ids = {
         int(r[len(OWN) + 1 :])
         for m in messages
-        for r in m.reactions or {}
+        for r in [*(m.reactions or {}), *([m.pinned_by] if m.pinned_by else [])]
         if r.startswith(OWN + ":") and r[len(OWN) + 1 :].isdigit()
     }
     if not ids:
@@ -804,13 +807,71 @@ async def react_message(
     if emoji == own_reaction(message):
         emoji = ""
     channel = await _channel_of(db, chat)
-    target = {
+    await bridge.react(channel.public_id, chat.jid, _target(chat, message), emoji, new_wa_id())
+    set_reaction(message, f"{OWN}:{auth.user.id}", emoji)
+    await db.commit()
+
+
+def _target(chat: WhatsAppChat, message: WhatsAppMessage) -> dict[str, Any]:
+    """A mensagem para a ponte reagir ou fixar: o id, se é nossa e, no grupo, quem a escreveu."""
+    return {
         "id": message.wa_id,
         "from_me": message.from_me,
         "participant": message.sender_jid if chat.is_group and not message.from_me else None,
     }
-    await bridge.react(channel.public_id, chat.jid, target, emoji, new_wa_id())
-    set_reaction(message, f"{OWN}:{auth.user.id}", emoji)
+
+
+# Fixar ------------------------------------------------------------------------------------------
+
+
+def can_pin(message: WhatsAppMessage) -> bool:
+    """Como reagir: a que já está no WhatsApp (não apagada e, a nossa, já enviada)."""
+    return can_react(message)
+
+
+def pinned(message: WhatsAppMessage) -> bool:
+    """Fixada agora (a do prazo vencido já não está)."""
+    return message.pinned_until is not None and message.pinned_until > datetime.now(UTC)
+
+
+def _clear_pin(message: WhatsAppMessage, at: datetime | None = None) -> None:
+    """Desafixa. `at`: quando (fica em `pinned_at`: o aviso de antes, do histórico, não vale)."""
+    message.pinned_at = at
+    message.pinned_until = message.pinned_by = None
+
+
+async def set_pin(
+    db: AsyncSession, message: WhatsAppMessage, by: str, seconds: int, at: datetime
+) -> None:
+    """Fixa a mensagem por `seconds` desde `at` (0: desafixa), por `by` (como nas reações: o jid
+    do contato, "me:<id>" pelo TicketFlow, "me" pelo celular). Com MAX_PINS fixadas na conversa,
+    a fixada há mais tempo sai, como no WhatsApp."""
+    if not seconds:
+        _clear_pin(message, at)
+        return
+    message.pinned_at = at
+    message.pinned_until = at + timedelta(seconds=seconds)
+    message.pinned_by = by
+    others = await db.scalars(
+        pinned_query(WhatsAppMessage, message.chat_id).where(WhatsAppMessage.id != message.id)
+    )
+    for old in list(others)[MAX_PINS - 1 :]:
+        _clear_pin(old, at)
+
+
+async def pin_message(
+    db: AsyncSession, bridge: Bridge, auth: Auth, chat: WhatsAppChat, message_id: int, seconds: int
+) -> None:
+    """Fixa a mensagem no topo da conversa por `seconds` (0: desafixa), em nome do número: o
+    contato (e todos do grupo) também a veem fixada."""
+    message = await db.get(WhatsAppMessage, message_id)
+    if message is None or message.chat_id != chat.id or message.deleted_at is not None:
+        raise HTTPException(404, MESSAGE_NOT_FOUND)
+    if not can_pin(message):
+        raise HTTPException(422, NOT_SENT)
+    channel = await _channel_of(db, chat)
+    await bridge.pin(channel.public_id, chat.jid, _target(chat, message), seconds, new_wa_id())
+    await set_pin(db, message, f"{OWN}:{auth.user.id}", seconds, datetime.now(UTC))
     await db.commit()
 
 
