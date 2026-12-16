@@ -4,6 +4,8 @@ Notas de cada versão para quem administra uma instalação: migrações, novas 
 
 ## [Não lançado]
 
+## [0.1.0] - 2026-12-16
+
 ### Adicionado
 
 - Chat interno: os **canais dos grupos**. Cada grupo da organização ganha um canal, que aparece na lista do chat interno de quem está no grupo, junto com as pessoas (com o ícone de grupo). Quem entra no grupo, em Administração → Grupos, entra no canal e vê as mensagens de antes, mas só as novas contam como não lidas; quem sai do grupo, ou com o grupo desativado, deixa de ver o canal. Cada mensagem mostra quem a mandou, e a mensagem fica com os dois tiques azuis quando todos do canal leram. O resto é como na conversa de duas pessoas: arquivos, responder, editar, apagar, fixar mensagens, fixar o canal no topo e a busca. O assistente de IA não responde nos canais, e as ferramentas do MCP continuam só nas conversas de duas pessoas. Quem sai do grupo e volta conta como quem entra agora: as mensagens do tempo fora não ficam como não lidas. Migração `0030`: `internal_chats.team_id`; a `0031` tira o lado no canal de quem sai do grupo.
