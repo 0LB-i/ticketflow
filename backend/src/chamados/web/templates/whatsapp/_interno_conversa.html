@@ -1,18 +1,23 @@
-{#- A conversa aberta do chat interno (#conversa): o topo, as mensagens (#mensagens, que se
-    atualizam sozinhas), o campo de escrever e as janelas dela. No interno.html e, sozinha, no
+{#- A conversa aberta do chat interno (#conversa), com a outra pessoa ou no canal de um grupo
+    (`channel`; `person` é o grupo): o topo, as mensagens (#mensagens, que se atualizam sozinhas),
+    o campo de escrever e as janelas dela. No interno.html e, sozinha, no
     _interno_trecho.html (trocar de conversa pela lista). -#}
 {%- from "_ui.html" import alert with context %}
 {%- from "_icons.html" import icon %}
-{%- from "whatsapp/_macros.html" import attach_menu, recording_bar, send_buttons, attachment, chat_search, end_button, interno_snippet as snippet, message_menu, message_menu_button, pin_dialog, pinned_bar, photo_viewer, contact_dialog, emoji_picker, emoji_template, location_form, quick_replies_dialog, quick_reply_suggestions, mention_suggestions, person_avatar, sending_bubble, new_line, ticks with context %}
+{%- from "whatsapp/_macros.html" import attach_menu, recording_bar, send_buttons, attachment, chat_search, end_button, interno_snippet as snippet, message_menu, message_menu_button, pin_dialog, pinned_bar, photo_viewer, contact_dialog, emoji_picker, emoji_template, location_form, quick_replies_dialog, quick_reply_suggestions, mention_suggestions, person_avatar, internal_avatar, sending_bubble, new_line, ticks with context %}
   <section id="conversa" aria-labelledby="conversa-titulo" class="flex min-w-0 flex-1 flex-col bg-conversa fundo-whatsapp"{% if person %} data-conversa="{{ person.public_id }}"{% endif %}>
     {%- if person %}
     {#- A pessoa aberta, para a atualização da lista (que não muda ao trocar de conversa). #}
     <input type="hidden" id="conversa-aberta" name="aberta" value="{{ person.public_id }}">
     <div class="flex h-18 shrink-0 items-center gap-3 border-b border-border bg-surface px-5">
-      {{ person_avatar(person, "size-11") }}
+      {{ internal_avatar(person, "size-11") }}
       <span class="flex min-w-0 flex-col">
-        <span id="conversa-titulo" class="truncate text-base font-semibold">{{ person.display_name }}</span>
-        {%- if person.job_title %}<span class="truncate text-sm text-muted">{{ person.job_title }}</span>{% endif %}
+        <span id="conversa-titulo" class="truncate text-base font-semibold">{{ peer_name }}</span>
+        {#- No canal, as pessoas dele (o nome completo de todas ao passar o mouse). #}
+        {%- if channel and members %}
+        {%- set nomes = members | map(attribute="display_name") | join(", ") %}
+        <span class="truncate text-sm text-muted" title="{{ nomes }}">{{ nomes }}</span>
+        {%- elif not channel and person.job_title %}<span class="truncate text-sm text-muted">{{ person.job_title }}</span>{% endif %}
       </span>
       {{ chat_search("/whatsapp/interno/" ~ person.public_id ~ "/busca?filtro=" ~ filtro ~ "&ordem=" ~ ordem) }}
     </div>
@@ -36,7 +41,7 @@
       {%- endif %}
 
       {%- if not bubbles %}
-      <p class="my-3 self-center rounded-full bg-surface px-4 py-1.5 text-sm text-muted shadow-sm">{{ t("interno.semMensagens", nome=person.display_name) }}</p>
+      <p class="my-3 self-center rounded-full bg-surface px-4 py-1.5 text-sm text-muted shadow-sm">{{ t("interno.semMensagensCanal" if channel else "interno.semMensagens", nome=peer_name) }}</p>
       {%- endif %}
       {%- for b in bubbles %}
       {%- set m = b.message %}
@@ -48,12 +53,17 @@
       {%- endif %}
       <div id="m-{{ m.id }}" class="group/msg relative flex max-w-[70%] scroll-mt-4 flex-col gap-1 balao px-3 py-2 {{ 'self-end bg-balao-enviado balao-meu' if b.mine else 'self-start bg-surface balao-outro' }}{{ ' mt-1.5' if b.first and not b.day }}{{ ' balao-seguinte' if not b.first }}">
         {%- if m.deleted_at %}
+        {%- if b.who and b.first %}
+        <p class="text-sm font-semibold text-teal-fg">{{ b.who }}</p>
+        {%- elif b.who %}
+        <span class="sr-only">{{ b.who }}: </span>
+        {%- endif %}
         <p class="flex items-center gap-2 text-sm text-muted italic">{{ icon("ban", "size-4") }}{{ t("interno.voceApagou" if b.mine else "interno.apagada") }}</p>
         {%- else %}
-        {#- O menu da mensagem: fixar para as duas pessoas e, nas da pessoa, editar (o texto, até
+        {#- O menu da mensagem: fixar para todos da conversa e, nas da pessoa, editar (o texto, até
             24 horas) e apagar para todos. #}
         {{ message_menu_button(
-          m.id, t("whatsapp.voce") if b.mine else person.display_name, snippet(m),
+          m.id, t("whatsapp.voce") if b.mine else (b.who or peer_name), snippet(m),
           copiar=(("+" ~ m.contact_phone) if m.contact_phone else m.body) if m.body or m.contact_phone else None,
           encaminhar="/whatsapp/interno/mensagem/" ~ m.id ~ "/encaminhar",
           fixar="/whatsapp/interno/mensagem/" ~ m.id ~ "/fixar",
@@ -62,13 +72,19 @@
           editar=m.body if can_edit(m) else None,
           apagar="/whatsapp/interno/mensagem/" ~ m.id ~ "/apagar" if b.mine else None,
         ) }}
+        {#- No canal, quem mandou: no alto da primeira de cada sequência. #}
+        {%- if b.who and b.first %}
+        <p class="pr-6 text-sm font-semibold text-teal-fg">{{ b.who }}</p>
+        {%- elif b.who %}
+        <span class="sr-only">{{ b.who }}: </span>
+        {%- endif %}
         {%- if m.forwarded %}
         <p class="flex items-center gap-1 pr-6 text-xs text-muted italic">{{ icon("forward", "size-3.5") }}{{ t("interno.encaminhadaRotulo") }}</p>
         {%- endif %}
         {%- if m.reply_to %}
         {%- set r = m.reply_to %}
         <a href="#m-{{ r.id }}" class="block rounded-md border-l-4 border-primary bg-bg/60 px-2 py-1 pr-6 text-sm hover:bg-bg">
-          <span class="block font-semibold text-primary">{{ t("whatsapp.voce") if r.author_id != person.id else person.display_name }}</span>
+          <span class="block font-semibold text-primary">{{ t("whatsapp.voce") if r.author_id == page.auth.actor.user_id else r.author.display_name }}</span>
           <span class="line-clamp-2 text-muted {{ 'italic' if r.deleted_at }}">{{ snippet(r) }}</span>
         </a>
         {%- endif %}
@@ -88,7 +104,7 @@
       {%- if activity is not none %}
       <p class="mt-1.5 flex items-center gap-2 self-start balao balao-outro bg-surface px-3 py-2 text-sm text-muted italic">
         <span class="size-2 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true"></span>
-        {{- t("interno.trabalhandoEm", nome=person.display_name, ferramenta=activity) if activity else t("interno.trabalhando", nome=person.display_name) -}}
+        {{- t("interno.trabalhandoEm", nome=peer_name, ferramenta=activity) if activity else t("interno.trabalhando", nome=peer_name) -}}
       </p>
       {%- endif %}
       {%- if error %}<div class="mt-2">{{ alert(error) }}</div>{% endif %}

@@ -1779,6 +1779,7 @@
   },
   "interno": {
     "titulo": "Internal chat",
+    "canal": "Team channel",
     "origem": "Conversation source",
     "aba": {
       "whatsapp": "WhatsApp",
@@ -1787,9 +1788,10 @@
     "conversasNaoLidas": "Unread conversations: {n}",
     "semPessoas": "No other people registered in TicketFlow.",
     "semTelefone": "Nobody has a phone number in their profile.",
-    "resultadoPessoas": "People",
-    "escolhaPessoa": "Choose someone to chat with.",
+    "resultadoPessoas": "People and channels",
+    "escolhaPessoa": "Choose a person or a channel to chat with.",
     "semMensagens": "No messages with {nome} yet.",
+    "semMensagensCanal": "No messages in the {nome} channel yet.",
     "trabalhando": "{nome} is working…",
     "trabalhandoEm": "{nome} is working: using {ferramenta}…",
     "apagada": "This message was deleted",

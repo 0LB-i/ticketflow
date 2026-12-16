@@ -1,4 +1,5 @@
-"""Conversas do chat interno (de duas pessoas), o que cada uma leu e fixou, e as mensagens."""
+"""Conversas do chat interno (de duas pessoas ou o canal de um grupo), o que cada pessoa leu e
+fixou, e as mensagens."""
 
 import uuid
 from datetime import datetime
@@ -28,21 +29,27 @@ KINDS = ("text", "image", "video", "audio", "document", "location", "contact")
 
 
 class InternalChat(Base):
-    """A conversa de duas pessoas: uma só por par (`user_a_id` < `user_b_id`). Nasce com a
-    primeira mensagem (ou ao fixar)."""
+    """A conversa de duas pessoas, uma só por par (`user_a_id` < `user_b_id`), ou o canal de um
+    grupo da organização, um por grupo (só o `team_id`; quem está nele são as pessoas do grupo).
+    Nasce com a primeira mensagem (ou ao fixar)."""
 
     __tablename__ = "internal_chats"
     __table_args__ = (
         UniqueConstraint("user_a_id", "user_b_id"),
-        CheckConstraint("user_a_id < user_b_id", name="pair"),
+        CheckConstraint(
+            "team_id IS NULL AND user_a_id < user_b_id"
+            " OR team_id IS NOT NULL AND user_a_id IS NULL AND user_b_id IS NULL",
+            name="pair",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     public_id: Mapped[uuid.UUID] = mapped_column(
         UUID, unique=True, server_default=text("gen_random_uuid()")
     )
-    user_a_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    user_b_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    user_a_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    user_b_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id"), unique=True)
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

@@ -1,10 +1,12 @@
 """Regras do chat interno: quem aparece (as pessoas ativas, sem o papel Cliente), as conversas de
-duas pessoas, o envio de texto, de arquivos, de contatos e da localização, a resposta, o
-encaminhamento, o apagar para todos, as mensagens fixadas, os ticks (✓ enviada, ✓✓ chegou à tela da
-outra pessoa, ✓✓ azul lida) e as conversas fixadas.
+duas pessoas e os canais dos grupos da organização, o envio de texto, de arquivos, de contatos e
+da localização, a resposta, o encaminhamento, o apagar para todos, as mensagens fixadas, os ticks
+(✓ enviada, ✓✓ chegou à tela da outra pessoa, ✓✓ azul lida; no canal, de todas as pessoas dele) e
+as conversas fixadas.
 
-Só as duas pessoas da conversa veem as mensagens e os arquivos: cada leitura passa por
-`get_person` (a outra pessoa) ou `message_for` (a mensagem de uma conversa da pessoa).
+Só as duas pessoas da conversa (ou as do grupo, no canal) veem as mensagens e os arquivos: cada
+leitura passa por `get_peer` (a outra pessoa ou o canal) ou `message_for` (a mensagem de uma
+conversa da pessoa).
 """
 
 import hashlib
@@ -17,7 +19,21 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import Integer, Select, Text, case, cast, column, func, select, true, update, values
+from sqlalchemy import (
+    Integer,
+    Select,
+    Text,
+    case,
+    cast,
+    column,
+    func,
+    literal,
+    select,
+    true,
+    union_all,
+    update,
+    values,
+)
 from sqlalchemy.dialects.postgresql import UUID, aggregate_order_by, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -29,7 +45,7 @@ from chamados.modules.connections.service import agent_for
 from chamados.modules.identity.models import User
 from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.jobs import service as jobs
-from chamados.modules.organization.models import Role
+from chamados.modules.organization.models import Role, Team, TeamMember
 from chamados.modules.whatsapp import service as whatsapp
 from chamados.modules.whatsapp.messages import Upload, _copy, disk_ok, kind_for
 from chamados.modules.whatsapp.service import (
@@ -84,6 +100,10 @@ def _staff() -> Select[User]:
     )
 
 
+# A outra ponta de uma conversa: a outra pessoa ou o canal de um grupo.
+Peer = User | Team
+
+
 async def get_person(db: AsyncSession, me: int, public_id: uuid.UUID | None) -> User:
     """A outra pessoa da conversa (nunca a própria)."""
     if public_id is None:
@@ -92,6 +112,55 @@ async def get_person(db: AsyncSession, me: int, public_id: uuid.UUID | None) -> 
     if user is None:
         raise HTTPException(404, PERSON_NOT_FOUND)
     return user
+
+
+def _my_teams(me: int) -> Select[int]:
+    """Os grupos ativos da pessoa: os canais dela."""
+    return (
+        select(TeamMember.team_id)
+        .join(Team, Team.id == TeamMember.team_id)
+        .where(TeamMember.user_id == me, Team.is_active.is_(True))
+    )
+
+
+async def get_peer(db: AsyncSession, me: int, public_id: uuid.UUID | None) -> Peer:
+    """A outra ponta da conversa aberta: a outra pessoa ou o canal de um grupo da pessoa (o de um
+    grupo em que ela não está é como se não existisse)."""
+    if public_id is not None:
+        user = await db.scalar(_staff().where(User.public_id == public_id, User.id != me))
+        if user is not None:
+            return user
+        team = await db.scalar(
+            select(Team).where(Team.public_id == public_id, Team.id.in_(_my_teams(me)))
+        )
+        if team is not None:
+            return team
+    raise HTTPException(404, PERSON_NOT_FOUND)
+
+
+def peer_name(peer: Peer) -> str:
+    return peer.name if isinstance(peer, Team) else peer.display_name
+
+
+def _in_channel(team_id: Any) -> Select[User]:
+    """Quem está no canal: as pessoas do chat (`_staff`) que estão no grupo, sem as integrações (o
+    assistente de IA não lê o canal: com ele, as mensagens nunca ficariam azuis)."""
+    return (
+        _staff()
+        .join(TeamMember, TeamMember.user_id == User.id)
+        .where(TeamMember.team_id == team_id, User.is_integration.is_(False))
+    )
+
+
+async def channel_members(db: AsyncSession, team: Team) -> Sequence[User]:
+    """As pessoas do canal, pelo nome (o topo da conversa)."""
+    return (await db.scalars(_in_channel(team.id).order_by(User.display_name))).all()
+
+
+async def display_names(db: AsyncSession, ids: set[int]) -> dict[int, str]:
+    """O nome de cada pessoa (no canal: quem mandou e quem fixou as fixadas)."""
+    rows = await db.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
+    return {user_id: name for user_id, name in rows}
 
 
 def _pair(me: int, other: int) -> tuple[int, int]:
@@ -120,12 +189,108 @@ async def open_chat(db: AsyncSession, me: int, other: int) -> InternalChat:
     return chat
 
 
+async def find_channel(db: AsyncSession, team: Team) -> InternalChat | None:
+    return await db.scalar(select(InternalChat).where(InternalChat.team_id == team.id))
+
+
+async def open_channel(db: AsyncSession, team: Team) -> InternalChat:
+    """O canal do grupo, criado na primeira vez (sem commit), com o lado de cada pessoa que está no
+    grupo e ainda não tem o dela: quem entrou no grupo depois de mensagens já mandadas as vê (o
+    histórico é de todos), mas só as de depois de entrar contam como não lidas. Roda a cada envio:
+    o aviso do banco vai para todas as pessoas do canal."""
+    await db.execute(insert(InternalChat).values(team_id=team.id).on_conflict_do_nothing())
+    chat = await find_channel(db, team)
+    if chat is None:  # impossível: acabou de ser inserida (ou já existia)
+        raise HTTPException(500)
+    before = func.coalesce(
+        select(func.max(InternalMessage.id))
+        .where(InternalMessage.chat_id == chat.id, InternalMessage.sent_at < TeamMember.added_at)
+        .scalar_subquery(),
+        0,
+    )
+    columns = ["chat_id", "user_id", "last_read_id", "last_delivered_id"]
+    rows = _in_channel(team.id).with_only_columns(literal(chat.id), User.id, before, before)
+    await db.execute(insert(InternalChatMember).from_select(columns, rows).on_conflict_do_nothing())
+    return chat
+
+
+async def chat_of(db: AsyncSession, me: int, peer: Peer) -> InternalChat | None:
+    """A conversa com a pessoa ou o canal do grupo, se já existe."""
+    if isinstance(peer, Team):
+        return await find_channel(db, peer)
+    return await find_chat(db, me, peer.id)
+
+
+async def open_for(db: AsyncSession, me: int, peer: Peer) -> InternalChat:
+    if isinstance(peer, Team):
+        return await open_channel(db, peer)
+    return await open_chat(db, me, peer.id)
+
+
+def _sees(me: int) -> Any:
+    """As conversas da pessoa: as de duas pessoas em que ela está e os canais dos grupos dela."""
+    return (
+        (InternalChat.user_a_id == me)
+        | (InternalChat.user_b_id == me)
+        | InternalChat.team_id.in_(_my_teams(me))
+    )
+
+
 async def member(db: AsyncSession, chat: InternalChat, user_id: int) -> InternalChatMember | None:
     return await db.scalar(
         select(InternalChatMember)
         .where(InternalChatMember.chat_id == chat.id, InternalChatMember.user_id == user_id)
         .execution_options(populate_existing=True)
     )
+
+
+@dataclass
+class Side:
+    """O lado das outras pessoas no canal, para os ticks: o menor que elas leram e receberam (a
+    mensagem fica azul quando todas leram). Sem `activity`: o assistente não está no canal."""
+
+    last_read_id: int
+    last_delivered_id: int
+    activity: None = None
+
+
+def _others_min(column: str, chat_id: Any, team_id: Any, me: int) -> Any:
+    """No canal, o menor `last_read_id` (ou `last_delivered_id`) das outras pessoas dele
+    (`_in_channel`). Com apelidos: dentro da consulta da lista, não se confunde com as tabelas
+    dela."""
+    side = aliased(InternalChatMember)
+    user = aliased(User)
+    role = aliased(Role)
+    team_member = aliased(TeamMember)
+    return (
+        select(func.min(getattr(side, column)))
+        .select_from(side)
+        .join(user, user.id == side.user_id)
+        .join(role, role.id == user.role_id)
+        .join(team_member, (team_member.user_id == side.user_id) & (team_member.team_id == team_id))
+        .where(
+            side.chat_id == chat_id,
+            side.user_id != me,
+            user.is_active.is_(True),
+            user.deleted_at.is_(None),
+            role.code != CLIENT_ROLE,
+            user.is_integration.is_(False),
+        )
+        .scalar_subquery()
+    )
+
+
+async def channel_side(db: AsyncSession, chat: InternalChat, me: int) -> Side | None:
+    """O lado das outras pessoas no canal (Side); None sem mais ninguém nele."""
+    read, delivered = (
+        await db.execute(
+            select(
+                _others_min("last_read_id", chat.id, chat.team_id, me),
+                _others_min("last_delivered_id", chat.id, chat.team_id, me),
+            )
+        )
+    ).one()
+    return None if read is None else Side(read, delivered)
 
 
 @dataclass
@@ -136,6 +301,20 @@ class PersonRow:
     unread: int
     pinned: bool
     status: str | None  # os ticks da última mensagem, quando é da própria pessoa
+    position: int | None = None  # entre as fixadas (a ordem da lista com os canais, list_chats)
+
+
+@dataclass
+class ChannelRow:
+    """O canal de um grupo da pessoa, na lista (como PersonRow)."""
+
+    team: Team
+    chat: InternalChat | None
+    last: InternalMessage | None
+    unread: int
+    pinned: bool
+    status: str | None
+    position: int | None = None
 
 
 @dataclass
@@ -150,9 +329,10 @@ class _People:
     not_read: Any
 
 
-def _people(me: int, unread: bool, search: str | None) -> _People:
+def _last_and_unread(me: int) -> tuple[Any, Any, Any, Any]:
+    """O que a lista mostra de cada conversa (InternalChat, na consulta da lista): o lado da
+    pessoa, a última mensagem (por LATERAL, `last`, e a própria, `message`) e as não lidas."""
     mine = aliased(InternalChatMember)
-    theirs = aliased(InternalChatMember)
     last = (
         select(InternalMessage.id)
         .where(InternalMessage.chat_id == InternalChat.id)
@@ -172,6 +352,12 @@ def _people(me: int, unread: bool, search: str | None) -> _People:
         )
         .scalar_subquery()
     )
+    return mine, last, message, not_read
+
+
+def _people(me: int, unread: bool, search: str | None) -> _People:
+    mine, last, message, not_read = _last_and_unread(me)
+    theirs = aliased(InternalChatMember)
     query = (
         _staff()
         .outerjoin(
@@ -228,16 +414,107 @@ async def list_people(
             and last_message.author_id == me
             and last_message.deleted_at is None
             else None,
+            position,
         )
         for user, chat, last_message, position, count, other in rows
     ]
 
 
 @dataclass
+class _Channels:
+    """A consulta dos canais da lista (sem a ordem) e as partes dela que a lista mostra."""
+
+    query: Select[Team]
+    message: Any
+    mine: Any
+    not_read: Any
+    read: Any
+    delivered: Any
+
+
+def _channels(me: int, unread: bool, search: str | None) -> _Channels:
+    mine, last, message, not_read = _last_and_unread(me)
+    query = (
+        select(Team)
+        .where(Team.id.in_(_my_teams(me)))
+        .outerjoin(InternalChat, InternalChat.team_id == Team.id)
+        .outerjoin(mine, (mine.chat_id == InternalChat.id) & (mine.user_id == me))
+        .outerjoin(last, true())
+        .outerjoin(message, message.id == last.c.id)
+    )
+    if unread:
+        query = query.where(not_read > 0)
+    if search:
+        term = func.unaccent(contains_pattern(search))
+        query = query.where(func.unaccent(Team.name).ilike(term, escape=LIKE_ESCAPE))
+    read = _others_min("last_read_id", InternalChat.id, Team.id, me)
+    delivered = _others_min("last_delivered_id", InternalChat.id, Team.id, me)
+    return _Channels(query, message, mine, not_read, read, delivered)
+
+
+async def list_channels(
+    db: AsyncSession, me: int, *, unread: bool = False, search: str | None = None
+) -> list[ChannelRow]:
+    """Os canais dos grupos da pessoa, pelo nome, cada um com a última mensagem, as não lidas e os
+    ticks dela (de todas as outras pessoas do canal)."""
+    c = _channels(me, unread, search)
+    query = c.query.add_columns(
+        InternalChat, c.message, c.mine.pin_position, c.not_read, c.read, c.delivered
+    ).order_by(Team.name)
+    rows = await db.execute(query)
+    return [
+        ChannelRow(
+            team,
+            chat,
+            last_message,
+            count or 0,
+            position is not None,
+            status_of(last_message, Side(read, delivered) if read is not None else None)
+            if last_message is not None
+            and last_message.author_id == me
+            and last_message.deleted_at is None
+            else None,
+            position,
+        )
+        for team, chat, last_message, position, count, read, delivered in rows
+    ]
+
+
+async def list_chats(
+    db: AsyncSession,
+    me: int,
+    *,
+    unread: bool = False,
+    oldest_first: bool = False,
+    search: str | None = None,
+) -> list[PersonRow | ChannelRow]:
+    """A lista da tela: as pessoas (list_people) e os canais (list_channels) juntos, na ordem de
+    list_people: as fixadas no topo, depois as conversas da mais recente para trás (ou da mais
+    antiga) e, por último, os canais e as pessoas sem mensagem, pelo nome."""
+    rows: list[PersonRow | ChannelRow] = [
+        *await list_channels(db, me, unread=unread, search=search),
+        *await list_people(db, me, unread=unread, oldest_first=oldest_first, search=search),
+    ]
+
+    def order(row: PersonRow | ChannelRow) -> tuple[bool, int, bool, float]:
+        at = row.chat.last_message_at if row.chat else None
+        moment = at.timestamp() if at else 0.0
+        return (
+            row.position is None,
+            row.position or 0,
+            at is None,
+            moment if oldest_first else -moment,
+        )
+
+    return sorted(rows, key=order)  # estável: sem mensagem, os canais e depois as pessoas
+
+
+@dataclass
 class ListState:
-    """O que muda a lista: `rows`, a impressão das pessoas (as de list_people, com o que a lista
-    mostra de cada uma, da conversa e da última mensagem), e o resto do que ela mostra (a aba
-    WhatsApp, com as não lidas dela, e as não lidas do chat interno)."""
+    """O que muda a lista: `rows`, a impressão das pessoas e dos canais (os de list_people e
+    list_channels, com o que a lista mostra de cada um, da conversa e da última mensagem), e o
+    resto do que ela mostra (a aba WhatsApp, com as não lidas dela, e as não lidas do chat
+    interno)."""
 
     rows: str | None
     has_whatsapp: bool
@@ -276,17 +553,40 @@ async def list_state(
     rows = select(
         func.md5(cast(func.json_agg(aggregate_order_by(each.c.row, each.c.id)), Text))
     ).scalar_subquery()
+    c = _channels(me, unread, search)
+    each_channel = c.query.with_only_columns(
+        Team.id.label("id"),
+        func.json_build_array(
+            Team.id,
+            Team.name,
+            InternalChat.last_message_at,
+            c.not_read,
+            c.mine.pin_position,
+            c.message.id,
+            c.message.deleted_at,
+            c.message.edited_at,
+            c.message.author_id,
+            c.read,
+            c.delivered,
+        ).label("row"),
+    ).subquery()
+    channels = select(
+        func.md5(
+            cast(func.json_agg(aggregate_order_by(each_channel.c.row, each_channel.c.id)), Text)
+        )
+    ).scalar_subquery()
     row = (
         await db.execute(
             select(
                 rows,
+                channels,
                 whatsapp.visible(actor).exists(),
                 whatsapp.unread_count(actor).scalar_subquery(),
                 unread_count(me).scalar_subquery(),
             )
         )
     ).one()
-    return ListState(row[0], bool(row[1]), row[2] or 0, row[3] or 0)
+    return ListState(f"{row[0]}-{row[1]}", bool(row[2]), row[3] or 0, row[4] or 0)
 
 
 async def everyone(db: AsyncSession, me: int, *, but: int | None = None) -> Sequence[User]:
@@ -340,6 +640,26 @@ async def search_messages(
         .limit(FOUND)
     )
     return [(message, user) for message, user in rows]
+
+
+async def search_channel_messages(
+    db: AsyncSession, me: int, search: str
+) -> list[tuple[InternalMessage, Team]]:
+    """Como search_messages, nos canais dos grupos da pessoa, cada uma com o grupo."""
+    term = func.immutable_unaccent(contains_pattern(search))
+    rows = await db.execute(
+        select(InternalMessage, Team)
+        .join(InternalChat, InternalChat.id == InternalMessage.chat_id)
+        .join(Team, Team.id == InternalChat.team_id)
+        .where(
+            InternalChat.team_id.in_(_my_teams(me)),
+            InternalMessage.deleted_at.is_(None),
+            func.immutable_unaccent(InternalMessage.body).ilike(term, escape=LIKE_ESCAPE),
+        )
+        .order_by(InternalMessage.id.desc())
+        .limit(FOUND)
+    )
+    return [(message, team) for message, team in rows]
 
 
 async def search_chat(
@@ -412,7 +732,7 @@ async def older_start(db: AsyncSession, chat: InternalChat, before: int, count: 
 
 def version(
     messages: Sequence[InternalMessage],
-    other: InternalChatMember | None,
+    other: InternalChatMember | Side | None,
     pins: Sequence[InternalMessage] = (),
 ) -> str:
     """O que a conversa aberta mostra: muda com mensagem nova, com a apagada, com a editada (em
@@ -438,23 +758,27 @@ def _activity_mark(activity: str | None) -> str:
     return hashlib.sha1(activity.encode(), usedforsecurity=False).hexdigest()[:8]
 
 
-async def current_version(db: AsyncSession, me: int, other: int, since: int | None = None) -> str:
-    """A version() da conversa com `other` (as últimas `FIRST` mensagens ou, com `since`, desde
-    ela: list_messages; o que ela leu e recebeu; o andamento do assistente), numa consulta só,
-    sem carregar as mensagens."""
+async def current_version(db: AsyncSession, me: int, peer: Peer, since: int | None = None) -> str:
+    """A version() da conversa com `peer` (as últimas `FIRST` mensagens ou, com `since`, desde
+    ela: list_messages; o que a outra pessoa leu e recebeu, ou, no canal, o menor das outras
+    pessoas dele; o andamento do assistente), numa consulta só, sem carregar as mensagens."""
 
-    a, b = _pair(me, other)
-    chat = (
-        select(InternalChat.id)
-        .where(InternalChat.user_a_id == a, InternalChat.user_b_id == b)
-        .scalar_subquery()
-    )
+    if isinstance(peer, Team):
+        where = InternalChat.team_id == peer.id
+    else:
+        a, b = _pair(me, peer.id)
+        where = (InternalChat.user_a_id == a) & (InternalChat.user_b_id == b)
+    chat = select(InternalChat.id).where(where).scalar_subquery()
     shown = _shown(chat, since, FIRST).subquery()
 
     def theirs(column: Any) -> Any:
+        if isinstance(peer, Team):
+            if column is InternalChatMember.activity:
+                return literal(None, Text)
+            return _others_min(column.key, chat, peer.id, me)
         return (
             select(column)
-            .where(InternalChatMember.chat_id == chat, InternalChatMember.user_id == other)
+            .where(InternalChatMember.chat_id == chat, InternalChatMember.user_id == peer.id)
             .scalar_subquery()
         )
 
@@ -480,7 +804,7 @@ async def current_version(db: AsyncSession, me: int, other: int, since: int | No
 
 def unread_count(me: int) -> Select[int]:
     """Quantas conversas têm mensagem não lida (o número na aba Interno). As telas a juntam à
-    consulta da lista delas (`list_state`)."""
+    consulta da lista delas (`list_state`). Do canal de um grupo de que a pessoa saiu, não."""
     return (
         select(func.count(func.distinct(InternalMessage.chat_id)))
         .join(
@@ -488,10 +812,12 @@ def unread_count(me: int) -> Select[int]:
             (InternalChatMember.chat_id == InternalMessage.chat_id)
             & (InternalChatMember.user_id == me),
         )
+        .join(InternalChat, InternalChat.id == InternalMessage.chat_id)
         .where(
             InternalMessage.id > InternalChatMember.last_read_id,
             InternalMessage.author_id != me,
             InternalMessage.deleted_at.is_(None),
+            InternalChat.team_id.is_(None) | InternalChat.team_id.in_(_my_teams(me)),
         )
     )
 
@@ -559,8 +885,9 @@ async def first_new(db: AsyncSession, chat: InternalChat, me: int) -> tuple[int,
     return (first, count) if first is not None else None
 
 
-def status_of(message: InternalMessage, other: InternalChatMember | None) -> str:
-    """Os ticks de uma mensagem da pessoa, pelo que a outra já leu ou recebeu."""
+def status_of(message: InternalMessage, other: InternalChatMember | Side | None) -> str:
+    """Os ticks de uma mensagem da pessoa, pelo que a outra já leu ou recebeu (no canal, todas as
+    outras: Side)."""
     if other is not None and other.last_read_id >= message.id:
         return "read"
     if other is not None and other.last_delivered_id >= message.id:
@@ -575,13 +902,14 @@ async def send(
     db: AsyncSession,
     root: Path,
     me: int,
-    other: User,
+    other: Peer,
     text: str,
     uploads: Sequence[Upload] = (),
     reply_to: int | None = None,
     mentions: Mentions | None = None,
 ) -> list[InternalMessage]:
-    """O texto, ou os arquivos (um por mensagem, a legenda no primeiro). `reply_to`: a mensagem
+    """O texto, ou os arquivos (um por mensagem, a legenda no primeiro), para a outra pessoa ou no
+    canal do grupo (`other`). `reply_to`: a mensagem
     respondida, se for desta conversa e não estiver apagada (senão, vai sem a resposta).
     `mentions`: quem o texto marca com @ (`mentions_of`)."""
     text = text.strip()
@@ -591,7 +919,7 @@ async def send(
         raise HTTPException(422, EMPTY)
     if uploads and not disk_ok(root):
         raise HTTPException(507, DISK_FULL)
-    chat = await open_chat(db, me, other.id)
+    chat = await open_for(db, me, other)
     replied = await db.get(InternalMessage, reply_to) if reply_to else None
     if replied is None or replied.chat_id != chat.id or replied.deleted_at is not None:
         replied = None
@@ -645,12 +973,14 @@ AGENT_ATTEMPTS = 3
 
 
 async def _ask_agent(
-    db: AsyncSession, me: int, other: User, chat: InternalChat, messages: list[InternalMessage]
+    db: AsyncSession, me: int, other: Peer, chat: InternalChat, messages: list[InternalMessage]
 ) -> None:
     """A mensagem para uma integração com o assistente ligado (tela Conexões externas) vira a
     tarefa que pede a resposta, na mesma transação. Só a de uma pessoa: duas integrações não
-    ficam respondendo uma à outra."""
-    if not other.is_integration or await agent_for(db, other.id) is None:
+    ficam respondendo uma à outra. No canal, não: o assistente não está nele."""
+    if isinstance(other, Team) or not other.is_integration:
+        return
+    if await agent_for(db, other.id) is None:
         return
     if await db.scalar(select(User.is_integration).where(User.id == me)):
         return
@@ -664,8 +994,8 @@ async def _ask_agent(
     )
 
 
-async def _send_one(db: AsyncSession, me: int, other: User, **fields: object) -> InternalMessage:
-    chat = await open_chat(db, me, other.id)
+async def _send_one(db: AsyncSession, me: int, other: Peer, **fields: object) -> InternalMessage:
+    chat = await open_for(db, me, other)
     message = InternalMessage(chat_id=chat.id, author_id=me, **fields)
     db.add(message)
     chat.last_message_at = datetime.now(UTC)
@@ -674,7 +1004,7 @@ async def _send_one(db: AsyncSession, me: int, other: User, **fields: object) ->
 
 
 async def send_location(
-    db: AsyncSession, me: int, other: User, latitude: str, longitude: str
+    db: AsyncSession, me: int, other: Peer, latitude: str, longitude: str
 ) -> InternalMessage:
     """A localização atual de quem envia (o navegador dá as coordenadas)."""
     lat, lng = coordinates(latitude, longitude)
@@ -684,7 +1014,7 @@ async def send_location(
 async def send_contact(
     db: AsyncSession,
     me: int,
-    other: User,
+    other: Peer,
     *,
     person_id: uuid.UUID | None = None,
     name: str = "",
@@ -704,10 +1034,15 @@ async def send_contact(
 async def message_for(
     db: AsyncSession, me: int, message_id: int
 ) -> tuple[InternalMessage, InternalChat]:
-    """Uma mensagem de uma conversa da pessoa (a de outra conversa é como se não existisse)."""
+    """Uma mensagem de uma conversa da pessoa (a de outra conversa, ou do canal de um grupo em que
+    ela não está, é como se não existisse)."""
     message = await db.get(InternalMessage, message_id)
-    chat = await db.get(InternalChat, message.chat_id) if message else None
-    if message is None or chat is None or me not in (chat.user_a_id, chat.user_b_id):
+    chat = (
+        await db.scalar(select(InternalChat).where(InternalChat.id == message.chat_id, _sees(me)))
+        if message
+        else None
+    )
+    if message is None or chat is None:
         raise HTTPException(404, MESSAGE_NOT_FOUND)
     return message, chat
 
@@ -858,9 +1193,9 @@ def message_file(root: Path, message: InternalMessage) -> Path:
 # Fixadas ----------------------------------------------------------------------------------------
 
 
-async def pin(db: AsyncSession, me: int, other: User) -> None:
-    """Fixa a conversa com a pessoa no topo da lista, acima das já fixadas."""
-    chat = await open_chat(db, me, other.id)
+async def pin(db: AsyncSession, me: int, other: Peer) -> None:
+    """Fixa a conversa com a pessoa (ou o canal) no topo da lista, acima das já fixadas."""
+    chat = await open_for(db, me, other)
     top = await db.scalar(
         select(func.min(InternalChatMember.pin_position)).where(InternalChatMember.user_id == me)
     )
@@ -873,8 +1208,8 @@ async def pin(db: AsyncSession, me: int, other: User) -> None:
     await db.commit()
 
 
-async def unpin(db: AsyncSession, me: int, other: User) -> None:
-    chat = await find_chat(db, me, other.id)
+async def unpin(db: AsyncSession, me: int, other: Peer) -> None:
+    chat = await chat_of(db, me, other)
     if chat is None:
         return
     await db.execute(
@@ -887,24 +1222,31 @@ async def unpin(db: AsyncSession, me: int, other: User) -> None:
 
 
 async def reorder_pins(db: AsyncSession, me: int, people_ids: Sequence[uuid.UUID]) -> None:
-    """A nova ordem das fixadas (arrastando), pelas pessoas: a primeira fica em cima. Só muda as
-    conversas que a pessoa fixou. Um UPDATE só, com a ordem num VALUES (a conversa pelo par)."""
+    """A nova ordem das fixadas (arrastando), pelas pessoas e pelos grupos dos canais: a primeira
+    fica em cima. Só muda as conversas que a pessoa fixou. Um UPDATE só, com a ordem num VALUES
+    (a conversa pelo par ou pelo grupo)."""
     ids = list(dict.fromkeys(people_ids))
     if not ids:
         return
     order = values(column("public_id", UUID), column("position", Integer), name="ordem").data(
         [(public_id, position) for position, public_id in enumerate(ids)]
     )
+    people = select(User.public_id.label("public_id"), InternalChat.id.label("chat_id")).join(
+        InternalChat,
+        (InternalChat.user_a_id == func.least(me, User.id))
+        & (InternalChat.user_b_id == func.greatest(me, User.id)),
+    )
+    channels = select(Team.public_id, InternalChat.id).join(
+        InternalChat, InternalChat.team_id == Team.id
+    )
+    peers = union_all(people.where(User.id != me), channels).subquery("conversas")
     await db.execute(
         update(InternalChatMember)
         .where(
             InternalChatMember.user_id == me,
             InternalChatMember.pin_position.is_not(None),
-            InternalChatMember.chat_id == InternalChat.id,
-            InternalChat.user_a_id == func.least(me, User.id),
-            InternalChat.user_b_id == func.greatest(me, User.id),
-            User.id != me,
-            User.public_id == order.c.public_id,
+            InternalChatMember.chat_id == peers.c.chat_id,
+            peers.c.public_id == order.c.public_id,
         )
         .values(pin_position=order.c.position)
         .execution_options(synchronize_session=False)

@@ -1,6 +1,6 @@
-"""Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente), o envio
-de texto e de arquivos, os ticks, responder, marcar com @, apagar para todos, encaminhar, fixar e
-a busca."""
+"""Chat interno (/whatsapp/interno): a lista com todas as pessoas (sem o papel Cliente) e os canais
+dos grupos, o envio de texto e de arquivos, os ticks, responder, marcar com @, apagar para todos,
+encaminhar, fixar e a busca."""
 
 import json
 import re
@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session
 from chamados.config import Settings
 from chamados.modules.connections.models import AgentConnection
 from chamados.modules.identity.models import User
-from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
+from chamados.modules.internal_chat.models import InternalChat, InternalChatMember, InternalMessage
 from chamados.modules.internal_chat.service import AGENT_ATTEMPTS, AGENT_TASK
 from chamados.modules.jobs.models import Job
-from chamados.modules.organization.models import Role
+from chamados.modules.organization.models import Role, Team, TeamMember
 from chamados.modules.whatsapp.models import WhatsAppChannel, WhatsAppChat, WhatsAppUnread
 from tests.conftest import consultas, criar_usuario, entrar, grupo, outra_sessao, token_csrf
 
@@ -32,7 +32,7 @@ def _pessoas(db: Session) -> tuple[User, User, User]:
     return ana, bia, caio
 
 
-def _enviar(c: TestClient, para: User, texto: str = "", **extra: object) -> Any:
+def _enviar(c: TestClient, para: User | Team, texto: str = "", **extra: object) -> Any:
     data = {"csrf_token": token_csrf(c), "texto": texto, **extra}
     return c.post(f"{URL}/{para.public_id}/enviar", data=data)
 
@@ -870,3 +870,121 @@ def test_a_linha_das_nao_lidas_ao_abrir_a_conversa(client: TestClient, db: Sessi
     assert _linha_nova(html) == ("60 mensagens não lidas", ids["Nova 00"])
     assert "Tudo bem?<" not in html and "Preciso de ajuda<" in html and "Nova 59<" in html
     assert re.search(rf'id="mensagens"[^>]*data-desde="{errei.id}"', html)
+
+
+def test_o_canal_do_grupo_e_so_de_quem_esta_nele(client: TestClient, db: Session) -> None:
+    """O canal de cada grupo da organização: quem está no grupo vê, manda e lê; quem entra depois
+    vê o que já foi dito, sem contar como não lida; quem sai do grupo (ou com o grupo desativado)
+    deixa de ver."""
+    criar_usuario(db, "ana@x.com", nome="Ana Souza", grupos={"Suporte": "member"})
+    bia = criar_usuario(db, "bia@x.com", nome="Bia Lima", grupos={"Suporte": "member"})
+    caio = criar_usuario(db, "caio@x.com", nome="Caio Reis")
+    suporte = grupo(db, "Suporte")
+    canal = f"{URL}/{suporte.public_id}"
+    entrar(client, "ana@x.com")
+    html = client.get(URL).text
+    assert f'href="{canal}?' in html and "Canal do grupo" in html
+    html = client.get(canal).text
+    assert "Nenhuma mensagem no canal Suporte ainda." in html
+    assert 'title="Ana Souza, Bia Lima"' in html  # as pessoas do canal, no topo
+
+    r = _enviar(client, suporte, "Bom dia, equipe")
+    assert r.status_code == 200 and "Bom dia, equipe" in r.text
+    (m,) = _mensagens(db)
+    chat = db.get(InternalChat, m.chat_id)
+    assert chat is not None and chat.team_id == suporte.id and chat.user_a_id is None
+    assert 'title="Enviada"' in client.get(canal).text
+
+    # Bia: não lida, com quem mandou na lista e no balão; lida, a mensagem fica azul.
+    bia_nav = _navegador(client, "bia@x.com")
+    lista = bia_nav.get(URL).text
+    assert "Ana Souza: Bom dia, equipe" in lista and "1 mensagens não lidas" in lista
+    html = bia_nav.get(canal).text
+    assert '<p class="pr-6 text-sm font-semibold text-teal-fg">Ana Souza</p>' in html
+    assert 'title="Lida"' in client.get(canal).text
+
+    # Quem não está no grupo não vê o canal nem as mensagens dele.
+    caio_nav = _navegador(client, "caio@x.com")
+    assert str(suporte.public_id) not in caio_nav.get(URL).text
+    assert caio_nav.get(canal).status_code == 404
+    fixar = {"csrf_token": token_csrf(caio_nav), "duracao": "86400"}
+    assert caio_nav.post(f"{URL}/mensagem/{m.id}/fixar", data=fixar).status_code == 404
+
+    # Caio entra no grupo: vê o que já foi dito, sem contar como não lida; as novas contam.
+    # (A hora de agora: o now() do banco, nos testes, é o do começo do teste.)
+    db.add(TeamMember(team_id=suporte.id, user_id=caio.id, added_at=datetime.now(UTC)))
+    db.commit()
+    lista = caio_nav.get(URL).text
+    assert canal in lista and "mensagens não lidas" not in lista
+    assert "Bom dia, equipe" in caio_nav.get(canal).text
+    _enviar(bia_nav, suporte, "Oi, Caio")
+    assert "1 mensagens não lidas" in caio_nav.get(URL).text
+
+    # Bia sai do grupo: o canal some da lista dela, e a conversa aberta volta à lista.
+    db.execute(
+        delete(TeamMember).where(TeamMember.team_id == suporte.id, TeamMember.user_id == bia.id)
+    )
+    db.commit()
+    assert str(suporte.public_id) not in bia_nav.get(URL).text
+    r = bia_nav.get(canal, headers={"HX-Request": "true"})
+    assert r.status_code == 404 and r.headers["HX-Redirect"] == URL
+
+    # O grupo desativado: o canal some.
+    suporte.is_active = False
+    db.commit()
+    assert client.get(canal).status_code == 404
+
+
+def test_no_canal_fica_lida_quando_todos_leem(client: TestClient, db: Session) -> None:
+    """Os ticks do canal contam todas as outras pessoas dele, menos a integração do assistente
+    (que não lê o canal e nem recebe a pergunta). O canal conta nas não lidas do aviso do menu,
+    entra nas fixadas (com as pessoas) e na busca."""
+    for email, nome in (("ana@x.com", "Ana Souza"), ("bia@x.com", "Bia Lima")):
+        criar_usuario(db, email, nome=nome, grupos={"Suporte": "member"})
+    caio = criar_usuario(db, "caio@x.com", nome="Caio Reis", grupos={"Suporte": "member"})
+    suporte = grupo(db, "Suporte")
+    papel = db.scalar(select(Role).where(Role.code == "agent"))
+    hermes = User(full_name="Hermes", display_name="Hermes", role=papel, is_integration=True)
+    db.add(hermes)
+    db.flush()
+    db.add(TeamMember(team_id=suporte.id, user_id=hermes.id))
+    db.add(AgentConnection(name="Hermes", url="http://h.teste", key="k", user_id=hermes.id))
+    db.commit()
+    canal = f"{URL}/{suporte.public_id}"
+    entrar(client, "ana@x.com")
+    _enviar(client, suporte, "Reunião às três")
+    assert db.scalars(select(Job)).all() == []  # o assistente não responde no canal
+
+    bia_nav = _navegador(client, "bia@x.com")
+    assert _aviso(bia_nav) == 1  # o aviso do menu (as não lidas da aba Interno)
+    bia_nav.get(canal)
+    assert _aviso(bia_nav) == 0
+    html = client.get(canal).text
+    assert 'title="Lida"' not in html and 'title="Entregue"' not in html  # falta o Caio
+    caio_nav = _navegador(client, "caio@x.com")
+    caio_nav.get(URL)
+    assert 'title="Entregue"' in client.get(canal).text
+    caio_nav.get(canal)
+    html = client.get(canal).text
+    assert 'title="Lida"' in html
+    # A versão da conversa (a atualização pelos avisos) conta o mesmo.
+    versao = html.split("?versao=", 1)[1].split("&", 1)[0]
+    assert client.get(f"{canal}?versao={versao}").status_code == 204
+
+    # Fixar o canal e reordenar junto com as pessoas.
+    token = {"csrf_token": token_csrf(client)}
+    client.post(f"{canal}/fixar", data=token)
+    client.post(f"{URL}/{caio.public_id}/fixar", data=token)
+    html = client.get(URL).text
+    assert html.index("Caio Reis") < html.index(">Suporte<")
+    ordem = [str(suporte.public_id), str(caio.public_id)]
+    client.post(f"{URL}/fixadas/ordem", data={**token, "conversas": ordem})
+    html = client.get(URL).text
+    assert html.index(">Suporte<") < html.index("Caio Reis")
+    assert f'data-fixada="{suporte.public_id}"' in html
+
+    # A busca acha o canal pelo nome e a mensagem dele pelo texto.
+    html = client.get(f"{URL}?q=reuniao").text
+    assert "Reunião às três" in html and "Pessoas e canais" not in html
+    html = client.get(f"{URL}?q=suport").text
+    assert "Pessoas e canais" in html and canal in html

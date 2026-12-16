@@ -1,6 +1,7 @@
 """Chat interno (/whatsapp/interno): as conversas entre as pessoas do TicketFlow, na tela do
 WhatsApp (a aba Interno, ao lado da WhatsApp), com a mesma aparência: todas as pessoas (sem o
-papel Cliente) na lista, as abas Todas e Não lidas com a ordem, as fixadas, a busca, os
+papel Cliente) e os canais dos grupos da pessoa na lista (o endereço da conversa leva o id da
+pessoa ou do grupo), as abas Todas e Não lidas com a ordem, as fixadas, a busca, os
 arquivos, os contatos, a localização, os ticks, responder, encaminhar, fixar as mensagens e
 apagar para todos. A conversa aberta e a lista se atualizam pelos avisos do banco (o SSE da tela
 do WhatsApp, `GET /whatsapp/eventos`), com uma reserva a cada 60 s (204 sem mudança), como no
@@ -22,9 +23,9 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 from chamados.core.timezone import LOCAL_TZ
 from chamados.db.session import DB
 from chamados.modules.identity import profile
-from chamados.modules.identity.models import User
 from chamados.modules.internal_chat import service
 from chamados.modules.internal_chat.models import InternalChatMember, InternalMessage
+from chamados.modules.organization.models import Team
 from chamados.modules.quick_replies import service as quick_replies
 from chamados.modules.whatsapp import messages as whatsapp_messages
 from chamados.modules.whatsapp import service as whatsapp_service
@@ -66,16 +67,19 @@ class Bubble:
     # A primeira de uma sequência da mesma pessoa (ou do dia): leva a pontinha e o espaço maior
     # em cima; as seguintes ficam juntas, como no WhatsApp.
     first: bool = True
+    who: str | None = None  # no canal, quem mandou (as das outras pessoas)
 
 
 def _bubbles(
     page: LoggedPage,
     messages: list[InternalMessage],
-    other: InternalChatMember | None,
+    other: InternalChatMember | service.Side | None,
     new_id: int | None = None,
+    channel: bool = False,
 ) -> list[Bubble]:
     """Os balões da conversa. `new_id`: a primeira não lida (a linha das não lidas fica antes
-    dela, e ela começa uma sequência)."""
+    dela, e ela começa uma sequência). No canal (`channel`), as das outras pessoas levam o nome de
+    quem mandou."""
     labels = Labels(page)
     me = page.auth.actor.user_id
     bubbles = []
@@ -93,6 +97,7 @@ def _bubbles(
                 mine,
                 service.status_of(m, other) if mine and m.deleted_at is None else None,
                 first=day is not None or m.author_id != author or m.id == new_id,
+                who=m.author.display_name if channel and not mine else None,
             )
         )
         previous = local
@@ -101,7 +106,7 @@ def _bubbles(
 
 
 def list_version(
-    state: service.ListState, found: list[tuple[InternalMessage, User]], today: date
+    state: service.ListState, found: list[tuple[InternalMessage, service.Peer]], today: date
 ) -> str:
     """O que a lista mostra: as pessoas (a impressão delas, service.list_state: nome, foto, a
     última mensagem, o tick, as não lidas, as fixadas), o dia (a hora vira "Ontem"), as mensagens
@@ -122,7 +127,7 @@ async def _render(
     page: LoggedPage,
     db: DB,
     *,
-    person: User | None = None,
+    person: service.Peer | None = None,
     filtro: str = "todas",
     ordem: str = "recentes",
     q: str = "",
@@ -149,7 +154,10 @@ async def _render(
     here = f"{URL}/{person.public_id}{suffix}" if person else URL + suffix
     labels = Labels(page)
     screen = {
+        # A conversa aberta: a outra pessoa ou o grupo do canal (`channel`).
         "person": person,
+        "peer_name": service.peer_name(person) if person else None,
+        "channel": isinstance(person, Team),
         "filtro": filtro,
         "ordem": ordem,
         "q": q,
@@ -181,11 +189,17 @@ async def _render(
     state = await service.list_state(
         db, page.auth.actor, unread=filtro == "nao_lidas", search=q or None
     )
-    found = await service.search_messages(db, me, q) if q else []
+    found: list[tuple[InternalMessage, service.Peer]] = []
+    if q:
+        hits: list[tuple[InternalMessage, service.Peer]] = [
+            *await service.search_messages(db, me, q),
+            *await service.search_channel_messages(db, me, q),
+        ]
+        found = sorted(hits, key=lambda hit: -hit[0].id)[: service.FOUND]
     lista = list_version(state, found, labels.today)
     if known_list is not None and known_list == lista:
         return Response(status_code=204)  # a atualização da lista: nada mudou
-    rows = await service.list_people(
+    rows = await service.list_chats(
         db, me, unread=filtro == "nao_lidas", oldest_first=ordem == "antigas", search=q or None
     )
     return page.render(
@@ -206,7 +220,7 @@ async def _render(
 async def _conversation(
     page: LoggedPage,
     db: DB,
-    person: User,
+    person: service.Peer,
     draft: str,
     error: str | None,
     *,
@@ -222,7 +236,8 @@ async def _conversation(
     tela)."""
     me = page.auth.actor.user_id
     outside = not empty and page.request.headers.get("HX-Target") != "mensagens"
-    chat = None if empty else await service.find_chat(db, me, person.id)
+    channel = isinstance(person, Team)
+    chat = None if empty else await service.chat_of(db, me, person)
     messages: list[InternalMessage] = []
     since = None
     new: NewLine | None = None
@@ -242,15 +257,28 @@ async def _conversation(
         if new is not None and since is None and all(m.id != new.id for m in messages):
             since = await service.older_start(db, chat, new.id, whatsapp_service.NEW_CONTEXT)
             messages = await service.list_messages(db, chat, since=since)
-    other = await service.member(db, chat, person.id) if chat else None
+    other: InternalChatMember | service.Side | None = None
+    if chat is not None:
+        other = (
+            await service.channel_side(db, chat, me)
+            if channel
+            else await service.member(db, chat, person.id)
+        )
     pins = await service.pinned_messages(db, chat) if chat else []
+    # No canal, quem mandou e quem fixou cada fixada; na conversa de duas, é a outra pessoa.
+    names: dict[int, str] = {}
+    if channel and pins:
+        ids = {m.author_id for m in pins} | {m.pinned_by_id for m in pins if m.pinned_by_id}
+        names = await service.display_names(db, ids)
 
     def name(user_id: int | None) -> str:
-        return page.t("whatsapp.voce") if user_id == me else person.display_name
+        if user_id == me:
+            return page.t("whatsapp.voce")
+        return names.get(user_id or 0, "") if channel else service.peer_name(person)
 
     return {
         "chat": chat,
-        "bubbles": _bubbles(page, messages, other, new.id if new else None),
+        "bubbles": _bubbles(page, messages, other, new.id if new else None, channel),
         "novas": new,
         # A faixa das fixadas, no topo da conversa (as duas pessoas veem as mesmas).
         "pins": [PinnedView(m, name(m.author_id), name(m.pinned_by_id)) for m in pins],
@@ -262,7 +290,13 @@ async def _conversation(
         # O que o assistente de IA (a integração do outro lado) está fazendo; None parado.
         "activity": other.activity if other else None,
         # Para quem encaminhar: todas as pessoas, menos quem está na conversa aberta.
-        "everyone": await service.everyone(db, me, but=person.id) if outside else [],
+        "everyone": await service.everyone(db, me, but=None if channel else person.id)
+        if outside
+        else [],
+        # O topo do canal: as pessoas dele.
+        "members": await service.channel_members(db, person)
+        if outside and isinstance(person, Team)
+        else [],
         # As mensagens rápidas da pessoa (a janela do menu Anexar e as opções do //).
         "quick_replies": await quick_replies.list_for(db, me) if outside else [],
         # Editar: só o texto que a pessoa mandou, até 24 horas depois do envio.
@@ -273,11 +307,12 @@ async def _conversation(
     }
 
 
-async def _person(page: LoggedPage, db: DB, person_id: str) -> User:
-    """A outra pessoa. A que saiu do chat com a tela aberta (desativada, excluída, virou Cliente)
-    leva a tela de volta à lista, em vez de deixá-la perguntando para sempre."""
+async def _person(page: LoggedPage, db: DB, person_id: str) -> service.Peer:
+    """A outra pessoa ou o canal do grupo. A que saiu do chat com a tela aberta (desativada,
+    excluída, virou Cliente), ou o grupo de que a pessoa saiu, leva a tela de volta à lista, em vez
+    de deixá-la perguntando para sempre."""
     try:
-        return await service.get_person(db, page.auth.actor.user_id, _uuid(person_id))
+        return await service.get_peer(db, page.auth.actor.user_id, _uuid(person_id))
     except HTTPException as exc:
         if exc.status_code == 404 and page.request.headers.get("HX-Request"):
             exc.headers = {**(exc.headers or {}), "HX-Redirect": URL}
@@ -312,7 +347,7 @@ async def reorder_pins(
 @router.get(URL + "/foto/{person_id}")
 async def avatar(person_id: str, page: LoggedPageDep, db: DB) -> Response:
     """A foto de perfil de uma pessoa do chat (o endereço leva o hash: fica no cache)."""
-    person = await _person(page, db, person_id)
+    person = await service.get_person(db, page.auth.actor.user_id, _uuid(person_id))
     data = await profile.avatar(db, person)
     if data is None:
         raise HTTPException(404, "Nenhuma foto cadastrada.")
@@ -412,13 +447,14 @@ async def chat_list(
     q: str = "",
     lista: str | None = None,
 ) -> Response:
-    """A lista de pessoas (a atualização pelo aviso; 204 quando nada mudou desde `lista`), com a
-    conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não troca a lista)."""
+    """A lista de pessoas e canais (a atualização pelo aviso; 204 quando nada mudou desde
+    `lista`), com a conversa aberta marcada: `aberta` vem do #conversa (trocar de conversa não
+    troca a lista)."""
     person = None
     # A aberta acabou de sair do chat: a lista vem sem ela (a conversa volta à lista).
     if aberta:
         with suppress(HTTPException):
-            person = await service.get_person(db, page.auth.actor.user_id, _uuid(aberta))
+            person = await service.get_peer(db, page.auth.actor.user_id, _uuid(aberta))
     return await _render(
         page,
         db,
@@ -459,7 +495,7 @@ async def chat_page(
     # A atualização pelo aviso (ou a reserva de 60 s): a versão numa consulta, sem carregar as
     # mensagens; 204 quando nada mudou (o HTMX não troca nada).
     if versao is not None and versao == await service.current_version(
-        db, page.auth.actor.user_id, person.id, _since(page)
+        db, page.auth.actor.user_id, person, _since(page)
     ):
         return Response(status_code=204)
     return await _render(
@@ -488,11 +524,11 @@ async def search_chat(
     q = q.strip()
     me = page.auth.actor.user_id
     labels = Labels(page)
-    chat = await service.find_chat(db, me, person.id) if q else None
+    chat = await service.chat_of(db, me, person) if q else None
     hits = [
         SearchHit(
             m.id,
-            page.t("whatsapp.voce") if m.author_id == me else person.display_name,
+            page.t("whatsapp.voce") if m.author_id == me else m.author.display_name,
             labels.when(m.sent_at),
             search_snippet(page, m.kind, m.body, q),
         )
@@ -529,7 +565,7 @@ async def _send_other(
     csrf_token: str,
     filtro: str,
     ordem: str,
-    send: Callable[[User], Awaitable[object]],
+    send: Callable[[service.Peer], Awaitable[object]],
 ) -> Response:
     """O envio da localização ou de um contato: a conversa de novo, ou o erro nela (422)."""
     check_csrf(page, csrf_token)

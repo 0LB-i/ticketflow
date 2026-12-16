@@ -1,5 +1,5 @@
-{#- Chat interno, na tela do WhatsApp (a aba Interno no topo da lista): as pessoas do TicketFlow à
-    esquerda (com as abas Todas e Não lidas; clicar de novo na aba aberta inverte a ordem; as
+{#- Chat interno, na tela do WhatsApp (a aba Interno no topo da lista): as pessoas do TicketFlow e os
+    canais dos grupos da pessoa à esquerda (com as abas Todas e Não lidas; clicar de novo na aba aberta inverte a ordem; as
     fixadas no topo, na ordem que a pessoa arrasta) e a conversa aberta à direita, com responder,
     encaminhar e apagar para todos no menu de cada mensagem. A lista (#conversas) e as mensagens
     (#mensagens) se atualizam sozinhas (web/internal_chat.py); o campo de escrever fica fora delas,
@@ -7,9 +7,9 @@
     static/js/whatsapp.js serve às duas. -#}
 {% extends "app.html" %}
 {% from "_icons.html" import icon %}
-{% from "whatsapp/_macros.html" import audio_dock, interno_snippet as snippet, person_avatar, sources, ticks with context %}
+{% from "whatsapp/_macros.html" import audio_dock, internal_avatar, interno_snippet as snippet, sources, ticks with context %}
 
-{% block title %}{{ person.display_name if person else t("interno.titulo") }}{% endblock %}
+{% block title %}{{ peer_name if person else t("interno.titulo") }}{% endblock %}
 
 {% block main_class %}flex min-h-0 min-w-0 flex-1{% endblock %}
 
@@ -53,14 +53,16 @@
     {#- As fixadas trocam de lugar arrastando (static/js/whatsapp.js manda a nova ordem). #}
     <ul id="lista-conversas" data-ordem-fixadas="/whatsapp/interno/fixadas/ordem" data-csrf="{{ csrf_token }}" data-rascunho="{{ t('whatsapp.rascunho') }}"{% if not q %} data-secoes style='--secao-fixadas: "{{ t("whatsapp.secaoFixadas") }}"'{% endif %}>
       {%- for row in rows %}
-      {%- set item = row.person %}
-      {%- set current = person and person.id == item.id %}
+      {#- A pessoa ou, no canal, o grupo (row.team, service.ChannelRow). #}
+      {%- set is_channel = row.team is defined %}
+      {%- set item = row.team if is_channel else row.person %}
+      {%- set current = person and person.public_id == item.public_id %}
       <li class="group relative"{% if row.pinned %} data-fixada="{{ item.public_id }}" title="{{ t('whatsapp.arrasteFixada') }}"{% endif %}>
         <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="mx-2 my-0.5 flex items-center gap-3 rounded-2xl py-2.5 pr-11 pl-2.5 {{ 'bg-primary-subtle' if current else 'hover:bg-surface-raised' }} aria-[current=page]:ring-1 aria-[current=page]:ring-primary/25"{% if current %} aria-current="page"{% endif %}{% if not row.pinned %} draggable="false"{% endif %}>
-          {{ person_avatar(item, "size-10" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
+          {{ internal_avatar(item, "size-10" ~ (" ring-2 ring-primary ring-offset-2 ring-offset-surface" if row.unread else "")) }}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-baseline gap-2">
-              <span class="truncate {{ 'font-semibold' if row.unread else 'font-medium' }}">{{ item.display_name }}</span>
+              <span class="truncate {{ 'font-semibold' if row.unread else 'font-medium' }}">{{ item.name if is_channel else item.display_name }}</span>
               {%- if row.chat %}
               <span class="ml-auto shrink-0 text-xs {{ 'font-semibold text-primary' if row.unread else 'text-muted' }}">{{ when(row.chat.last_message_at) }}</span>
               {%- endif %}
@@ -69,8 +71,9 @@
               {#- Com rascunho, o whatsapp.js troca a última mensagem (data-previa) por "Rascunho: …". #}
               {%- if row.status %}<span data-previa class="shrink-0 text-muted">{{ ticks(row.status) }}</span>{% endif %}
               <span data-previa class="texto-whatsapp truncate text-sm {{ 'text-fg' if row.unread else 'text-muted' }} {{ 'italic' if row.last and row.last.deleted_at }}">
+                {%- if is_channel and row.last and not row.last.deleted_at and row.last.author_id != page.auth.actor.user_id %}{{ row.last.author.display_name }}: {% endif %}
                 {%- if row.last and row.last.kind == "text" and not row.last.deleted_at %}{{ row.last.body | whatsapp(inline=True, mentions=row.last.mentions) }}
-                {%- elif row.last %}{{ snippet(row.last) }}{% else %}{{ item.job_title or "" }}{% endif -%}
+                {%- elif row.last %}{{ snippet(row.last) }}{% elif is_channel %}{{ t("interno.canal") }}{% else %}{{ item.job_title or "" }}{% endif -%}
               </span>
               {%- if row.unread %}
               <span class="ml-auto inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-on-primary">
@@ -100,14 +103,16 @@
     <ul id="mensagens-achadas">
       {%- for m, item in found %}
       <li>
+        {#- `item`: a outra pessoa ou, no canal, o grupo. #}
+        {%- set is_channel = item.avatar_hash is not defined %}
         <a href="/whatsapp/interno/{{ item.public_id }}{{ suffix }}" class="flex items-center gap-3 border-b border-border px-4 py-3 hover:bg-surface-raised">
-          {{ person_avatar(item) }}
+          {{ internal_avatar(item) }}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-baseline gap-2">
-              <span class="truncate font-medium">{{ item.display_name }}</span>
+              <span class="truncate font-medium">{{ item.name if is_channel else item.display_name }}</span>
               <span class="ml-auto shrink-0 text-xs text-muted">{{ when(m.sent_at) }}</span>
             </span>
-            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.author_id != item.id %}{{ t("whatsapp.voce") }}: {% endif %}{{ m.body | whatsapp(inline=True, mentions=m.mentions) }}</span>
+            <span class="texto-whatsapp line-clamp-2 text-sm text-muted">{% if m.author_id == page.auth.actor.user_id %}{{ t("whatsapp.voce") }}: {% elif is_channel %}{{ m.author.display_name }}: {% endif %}{{ m.body | whatsapp(inline=True, mentions=m.mentions) }}</span>
           </span>
         </a>
       </li>

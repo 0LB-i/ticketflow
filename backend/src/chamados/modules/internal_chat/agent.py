@@ -85,9 +85,12 @@ async def _context(
         return None
     chat = await db.get(InternalChat, messages[0].chat_id)
     person = await db.get(User, messages[0].author_id)
-    if chat is None or person is None:  # impossível: as mensagens são delas (FKs)
+    # A tarefa só nasce na conversa de duas pessoas (não no canal: service._ask_agent).
+    if chat is None or person is None or chat.team_id is not None:  # impossível
         return None
     agent_id = chat.user_b_id if chat.user_a_id == person.id else chat.user_a_id
+    if agent_id is None:  # impossível: a conversa de duas pessoas tem as duas
+        return None
     answered = await db.scalar(
         select(InternalMessage.id).where(
             InternalMessage.chat_id == chat.id,

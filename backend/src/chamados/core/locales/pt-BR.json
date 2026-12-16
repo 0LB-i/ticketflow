@@ -1779,6 +1779,7 @@
   },
   "interno": {
     "titulo": "Chat interno",
+    "canal": "Canal do grupo",
     "origem": "Origem das conversas",
     "aba": {
       "whatsapp": "WhatsApp",
@@ -1787,9 +1788,10 @@
     "conversasNaoLidas": "Conversas não lidas: {n}",
     "semPessoas": "Nenhuma outra pessoa cadastrada no TicketFlow.",
     "semTelefone": "Nenhuma pessoa com telefone no cadastro.",
-    "resultadoPessoas": "Pessoas",
-    "escolhaPessoa": "Escolha uma pessoa para conversar.",
+    "resultadoPessoas": "Pessoas e canais",
+    "escolhaPessoa": "Escolha uma pessoa ou um canal para conversar.",
     "semMensagens": "Nenhuma mensagem com {nome} ainda.",
+    "semMensagensCanal": "Nenhuma mensagem no canal {nome} ainda.",
     "trabalhando": "{nome} está trabalhando…",
     "trabalhandoEm": "{nome} está trabalhando: consultando {ferramenta}…",
     "apagada": "Mensagem apagada",

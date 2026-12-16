@@ -118,6 +118,15 @@
 {%- endif %}
 {%- endmacro %}
 
+{#- A foto da conversa do chat interno: a da pessoa (person_avatar) ou, no canal de um grupo, o
+    ícone do grupo. #}
+{% macro internal_avatar(item, size="size-10", icon_size="size-5") -%}
+{%- if item.avatar_hash is defined %}{{ person_avatar(item, size) }}
+{%- else %}
+<span class="inline-flex {{ size }} shrink-0 items-center justify-center rounded-full bg-primary-subtle text-primary" aria-hidden="true">{{ icon("users", icon_size) }}</span>
+{%- endif %}
+{%- endmacro %}
+
 {#- O arquivo de uma mensagem (`url`, o endereço dele): foto, vídeo e áudio na própria tela; o PDF,
     numa aba nova; o resto, para baixar. Foto e vídeo têm também o botão de baixar (ao passar o mouse). Vale para o WhatsApp
     e para o chat interno. #}
